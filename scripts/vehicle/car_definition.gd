@@ -1,0 +1,162 @@
+class_name CarDefinition
+extends RefCounted
+## One car = one folder under data/cars/<id>/ with a car.json. All tuning lives there.
+
+var id := ""
+var display_name := ""
+var folder := ""
+var paint := Color("b01e24")
+
+var mass := 1300.0
+var center_of_mass := Vector3(0, 0.42, 0)
+var collision_size := Vector3(1.7, 0.95, 4.4)
+var collision_center := Vector3(0, 0.72, 0)
+var angular_damp := 0.3
+var yaw_damping := 0.0
+
+var wheel_radius := 0.31
+var wheel_width := 0.21
+var half_track := 0.74
+var front_z := -1.3
+var rear_z := 1.3
+var mount_height := 0.49
+
+var susp_travel := 0.25
+var spring_front := 45000.0
+var spring_rear := 45000.0
+var damper_bump := 3600.0
+var damper_rebound := 4400.0
+var force_height := 0.2
+
+var grip_front := 1.3
+var grip_rear := 1.3
+var lateral_response := 0.55
+var slide_grip := 0.82
+var slide_falloff_speed := 5.0
+var combined_slip := 0.7
+var handbrake_grip := 0.55
+var rolling_resistance := 0.015
+
+var idle_rpm := 900.0
+var launch_rpm := 4000.0
+var redline_rpm := 6500.0
+var torque_curve: Array = [[900, 150], [6500, 250]]
+var engine_brake := 50.0
+var efficiency := 0.9
+
+var gear_ratios: Array = [3.4, 2.0, 1.4, 1.0, 0.8]
+var reverse_ratio := 3.5
+var final_drive := 3.9
+var shift_up_rpm := 6200.0
+var shift_down_rpm := 2700.0
+var shift_time := 0.18
+var front_drive_share := 0.4
+
+var brake_force := 15000.0
+var brake_front_bias := 0.62
+var handbrake_force := 9000.0
+
+var steer_max_deg := 32.0
+var steer_min_deg := 6.5
+var steer_speed_ref := 55.0
+var steer_rate_deg := 140.0
+
+var drag_cda := 0.62
+var downforce_cla := 0.55
+
+
+static func load_car(car_id: String) -> CarDefinition:
+	var d := Data.load_json("cars/%s/car.json" % car_id)
+	var c := CarDefinition.new()
+	c.id = car_id
+	c.folder = "cars/%s" % car_id
+	c.display_name = d.get("name", car_id)
+	c.paint = Color(String(d.get("paint", "#b01e24")))
+
+	var b: Dictionary = d.get("body", {})
+	c.mass = b.get("mass", c.mass)
+	c.center_of_mass = Data.vec3(b.get("center_of_mass"), c.center_of_mass)
+	c.collision_size = Data.vec3(b.get("collision_size"), c.collision_size)
+	c.collision_center = Data.vec3(b.get("collision_center"), c.collision_center)
+	c.angular_damp = b.get("angular_damp", c.angular_damp)
+	c.yaw_damping = b.get("yaw_damping", c.yaw_damping)
+
+	var w: Dictionary = d.get("wheels", {})
+	c.wheel_radius = w.get("radius", c.wheel_radius)
+	c.wheel_width = w.get("width", c.wheel_width)
+	c.half_track = w.get("half_track", c.half_track)
+	c.front_z = w.get("front_z", c.front_z)
+	c.rear_z = w.get("rear_z", c.rear_z)
+	c.mount_height = w.get("mount_height", c.mount_height)
+
+	var s: Dictionary = d.get("suspension", {})
+	c.susp_travel = s.get("travel", c.susp_travel)
+	c.spring_front = s.get("spring_front", c.spring_front)
+	c.spring_rear = s.get("spring_rear", c.spring_rear)
+	c.damper_bump = s.get("damper_bump", c.damper_bump)
+	c.damper_rebound = s.get("damper_rebound", c.damper_rebound)
+	c.force_height = s.get("force_height", c.force_height)
+
+	var t: Dictionary = d.get("tyres", {})
+	c.grip_front = t.get("grip_front", c.grip_front)
+	c.grip_rear = t.get("grip_rear", c.grip_rear)
+	c.lateral_response = t.get("lateral_response", c.lateral_response)
+	c.slide_grip = t.get("slide_grip", c.slide_grip)
+	c.slide_falloff_speed = t.get("slide_falloff_speed", c.slide_falloff_speed)
+	c.combined_slip = t.get("combined_slip", c.combined_slip)
+	c.handbrake_grip = t.get("handbrake_grip", c.handbrake_grip)
+	c.rolling_resistance = t.get("rolling_resistance", c.rolling_resistance)
+
+	var e: Dictionary = d.get("engine", {})
+	c.idle_rpm = e.get("idle_rpm", c.idle_rpm)
+	c.launch_rpm = e.get("launch_rpm", c.launch_rpm)
+	c.redline_rpm = e.get("redline_rpm", c.redline_rpm)
+	c.torque_curve = e.get("torque_curve", c.torque_curve)
+	c.engine_brake = e.get("engine_brake", c.engine_brake)
+	c.efficiency = e.get("efficiency", c.efficiency)
+
+	var g: Dictionary = d.get("gearbox", {})
+	c.gear_ratios = g.get("ratios", c.gear_ratios)
+	c.reverse_ratio = g.get("reverse", c.reverse_ratio)
+	c.final_drive = g.get("final_drive", c.final_drive)
+	c.shift_up_rpm = g.get("shift_up_rpm", c.shift_up_rpm)
+	c.shift_down_rpm = g.get("shift_down_rpm", c.shift_down_rpm)
+	c.shift_time = g.get("shift_time", c.shift_time)
+	c.front_drive_share = g.get("front_drive_share", c.front_drive_share)
+
+	var br: Dictionary = d.get("brakes", {})
+	c.brake_force = br.get("force", c.brake_force)
+	c.brake_front_bias = br.get("front_bias", c.brake_front_bias)
+	c.handbrake_force = br.get("handbrake_force", c.handbrake_force)
+
+	var st: Dictionary = d.get("steering", {})
+	c.steer_max_deg = st.get("max_deg", c.steer_max_deg)
+	c.steer_min_deg = st.get("min_deg", c.steer_min_deg)
+	c.steer_speed_ref = st.get("speed_ref", c.steer_speed_ref)
+	c.steer_rate_deg = st.get("rate_deg", c.steer_rate_deg)
+
+	var a: Dictionary = d.get("aero", {})
+	c.drag_cda = a.get("drag_cda", c.drag_cda)
+	c.downforce_cla = a.get("downforce_cla", c.downforce_cla)
+	return c
+
+
+## Signed overall ratio for a gear (-1 = reverse, 1..n forward).
+func ratio(gear: int) -> float:
+	if gear < 0:
+		return -reverse_ratio * final_drive
+	if gear == 0:
+		return 0.0
+	return float(gear_ratios[clampi(gear, 1, gear_ratios.size()) - 1]) * final_drive
+
+
+func torque_at(rpm: float) -> float:
+	var n := torque_curve.size()
+	if rpm <= float(torque_curve[0][0]):
+		return float(torque_curve[0][1])
+	for i in range(1, n):
+		var r1 := float(torque_curve[i][0])
+		if rpm <= r1:
+			var r0 := float(torque_curve[i - 1][0])
+			return lerpf(float(torque_curve[i - 1][1]), float(torque_curve[i][1]), (rpm - r0) / (r1 - r0))
+	return float(torque_curve[n - 1][1])

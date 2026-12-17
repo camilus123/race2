@@ -1,0 +1,81 @@
+{
+  "id": "saloon_t4",
+  "name": "Corsaire T4",
+  "description": "Original late-80s style four-wheel-drive turbo saloon.",
+  "paint": "#b01e24",
+
+  "body": {
+    "mass": 1320.0,
+    "center_of_mass": [0.0, 0.42, -0.05],
+    "collision_size": [1.72, 0.95, 4.46],
+    "collision_center": [0.0, 0.72, 0.0],
+    "angular_damp": 0.35,
+    "yaw_damping": 600.0
+  },
+
+  "wheels": {
+    "radius": 0.31,
+    "width": 0.21,
+    "half_track": 0.74,
+    "front_z": -1.33,
+    "rear_z": 1.27,
+    "mount_height": 0.49
+  },
+
+  "suspension": {
+    "travel": 0.25,
+    "spring_front": 46000.0,
+    "spring_rear": 44000.0,
+    "damper_bump": 3600.0,
+    "damper_rebound": 4400.0,
+    "force_height": 0.22
+  },
+
+  "tyres": {
+    "grip_front": 1.35,
+    "grip_rear": 1.30,
+    "lateral_response": 0.55,
+    "slide_grip": 0.82,
+    "slide_falloff_speed": 5.0,
+    "combined_slip": 0.7,
+    "handbrake_grip": 0.55,
+    "rolling_resistance": 0.015
+  },
+
+  "engine": {
+    "idle_rpm": 900.0,
+    "launch_rpm": 4200.0,
+    "redline_rpm": 6600.0,
+    "torque_curve": [[900, 150], [2000, 235], [3000, 320], [4500, 335], [5500, 305], [6600, 250]],
+    "engine_brake": 55.0,
+    "efficiency": 0.9
+  },
+
+  "gearbox": {
+    "ratios": [3.36, 2.06, 1.38, 1.04, 0.82],
+    "reverse": 3.5,
+    "final_drive": 3.9,
+    "shift_up_rpm": 6200.0,
+    "shift_down_rpm": 2700.0,
+    "shift_time": 0.18,
+    "front_drive_share": 0.42
+  },
+
+  "brakes": {
+    "force": 15000.0,
+    "front_bias": 0.62,
+    "handbrake_force": 9000.0
+  },
+
+  "steering": {
+    "max_deg": 32.0,
+    "min_deg": 6.5,
+    "speed_ref": 55.0,
+    "rate_deg": 140.0
+  },
+
+  "aero": {
+    "drag_cda": 0.62,
+    "downforce_cla": 0.55
+  }
+}

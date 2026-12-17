@@ -1,0 +1,22 @@
+{
+  "settings": {
+    "stick_deadzone": 0.12,
+    "trigger_deadzone": 0.04,
+    "steer_gamma": 1.5,
+    "steer_sensitivity": 1.0,
+    "keyboard_steer_rate": 3.5,
+    "keyboard_return_rate": 6.0,
+    "rumble_strength": 1.0
+  },
+  "actions": {
+    "steer_left":  { "analog": true, "keys": ["A", "Left"],  "joy_axes": [["left_x", -1]] },
+    "steer_right": { "analog": true, "keys": ["D", "Right"], "joy_axes": [["left_x", 1]] },
+    "throttle":    { "analog": true, "keys": ["W", "Up"],    "joy_axes": [["rt", 1]] },
+    "brake":       { "analog": true, "keys": ["S", "Down"],  "joy_axes": [["lt", 1]] },
+    "handbrake":   { "keys": ["Space"],  "joy_buttons": ["a"] },
+    "look_back":   { "keys": ["B"],      "joy_buttons": ["b"] },
+    "camera_next": { "keys": ["C"],      "joy_buttons": ["y"] },
+    "pause":       { "keys": ["Escape"], "joy_buttons": ["start"] },
+    "restart":     { "keys": ["R"],      "joy_buttons": ["back"] }
+  }
+}

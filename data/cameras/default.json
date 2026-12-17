@@ -1,0 +1,21 @@
+{
+  "modes": [
+    {
+      "name": "Chase close", "type": "chase",
+      "distance": 4.6, "height": 1.55, "look_height": 1.0, "look_ahead": 4.0,
+      "stiffness": 6.0, "velocity_bias": 0.35, "speed_pull": 0.18,
+      "fov": 66.0, "fov_kick": 14.0, "speed_ref": 60.0
+    },
+    {
+      "name": "Chase far", "type": "chase",
+      "distance": 7.2, "height": 2.5, "look_height": 1.1, "look_ahead": 6.0,
+      "stiffness": 4.5, "velocity_bias": 0.4, "speed_pull": 0.22,
+      "fov": 62.0, "fov_kick": 12.0, "speed_ref": 60.0
+    },
+    {
+      "name": "Bumper", "type": "fixed",
+      "offset": [0.0, 0.62, -2.05], "offset_back": [0.0, 0.95, 2.3],
+      "fov": 74.0, "fov_kick": 10.0, "speed_ref": 60.0
+    }
+  ]
+}

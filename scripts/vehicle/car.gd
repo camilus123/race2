@@ -1,0 +1,256 @@
+class_name Car
+extends RigidBody3D
+## Arcade car: rigid body on four raycast wheels. Every number comes from a CarDefinition.
+## Car origin sits on the ground under the middle of the car; forward is -Z.
+
+const GRAVITY := 9.81
+const AIR_DENSITY := 1.2
+
+
+class Wheel:
+	var origin: Vector3          # local ray origin = wheel centre at full compression
+	var front := false
+	var node: Node3D             # steers
+	var spinner: Node3D          # spins
+	var grounded := false
+	var length := 0.0            # origin to wheel centre
+	var prev_compression := 0.0
+	var normal_force := 0.0
+	var slip := 0.0
+
+
+var def: CarDefinition
+var controls: CarInput
+var visual: CarVisual
+var wheels: Array[Wheel] = []
+
+var gear := 1
+var rpm := 900.0
+var forward_speed := 0.0
+var steer_angle := 0.0
+var slip_intensity := 0.0
+var impact := 0.0
+var grounded_wheels := 0
+
+var _shift_timer := 0.0
+
+
+func setup(definition: CarDefinition, input: CarInput) -> void:
+	def = definition
+	controls = input
+	mass = def.mass
+	center_of_mass_mode = RigidBody3D.CENTER_OF_MASS_MODE_CUSTOM
+	center_of_mass = def.center_of_mass
+	can_sleep = false
+	continuous_cd = true
+	linear_damp_mode = RigidBody3D.DAMP_MODE_REPLACE
+	linear_damp = 0.0
+	angular_damp_mode = RigidBody3D.DAMP_MODE_REPLACE
+	angular_damp = def.angular_damp
+	var pm := PhysicsMaterial.new()
+	pm.friction = 0.3
+	pm.bounce = 0.05
+	physics_material_override = pm
+
+	var shape := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = def.collision_size
+	shape.shape = box
+	shape.position = def.collision_center
+	add_child(shape)
+
+	visual = CarVisual.new()
+	add_child(visual)
+	visual.build(def)
+
+	for i in 4:
+		var w := Wheel.new()
+		w.front = i < 2
+		var x := -def.half_track if i % 2 == 0 else def.half_track
+		w.origin = Vector3(x, def.mount_height, def.front_z if w.front else def.rear_z)
+		w.length = def.susp_travel
+		w.node = visual.wheel_nodes[i]
+		w.spinner = visual.wheel_spinners[i]
+		wheels.append(w)
+	rpm = def.idle_rpm
+
+
+func reset_to(xf: Transform3D) -> void:
+	global_transform = xf
+	linear_velocity = Vector3.ZERO
+	angular_velocity = Vector3.ZERO
+	gear = 1
+	steer_angle = 0.0
+	_shift_timer = 0.0
+	for w in wheels:
+		w.grounded = false
+		w.prev_compression = 0.0
+	reset_physics_interpolation()
+
+
+func speed_kmh() -> float:
+	return absf(forward_speed) * 3.6
+
+
+func _physics_process(dt: float) -> void:
+	if def == null:
+		return
+	var xf := global_transform
+	var up := xf.basis.y
+	var fwd := -xf.basis.z
+	forward_speed = linear_velocity.dot(fwd)
+
+	# In reverse the brake input drives and the throttle input brakes.
+	var raw_t := controls.throttle
+	var raw_b := controls.brake
+	if gear >= 1 and raw_b > 0.1 and raw_t < 0.1 and forward_speed < 0.5:
+		gear = -1
+	elif gear == -1 and raw_t > 0.1 and forward_speed > -0.5:
+		gear = 1
+	var throttle := raw_t if gear >= 1 else raw_b
+	var brake := raw_b if gear >= 1 else raw_t
+
+	_update_gearbox(dt, throttle)
+	var drive := _drive_force(dt, throttle)
+
+	var max_steer := deg_to_rad(lerpf(def.steer_max_deg, def.steer_min_deg,
+			pow(clampf(absf(forward_speed) / def.steer_speed_ref, 0.0, 1.0), 0.6)))
+	steer_angle = move_toward(steer_angle, controls.steer * max_steer, deg_to_rad(def.steer_rate_deg) * dt)
+
+	var space := get_world_3d().direct_space_state
+	var com_global := xf * center_of_mass
+	grounded_wheels = 0
+	var slip_sum := 0.0
+	for w in wheels:
+		_update_wheel(w, dt, xf, up, com_global, space, drive, brake)
+		if w.grounded:
+			grounded_wheels += 1
+		slip_sum += w.slip
+	slip_intensity = lerpf(slip_intensity, slip_sum * 0.25, 1.0 - exp(-dt * 10.0))
+	impact = maxf(0.0, impact - dt * 4.0)
+
+	# Aerodynamics and yaw stability.
+	var v := linear_velocity
+	var speed := v.length()
+	if speed > 0.1:
+		apply_central_force(-v.normalized() * 0.5 * AIR_DENSITY * def.drag_cda * speed * speed)
+	apply_central_force(-up * 0.5 * AIR_DENSITY * def.downforce_cla * forward_speed * forward_speed)
+	if grounded_wheels >= 2 and def.yaw_damping > 0.0:
+		apply_torque(-up * angular_velocity.dot(up) * def.yaw_damping)
+
+
+func _update_gearbox(dt: float, throttle: float) -> void:
+	if _shift_timer > 0.0:
+		_shift_timer -= dt
+		return
+	if gear < 1 or grounded_wheels < 2:
+		return
+	var wheel_rpm := forward_speed / (TAU * def.wheel_radius) * 60.0
+	var now := wheel_rpm * def.ratio(gear)
+	if now > def.shift_up_rpm and gear < def.gear_ratios.size():
+		gear += 1
+		_shift_timer = def.shift_time
+	elif gear > 1:
+		var lower := wheel_rpm * def.ratio(gear - 1)
+		if now < def.shift_down_rpm or (throttle > 0.8 and lower < def.shift_up_rpm * 0.88):
+			gear -= 1
+			_shift_timer = def.shift_time
+
+
+func _drive_force(dt: float, throttle: float) -> float:
+	var ratio := def.ratio(gear)
+	var wheel_rpm := forward_speed / (TAU * def.wheel_radius) * 60.0
+	var wheel_side := absf(wheel_rpm * ratio)
+	var target := maxf(wheel_side, lerpf(def.idle_rpm, def.launch_rpm, throttle))
+	target = minf(target, def.redline_rpm)
+	rpm = lerpf(rpm, target, 1.0 - exp(-dt * 14.0))
+	if _shift_timer > 0.0 or ratio == 0.0:
+		return 0.0
+	var torque := def.torque_at(rpm) * throttle
+	if wheel_side >= def.redline_rpm:
+		torque = 0.0
+	# Engine braking only while rolling in the gear's direction.
+	var rolling := clampf(forward_speed * signf(ratio) / 3.0, 0.0, 1.0)
+	torque -= def.engine_brake * (rpm / def.redline_rpm) * (1.0 - throttle) * rolling
+	return torque * ratio * def.efficiency / def.wheel_radius
+
+
+func _update_wheel(w: Wheel, dt: float, xf: Transform3D, up: Vector3, com_global: Vector3,
+		space: PhysicsDirectSpaceState3D, drive: float, brake: float) -> void:
+	var r := def.wheel_radius
+	var max_len := def.susp_travel
+	var from := xf * w.origin
+	var query := PhysicsRayQueryParameters3D.create(from, from - up * (max_len + r))
+	query.exclude = [get_rid()]
+	var hit := space.intersect_ray(query)
+
+	var handbrake := controls.handbrake and not w.front
+	var v_long := forward_speed
+	if hit.is_empty():
+		w.grounded = false
+		w.length = move_toward(w.length, max_len, dt * 2.0)
+		w.prev_compression = 0.0
+		w.normal_force = 0.0
+		w.slip = 0.0
+	else:
+		var hit_pos: Vector3 = hit.position
+		var n: Vector3 = hit.normal
+		var dist := from.distance_to(hit_pos)
+		w.length = clampf(dist - r, 0.0, max_len)
+		var comp := max_len - w.length
+		var rate := (comp - w.prev_compression) / dt
+		if not w.grounded:
+			rate = 0.0
+			impact = maxf(impact, comp * 6.0)
+		w.prev_compression = comp
+		w.grounded = true
+		var k := def.spring_front if w.front else def.spring_rear
+		var damper := def.damper_bump if rate > 0.0 else def.damper_rebound
+		var n_force := maxf(0.0, k * comp + damper * rate)
+		if dist < r:
+			n_force += k * 6.0 * (r - dist)   # bump stop
+		w.normal_force = n_force
+		apply_force(up * n_force, hit_pos - xf.origin)
+
+		# Tyre frame on the ground plane.
+		var steer := steer_angle if w.front else 0.0
+		var wf := (xf.basis * Basis(Vector3.UP, -steer)) * Vector3.FORWARD
+		wf = wf - n * wf.dot(n)
+		if wf.length_squared() < 1e-6:
+			return
+		wf = wf.normalized()
+		var ws := wf.cross(n)
+		var vel := linear_velocity + angular_velocity.cross(hit_pos - com_global)
+		v_long = vel.dot(wf)
+		var v_lat := vel.dot(ws)
+		var m_eff := n_force / GRAVITY
+
+		# Longitudinal: drive share plus brakes that can also hold the car still.
+		var share := def.front_drive_share if w.front else 1.0 - def.front_drive_share
+		var fx := drive * share * 0.5
+		var brake_f := brake * def.brake_force * 0.5 * (def.brake_front_bias if w.front else 1.0 - def.brake_front_bias)
+		if handbrake:
+			brake_f += def.handbrake_force * 0.5
+		brake_f += def.rolling_resistance * n_force
+		fx -= clampf(v_long * m_eff / dt, -brake_f, brake_f)
+
+		# Lateral: cancel side slip up to the grip limit, lose some grip when sliding.
+		var mu := def.grip_front if w.front else def.grip_rear
+		if handbrake:
+			mu *= def.handbrake_grip
+		var limit := mu * n_force
+		fx = clampf(fx, -limit, limit)
+		var lat_limit := sqrt(maxf(limit * limit - pow(fx * def.combined_slip, 2.0), 0.0))
+		var fy := -v_lat * m_eff / dt * def.lateral_response
+		w.slip = 0.0
+		if absf(fy) > lat_limit:
+			var slide := clampf((absf(v_lat) - 0.3) / def.slide_falloff_speed, 0.0, 1.0)
+			fy = signf(fy) * lat_limit * lerpf(1.0, def.slide_grip, slide)
+			w.slip = clampf(absf(v_lat) / 4.0, 0.0, 1.0)
+		apply_force(wf * fx + ws * fy, hit_pos + up * def.force_height - xf.origin)
+
+	# Visuals.
+	w.node.position = w.origin - Vector3.UP * w.length
+	w.node.rotation.y = -steer_angle if w.front else 0.0
+	if not handbrake:
+		w.spinner.rotate_x(-v_long / r * dt)

@@ -1,0 +1,7 @@
+.godot/
+.tools/
+build/
+data_raw/
+*.tmp
+*.translation
+export_presets.cfg.bak
