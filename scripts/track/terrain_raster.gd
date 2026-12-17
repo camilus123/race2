@@ -44,3 +44,13 @@ func height_at(wx: float, wz: float) -> float:
 	var tc := fc - c
 	var tr := fr - r
 	return lerpf(lerpf(h(r, c), h(r, c + 1), tc), lerpf(h(r + 1, c), h(r + 1, c + 1), tc), tr)
+
+
+## Lower one sample to at most `y` (used to tuck the ground under the road's edges).
+func lower_to(row: int, col: int, y: float) -> void:
+	if row < 0 or col < 0 or row >= rows or col >= cols:
+		return
+	var k := (row * cols + col) * 2
+	var v := clampi(int(floor((y - offset) / scale)), 0, 65535)
+	if v < bytes.decode_u16(k):
+		bytes.encode_u16(k, v)

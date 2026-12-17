@@ -40,12 +40,16 @@ void fragment() {
 	vec2 uv_big = m / 17.0 + vec2(0.4, 0.2);
 
 	// Asphalt: fine texture plus slow patches, darker wheel tracks in each lane.
-	vec3 asphalt = texture(asphalt_d, uv).rgb * (0.7 + 0.6 * texture(asphalt_d, uv_big).g);
+	// Two copies of the texture at different angles and sizes, swapped in irregular patches, so the
+	// same crack never lines up down the road.
+	vec2 uv2 = mat2(vec2(0.819, 0.574), vec2(-0.574, 0.819)) * m / 4.3 + vec2(0.63, 0.21);
+	float pick = smoothstep(0.42, 0.58, fbm(m * vec2(0.23, 0.11) + 3.1));
+	vec3 asphalt = mix(texture(asphalt_d, uv).rgb, texture(asphalt_d, uv2).rgb, pick) * (0.7 + 0.6 * texture(asphalt_d, uv_big).g);
 	asphalt *= 0.62 + 0.3 * noise(m * vec2(0.9, 0.05));
 	float lane = abs(abs(across - road_width * 0.5) - road_width * 0.25);
 	float tracks = 1.0 - smoothstep(0.25, 0.75, abs(lane - 0.75));
 	asphalt *= 1.0 - 0.14 * tracks;
-	float rough = texture(asphalt_r, uv).g;
+	float rough = mix(texture(asphalt_r, uv).g, texture(asphalt_r, uv2).g, pick);
 
 	vec3 gravel = texture(gravel_d, m / 2.2).rgb * vec3(0.62, 0.57, 0.5);
 	// The verge beyond the shoulder takes the grass of the terrain next to it.
@@ -79,7 +83,7 @@ void fragment() {
 	float on_road = smoothstep(-0.02, 0.02, UV.x) * (1.0 - smoothstep(0.98, 1.02, UV.x));
 	c = mix(gravel, c, on_road);
 	ALBEDO = c;
-	vec3 nm = mix(texture(gravel_n, m / 2.2).rgb, texture(asphalt_n, uv).rgb, on_road);
+	vec3 nm = mix(texture(gravel_n, m / 2.2).rgb, mix(texture(asphalt_n, uv).rgb, texture(asphalt_n, uv2).rgb, pick), on_road);
 	NORMAL_MAP = mix(nm, vec3(0.5, 0.5, 1.0), verge * (1.0 - on_road));
 	NORMAL_MAP_DEPTH = 0.8;
 	ROUGHNESS = mix(mix(0.95, 0.92, verge), mix(0.6, 0.9, rough), on_road);

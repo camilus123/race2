@@ -88,3 +88,12 @@
 - No more bright jagged outline where land or rails are seen against the sea.
 - The road verge uses the same grass as the terrain over its outer part, so the terrain no longer shows as brown teeth along its edge.
 - Course tracking finds the road again after reversing, turning round or driving back from off road. Rejoining more than 150 m ahead of the furthest point reached still counts as off course.
+
+## m4.3 (2026-12-17): feedback fixes
+
+- The ground is now tucked under the road's shoulders and verges when the track loads, and hillsides are cut back into banks, so the zigzag edge beside the road is gone and rails no longer sink into the ground.
+- Guard rails rebuilt as galvanised W-beams on steel posts with spacer blocks and flared ends.
+- Asphalt uses two rotated copies of its texture mixed in irregular patches, so cracks no longer repeat down the road.
+- Bridges have concrete safety barriers with solid collision, and textured concrete decks and piers.
+- Houses have a concrete base, roof with eaves, framed windows, door, chimney, wall and roof colour variety, and sometimes a garage wing.
+- Fixed the console error `Cannot call method 'lock' on a null value` when the world was closed while terrain was still loading.

@@ -13,6 +13,7 @@ var _chunks: Dictionary = {}    # Vector2i -> Node3D
 var _pending: Dictionary = {}   # Vector2i -> true
 var _results: Array = []
 var _mutex := Mutex.new()
+var _tasks: Array[int] = []
 var _indices := PackedInt32Array()
 var _focus := Vector3.ZERO
 var _size := 256.0
@@ -68,7 +69,7 @@ func _process(_dt: float) -> void:
 		elif _pending.size() < 6 and started < 2:
 			_pending[key] = true
 			started += 1
-			WorkerThreadPool.add_task(_thread_build.bind(key))
+			_tasks.append(WorkerThreadPool.add_task(_thread_build.bind(key)))
 	_mutex.lock()
 	var done := _results
 	_results = []
@@ -76,12 +77,23 @@ func _process(_dt: float) -> void:
 	for data: Dictionary in done:
 		_pending.erase(data["key"])
 		_finish(data)
+	if _pending.is_empty() and not _tasks.is_empty():
+		for id in _tasks:
+			WorkerThreadPool.wait_for_task_completion(id)
+		_tasks.clear()
 	# Unload chunks well outside the radius.
 	var limit := load_radius + _size * 2.0
 	for key: Vector2i in _chunks.keys():
 		if _center(key).distance_to(Vector2(_focus.x, _focus.z)) > limit:
 			_chunks[key].queue_free()
 			_chunks.erase(key)
+
+
+func _exit_tree() -> void:
+	# A build still running on a worker thread must finish before this node is freed.
+	for id in _tasks:
+		WorkerThreadPool.wait_for_task_completion(id)
+	_tasks.clear()
 
 
 func _center(key: Vector2i) -> Vector2:

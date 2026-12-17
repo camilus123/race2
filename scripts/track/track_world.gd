@@ -14,6 +14,13 @@ var synchronous := false
 
 var _far_data: Dictionary = {}
 var _far_mutex := Mutex.new()
+var _far_task := -1
+
+
+func _exit_tree() -> void:
+	if _far_task >= 0:
+		WorkerThreadPool.wait_for_task_completion(_far_task)
+		_far_task = -1
 var _far_material: ShaderMaterial
 
 
@@ -24,6 +31,7 @@ func setup(track_id: String, sync := false) -> bool:
 		return false
 	sky = SkyEnv.new(0.00012, 650.0)
 	add_child(sky)
+	RoadBuilder.fit_terrain(track)
 	add_child(RoadBuilder.build(track))
 
 	var shader: Shader = load("res://shaders/terrain.gdshader")
@@ -52,7 +60,7 @@ func setup(track_id: String, sync := false) -> bool:
 	streamer.prime(spawn_transform().origin)
 
 	if not sync:   # the far backdrop has no collision, so tests skip it
-		WorkerThreadPool.add_task(_build_far)
+		_far_task = WorkerThreadPool.add_task(_build_far)
 
 	var plane := PlaneMesh.new()
 	plane.size = Vector2(90000, 90000)

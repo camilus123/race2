@@ -26,5 +26,6 @@ Textures in `data/textures/` are from Poly Haven, <https://polyhaven.com>, all C
 - `coast_sand_01` (Coast Sand 01)
 - `asphalt_02` (Asphalt 02)
 - `gravel_floor_02` (Gravel Floor 02)
+- `concrete_wall_008` (Concrete Wall 008)
 
 All models (car, plants, rocks, rails, houses, bridges) and all shaders are generated in code. No third-party audio is included yet.
