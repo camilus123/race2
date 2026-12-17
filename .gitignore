@@ -5,3 +5,4 @@ data_raw/
 *.tmp
 *.translation
 export_presets.cfg.bak
+screenshots/

@@ -25,3 +25,9 @@
 - Back-to-road reset, track progress in the HUD, --track and --at options.
 - Automatic driver test that runs the full track.
 
+
+## m2.1 (2026-12-17)
+
+- The game pauses when its window loses focus.
+- F12 saves a screenshot to the screenshots folder.
+

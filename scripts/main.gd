@@ -21,6 +21,7 @@ var _info: Label
 var _speed: Label
 var _pause_panel: Label
 var _road_index := -1
+var _testing := false
 
 
 func _ready() -> void:
@@ -80,17 +81,36 @@ func _ready() -> void:
 	elif args.has("drive-test"):
 		_add_test("res://tests/track_autotest.gd")
 	elif args.has("screenshot"):
+		_testing = true
 		_screenshot(args["screenshot"])
 
 
+func _notification(what: int) -> void:
+	# Pause when the window loses focus (alt-tab, screenshot tool, etc.). Tests keep running.
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and _pause_panel != null and not _testing and not get_tree().paused:
+		_set_paused(true)
+
+
+func _save_screenshot() -> void:
+	var dir := ProjectSettings.globalize_path("res://screenshots") if OS.has_feature("editor") \
+			else OS.get_executable_path().get_base_dir().path_join("screenshots")
+	DirAccess.make_dir_recursive_absolute(dir)
+	var path := dir.path_join("race2_%s.png" % Time.get_datetime_string_from_system().replace(":", "-"))
+	get_viewport().get_texture().get_image().save_png(path)
+	print("Screenshot saved: ", path)
+
+
 func _add_test(path: String) -> void:
+	_testing = true
 	var t: Node = load(path).new()
 	t.main = self
 	add_child(t)
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event.is_action_pressed("pause"):
+	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_F12:
+		_save_screenshot()
+	elif event.is_action_pressed("pause"):
 		_set_paused(not get_tree().paused)
 	elif event.is_action_pressed("restart"):
 		_set_paused(false)
@@ -123,7 +143,7 @@ func _process(_dt: float) -> void:
 	_info.text = "%s   |   %s   |   camera: %s   |   %d fps\n%s" % [
 		where, car.def.display_name, camera.mode_name(), Engine.get_frames_per_second(),
 		"Pad: stick steer, RT throttle, LT brake/reverse, A handbrake, B look back, Y camera, X back to road, Start pause, Back restart\n"
-		+ "Keys: W/S/A/D, Space handbrake, B look back, C camera, T back to road, R restart, Esc pause, F11 window"]
+		+ "Keys: W/S/A/D, Space handbrake, B look back, C camera, T back to road, R restart, Esc pause, F11 window, F12 screenshot"]
 
 
 func _set_paused(p: bool) -> void:
