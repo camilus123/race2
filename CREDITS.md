@@ -18,4 +18,13 @@ Track "Cormorant Coast" (`data/tracks/cormorant_coast/`) is derived from:
 
 The road has been widened, smoothed and banked for play, and the track name is fictional.
 
-All models, materials, shaders and textures so far are generated in code. No third-party art or audio is included yet.
+Textures in `data/textures/` are from Poly Haven, <https://polyhaven.com>, all CC0 1.0 (public domain):
+
+- `sparse_grass` (Sparse Grass)
+- `aerial_grass_rock` (Aerial Grass Rock)
+- `rock_face_03` (Rock Face 03)
+- `coast_sand_01` (Coast Sand 01)
+- `asphalt_02` (Asphalt 02)
+- `gravel_floor_02` (Gravel Floor 02)
+
+All models (car, plants, rocks, rails, houses, bridges) and all shaders are generated in code. No third-party audio is included yet.

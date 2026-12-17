@@ -8,6 +8,8 @@ var track: TrackData
 var streamer: TerrainStreamer
 var sea: MeshInstance3D
 var focus: Node3D
+var sky: SkyEnv
+var scatter: Scatter
 var synchronous := false
 
 var _far_data: Dictionary = {}
@@ -20,7 +22,8 @@ func setup(track_id: String, sync := false) -> bool:
 	track = TrackData.load_track(track_id)
 	if track == null:
 		return false
-	add_child(SkyEnv.new(0.00012, 650.0))
+	sky = SkyEnv.new(0.00012, 650.0)
+	add_child(sky)
 	add_child(RoadBuilder.build(track))
 
 	var shader: Shader = load("res://shaders/terrain.gdshader")
@@ -32,8 +35,17 @@ func setup(track_id: String, sync := false) -> bool:
 	_far_material.shader = shader
 	_far_material.set_shader_parameter("swap_radius", SWAP_RADIUS)
 	_far_material.set_shader_parameter("is_far", true)
+	for m: ShaderMaterial in [near_mat, _far_material]:
+		m.set_shader_parameter("sea_level", float(track.info.get("sea_level", 0.0)))
+		Tex.bind(m, {"grass_d": "sparse_grass_diff", "grass_n": "sparse_grass_nor", "macro_d": "aerial_grass_rock_diff",
+			"rock_d": "rock_face_03_diff", "rock_n": "rock_face_03_nor", "sand_d": "coast_sand_01_diff", "sand_n": "coast_sand_01_nor"})
 
+	scatter = Scatter.new()
+	scatter.setup(track)
+	add_child(Roadside.build_rails(track))
+	add_child(Roadside.build_houses(track, scatter))
 	streamer = TerrainStreamer.new()
+	streamer.scatter = scatter
 	streamer.synchronous = sync
 	add_child(streamer)
 	streamer.setup(track.near, near_mat, SWAP_RADIUS + 60.0)
@@ -49,6 +61,7 @@ func setup(track_id: String, sync := false) -> bool:
 	sea = MeshInstance3D.new()
 	sea.mesh = plane
 	sea.material_override = sea_mat
+	sea_mat.set_shader_parameter("noise_tex", sky.noise_texture)
 	sea.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	sea.position.y = track.info.get("sea_level", 0.0)
 	add_child(sea)
@@ -59,6 +72,23 @@ func setup(track_id: String, sync := false) -> bool:
 		_gate(d, Color(0.95, 0.75, 0.1))
 	_end_wall()
 	return true
+
+
+## Quality preset 0..3 (low, medium, high, ultra). Vegetation density applies to newly loaded terrain.
+func apply_quality(q: int) -> void:
+	q = clampi(q, 0, 3)
+	var env := sky.environment
+	env.ssao_enabled = q >= 1
+	env.ssil_enabled = q >= 3
+	env.glow_enabled = q >= 1
+	sky.sun.directional_shadow_max_distance = [220.0, 400.0, 650.0, 800.0][q]
+	sky.sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS if q == 0 else DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+	RenderingServer.directional_shadow_atlas_set_size([2048, 4096, 8192, 8192][q], true)
+	RenderingServer.directional_soft_shadow_filter_set_quality([RenderingServer.SHADOW_QUALITY_SOFT_LOW, RenderingServer.SHADOW_QUALITY_SOFT_LOW,
+		RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM, RenderingServer.SHADOW_QUALITY_SOFT_HIGH][q])
+	get_viewport().msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_2X, Viewport.MSAA_4X][q]
+	scatter.density = [0.35, 0.65, 1.0, 1.4][q]
+	scatter.shadows = q >= 2
 
 
 func spawn_transform() -> Transform3D:

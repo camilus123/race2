@@ -18,6 +18,10 @@ const DEFAULTS := {
 	"stick_deadzone": 0.12,
 	"steer_sensitivity": 1.0,
 	"rumble_strength": 1.0,
+	"start_time": 17.5,
+	"time_flow": 1,
+	"quality": 2,
+	"motion_blur": true,
 }
 
 var settings: Dictionary = DEFAULTS.duplicate()

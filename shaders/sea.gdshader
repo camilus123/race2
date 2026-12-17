@@ -1,23 +1,20 @@
 shader_type spatial;
-// Simple animated sea. Replaced by a proper water shader in the graphics milestone.
+render_mode depth_draw_always;
+// Sea: layered moving ripples, clear turquoise shallows that deepen to blue, foam at the shore.
+
+uniform sampler2D depth_tex : hint_depth_texture, filter_linear, repeat_disable;
+uniform sampler2D screen_tex : hint_screen_texture, filter_linear_mipmap, repeat_disable;
+uniform sampler2D noise_tex : filter_linear_mipmap_anisotropic, repeat_enable;
+uniform vec3 deep_color : source_color = vec3(0.010, 0.085, 0.14);
+uniform vec3 shallow_color : source_color = vec3(0.05, 0.36, 0.38);
 
 varying vec3 wpos;
 
-float hash(vec2 p) {
-	return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
-}
-
-float noise(vec2 p) {
-	vec2 i = floor(p);
-	vec2 f = fract(p);
-	f = f * f * (3.0 - 2.0 * f);
-	return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
-}
-
-float waves(vec2 p) {
-	return noise(p * 0.05 + vec2(TIME * 0.05, TIME * 0.03)) * 0.6
-		+ noise(p * 0.21 - vec2(TIME * 0.11, TIME * 0.07)) * 0.3
-		+ noise(p * 0.9 + vec2(TIME * 0.3, 0.0)) * 0.1;
+float wave(vec2 p) {
+	float t = TIME;
+	return texture(noise_tex, p * 0.0031 + vec2(t * 0.004, t * 0.0025)).r * 0.55
+		+ texture(noise_tex, p * 0.012 - vec2(t * 0.009, t * 0.005)).r * 0.30
+		+ texture(noise_tex, p * 0.047 + vec2(t * 0.021, -t * 0.013)).r * 0.15;
 }
 
 void vertex() {
@@ -26,13 +23,34 @@ void vertex() {
 
 void fragment() {
 	vec2 p = wpos.xz;
-	float e = 0.6;
-	float h0 = waves(p);
-	vec3 n = normalize(vec3((h0 - waves(p + vec2(e, 0.0))) * 0.9, 1.0, (h0 - waves(p + vec2(0.0, e))) * 0.9));
+	float dist = length(wpos - CAMERA_POSITION_WORLD);
+	float e = 0.7;
+	float h0 = wave(p);
+	float flat_far = 1.0 - smoothstep(300.0, 2500.0, dist) * 0.75;   // calmer towards the horizon
+	vec3 n = normalize(vec3((h0 - wave(p + vec2(e, 0.0))) * 5.0 * flat_far, 1.0, (h0 - wave(p + vec2(0.0, e))) * 5.0 * flat_far));
 	NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
-	float fres = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 4.0);
-	ALBEDO = mix(vec3(0.02, 0.16, 0.24), vec3(0.03, 0.30, 0.36), h0) * (1.0 - fres * 0.5);
-	ROUGHNESS = 0.32;
+
+	// Water depth along the view ray, from the scene depth behind the surface.
+	float depth = texture(depth_tex, SCREEN_UV).r;
+	vec4 view = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, depth, 1.0);
+	float scene_z = -view.z / view.w;
+	float water = max(scene_z + VERTEX.z, 0.0);
+
+	float shallow = exp(-water * 0.22);
+	vec3 col = mix(deep_color, shallow_color, shallow * 0.9 + h0 * 0.12);
+	// See the bottom through very shallow water.
+	vec3 behind = texture(screen_tex, SCREEN_UV + n.xz * 0.02 * clamp(water, 0.0, 1.0)).rgb;
+	col = mix(col, behind * vec3(0.75, 0.95, 0.9), exp(-water * 1.3) * 0.85);
+
+	// Foam where the water meets the land, breaking up with the ripples.
+	float foam_n = texture(noise_tex, p * 0.09 + vec2(TIME * 0.02, 0.0)).r;
+	float surge = 0.5 + 0.5 * sin(TIME * 0.7 + h0 * 9.0);
+	float foam = smoothstep(1.6 + surge * 1.2, 0.15, water) * smoothstep(0.35, 0.62, foam_n + 0.25 * (1.0 - smoothstep(0.0, 0.6, water)));
+	foam += smoothstep(0.80, 0.90, h0) * 0.25 * flat_far;   // a few whitecaps
+	col = mix(col, vec3(0.92, 0.95, 0.95), clamp(foam, 0.0, 1.0) * 0.9);
+
+	ALBEDO = col;
+	ROUGHNESS = mix(0.07, 0.6, clamp(foam, 0.0, 1.0));
 	METALLIC = 0.0;
-	SPECULAR = 0.45;
+	SPECULAR = 0.6;
 }

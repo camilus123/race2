@@ -16,6 +16,8 @@ static func build(track: TrackData) -> Node3D:
 	var road_mat := ShaderMaterial.new()
 	road_mat.shader = load("res://shaders/road.gdshader")
 	road_mat.set_shader_parameter("road_width", track.road_width)
+	Tex.bind(road_mat, {"asphalt_d": "asphalt_02_diff", "asphalt_n": "asphalt_02_nor", "asphalt_r": "asphalt_02_rough",
+		"gravel_d": "gravel_floor_02_diff", "gravel_n": "gravel_floor_02_nor", "grass_d": "sparse_grass_diff"})
 	var wall_mat := StandardMaterial3D.new()
 	wall_mat.albedo_color = Color(0.62, 0.6, 0.56)
 	wall_mat.roughness = 0.9
@@ -75,6 +77,7 @@ static func build(track: TrackData) -> Node3D:
 						wall_count += 1
 			prev = row
 		st.generate_normals()
+		st.generate_tangents()
 		var mesh := st.commit()
 		mesh.surface_set_material(0, road_mat)
 		if wall_count > 0:

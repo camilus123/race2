@@ -7,6 +7,8 @@ extends Node3D
 ##   --autotest         scripted physics checks on the test plane, then exit
 ##   --drive-test       an automatic driver completes a full time trial, then exit
 ##   --rejoin-test      checks the car can drive back onto the road, then exit
+##   --bench=<seconds>  with --drive-test in a window: print frame rates, then exit
+##   --quality=<0-3>    force a quality preset, --time=<hours> force a fixed time of day
 ##   --ghost-test       checks the ghost appears after "Try again", then exit
 ##   --screenshot=<png> save a frame after 3 s and exit (add --menu=<screen> to capture a menu)
 
@@ -14,6 +16,7 @@ enum Mode { MENU, RACE, FREE }
 
 const CAR_ID := "saloon_t4"
 const DEFAULT_TRACK := "cormorant_coast"
+const TIME_FLOWS := [0.0, 10.0, 30.0, 60.0]   # game seconds per real second
 
 var world: Node3D
 var level: Node3D          # TestPlane or TrackWorld
@@ -26,6 +29,7 @@ var race: RaceSession
 var ghost: GhostCar
 var hud: Hud
 var menu: GameMenu
+var blur: ColorRect
 var mode := Mode.FREE
 
 var _testing := false
@@ -33,6 +37,7 @@ var _orbit := 0.6
 var _result_rank := 0
 var _result_saved := false
 var _mouse_idle := 99.0
+var _fixed_time := -1.0
 
 
 func _ready() -> void:
@@ -45,7 +50,7 @@ func _ready() -> void:
 	if args.has("autotest"):
 		track_id = "test"
 	_testing = args.has("autotest") or args.has("drive-test") or args.has("rejoin-test") or args.has("ghost-test") or args.has("screenshot")
-	var sync_world := args.has("drive-test") or args.has("rejoin-test") or args.has("ghost-test")
+	var sync_world := (args.has("drive-test") or args.has("rejoin-test") or args.has("ghost-test")) and not args.has("bench")
 	if _testing:
 		Save.use_test_dir()
 
@@ -102,6 +107,17 @@ func _ready() -> void:
 	world.add_child(ghost)
 	ghost.setup(car.def)
 
+	var blur_layer := CanvasLayer.new()
+	blur_layer.layer = 0
+	add_child(blur_layer)
+	blur = ColorRect.new()
+	blur.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	blur.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	blur.material = ShaderMaterial.new()
+	(blur.material as ShaderMaterial).shader = load("res://shaders/speed_blur.gdshader")
+	blur.visible = false
+	blur_layer.add_child(blur)
+
 	var hud_layer := CanvasLayer.new()
 	add_child(hud_layer)
 	hud = Hud.new()
@@ -120,6 +136,12 @@ func _ready() -> void:
 	if track_world != null:
 		menu.set_context(track_world.track.id, CAR_ID, track_world.track.display_name, car.def.display_name)
 	Save.apply_settings()
+	Save.settings_changed.connect(_apply_world_settings)
+	_fixed_time = float(args.get("time", -1.0))
+	if args.has("quality"):
+		Save.settings["quality"] = int(args["quality"])
+	_apply_world_settings()
+	_reset_clock()
 
 	var free := track_world == null or args.has("free") or args.has("at") or args.has("autotest") or args.has("rejoin-test")
 	if args.has("drive-test"):
@@ -138,11 +160,34 @@ func _ready() -> void:
 		_to_menu()
 		if args.has("menu"):
 			_demo_menu(args["menu"])
+	if args.has("bench"):
+		var bench: Node = load("res://tests/bench.gd").new()
+		bench.seconds = maxf(float(args["bench"]), 5.0)
+		add_child(bench)
+		Save.settings["vsync"] = false
+		Save.settings["max_fps"] = 0
+		Save.apply_settings()
 	if args.has("screenshot"):
 		_screenshot(args["screenshot"], mode == Mode.FREE)
 
 
 # ---------------------------------------------------------------- flow
+## Puts the world clock back to the chosen start time; it runs only while driving.
+func _reset_clock() -> void:
+	if track_world == null:
+		return
+	var sky := track_world.sky
+	sky.set_time(_fixed_time if _fixed_time >= 0.0 else float(Save.settings["start_time"]))
+	var flow: float = TIME_FLOWS[clampi(int(Save.settings["time_flow"]), 0, TIME_FLOWS.size() - 1)]
+	sky.time_speed = 0.0 if mode == Mode.MENU or _fixed_time >= 0.0 else flow / 3600.0
+
+
+func _apply_world_settings() -> void:
+	if track_world != null:
+		track_world.apply_quality(int(Save.settings["quality"]))
+	if mode == Mode.MENU or menu.current == "":
+		_reset_clock()
+
 func _enter_free() -> void:
 	mode = Mode.FREE
 	controls.locked = false
@@ -150,6 +195,7 @@ func _enter_free() -> void:
 	hud.show_help = true
 	hud.race = null
 	hud.track = null if track_world == null else track_world.track
+	_reset_clock()
 	camera.make_current()
 	menu.show_screen("")
 
@@ -165,6 +211,7 @@ func _to_menu() -> void:
 	hud.visible = false
 	menu_camera.make_current()
 	menu.show_screen("main")
+	_reset_clock()
 
 
 func start_race() -> void:
@@ -190,6 +237,7 @@ func start_race() -> void:
 	menu.show_screen("")
 	_result_rank = 0
 	_result_saved = true
+	_reset_clock()
 
 
 func _restart() -> void:
@@ -299,6 +347,16 @@ func _unhandled_input(event: InputEvent) -> void:
 func _process(dt: float) -> void:
 	camera.look_back = Input.is_action_pressed("look_back") and mode != Mode.MENU and menu.current == ""
 	hud.camera_name = camera.mode_name()
+	if track_world != null:
+		car.visual.set_lights(track_world.sky.sun_elevation < 5.0)
+	car.visual.set_braking(controls.brake > 0.1 and not controls.locked and mode != Mode.MENU)
+	# Speed blur: off below about 90 km/h, full at about 230 km/h.
+	var blur_amount := 0.0
+	if Save.settings["motion_blur"] and mode != Mode.MENU and menu.current == "":
+		blur_amount = clampf((absf(car.forward_speed) - 25.0) / 40.0, 0.0, 1.0) * 0.055
+	blur.visible = blur_amount > 0.001
+	if blur.visible:
+		(blur.material as ShaderMaterial).set_shader_parameter("strength", blur_amount)
 	_mouse_idle += dt
 	var want_mouse := Input.MOUSE_MODE_VISIBLE if (menu.current != "" and _mouse_idle < 2.5) or _testing else Input.MOUSE_MODE_HIDDEN
 	if Input.mouse_mode != want_mouse:

@@ -7,6 +7,7 @@ var raster: TerrainRaster
 var material: Material
 var load_radius := 1000.0
 var synchronous := false   # build on the main thread (tests, first frame)
+var scatter: Scatter
 
 var _chunks: Dictionary = {}    # Vector2i -> Node3D
 var _pending: Dictionary = {}   # Vector2i -> true
@@ -133,7 +134,10 @@ func _build(key: Vector2i) -> Dictionary:
 			heights[k] = h
 			normals[k] = Vector3(raster.h(r, c - 1) - raster.h(r, c + 1), 2.0 * res, raster.h(r - 1, c) - raster.h(r + 1, c)).normalized()
 			k += 1
-	return {"key": key, "verts": verts, "normals": normals, "heights": heights}
+	var out := {"key": key, "verts": verts, "normals": normals, "heights": heights}
+	if scatter != null:
+		out["scatter"] = scatter.build_chunk(key, Vector3(raster.x + key.x * _size, 0.0, raster.z + key.y * _size), _size)
+	return out
 
 
 func _finish(data: Dictionary) -> void:
@@ -165,4 +169,6 @@ func _finish(data: Dictionary) -> void:
 	cs.scale = Vector3(raster.res, 1.0, raster.res)
 	body.add_child(cs)
 	add_child(body)
+	if scatter != null and data.has("scatter"):
+		scatter.finish_chunk(body, data["scatter"], _size)
 	_chunks[key] = body

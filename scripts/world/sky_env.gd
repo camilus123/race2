@@ -1,17 +1,40 @@
 class_name SkyEnv
 extends Node3D
-## Sun, sky and post effects shared by every world. Fixed golden hour for now;
-## dynamic time of day arrives with the graphics milestone.
+## Sun, sky, fog and post effects shared by every world, driven by a clock.
+## `time_hours` is the local time of day; `time_speed` is game hours per real second.
+
+const LATITUDE := 36.3        # degrees north
+const DECLINATION := 10.0     # degrees, late summer
+const SOLAR_NOON := 13.0      # clock time of the highest sun
+
+# Keyed by the height of the sun in degrees.
+const ZENITH := [[-12.0, Color(0.012, 0.02, 0.05)], [-5.0, Color(0.02, 0.035, 0.11)], [0.0, Color(0.09, 0.16, 0.38)],
+	[8.0, Color(0.13, 0.27, 0.58)], [40.0, Color(0.12, 0.30, 0.70)]]
+const HORIZON := [[-12.0, Color(0.03, 0.04, 0.075)], [-5.0, Color(0.20, 0.13, 0.17)], [0.0, Color(0.90, 0.52, 0.32)],
+	[6.0, Color(0.90, 0.66, 0.44)], [18.0, Color(0.66, 0.72, 0.80)], [40.0, Color(0.50, 0.66, 0.86)]]
+const SUN_COLOR := [[-2.0, Color(1.0, 0.30, 0.10)], [2.0, Color(1.0, 0.60, 0.36)], [8.0, Color(1.0, 0.74, 0.50)],
+	[20.0, Color(1.0, 0.90, 0.78)], [45.0, Color(1.0, 0.96, 0.90)]]
+const SUN_ENERGY := [[-1.5, 0.0], [1.0, 0.7], [6.0, 1.5], [20.0, 2.1], [45.0, 2.4]]
+const CLOUD_LIT := [[-10.0, Color(0.03, 0.035, 0.05)], [-3.0, Color(0.45, 0.22, 0.22)], [2.0, Color(1.0, 0.62, 0.40)],
+	[10.0, Color(1.0, 0.88, 0.76)], [30.0, Color(1.0, 1.0, 1.0)]]
+const CLOUD_DARK := [[-10.0, Color(0.012, 0.014, 0.022)], [-3.0, Color(0.10, 0.09, 0.14)], [2.0, Color(0.32, 0.26, 0.32)],
+	[10.0, Color(0.46, 0.46, 0.52)], [30.0, Color(0.56, 0.60, 0.68)]]
 
 var sun: DirectionalLight3D
 var environment: Environment
+var sky_material: ShaderMaterial
+var noise_texture: NoiseTexture2D
+var time_hours := 17.5
+var time_speed := 0.0
+var sun_elevation := 30.0     # degrees, read by headlights and the HUD
+var base_fog := 0.0006
+
+var _cloud_offset := Vector2.ZERO
 
 
 func _init(fog_density := 0.0006, shadow_distance := 300.0) -> void:
+	base_fog = fog_density
 	sun = DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-37, 105, 0)   # low sun over the ocean (west)
-	sun.light_color = Color(1.0, 0.86, 0.68)
-	sun.light_energy = 1.6
 	sun.shadow_enabled = true
 	sun.directional_shadow_max_distance = shadow_distance
 	sun.directional_shadow_blend_splits = true
@@ -21,25 +44,109 @@ func _init(fog_density := 0.0006, shadow_distance := 300.0) -> void:
 	sun.shadow_bias = 0.06
 	add_child(sun)
 
-	var sky_mat := ProceduralSkyMaterial.new()
-	sky_mat.sky_top_color = Color(0.20, 0.36, 0.62)
-	sky_mat.sky_horizon_color = Color(0.86, 0.68, 0.52)
-	sky_mat.ground_horizon_color = Color(0.86, 0.68, 0.52)
-	sky_mat.ground_bottom_color = Color(0.12, 0.12, 0.13)
-	sky_mat.sun_angle_max = 8.0
+	sky_material = ShaderMaterial.new()
+	sky_material.shader = load("res://shaders/sky.gdshader")
+	var noise := FastNoiseLite.new()
+	noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	noise.fractal_octaves = 5
+	noise.frequency = 0.008
+	var tex := NoiseTexture2D.new()
+	tex.width = 512
+	tex.height = 512
+	tex.seamless = true
+	tex.generate_mipmaps = true
+	tex.noise = noise
+	sky_material.set_shader_parameter("noise_tex", tex)
+	noise_texture = tex
 	var sky := Sky.new()
-	sky.sky_material = sky_mat
+	sky.sky_material = sky_material
+	sky.process_mode = Sky.PROCESS_MODE_REALTIME
+	sky.radiance_size = Sky.RADIANCE_SIZE_256
+
 	environment = Environment.new()
 	environment.background_mode = Environment.BG_SKY
 	environment.sky = sky
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	environment.ambient_light_sky_contribution = 1.0
 	environment.tonemap_mode = Environment.TONE_MAPPER_ACES
+	environment.tonemap_white = 6.0
 	environment.ssao_enabled = true
+	environment.ssao_radius = 1.2
+	environment.ssao_intensity = 1.6
 	environment.glow_enabled = true
+	environment.glow_intensity = 0.5
+	environment.glow_bloom = 0.04
 	environment.fog_enabled = true
-	environment.fog_light_color = Color(0.86, 0.72, 0.6)
 	environment.fog_density = fog_density
 	environment.fog_sky_affect = 0.0
+	environment.fog_aerial_perspective = 0.35
 	var we := WorldEnvironment.new()
 	we.environment = environment
 	add_child(we)
+	set_time(time_hours)
+
+
+func set_time(hours: float) -> void:
+	time_hours = fposmod(hours, 24.0)
+	_apply()
+
+
+func clock_text() -> String:
+	return "%02d:%02d" % [int(time_hours), int(fposmod(time_hours, 1.0) * 60.0)]
+
+
+func _process(dt: float) -> void:
+	_cloud_offset += Vector2(0.0011, 0.0004) * dt
+	if time_speed != 0.0:
+		time_hours = fposmod(time_hours + time_speed * dt, 24.0)
+	_apply()
+
+
+func _apply() -> void:
+	var lat := deg_to_rad(LATITUDE)
+	var dec := deg_to_rad(DECLINATION)
+	var h := deg_to_rad((time_hours - SOLAR_NOON) * 15.0)
+	var up := sin(lat) * sin(dec) + cos(lat) * cos(dec) * cos(h)
+	var east := -cos(dec) * sin(h)
+	var north := cos(lat) * sin(dec) - sin(lat) * cos(dec) * cos(h)
+	var to_sun := Vector3(east, up, -north).normalized()   # +X east, -Z north
+	sun_elevation = rad_to_deg(asin(clampf(up, -1.0, 1.0)))
+	var e := sun_elevation
+
+	var sun_e: float = _ramp(SUN_ENERGY, e)
+	var night := smoothstep(-3.0, -8.0, e)
+	if sun_e > 0.001:
+		sun.basis = Basis.looking_at(-to_sun, Vector3.UP)
+		sun.light_color = _ramp(SUN_COLOR, e)
+		sun.light_energy = sun_e
+	else:
+		# Moonlight from a fixed high angle once the sun is gone.
+		sun.basis = Basis.looking_at(-Vector3(0.35, 0.8, 0.45).normalized(), Vector3.UP)
+		sun.light_color = Color(0.55, 0.66, 1.0)
+		sun.light_energy = 0.5 * night
+	var zenith: Color = _ramp(ZENITH, e)
+	var horizon: Color = _ramp(HORIZON, e)
+	sky_material.set_shader_parameter("zenith_color", zenith)
+	sky_material.set_shader_parameter("horizon_color", horizon)
+	sky_material.set_shader_parameter("sun_dir", to_sun)
+	sky_material.set_shader_parameter("sun_color", _ramp(SUN_COLOR, e))
+	sky_material.set_shader_parameter("sun_power", clampf(sun_e + smoothstep(-6.0, 0.0, e) * 0.5, 0.0, 2.0) * 0.5)
+	sky_material.set_shader_parameter("cloud_lit", _ramp(CLOUD_LIT, e))
+	sky_material.set_shader_parameter("cloud_dark", _ramp(CLOUD_DARK, e))
+	sky_material.set_shader_parameter("cloud_offset", _cloud_offset)
+	sky_material.set_shader_parameter("stars", night)
+	environment.fog_light_color = horizon.lerp(zenith, 0.25)
+	environment.fog_density = base_fog * lerpf(1.0, 1.6, smoothstep(12.0, 0.0, e))
+	environment.ambient_light_energy = lerpf(1.0, 5.0, night)
+	environment.background_energy_multiplier = 1.0
+
+
+## Piecewise-linear lookup in a list of [key, value] pairs sorted by key.
+static func _ramp(keys: Array, x: float) -> Variant:
+	if x <= float(keys[0][0]):
+		return keys[0][1]
+	for i in range(1, keys.size()):
+		if x <= float(keys[i][0]):
+			var t := (x - float(keys[i - 1][0])) / (float(keys[i][0]) - float(keys[i - 1][0]))
+			return lerp(keys[i - 1][1], keys[i][1], t)
+	return keys[-1][1]

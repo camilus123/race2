@@ -64,3 +64,16 @@
 - Bridges have a deck slab and piers.
 - Race progress only counts on or near the road and cannot jump ahead. An "OFF COURSE" hint appears, and back-to-road during a race returns you to the last spot you reached.
 - New `--ghost-test` checks the ghost after "Try again".
+
+## m4 (2026-12-17): graphics pass and performance
+
+- Terrain and road use real photo textures mapped in world space at two scales with a large-scale tint, so the repeating ground pattern is gone. Rock on steep faces, sand at the waterline, worn asphalt with wheel tracks and gravel shoulders.
+- New sky with moving clouds, sun glow, stars and a day and night clock. Start time and how fast time passes are settings (frozen, 10x, 30x, 60x).
+- New sea: shallow-water colour and foam at the shore, refraction, whitecaps.
+- Bushes, trees, rocks and grass tufts scattered per terrain chunk on worker threads, with distance culling. Guard rails with collision along drops, and simple block houses.
+- New car model built in code: an original boxy late-1980s style saloon with glass, bumpers, lamps, spoiler and spoked wheels. Headlights come on at dusk, brake lights work.
+- Quality presets (low, medium, high, ultra) covering shadows, anti-aliasing, ambient occlusion, glow and plant density. Speed blur with a toggle.
+- Settings screen reorganised into two columns with the new options.
+- Fixed single sky-coloured pixels showing through distant steep hillsides.
+- Benchmark mode: `--drive-test --bench=60 --quality=2`. Measured on the target PC at 3440x1440 over the first minute of the course: high 225 fps average, 145 fps 1 % low; ultra 173 fps average, 118 fps 1 % low.
+- Mods: textures in `mods/textures`, props in `mods/props/<bush|tree|rock|tuft>.glb`, car body in `mods/cars/<id>/body.glb`.

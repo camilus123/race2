@@ -1,7 +1,16 @@
 shader_type spatial;
-// Asphalt with painted lines. UV.x: 0..1 across the lanes (outside = shoulder), UV.y: metres along the road.
+// Asphalt with painted lines, gravel shoulders and a verge that blends into the terrain.
+// UV.x: 0..1 across the lanes (outside = shoulder), UV.y: metres along the road.
 
 uniform float road_width = 9.0;
+uniform sampler2D asphalt_d : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D asphalt_n : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D asphalt_r : hint_default_white, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D gravel_d : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D gravel_n : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D grass_d : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+
+varying vec3 wpos;
 
 float hash(vec2 p) {
 	return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
@@ -14,29 +23,54 @@ float noise(vec2 p) {
 	return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
 }
 
+float fbm(vec2 p) {
+	return noise(p) * 0.5 + noise(p * 2.03) * 0.25 + noise(p * 4.01) * 0.125 + noise(p * 8.07) * 0.125;
+}
+
+void vertex() {
+	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+}
+
 void fragment() {
 	float across = UV.x * road_width;   // metres from the left edge
 	vec2 m = vec2(across, UV.y);
-	float grain = noise(m * 9.0) * 0.5 + noise(m * 1.3) * 0.5;
-	vec3 asphalt = mix(vec3(0.085, 0.087, 0.09), vec3(0.14, 0.14, 0.145), grain);
-	vec3 gravel = mix(vec3(0.33, 0.30, 0.25), vec3(0.46, 0.42, 0.36), noise(m * 5.0));
-	// The verge beyond the shoulder fades to the scrub colour of the terrain.
-	float verge = smoothstep(0.3, 0.75, max(-UV.x, UV.x - 1.0));
-	gravel = mix(gravel, vec3(0.36, 0.33, 0.17) * (0.8 + 0.4 * noise(m * 0.9)), verge);
+	vec2 uv = m / 3.0;
+	vec2 uv_big = m / 17.0 + vec2(0.4, 0.2);
+
+	// Asphalt: fine texture plus slow patches, darker wheel tracks in each lane.
+	vec3 asphalt = texture(asphalt_d, uv).rgb * (0.7 + 0.6 * texture(asphalt_d, uv_big).g);
+	asphalt *= 0.62 + 0.3 * noise(m * vec2(0.9, 0.05));
+	float lane = abs(abs(across - road_width * 0.5) - road_width * 0.25);
+	float tracks = 1.0 - smoothstep(0.25, 0.75, abs(lane - 0.75));
+	asphalt *= 1.0 - 0.14 * tracks;
+	float rough = texture(asphalt_r, uv).g;
+
+	vec3 gravel = texture(gravel_d, m / 2.2).rgb * vec3(0.62, 0.57, 0.5);
+	// The verge beyond the shoulder takes the grass of the terrain next to it.
+	float verge = smoothstep(0.3, 0.75, max(-UV.x, UV.x - 1.0) + (noise(m * 0.6) - 0.5) * 0.25);
+	float big = fbm(wpos.xz * 0.004);
+	float mid = fbm(wpos.xz * 0.05);
+	float dry = clamp(big * 1.5 - 0.25 + (mid - 0.5) * 0.6, 0.0, 1.0);
+	vec3 grass = texture(grass_d, wpos.xz / 3.3).rgb * mix(vec3(0.95, 1.45, 0.62), vec3(1.75, 1.6, 0.95), dry);
+	gravel = mix(gravel, grass, verge);
 	float aa = fwidth(across) * 1.2;
 
-	// White edge lines, double yellow centre line.
+	// White edge lines, double yellow centre line, worn by the texture underneath.
 	float edge = min(abs(across - 0.35), abs(across - (road_width - 0.35)));
 	float white = 1.0 - smoothstep(0.06, 0.06 + aa, edge);
 	float centre = abs(abs(across - road_width * 0.5) - 0.12);
 	float yellow = 1.0 - smoothstep(0.05, 0.05 + aa, centre);
-	float wear = 0.75 + 0.25 * noise(m * 2.0);
+	float wear = clamp(0.55 + 0.6 * noise(m * 2.0) - 0.5 * (1.0 - rough), 0.0, 1.0);
 
 	vec3 c = asphalt;
-	c = mix(c, vec3(0.80, 0.80, 0.78), white * wear);
-	c = mix(c, vec3(0.85, 0.62, 0.08), yellow * wear);
+	c = mix(c, vec3(0.78, 0.78, 0.75), white * wear);
+	c = mix(c, vec3(0.80, 0.58, 0.07), yellow * wear);
 	float on_road = smoothstep(-0.02, 0.02, UV.x) * (1.0 - smoothstep(0.98, 1.02, UV.x));
 	c = mix(gravel, c, on_road);
 	ALBEDO = c;
-	ROUGHNESS = mix(0.95, 0.78, on_road);
+	vec3 nm = mix(texture(gravel_n, m / 2.2).rgb, texture(asphalt_n, uv).rgb, on_road);
+	NORMAL_MAP = mix(nm, vec3(0.5, 0.5, 1.0), verge * (1.0 - on_road));
+	NORMAL_MAP_DEPTH = 0.8;
+	ROUGHNESS = mix(0.95, mix(0.6, 0.9, rough), on_road);
+	SPECULAR = 0.35;
 }

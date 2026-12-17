@@ -260,8 +260,35 @@ func _hsv_changed() -> void:
 
 
 func _build_settings() -> void:
-	var box := _vbox(8)
+	var box := _vbox(10)
 	box.add_child(_label("Settings", 40, AMBER))
+	var cols := HBoxContainer.new()
+	cols.add_theme_constant_override("separation", 56)
+	box.add_child(cols)
+	var left := _vbox(8)
+	var right := _vbox(8)
+	cols.add_child(left)
+	cols.add_child(right)
+
+	left.add_child(_label("Graphics", 28, AMBER))
+	var first := _options(left, "Quality", ["Low", "Medium", "High", "Ultra"], int(Save.settings["quality"]),
+		func(i: int) -> void: Save.set_setting("quality", i))
+	_slider(left, "Resolution scale (FSR)", "render_scale", 0.5, 1.0, 0.05, true)
+	_toggle(left, "Fullscreen", "fullscreen")
+	_toggle(left, "V-sync", "vsync")
+	var caps: Array = []
+	for fps: int in FPS_CAPS:
+		caps.append("Off" if fps == 0 else "%d fps" % fps)
+	_options(left, "Frame cap", caps, maxi(FPS_CAPS.find(int(Save.settings["max_fps"])), 0),
+		func(i: int) -> void: Save.set_setting("max_fps", FPS_CAPS[i]))
+	_toggle(left, "Motion blur", "motion_blur")
+	left.add_child(_label("Time of day", 28, AMBER))
+	_slider(left, "Start time", "start_time", 0.0, 23.5, 0.5, false,
+		func(v: float) -> String: return "%02d:%02d" % [int(v), int(fposmod(v, 1.0) * 60.0)])
+	_options(left, "Time passes", ["Frozen", "10x faster", "30x faster", "60x faster"], int(Save.settings["time_flow"]),
+		func(i: int) -> void: Save.set_setting("time_flow", i))
+
+	right.add_child(_label("Game", 28, AMBER))
 	var name_line := HBoxContainer.new()
 	var nl := _label("Player name", 22)
 	nl.custom_minimum_size.x = 260
@@ -274,36 +301,35 @@ func _build_settings() -> void:
 		Save.settings["player_name"] = t.strip_edges() if t.strip_edges() != "" else "PLAYER"
 		Save.save_settings())
 	name_line.add_child(name_edit)
-	box.add_child(name_line)
-
-	box.add_child(_label("Graphics", 28, AMBER))
-	var first := _toggle(box, "Fullscreen", "fullscreen")
-	_toggle(box, "V-sync", "vsync")
-	var cap_line := HBoxContainer.new()
-	var cl := _label("Frame cap", 22)
-	cl.custom_minimum_size.x = 260
-	cap_line.add_child(cl)
-	var cap := OptionButton.new()
-	for fps: int in FPS_CAPS:
-		cap.add_item("Off" if fps == 0 else "%d fps" % fps)
-	cap.selected = maxi(FPS_CAPS.find(int(Save.settings["max_fps"])), 0)
-	cap.item_selected.connect(func(i: int) -> void: Save.set_setting("max_fps", FPS_CAPS[i]))
-	cap_line.add_child(cap)
-	box.add_child(cap_line)
-	_slider(box, "Resolution scale (FSR)", "render_scale", 0.5, 1.0, 0.05, true)
-	_toggle(box, "Speed in mph", "units_mph")
-	_toggle(box, "Show best-time ghost", "ghost")
-
-	box.add_child(_label("Audio", 28, AMBER))
-	_slider(box, "Master volume", "master_volume", 0.0, 1.0, 0.05, true)
-
-	box.add_child(_label("Controls", 28, AMBER))
-	_slider(box, "Stick deadzone", "stick_deadzone", 0.0, 0.4, 0.01, true)
-	_slider(box, "Steering sensitivity", "steer_sensitivity", 0.5, 2.0, 0.05, true)
-	_slider(box, "Rumble strength", "rumble_strength", 0.0, 2.0, 0.1, true)
-	box.add_child(_spacer(8))
+	right.add_child(name_line)
+	_toggle(right, "Speed in mph", "units_mph")
+	_toggle(right, "Show best-time ghost", "ghost")
+	right.add_child(_label("Audio", 28, AMBER))
+	_slider(right, "Master volume", "master_volume", 0.0, 1.0, 0.05, true)
+	right.add_child(_label("Controls", 28, AMBER))
+	_slider(right, "Stick deadzone", "stick_deadzone", 0.0, 0.4, 0.01, true)
+	_slider(right, "Steering sensitivity", "steer_sensitivity", 0.5, 2.0, 0.05, true)
+	_slider(right, "Rumble strength", "rumble_strength", 0.0, 2.0, 0.1, true)
+	box.add_child(_spacer(4))
+	box.add_child(_label("Quality changes to plants and shadows fully apply as you drive on.", 18, Color(1, 1, 1, 0.55)))
 	box.add_child(_button("Back", func() -> void: show_screen(_settings_back)))
 	_add_screen("settings", box, first, Control.PRESET_CENTER)
+
+
+func _options(parent: Control, text: String, items: Array, selected: int, on_pick: Callable) -> OptionButton:
+	var line := HBoxContainer.new()
+	var l := _label(text, 22)
+	l.custom_minimum_size.x = 260
+	line.add_child(l)
+	var ob := OptionButton.new()
+	for item: String in items:
+		ob.add_item(item)
+	ob.selected = clampi(selected, 0, items.size() - 1)
+	ob.custom_minimum_size.x = 200
+	ob.item_selected.connect(on_pick)
+	line.add_child(ob)
+	parent.add_child(line)
+	return ob
 
 
 func _build_pause() -> void:
@@ -386,7 +412,7 @@ func _toggle(parent: Control, text: String, key: String) -> CheckButton:
 	return c
 
 
-func _slider(parent: Control, text: String, key: String, lo: float, hi: float, step: float, percent: bool) -> void:
+func _slider(parent: Control, text: String, key: String, lo: float, hi: float, step: float, percent: bool, custom := Callable()) -> void:
 	var line := HBoxContainer.new()
 	var l := _label(text, 22)
 	l.custom_minimum_size.x = 260
@@ -399,7 +425,10 @@ func _slider(parent: Control, text: String, key: String, lo: float, hi: float, s
 	s.custom_minimum_size = Vector2(300, 32)
 	var value := _label("", 22)
 	value.custom_minimum_size.x = 80
-	var fmt := func(v: float) -> String: return ("%d%%" % roundi(v * 100.0)) if percent else ("%.2f" % v)
+	var fmt := func(v: float) -> String:
+		if custom.is_valid():
+			return custom.call(v)
+		return ("%d%%" % roundi(v * 100.0)) if percent else ("%.2f" % v)
 	value.text = fmt.call(s.value)
 	s.value_changed.connect(func(v: float) -> void:
 		value.text = fmt.call(v)

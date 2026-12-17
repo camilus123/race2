@@ -23,9 +23,17 @@ Example: to retune the car, copy `data/cars/saloon_t4/car.json` to `mods/cars/sa
 
 Units are SI: metres, kilograms, newtons, N/m for springs, N·s/m for dampers, rpm, degrees where the name ends in `_deg`. The car's origin is on the ground under its centre, forward is -Z, up is +Y.
 
+## Textures, props and the car body (milestone 4)
+
+These are loaded from plain files when the game starts, so dropping a file in is enough.
+
+| Drop a file here | What it replaces |
+|---|---|
+| `mods/textures/<name>.png` or `.jpg` | The texture of the same name in `data/textures/` (for example `asphalt_02_diff`, `sparse_grass_nor`). `_diff` is colour, `_nor` is an OpenGL-style normal map, `_rough` is roughness |
+| `mods/props/bush.glb`, `tree.glb`, `rock.glb`, `tuft.glb` | The scattered plant or rock. The first mesh in the file is used, origin at ground level, Y up, in metres |
+| `mods/cars/<id>/body.glb` | The car body. Forward is -Z, origin on the ground under the centre. Any material whose name starts with `paint` takes the colour picked in the menu. Wheels are still generated from `car.json` |
+
 ## Coming in later milestones
 
 These are planned and will be documented here when they work:
-
-- Car models and textures as glTF (`.glb`) and PNG inside the car's folder.
 - Adding new cars and tracks as new folders, picked up automatically.
