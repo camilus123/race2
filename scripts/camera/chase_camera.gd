@@ -13,6 +13,9 @@ var _dir := Vector3.FORWARD
 func setup(car: Car, cfg: Dictionary) -> void:
 	target = car
 	modes = cfg.get("modes", [])
+	for i in modes.size():
+		if String(modes[i].get("name", "")) == String(cfg.get("default", "")):
+			mode_index = i
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	near = 0.1
 	far = 40000.0

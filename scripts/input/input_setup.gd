@@ -20,6 +20,13 @@ var settings: Dictionary = {}
 
 func _ready() -> void:
 	apply(Data.load_json("input/default_bindings.json"))
+	# Menus: A confirms and B goes back on any gamepad.
+	for pair: Array in [["ui_accept", JOY_BUTTON_A], ["ui_cancel", JOY_BUTTON_B]]:
+		var e := InputEventJoypadButton.new()
+		e.button_index = pair[1]
+		e.device = -1
+		if not InputMap.action_has_event(pair[0], e):
+			InputMap.action_add_event(pair[0], e)
 
 
 func apply(cfg: Dictionary) -> void:

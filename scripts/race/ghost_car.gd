@@ -4,6 +4,7 @@ extends Node3D
 
 var frames := PackedFloat32Array()
 var _visual: CarVisual
+var _mat: StandardMaterial3D
 
 
 func setup(def: CarDefinition) -> void:
@@ -16,6 +17,7 @@ func setup(def: CarDefinition) -> void:
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	mat.cull_mode = BaseMaterial3D.CULL_BACK
 	_tint(_visual, mat)
+	_mat = mat
 	for i in 4:   # wheels sit at ride height
 		_visual.wheel_nodes[i].position = Vector3(
 			(-def.half_track if i % 2 == 0 else def.half_track), def.wheel_radius, def.front_z if i < 2 else def.rear_z)
@@ -28,6 +30,11 @@ func _tint(node: Node, mat: Material) -> void:
 			child.material_override = mat
 			child.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		_tint(child, mat)
+
+
+## 0 = invisible, 1 = normal ghost look.
+func set_fade(a: float) -> void:
+	_mat.albedo_color.a = 0.28 * clampf(a, 0.0, 1.0)
 
 
 func frame_count() -> int:

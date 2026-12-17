@@ -93,4 +93,71 @@ static func build(track: TrackData) -> Node3D:
 		body.add_child(cs)
 		root.add_child(body)
 		start = end
+	for b: Array in track.bridges:
+		_bridge_structure(track, root, float(b[0]), float(b[1]))
 	return root
+
+
+## Deck slab and piers so a bridge is not a floating ribbon. Simple concrete for now.
+static func _bridge_structure(track: TrackData, root: Node3D, d0: float, d1: float) -> void:
+	const DECK := 1.3
+	const PIER_EVERY := 34.0
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.56, 0.55, 0.52)
+	mat.roughness = 0.95
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var i0 := track.index_at(d0)
+	var i1 := track.index_at(d1)
+	var half := track.road_width * 0.5 + 0.6
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var prev: Array = []
+	for i in range(i0, i1 + 1):
+		var p := track.points[i]
+		var right := track.tangent(i).cross(Vector3.UP).normalized()
+		var tilt := Vector3.UP * (track.road_width * 0.5 * tan(track.bank[i]))
+		var tl := p - right * half - tilt
+		var tr := p + right * half + tilt
+		var row := [tl, tl - Vector3.UP * DECK, tr - Vector3.UP * DECK, tr]
+		if not prev.is_empty():
+			for k in 3:
+				for q: Vector3 in [prev[k], row[k], row[k + 1], prev[k], row[k + 1], prev[k + 1]]:
+					st.add_vertex(q)
+		prev = row
+	st.generate_normals()
+	var deck := MeshInstance3D.new()
+	deck.mesh = st.commit()
+	deck.material_override = mat
+	root.add_child(deck)
+
+	var span := (i1 - i0) * track.spacing
+	var piers := maxi(int(span / PIER_EVERY), 1)
+	for k in range(1, piers + 1):
+		var i := i0 + int((i1 - i0) * float(k) / float(piers + 1))
+		var p := track.points[i]
+		var t := track.tangent(i)
+		var flat := Vector3(t.x, 0.0, t.z).normalized()
+		var right := flat.cross(Vector3.UP).normalized()
+		var ground := INF
+		for off: float in [-half, 0.0, half]:
+			var g := p + right * off
+			ground = minf(ground, track.near.height_at(g.x, g.z))
+		ground = maxf(ground, float(track.info.get("sea_level", 0.0)) - 3.0)
+		var top := p.y - DECK
+		var height := top - ground + 1.5   # sunk into the ground
+		if height < 3.0:
+			continue
+		var box := BoxMesh.new()
+		box.size = Vector3(half * 1.1, height, 1.6)
+		var body := StaticBody3D.new()
+		body.transform = Transform3D(Basis.looking_at(flat, Vector3.UP), Vector3(p.x, top - height * 0.5, p.z))
+		var mi := MeshInstance3D.new()
+		mi.mesh = box
+		mi.material_override = mat
+		body.add_child(mi)
+		var shape := BoxShape3D.new()
+		shape.size = box.size
+		var cs := CollisionShape3D.new()
+		cs.shape = shape
+		body.add_child(cs)
+		root.add_child(body)

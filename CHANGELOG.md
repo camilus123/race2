@@ -52,3 +52,15 @@
 - Ghost of the best run, can be switched off in settings.
 - Settings saved to disk: player name, fullscreen, v-sync, frame cap, FSR resolution scale, km/h or mph, master volume, stick deadzone, steering sensitivity, rumble strength.
 - The drive test now runs a complete time trial and checks timing, splits, scores and the ghost.
+
+## m3.1 (2026-12-17): time trial feedback fixes
+
+- Gamepad A confirms and B goes back in every menu; B also resumes from pause.
+- Menus wrap around: up on the first item goes to the last, down on the last goes to the first.
+- The mouse pointer is hidden unless the mouse is being used in a menu.
+- Removed the physics interpolation warnings from the menu camera.
+- The ghost now fades out only when it is right on top of your car, instead of hiding within 7 m.
+- "Chase far" is the default camera (set by `default` in `data/cameras/default.json`).
+- Bridges have a deck slab and piers.
+- Race progress only counts on or near the road and cannot jump ahead. An "OFF COURSE" hint appears, and back-to-road during a race returns you to the last spot you reached.
+- New `--ghost-test` checks the ghost after "Try again".

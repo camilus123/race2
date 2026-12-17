@@ -135,6 +135,40 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("ui_cancel") and current in ["colour", "settings"]:
 		show_screen(_settings_back if current == "settings" else "main")
 		get_viewport().set_input_as_handled()
+	elif event.is_action_pressed("ui_cancel") and current == "pause":
+		resume_requested.emit()
+		get_viewport().set_input_as_handled()
+
+
+## Up on the first item jumps to the last one and down on the last jumps to the first.
+func _input(event: InputEvent) -> void:
+	if current == "" or not (event.is_action_pressed("ui_up", true) or event.is_action_pressed("ui_down", true)):
+		return
+	var f := get_viewport().gui_get_focus_owner()
+	if f == null or not _screens[current].is_ancestor_of(f):
+		return
+	if f is OptionButton and (f as OptionButton).get_popup().visible:
+		return
+	var up := event.is_action_pressed("ui_up", true)
+	if f.find_valid_focus_neighbor(SIDE_TOP if up else SIDE_BOTTOM) != null:
+		return
+	var items: Array[Control] = []
+	_focusables(_screens[current], items)
+	if items.size() < 2:
+		return
+	(items[-1] if up else items[0]).grab_focus()
+	get_viewport().set_input_as_handled()
+
+
+func _focusables(node: Node, out: Array[Control]) -> void:
+	for child in node.get_children():
+		if child is Control:
+			var c := child as Control
+			if not c.visible:
+				continue
+			if c.focus_mode == Control.FOCUS_ALL:
+				out.append(c)
+		_focusables(child, out)
 
 
 # ---------------------------------------------------------------- screens

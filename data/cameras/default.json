@@ -1,4 +1,5 @@
 {
+  "default": "Chase far",
   "modes": [
     {
       "name": "Chase close", "type": "chase",

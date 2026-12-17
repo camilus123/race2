@@ -11,6 +11,7 @@ enum State { IDLE, COUNTDOWN, RACING, FINISHED }
 
 const GHOST_EVERY := 6     # physics ticks between ghost frames (20 per second at 120 Hz)
 const GHOST_RATE := 20.0
+const OFF_COURSE_M := 30.0  # further than this from the centreline, progress stops counting
 
 var state := State.IDLE
 var track: TrackData
@@ -24,6 +25,7 @@ var reference_time := 0.0
 var last_delta := NAN
 var last_delta_age := 99.0
 var ghost_frames := PackedFloat32Array()
+var off_course := false
 
 var _idx := -1
 var _tick := 0
@@ -40,6 +42,7 @@ func begin(t: TrackData, c: Car, reference: Dictionary) -> void:
 	countdown = 3.999
 	_last_count = 4
 	_idx = -1
+	off_course = false
 	_tick = 0
 	last_delta = NAN
 	last_delta_age = 99.0
@@ -71,8 +74,7 @@ func _physics_process(dt: float) -> void:
 		return
 	time += dt
 	last_delta_age += dt
-	_idx = track.nearest_index(car.global_position, _idx)
-	dist = track.distance_at(car.global_position, _idx)
+	_track_progress()
 
 	if _tick % GHOST_EVERY == 0:
 		var xf := car.global_transform
@@ -94,6 +96,28 @@ func _physics_process(dt: float) -> void:
 		last_delta_age = 0.0
 		state = State.FINISHED
 		finished.emit(time)
+
+
+## Progress only counts while the car is on or beside the road, and it cannot jump ahead,
+## so cutting across country never skips part of the course.
+func _track_progress() -> void:
+	var pos := car.global_position
+	if _idx < 0:
+		_idx = track.nearest_index(pos)
+	var lo := maxi(_idx - 25, 0)
+	var hi := mini(_idx + 25, track.count() - 1)
+	var best := _idx
+	var best_d := INF
+	for i in range(lo, hi + 1):
+		var d := Vector2(track.points[i].x - pos.x, track.points[i].z - pos.z).length_squared()
+		if d < best_d:
+			best_d = d
+			best = i
+	off_course = best_d > OFF_COURSE_M * OFF_COURSE_M or absf(track.points[best].y - pos.y) > 15.0
+	if off_course:
+		return
+	_idx = best
+	dist = maxf(dist, track.distance_at(pos, _idx))
 
 
 ## The clock value at the moment a line was crossed, finer than one physics tick.

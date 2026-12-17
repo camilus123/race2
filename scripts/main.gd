@@ -7,6 +7,7 @@ extends Node3D
 ##   --autotest         scripted physics checks on the test plane, then exit
 ##   --drive-test       an automatic driver completes a full time trial, then exit
 ##   --rejoin-test      checks the car can drive back onto the road, then exit
+##   --ghost-test       checks the ghost appears after "Try again", then exit
 ##   --screenshot=<png> save a frame after 3 s and exit (add --menu=<screen> to capture a menu)
 
 enum Mode { MENU, RACE, FREE }
@@ -31,6 +32,7 @@ var _testing := false
 var _orbit := 0.6
 var _result_rank := 0
 var _result_saved := false
+var _mouse_idle := 99.0
 
 
 func _ready() -> void:
@@ -42,8 +44,8 @@ func _ready() -> void:
 	var track_id: String = args.get("track", DEFAULT_TRACK)
 	if args.has("autotest"):
 		track_id = "test"
-	_testing = args.has("autotest") or args.has("drive-test") or args.has("rejoin-test") or args.has("screenshot")
-	var sync_world := args.has("drive-test") or args.has("rejoin-test")
+	_testing = args.has("autotest") or args.has("drive-test") or args.has("rejoin-test") or args.has("ghost-test") or args.has("screenshot")
+	var sync_world := args.has("drive-test") or args.has("rejoin-test") or args.has("ghost-test")
 	if _testing:
 		Save.use_test_dir()
 
@@ -86,6 +88,7 @@ func _ready() -> void:
 	menu_camera = Camera3D.new()
 	menu_camera.fov = 50.0
 	menu_camera.far = 40000.0
+	menu_camera.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF   # moved every frame
 	add_child(menu_camera)
 	if track_world != null:
 		track_world.focus = car
@@ -122,6 +125,9 @@ func _ready() -> void:
 	if args.has("drive-test"):
 		_enter_free()
 		_add_test("res://tests/track_autotest.gd")
+	elif args.has("ghost-test"):
+		_enter_free()
+		_add_test("res://tests/ghost_test.gd")
 	elif free and not args.has("menu"):
 		_enter_free()
 		if args.has("autotest"):
@@ -254,6 +260,15 @@ func _notification(what: int) -> void:
 		_set_paused(true)
 
 
+func _input(event: InputEvent) -> void:
+	# The pointer shows only while the mouse is being used in a menu.
+	if (event is InputEventMouseMotion and event.relative.length() > 1.0) or event is InputEventMouseButton:
+		_mouse_idle = 0.0
+	elif event is InputEventKey or event is InputEventJoypadButton \
+			or (event is InputEventJoypadMotion and absf(event.axis_value) > 0.5):
+		_mouse_idle = 99.0
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_F12:
 		_save_screenshot()
@@ -274,13 +289,20 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event.is_action_pressed("camera_next"):
 		camera.next_mode()
 	elif event.is_action_pressed("reset_to_road") and track_world != null and not controls.locked:
-		car.reset_to(track_world.road_transform_near(car.global_position))
+		if mode == Mode.RACE and race.state == RaceSession.State.RACING:
+			car.reset_to(track_world.transform_at(race.dist))   # the last spot reached on the road
+		else:
+			car.reset_to(track_world.road_transform_near(car.global_position))
 		camera.snap()
 
 
 func _process(dt: float) -> void:
 	camera.look_back = Input.is_action_pressed("look_back") and mode != Mode.MENU and menu.current == ""
 	hud.camera_name = camera.mode_name()
+	_mouse_idle += dt
+	var want_mouse := Input.MOUSE_MODE_VISIBLE if (menu.current != "" and _mouse_idle < 2.5) or _testing else Input.MOUSE_MODE_HIDDEN
+	if Input.mouse_mode != want_mouse:
+		Input.mouse_mode = want_mouse
 	if mode == Mode.MENU:
 		_orbit += dt * 0.12
 		var centre := car.global_position + Vector3.UP * 0.7
@@ -291,8 +313,11 @@ func _process(dt: float) -> void:
 		menu_camera.look_at(centre, Vector3.UP)
 	if mode == Mode.RACE and race.state == RaceSession.State.RACING and ghost.frame_count() > 0:
 		ghost.show_at(race.time)
-		if ghost.global_position.distance_to(car.global_position) < 7.0:
-			ghost.visible = false   # never cover the player's own car
+		# Fade out when on top of the player's car so it never covers it, but stay visible alongside.
+		var gap := ghost.global_position.distance_to(car.global_position)
+		ghost.set_fade((gap - 2.0) / 4.0)
+		if gap < 2.0:
+			ghost.visible = false
 	elif ghost.visible and race.state != RaceSession.State.RACING:
 		ghost.visible = false
 
