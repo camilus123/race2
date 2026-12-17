@@ -9,6 +9,8 @@ uniform sampler2D asphalt_r : hint_default_white, filter_linear_mipmap_anisotrop
 uniform sampler2D gravel_d : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D gravel_n : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D grass_d : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D macro_d : source_color, filter_linear_mipmap, repeat_enable;
+global uniform vec3 view_origin;
 
 varying vec3 wpos;
 
@@ -47,11 +49,20 @@ void fragment() {
 
 	vec3 gravel = texture(gravel_d, m / 2.2).rgb * vec3(0.62, 0.57, 0.5);
 	// The verge beyond the shoulder takes the grass of the terrain next to it.
-	float verge = smoothstep(0.3, 0.75, max(-UV.x, UV.x - 1.0) + (noise(m * 0.6) - 0.5) * 0.25);
+	// It is all grass over its outer 2.5 m, so the line where it meets the terrain does not show.
+	float out_m = max(-UV.x, UV.x - 1.0) * road_width;
+	float verge = smoothstep(2.6, 4.4, out_m + (noise(m * 0.6) - 0.5) * 1.2);
+	// Keep this in step with the grass in terrain.gdshader.
+	float vd = distance(wpos.xz, view_origin.xz);
+	float near_w = 1.0 - smoothstep(20.0, 120.0, vd);
 	float big = fbm(wpos.xz * 0.004);
 	float mid = fbm(wpos.xz * 0.05);
+	vec3 grass = mix(texture(grass_d, wpos.xz / 31.0 + vec2(0.37, 0.11)).rgb, texture(grass_d, wpos.xz / 3.3).rgb, near_w * 0.8);
+	grass *= mix(1.0, dot(texture(macro_d, wpos.xz / 190.0).rgb, vec3(0.33)) * 3.4, 0.5);
 	float dry = clamp(big * 1.5 - 0.25 + (mid - 0.5) * 0.6, 0.0, 1.0);
-	vec3 grass = texture(grass_d, wpos.xz / 3.3).rgb * mix(vec3(0.95, 1.45, 0.62), vec3(1.75, 1.6, 0.95), dry);
+	grass *= mix(vec3(0.95, 1.45, 0.62), vec3(1.75, 1.6, 0.95), dry);
+	float scrub = smoothstep(0.52, 0.66, fbm(wpos.xz * 0.021 + 7.3));
+	grass = mix(grass, grass * vec3(0.42, 0.55, 0.36), scrub * (0.35 + 0.4 * (1.0 - near_w)));
 	gravel = mix(gravel, grass, verge);
 	float aa = fwidth(across) * 1.2;
 
@@ -71,6 +82,6 @@ void fragment() {
 	vec3 nm = mix(texture(gravel_n, m / 2.2).rgb, texture(asphalt_n, uv).rgb, on_road);
 	NORMAL_MAP = mix(nm, vec3(0.5, 0.5, 1.0), verge * (1.0 - on_road));
 	NORMAL_MAP_DEPTH = 0.8;
-	ROUGHNESS = mix(0.95, mix(0.6, 0.9, rough), on_road);
-	SPECULAR = 0.35;
+	ROUGHNESS = mix(mix(0.95, 0.92, verge), mix(0.6, 0.9, rough), on_road);
+	SPECULAR = mix(mix(0.35, 0.3, verge), 0.35, on_road);
 }

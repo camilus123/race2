@@ -83,13 +83,18 @@ void fragment() {
 	// --- Rock on steep faces, projected from the two sides.
 	vec3 bw = abs(N);
 	float wx = bw.x / max(bw.x + bw.z, 0.001);
-	float rs = mix(23.0, 6.5, near_w);
-	vec2 uvx = vec2(wpos.z, -wpos.y) / rs;
-	vec2 uvz = vec2(wpos.x, -wpos.y) / rs;
-	vec3 rock = mix(texture(rock_d, uvz).rgb, texture(rock_d, uvx).rgb, wx);
+	// Two fixed scales blended by distance. (Scaling the coordinates themselves by distance smears
+	// the texture into rings around the camera.)
+	vec2 uvx = vec2(wpos.z, -wpos.y) / 7.0;
+	vec2 uvz = vec2(wpos.x, -wpos.y) / 7.0;
+	vec2 uvx_f = vec2(wpos.z, -wpos.y) / 29.0 + vec2(0.31, 0.17);
+	vec2 uvz_f = vec2(wpos.x, -wpos.y) / 29.0 + vec2(0.31, 0.17);
+	vec3 rock_near = mix(texture(rock_d, uvz).rgb, texture(rock_d, uvx).rgb, wx);
+	vec3 rock_far = mix(texture(rock_d, uvz_f).rgb, texture(rock_d, uvx_f).rgb, wx);
+	vec3 rock = mix(rock_far, rock_near * (0.55 + rock_far * 1.3), near_w);
 	rock *= mix(vec3(0.75, 0.70, 0.62), vec3(1.15, 1.08, 0.98), mid);
-	vec3 rx = unpack(texture(rock_n, uvx));
-	vec3 rz = unpack(texture(rock_n, uvz));
+	vec3 rx = mix(unpack(texture(rock_n, uvx_f)), unpack(texture(rock_n, uvx)), near_w);
+	vec3 rz = mix(unpack(texture(rock_n, uvz_f)), unpack(texture(rock_n, uvz)), near_w);
 	vec3 n_rock = mix(vec3(rz.x + N.x, rz.y + N.y, abs(rz.z) * N.z), vec3(abs(rx.z) * N.x, rx.y + N.y, rx.x + N.z), wx);
 
 	// --- Sand along the shore.

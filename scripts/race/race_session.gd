@@ -11,7 +11,9 @@ enum State { IDLE, COUNTDOWN, RACING, FINISHED }
 
 const GHOST_EVERY := 6     # physics ticks between ghost frames (20 per second at 120 Hz)
 const GHOST_RATE := 20.0
-const OFF_COURSE_M := 30.0  # further than this from the centreline, progress stops counting
+const OFF_COURSE_M := 30.0
+const REJOIN_AHEAD_M := 150.0   # how far past the furthest point reached the car may rejoin
+var _seek_tick := 0  # further than this from the centreline, progress stops counting
 
 var state := State.IDLE
 var track: TrackData
@@ -115,7 +117,23 @@ func _track_progress() -> void:
 			best = i
 	off_course = best_d > OFF_COURSE_M * OFF_COURSE_M or absf(track.points[best].y - pos.y) > 15.0
 	if off_course:
-		return
+		# The car may come back to the road well away from where it left, for example after
+		# reversing or turning round. Look for it anywhere behind, and a short way ahead (so a
+		# shortcut across a headland still does not count).
+		_seek_tick += 1
+		if _seek_tick % 12 != 0:
+			return
+		var ahead := track.index_at(dist + REJOIN_AHEAD_M) if dist > 0.0 else _idx + 25
+		best_d = INF
+		for i in range(0, mini(maxi(ahead, _idx + 25), track.count() - 1) + 1):
+			var p := track.points[i]
+			var d := Vector2(p.x - pos.x, p.z - pos.z).length_squared()
+			if d < best_d and absf(p.y - pos.y) <= 15.0:
+				best_d = d
+				best = i
+		if best_d > OFF_COURSE_M * OFF_COURSE_M:
+			return
+		off_course = false
 	_idx = best
 	dist = maxf(dist, track.distance_at(pos, _idx))
 

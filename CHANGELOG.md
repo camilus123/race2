@@ -81,3 +81,10 @@
 ## m4.1 (2026-12-17): dither fix
 
 - Fixed a faint dotted copy of the coarse distant terrain being drawn over the road and hills near the car. It came from a last-minute m4 change to the near and far terrain cross-fade.
+
+## m4.2 (2026-12-17): feedback fixes
+
+- Rock on steep hills no longer smears into streaks near the car (the texture scale changed with distance; it now blends two fixed scales).
+- No more bright jagged outline where land or rails are seen against the sea.
+- The road verge uses the same grass as the terrain over its outer part, so the terrain no longer shows as brown teeth along its edge.
+- Course tracking finds the road again after reversing, turning round or driving back from off road. Rejoining more than 150 m ahead of the furthest point reached still counts as off course.

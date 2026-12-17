@@ -34,7 +34,10 @@ void fragment() {
 	float depth = texture(depth_tex, SCREEN_UV).r;
 	vec4 view = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, depth, 1.0);
 	float scene_z = -view.z / view.w;
-	float water = max(scene_z + VERTEX.z, 0.0);
+	float water = scene_z + VERTEX.z;
+	// Negative means the depth sample belongs to something in front of the sea (the smoothed edge of
+	// a hill or rail): treat it as open water so no foam or see-through outlines it.
+	water = water < -0.05 ? 40.0 : max(water, 0.0);
 
 	float shallow = exp(-water * 0.22);
 	vec3 col = mix(deep_color, shallow_color, shallow * 0.9 + h0 * 0.12);
