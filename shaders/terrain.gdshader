@@ -53,7 +53,8 @@ void fragment() {
 	float dither = fract(52.9829189 * fract(dot(FRAGCOORD.xy, vec2(0.06711056, 0.00583715))));
 	// The two meshes sit at slightly different depths on steep ground, so let them overlap a little
 	// (the far one starts earlier); otherwise single pixels of sky show through.
-	if (is_far ? (fade + 0.3 <= dither) : (fade > dither)) {
+	float fade_far = smoothstep(swap_radius - 160.0, swap_radius - 40.0, d);
+	if (is_far ? (fade_far <= 0.0 || fade_far < dither) : (fade > dither)) {
 		discard;
 	}
 	vec3 N = normalize(wnrm);

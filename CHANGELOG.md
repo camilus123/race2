@@ -77,3 +77,7 @@
 - Fixed single sky-coloured pixels showing through distant steep hillsides.
 - Benchmark mode: `--drive-test --bench=60 --quality=2`. Measured on the target PC at 3440x1440 over the first minute of the course: high 225 fps average, 145 fps 1 % low; ultra 173 fps average, 118 fps 1 % low.
 - Mods: textures in `mods/textures`, props in `mods/props/<bush|tree|rock|tuft>.glb`, car body in `mods/cars/<id>/body.glb`.
+
+## m4.1 (2026-12-17): dither fix
+
+- Fixed a faint dotted copy of the coarse distant terrain being drawn over the road and hills near the car. It came from a last-minute m4 change to the near and far terrain cross-fade.
