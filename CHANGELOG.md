@@ -97,3 +97,9 @@
 - Bridges have concrete safety barriers with solid collision, and textured concrete decks and piers.
 - Houses have a concrete base, roof with eaves, framed windows, door, chimney, wall and roof colour variety, and sometimes a garage wing.
 - Fixed the console error `Cannot call method 'lock' on a null value` when the world was closed while terrain was still loading.
+
+## m4.4 (2026-12-17): vegetation
+
+- Trees and bushes are now built from many small leaf cards with a painted leaf texture, a dark inner mass and real bark on trunks and limbs, instead of smooth blobs.
+- Rocks are scanned models (Poly Haven, CC0) that lie along the slope, with a lighter version drawn in the distance.
+- High preset benchmark: about 200 fps average, 130 fps 1% low (was 221 / 163 before the new plants).

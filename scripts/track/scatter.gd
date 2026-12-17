@@ -9,6 +9,13 @@ const KINDS := ["bush", "tree", "rock", "tuft"]
 const CANDIDATES := {"bush": 520, "tree": 70, "rock": 90, "tuft": 2600}
 const RANGE := {"bush": 520.0, "tree": 1100.0, "rock": 520.0, "tuft": 130.0}
 const ROAD_CLEAR := 12.5   # metres from the centreline kept free of everything
+# Scanned models (Poly Haven, CC0) in data/props/<name>/<name>.gltf: [name, size in metres, sink].
+# Sized by width. Every mesh in a file becomes its own variant.
+const MODELS := {"rock": [["rock_07", 2.2, 0.18], ["rock_09", 2.2, 0.18]]}
+const CELLS := 2            # each chunk is split CELLS x CELLS for the detailed models
+const DETAIL_RANGE := 85.0  # metres within which the full scanned model is drawn
+
+var variants: Dictionary = {}   # kind -> Array of {"near": Mesh, "far": Mesh}
 
 var density := 1.0
 var shadows := true
@@ -35,6 +42,7 @@ func setup(track: TrackData) -> void:
 	if DisplayServer.get_name() != "headless":
 		for kind: String in KINDS:
 			meshes[kind] = _load_or_make(kind)
+		_load_models()
 
 
 ## Marks a square of cells as occupied so nothing grows there.
@@ -62,7 +70,9 @@ func build_chunk(key: Vector2i, origin: Vector3, size: float) -> Dictionary:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(key) + 977
 	for kind: String in KINDS:
-		var buf := PackedFloat32Array()
+		var bufs: Dictionary = {}
+		var nvar: int = (variants[kind] as Array).size() if variants.has(kind) else 0
+		var cell := size / CELLS
 		var n := int(CANDIDATES[kind] * density)
 		for i in n:
 			var x := origin.x + rng.randf() * size
@@ -97,9 +107,9 @@ func build_chunk(key: Vector2i, origin: Vector3, size: float) -> Dictionary:
 					var steep := ny < 0.84 and ny > 0.5
 					if not (steep or h < 5.0) or roll > (0.9 if h < 5.0 else 0.45):
 						continue
-					s = lerpf(0.4, 2.6, vary * vary)
-					squash = lerpf(0.5, 1.0, roll)
-					y -= 0.25 * s
+					s = lerpf(0.4, 2.2, vary * vary)
+					squash = lerpf(0.75, 1.1, roll)
+					y -= 0.12 * s
 					col = Color(0.85 + vary * 0.25, 0.85 + vary * 0.22, 0.85 + vary * 0.2)
 				"tuft":
 					if ny < 0.74 or h < 2.0 or patch * 0.5 + roll < 0.35:
@@ -107,10 +117,23 @@ func build_chunk(key: Vector2i, origin: Vector3, size: float) -> Dictionary:
 					s = lerpf(0.6, 1.5, vary)
 					col = Color(0.8 + vary * 0.4, 0.8 + roll * 0.35, 0.7)
 			var b := Basis(Vector3.UP, yaw).scaled(Vector3(s, s * squash, s))
+			if kind == "rock":
+				# Rocks lie along the slope instead of sticking out of it level.
+				var e := raster.res
+				var up := Vector3(raster.height_at(x - e, z) - raster.height_at(x + e, z), 2.0 * e,
+						raster.height_at(x, z - e) - raster.height_at(x, z + e)).normalized()
+				var tilt := Basis(Quaternion(Vector3.UP, up))
+				b = tilt * b
 			var o := Vector3(x - origin.x, y, z - origin.z)
+			# Scanned kinds are grouped by model variant and by cell; the rest by chunk.
+			var key_s := kind
+			if nvar > 0:
+				key_s = "%s:%d:%d:%d" % [kind, int(vary * 977.0) % nvar, mini(int(o.x / cell), CELLS - 1), mini(int(o.z / cell), CELLS - 1)]
+			var buf: PackedFloat32Array = bufs.get(key_s, PackedFloat32Array())
 			buf.append_array([b.x.x, b.y.x, b.z.x, o.x, b.x.y, b.y.y, b.z.y, o.y, b.x.z, b.y.z, b.z.z, o.z, col.r, col.g, col.b, 1.0])
-		if not buf.is_empty():
-			out[kind] = buf
+			bufs[key_s] = buf
+		for key_s: String in bufs:
+			out[key_s] = bufs[key_s]
 	return out
 
 
@@ -122,35 +145,140 @@ func _normal_y(x: float, z: float) -> float:
 
 # ---------------------------------------------------------------- per chunk (main thread)
 func finish_chunk(parent: Node3D, data: Dictionary, size: float) -> void:
-	for kind: String in data:
-		var buf: PackedFloat32Array = data[kind]
-		var mm := MultiMesh.new()
-		mm.transform_format = MultiMesh.TRANSFORM_3D
-		mm.use_colors = true
-		mm.mesh = meshes[kind]
-		mm.instance_count = buf.size() / 16
-		var mi := MultiMeshInstance3D.new()
-		mi.multimesh = mm
-		# Ranges are measured from the middle of the chunk, so allow for its half width.
-		mi.visibility_range_end = RANGE[kind] + size * 0.6
-		mi.visibility_range_end_margin = 30.0
-		mi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
-		mi.position = Vector3(0, 0, 0)
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadows and kind != "tuft" \
-				else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		# Visibility ranges are measured from the node origin, so put it at the chunk centre.
-		mi.position = Vector3(size * 0.5, 0, size * 0.5)
-		var shift := -mi.position
-		var lo := INF
-		var hi := -INF
-		for i in mm.instance_count:
-			buf[i * 16 + 3] += shift.x
-			buf[i * 16 + 11] += shift.z
-			lo = minf(lo, buf[i * 16 + 7])
-			hi = maxf(hi, buf[i * 16 + 7])
-		mm.buffer = buf
-		mm.custom_aabb = AABB(Vector3(-size * 0.5 - 8.0, lo - 3.0, -size * 0.5 - 8.0), Vector3(size + 16.0, hi - lo + 16.0, size + 16.0))
-		parent.add_child(mi)
+	for key_s: String in data:
+		var buf: PackedFloat32Array = data[key_s]
+		var parts := key_s.split(":")
+		var kind := parts[0]
+		if parts.size() == 1:
+			_add_instances(parent, kind, meshes[kind], buf, Vector3(size * 0.5, 0, size * 0.5), size, 0.0, RANGE[kind])
+			continue
+		var pair: Dictionary = variants[kind][int(parts[1])]
+		var cell := size / CELLS
+		var centre := Vector3((int(parts[2]) + 0.5) * cell, 0, (int(parts[3]) + 0.5) * cell)
+		_add_instances(parent, kind, pair["near"], buf.duplicate(), centre, cell, 0.0, DETAIL_RANGE)
+		_add_instances(parent, kind, pair["far"], buf, centre, cell, DETAIL_RANGE, RANGE[kind])
+
+
+## One instanced batch, shown between `from` and `to` metres from the camera.
+func _add_instances(parent: Node3D, kind: String, mesh: Mesh, buf: PackedFloat32Array, centre: Vector3, extent: float, from: float, to: float) -> void:
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	mm.mesh = mesh
+	mm.instance_count = buf.size() / 16
+	var mi := MultiMeshInstance3D.new()
+	mi.multimesh = mm
+	# Ranges are measured from the node's origin, so put it in the middle and allow for the half width.
+	var slack := extent * 0.6
+	mi.visibility_range_end = to + slack
+	mi.visibility_range_end_margin = 25.0
+	if from > 0.0:
+		mi.visibility_range_begin = from + slack
+		mi.visibility_range_begin_margin = 25.0
+	mi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadows and (kind == "tree" or (kind == "rock" and from == 0.0)) \
+			else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.position = centre
+	var lo := INF
+	var hi := -INF
+	for i in mm.instance_count:
+		buf[i * 16 + 3] -= centre.x
+		buf[i * 16 + 11] -= centre.z
+		lo = minf(lo, buf[i * 16 + 7])
+		hi = maxf(hi, buf[i * 16 + 7])
+	mm.buffer = buf
+	mm.custom_aabb = AABB(Vector3(-extent * 0.5 - 8.0, lo - 3.0, -extent * 0.5 - 8.0), Vector3(extent + 16.0, hi - lo + 16.0, extent + 16.0))
+	parent.add_child(mi)
+
+
+# ---------------------------------------------------------------- scanned models
+func _load_models() -> void:
+	for kind: String in MODELS:
+		if FileAccess.file_exists(Data.resolve("props/%s.glb" % kind)):
+			continue   # a mod replaces this kind with its own single model
+		var list: Array = []
+		for entry: Array in MODELS[kind]:
+			var path: String = Data.resolve("props/%s/%s.gltf" % [entry[0], entry[0]])
+			if not FileAccess.file_exists(path):
+				continue
+			var scene := ModelLoader.load_scene(path)
+			if scene == null:
+				continue
+			var found: Array[MeshInstance3D] = []
+			_collect(scene, found)
+			for mi in found:
+				var pair := _prepare(mi.mesh, float(entry[1]), kind == "bush", float(entry[2]), meshes[kind])
+				if not pair.is_empty():
+					list.append(pair)
+			scene.free()
+		if not list.is_empty():
+			variants[kind] = list
+
+
+static func _collect(node: Node, out: Array[MeshInstance3D]) -> void:
+	if node is MeshInstance3D and (node as MeshInstance3D).mesh != null:
+		out.append(node)
+	for child in node.get_children():
+		_collect(child, out)
+
+
+## Centres a scanned mesh on the ground, scales it to `target` metres and makes a light version of
+## it for the distance. Returns {"near": Mesh, "far": Mesh}.
+static func _prepare(src: Mesh, target: float, by_height: bool, sink: float, fallback: Mesh) -> Dictionary:
+	if src.get_surface_count() == 0:
+		return {}
+	var arrays := src.surface_get_arrays(0)
+	var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	if verts.is_empty() or arrays[Mesh.ARRAY_INDEX] == null:
+		return {}
+	var box := AABB(verts[0], Vector3.ZERO)
+	for v in verts:
+		box = box.expand(v)
+	var s := target / maxf(box.size.y if by_height else maxf(box.size.x, box.size.z), 0.001)
+	var shift := Vector3(box.get_center().x, box.position.y + box.size.y * sink, box.get_center().z)
+	for i in verts.size():
+		verts[i] = (verts[i] - shift) * s
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	arrays[Mesh.ARRAY_COLOR] = null
+	var mat := src.surface_get_material(0)
+	if mat is BaseMaterial3D:
+		mat = mat.duplicate()
+		(mat as BaseMaterial3D).vertex_color_use_as_albedo = true   # lets each instance carry its own tint
+		(mat as BaseMaterial3D).texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	var near := ArrayMesh.new()
+	near.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	near.surface_set_material(0, mat)
+	# Distance version: the same vertices with a much shorter triangle list.
+	var far: Mesh = near
+	var im := ImporterMesh.new()
+	im.add_surface(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	im.generate_lods(60.0, 60.0, [])
+	var best := PackedInt32Array()
+	var mid := PackedInt32Array()
+	for l in im.get_surface_lod_count(0):
+		var idx := im.get_surface_lod_indices(0, l)
+		if idx.size() >= 240 and (best.is_empty() or idx.size() < best.size()):
+			best = idx
+		if idx.size() >= 3600 and (mid.is_empty() or idx.size() < mid.size()):
+			mid = idx
+	# The full scan is far more detail than a roadside rock needs, so draw a mid version up close.
+	if not mid.is_empty() and mid.size() < (arrays[Mesh.ARRAY_INDEX] as PackedInt32Array).size():
+		var medium := arrays.duplicate()
+		medium[Mesh.ARRAY_INDEX] = mid
+		near = ArrayMesh.new()
+		near.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, medium)
+		near.surface_set_material(0, mat)
+	if not best.is_empty():
+		var light := arrays.duplicate()
+		light[Mesh.ARRAY_INDEX] = best
+		var fm := ArrayMesh.new()
+		fm.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, light)
+		fm.surface_set_material(0, mat)
+		far = fm
+	if OS.get_cmdline_user_args().has("--list-props"):
+		print("PROP %s: %d triangles near, %d far, %.2f m tall" % [src.resource_name, near.surface_get_arrays(0)[Mesh.ARRAY_INDEX].size() / 3,
+			far.surface_get_arrays(0)[Mesh.ARRAY_INDEX].size() / 3, box.size.y * s])
+	return {"near": near, "far": far}
 
 
 # ---------------------------------------------------------------- meshes
@@ -162,7 +290,7 @@ func _load_or_make(kind: String) -> Mesh:
 			return mesh
 	match kind:
 		"bush":
-			return _blob_mesh(Color(0.26, 0.31, 0.15), Color(0.10, 0.13, 0.06), 1.0, 0.5, 5)
+			return _bush_mesh()
 		"tree":
 			return _tree_mesh()
 		"rock":
@@ -211,34 +339,168 @@ static func _blob_mesh(top: Color, bottom: Color, radius: float, lump: float, se
 	return mesh
 
 
-## A wind-shaped coastal conifer: leaning trunk with flat layered crowns.
+# ---------------------------------------------------------------- foliage
+static var _leaf_tex: ImageTexture
+
+
+## A cluster of leaves painted into a texture with a cut-out edge. Foliage is built from many
+## small cards carrying this picture.
+static func _leaf_texture() -> ImageTexture:
+	if _leaf_tex != null:
+		return _leaf_tex
+	const N := 256
+	var img := Image.create(N, N, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0.16, 0.22, 0.09, 0.0))
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 314
+	var leaves := 150
+	for k in leaves:
+		var depth := float(k) / leaves                      # later leaves lie on top and are lighter
+		var a := rng.randf() * TAU
+		var rad := sqrt(rng.randf()) * N * 0.40
+		var c := Vector2(N * 0.5 + cos(a) * rad, N * 0.5 + sin(a) * rad)
+		var dir := Vector2.from_angle(a + rng.randf_range(-1.1, 1.1))
+		var half_l := rng.randf_range(15.0, 24.0)
+		var half_w := half_l * rng.randf_range(0.26, 0.36)
+		var shade := lerpf(0.4, 1.05, depth) * rng.randf_range(0.85, 1.1)
+		var col := Color(0.20, 0.31, 0.11).lerp(Color(0.33, 0.40, 0.15), rng.randf()) * shade
+		for y in range(maxi(int(c.y - half_l), 0), mini(int(c.y + half_l) + 1, N)):
+			for x in range(maxi(int(c.x - half_l), 0), mini(int(c.x + half_l) + 1, N)):
+				var d := Vector2(x, y) - c
+				var u := d.dot(dir) / half_l
+				var v := d.dot(dir.orthogonal()) / half_w
+				# Pointed leaf: wide in the middle, narrowing to both ends.
+				if absf(u) < 1.0 and absf(v) < 1.0 - u * u:
+					var vein := 1.12 if absf(v) < 0.1 else 1.0 - 0.2 * absf(v)
+					img.set_pixel(x, y, Color(col.r * vein, col.g * vein, col.b * vein, 1.0))
+	img.generate_mipmaps()
+	_leaf_tex = ImageTexture.create_from_image(img)
+	return _leaf_tex
+
+
+static func _foliage_material() -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_texture = _leaf_texture()
+	m.vertex_color_use_as_albedo = true
+	m.vertex_color_is_srgb = true
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+	m.alpha_scissor_threshold = 0.3
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	m.roughness = 0.85
+	m.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+	m.backlight_enabled = true
+	m.backlight = Color(0.25, 0.32, 0.08)
+	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	return m
+
+
+## Leaf cards spread over an ellipsoid. Normals point outwards from its middle so the whole mass
+## shades like one rounded shape; colours darken towards the inside and underside.
+static func _foliage(st: SurfaceTool, xf: Transform3D, cards: int, card: float, rng: RandomNumberGenerator) -> void:
+	for i in cards:
+		var dir := Vector3(rng.randf_range(-1.0, 1.0), rng.randf_range(-0.35, 1.0), rng.randf_range(-1.0, 1.0)).normalized()
+		var depth := rng.randf_range(0.62, 1.0)
+		var p := xf * (dir * depth)
+		var n := (xf.basis * dir).normalized()
+		# The card faces roughly outwards, tilted at random.
+		var face := (n + Vector3(rng.randf_range(-0.6, 0.6), rng.randf_range(-0.3, 0.6), rng.randf_range(-0.6, 0.6))).normalized()
+		var side := face.cross(Vector3.UP if absf(face.y) < 0.9 else Vector3.RIGHT).normalized().rotated(face, rng.randf() * TAU)
+		var up := face.cross(side)
+		var h := card * rng.randf_range(0.75, 1.25) * 0.5
+		var light := clampf(0.5 + 0.65 * depth * depth + 0.4 * dir.y, 0.3, 1.5)
+		var col := Color(light, light, light * 0.95)
+		var shade_n := (n * 0.75 + Vector3.UP * 0.25).normalized()
+		var corners := [[-1.0, -1.0, 0.0, 1.0], [1.0, -1.0, 1.0, 1.0], [1.0, 1.0, 1.0, 0.0], [-1.0, 1.0, 0.0, 0.0]]
+		for k: int in [0, 1, 2, 0, 2, 3]:
+			var c: Array = corners[k]
+			st.set_color(col)
+			st.set_normal(shade_n)
+			st.set_uv(Vector2(c[2], c[3]))
+			st.add_vertex(p + side * (h * float(c[0])) + up * (h * float(c[1])))
+
+
+static func _commit_plant(leaves: SurfaceTool, core: SurfaceTool, wood: SurfaceTool) -> ArrayMesh:
+	var mesh := leaves.commit()
+	mesh.surface_set_material(0, _foliage_material())
+	core.commit(mesh)
+	mesh.surface_set_material(1, _leaf_material())   # dark mass inside, so you cannot see through
+	if wood != null:
+		var bark := StandardMaterial3D.new()
+		bark.albedo_texture = Tex.get_tex("pine_bark_diff")
+		bark.albedo_color = Color(0.75, 0.68, 0.62)
+		bark.normal_enabled = true
+		bark.normal_texture = Tex.get_tex("pine_bark_nor")
+		bark.uv1_triplanar = true
+		bark.uv1_scale = Vector3(0.45, 0.45, 0.45)
+		bark.vertex_color_use_as_albedo = true
+		bark.roughness = 0.95
+		wood.generate_normals()
+		wood.commit(mesh)
+		mesh.surface_set_material(2, bark)
+	return mesh
+
+
+## A dense coastal scrub bush about 1.2 m tall: two or three rounded masses of leaves.
+static func _bush_mesh() -> Mesh:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 77
+	var leaves := SurfaceTool.new()
+	leaves.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var core := SurfaceTool.new()
+	core.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var dark := Color(0.05, 0.07, 0.03)
+	for lobe: Array in [[Vector3(0, 0.5, 0), Vector3(1.0, 0.75, 0.95), 44], [Vector3(0.75, 0.38, 0.25), Vector3(0.7, 0.55, 0.7), 24], [Vector3(-0.5, 0.33, -0.55), Vector3(0.6, 0.48, 0.6), 18]]:
+		var xf := Transform3D(Basis.IDENTITY.scaled(lobe[1]), lobe[0])
+		_foliage(leaves, xf, lobe[2], 0.8, rng)
+		_blob(core, Transform3D(xf.basis.scaled(Vector3.ONE * 0.7), xf.origin), dark, dark, 0.25, 5)
+	return _commit_plant(leaves, core, null)
+
+
+## A wind-shaped coastal pine: leaning trunk, a few limbs, flat layered crowns of foliage.
 static func _tree_mesh() -> Mesh:
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var bark := Color(0.24, 0.19, 0.15)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 91
+	var leaves := SurfaceTool.new()
+	leaves.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var core := SurfaceTool.new()
+	core.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var wood := SurfaceTool.new()
+	wood.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var trunk: Array[Vector3] = [Vector3(0, -0.4, 0), Vector3(0.1, 2.2, 0.05), Vector3(0.5, 4.4, 0.1), Vector3(1.1, 6.4, 0.2)]
+	_limb(wood, trunk, 0.36, 0.12)
+	var crowns := [[Vector3(1.2, 4.9, 0.3), Vector3(3.0, 1.0, 2.6)], [Vector3(2.0, 6.1, -0.4), Vector3(2.5, 0.9, 2.2)],
+		[Vector3(-0.2, 5.6, 1.5), Vector3(2.1, 0.85, 1.9)], [Vector3(1.5, 7.2, 0.4), Vector3(1.9, 0.9, 1.7)], [Vector3(-0.9, 4.5, -1.3), Vector3(1.6, 0.7, 1.5)]]
+	var dark := Color(0.04, 0.06, 0.03)
+	for c: Array in crowns:
+		var centre: Vector3 = c[0]
+		var xf := Transform3D(Basis.IDENTITY.scaled(c[1]), centre)
+		_foliage(leaves, xf, int(46.0 * (c[1] as Vector3).x / 2.4), 1.4, rng)
+		_blob(core, Transform3D(xf.basis.scaled(Vector3.ONE * 0.72), centre), dark, dark, 0.3, 40)
+		# A limb from the trunk up into each crown.
+		var from := trunk[2].lerp(trunk[1], clampf((5.4 - centre.y) * 0.5, 0.0, 1.0))
+		_limb(wood, [from, from.lerp(centre, 0.55) + Vector3(0, 0.25, 0), centre - Vector3(0, 0.2, 0)], 0.13, 0.05)
+	return _commit_plant(leaves, core, wood)
+
+
+## A tapering tube through the given points.
+static func _limb(st: SurfaceTool, pts: Array, r0: float, r1: float) -> void:
 	var sides := 7
-	var rings := [[0.0, 0.34, 0.0], [2.2, 0.26, 0.25], [4.6, 0.2, 0.7], [6.6, 0.1, 1.2]]   # height, radius, lean
-	for r in rings.size() - 1:
+	for r in pts.size() - 1:
+		var a: Vector3 = pts[r]
+		var b: Vector3 = pts[r + 1]
+		var ra := lerpf(r0, r1, float(r) / (pts.size() - 1))
+		var rb := lerpf(r0, r1, float(r + 1) / (pts.size() - 1))
+		var axis := (b - a).normalized()
+		var u := axis.cross(Vector3.RIGHT if absf(axis.x) < 0.9 else Vector3.FORWARD).normalized()
+		var v := axis.cross(u)
 		for s in sides:
 			var a0 := TAU * s / sides
 			var a1 := TAU * (s + 1) / sides
-			var quad: Array[Vector3] = []
-			for pair: Array in [[r, a0], [r + 1, a0], [r + 1, a1], [r, a0], [r + 1, a1], [r, a1]]:
-				var ring: Array = rings[pair[0]]
-				quad.append(Vector3(cos(pair[1]) * ring[1] + ring[2], ring[0], sin(pair[1]) * ring[1]))
-			for v in quad:
-				st.set_color(bark)
-				st.set_normal(Vector3(v.x, 0, v.z).normalized())
-				st.add_vertex(v)
-	var top := Color(0.17, 0.26, 0.13)
-	var under := Color(0.06, 0.10, 0.05)
-	var crowns := [[Vector3(0.9, 4.6, 0.2), Vector3(3.2, 0.9, 2.8)], [Vector3(1.6, 5.9, -0.3), Vector3(2.6, 0.8, 2.3)],
-		[Vector3(0.2, 5.3, 1.2), Vector3(2.2, 0.75, 2.0)], [Vector3(1.4, 7.0, 0.3), Vector3(1.9, 0.8, 1.7)]]
-	for i in crowns.size():
-		_blob(st, Transform3D(Basis.IDENTITY.scaled(crowns[i][1]), crowns[i][0]), top, under, 0.3, 40 + i)
-	var mesh := st.commit()
-	mesh.surface_set_material(0, _leaf_material())
-	return mesh
+			var d0 := u * cos(a0) + v * sin(a0)
+			var d1 := u * cos(a1) + v * sin(a1)
+			for q: Vector3 in [a + d0 * ra, a + d1 * ra, b + d1 * rb, a + d0 * ra, b + d1 * rb, b + d0 * rb]:
+				st.set_color(Color.WHITE)
+				st.add_vertex(q)
 
 
 static func _rock_mesh() -> Mesh:
