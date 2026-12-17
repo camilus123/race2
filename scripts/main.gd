@@ -1,11 +1,15 @@
 extends Node3D
-## Entry point: one car in a world (a real-data track, or the flat test plane), cameras, debug HUD.
+## Entry point and game flow: menu -> countdown -> race -> results, plus free driving for development.
 ## Command line (after "--"):
 ##   --track=<id>       track folder under data/tracks, or "test" for the flat test plane
-##   --at=<metres>      spawn this far along the track
+##   --free             skip the menu and drive freely
+##   --at=<metres>      free drive starting this far along the track
 ##   --autotest         scripted physics checks on the test plane, then exit
-##   --drive-test       an automatic driver runs the whole track, then exit
-##   --screenshot=<png> save a frame after 3 s and exit
+##   --drive-test       an automatic driver completes a full time trial, then exit
+##   --rejoin-test      checks the car can drive back onto the road, then exit
+##   --screenshot=<png> save a frame after 3 s and exit (add --menu=<screen> to capture a menu)
+
+enum Mode { MENU, RACE, FREE }
 
 const CAR_ID := "saloon_t4"
 const DEFAULT_TRACK := "cormorant_coast"
@@ -16,14 +20,17 @@ var track_world: TrackWorld
 var car: Car
 var controls: CarInput
 var camera: ChaseCamera
+var menu_camera: Camera3D
+var race: RaceSession
+var ghost: GhostCar
+var hud: Hud
+var menu: GameMenu
+var mode := Mode.FREE
 
-var _info: Label
-var _speed: Label
-var _pause_panel: Label
-var _road_index := -1
 var _testing := false
-var _run_time := 0.0
-var _run_state := 0   # 0 before the start line, 1 running, 2 finished
+var _orbit := 0.6
+var _result_rank := 0
+var _result_saved := false
 
 
 func _ready() -> void:
@@ -35,7 +42,10 @@ func _ready() -> void:
 	var track_id: String = args.get("track", DEFAULT_TRACK)
 	if args.has("autotest"):
 		track_id = "test"
-	var headless_test := args.has("drive-test") or args.has("rejoin-test")
+	_testing = args.has("autotest") or args.has("drive-test") or args.has("rejoin-test") or args.has("screenshot")
+	var sync_world := args.has("drive-test") or args.has("rejoin-test")
+	if _testing:
+		Save.use_test_dir()
 
 	world = Node3D.new()
 	world.process_mode = Node.PROCESS_MODE_PAUSABLE
@@ -44,7 +54,7 @@ func _ready() -> void:
 	if track_id != "test":
 		track_world = TrackWorld.new()
 		world.add_child(track_world)
-		if track_world.setup(track_id, headless_test):
+		if track_world.setup(track_id, sync_world):
 			level = track_world
 		else:
 			push_error("Track '%s' not found, using the test plane" % track_id)
@@ -59,6 +69,7 @@ func _ready() -> void:
 	car = Car.new()
 	world.add_child(car)
 	car.setup(CarDefinition.load_car(CAR_ID), controls)
+	car.visual.set_paint(Color(String(Save.settings["paint"])))
 	var spawn: Transform3D = level.spawn_transform()
 	if track_world != null and args.has("at"):
 		spawn = track_world.transform_at(float(args["at"]))
@@ -72,27 +83,218 @@ func _ready() -> void:
 	camera = ChaseCamera.new()
 	world.add_child(camera)
 	camera.setup(car, Data.load_json("cameras/default.json"))
-	camera.make_current()
+	menu_camera = Camera3D.new()
+	menu_camera.fov = 50.0
+	menu_camera.far = 40000.0
+	add_child(menu_camera)
 	if track_world != null:
 		track_world.focus = car
 
-	_build_hud()
+	race = RaceSession.new()
+	world.add_child(race)
+	race.countdown_tick.connect(_on_countdown)
+	race.checkpoint_passed.connect(func(_i: int, _t: float, _d: float) -> void: pass)
+	race.finished.connect(_on_finished)
+	ghost = GhostCar.new()
+	world.add_child(ghost)
+	ghost.setup(car.def)
 
-	if args.has("autotest"):
-		_add_test("res://tests/autotest.gd")
-	elif args.has("drive-test"):
+	var hud_layer := CanvasLayer.new()
+	add_child(hud_layer)
+	hud = Hud.new()
+	hud.car = car
+	hud_layer.add_child(hud)
+
+	menu = GameMenu.new()
+	add_child(menu)
+	menu.start_requested.connect(start_race)
+	menu.resume_requested.connect(func() -> void: _set_paused(false))
+	menu.restart_requested.connect(_restart)
+	menu.menu_requested.connect(_to_menu)
+	menu.quit_requested.connect(func() -> void: get_tree().quit())
+	menu.paint_changed.connect(func(c: Color) -> void: car.visual.set_paint(c))
+	menu.score_submitted.connect(_submit_score)
+	if track_world != null:
+		menu.set_context(track_world.track.id, CAR_ID, track_world.track.display_name, car.def.display_name)
+	Save.apply_settings()
+
+	var free := track_world == null or args.has("free") or args.has("at") or args.has("autotest") or args.has("rejoin-test")
+	if args.has("drive-test"):
+		_enter_free()
 		_add_test("res://tests/track_autotest.gd")
-	elif args.has("rejoin-test"):
-		_add_test("res://tests/rejoin_test.gd")
-	elif args.has("screenshot"):
-		_testing = true
-		_screenshot(args["screenshot"])
+	elif free and not args.has("menu"):
+		_enter_free()
+		if args.has("autotest"):
+			_add_test("res://tests/autotest.gd")
+		elif args.has("rejoin-test"):
+			_add_test("res://tests/rejoin_test.gd")
+	else:
+		_to_menu()
+		if args.has("menu"):
+			_demo_menu(args["menu"])
+	if args.has("screenshot"):
+		_screenshot(args["screenshot"], mode == Mode.FREE)
 
 
+# ---------------------------------------------------------------- flow
+func _enter_free() -> void:
+	mode = Mode.FREE
+	controls.locked = false
+	hud.visible = true
+	hud.show_help = true
+	hud.race = null
+	hud.track = null if track_world == null else track_world.track
+	camera.make_current()
+	menu.show_screen("")
+
+
+func _to_menu() -> void:
+	_autosave_result()
+	_set_paused(false)
+	mode = Mode.MENU
+	race.stop()
+	ghost.visible = false
+	controls.locked = true
+	car.reset_to(level.spawn_transform())
+	hud.visible = false
+	menu_camera.make_current()
+	menu.show_screen("main")
+
+
+func start_race() -> void:
+	if track_world == null:
+		return
+	_autosave_result()
+	_set_paused(false)
+	mode = Mode.RACE
+	var t := track_world.track
+	track_world.streamer.prime(level.spawn_transform().origin)
+	car.reset_to(level.spawn_transform())
+	controls.locked = true
+	camera.make_current()
+	camera.snap()
+	var board := Save.board(t.id, CAR_ID)
+	race.begin(t, car, board[0] if not board.is_empty() else {})
+	ghost.frames = Save.load_ghost(t.id, CAR_ID) if Save.settings["ghost"] else PackedFloat32Array()
+	ghost.visible = false
+	hud.visible = true
+	hud.show_help = false
+	hud.race = race
+	hud.track = t
+	menu.show_screen("")
+	_result_rank = 0
+	_result_saved = true
+
+
+func _restart() -> void:
+	if mode == Mode.FREE:
+		_set_paused(false)
+		car.reset_to(level.spawn_transform())
+		camera.snap()
+	else:
+		start_race()
+
+
+func _on_countdown(n: int) -> void:
+	hud.set_banner(str(n) if n > 0 else "GO!")
+	if n == 0:
+		controls.locked = false
+
+
+func _on_finished(time: float) -> void:
+	var t := track_world.track
+	controls.locked = true
+	hud.set_banner("FINISH")
+	_result_rank = Save.rank_for(t.id, CAR_ID, time)
+	_result_saved = _result_rank == 0
+	if _testing:
+		return
+	await get_tree().create_timer(1.8, false).timeout
+	if mode == Mode.RACE and race.state == RaceSession.State.FINISHED:
+		menu.show_results(time, _result_rank, race.splits, race.reference_splits, race.reference_time)
+
+
+func _submit_score(player: String) -> void:
+	if _result_saved or race.state != RaceSession.State.FINISHED:
+		return
+	var t := track_world.track
+	Save.settings["player_name"] = player
+	Save.save_settings()
+	var rank := Save.add_score(t.id, CAR_ID, player, race.time, race.splits)
+	if rank == 1:
+		Save.save_ghost(t.id, CAR_ID, race.ghost_frames)
+	_result_saved = true
+	menu.score_saved(rank)
+
+
+## A top-ten time is never lost: leaving the results screen without saving stores it under the typed name.
+func _autosave_result() -> void:
+	if not _result_saved and race != null and race.state == RaceSession.State.FINISHED:
+		_submit_score(menu.pending_name())
+
+
+func _set_paused(p: bool) -> void:
+	if p == get_tree().paused:
+		return
+	get_tree().paused = p
+	if p:
+		menu.show_screen("pause")
+	elif menu.current in ["pause", "settings"]:
+		menu.show_screen("")
+
+
+func _can_pause() -> bool:
+	return mode == Mode.FREE or (mode == Mode.RACE and race.state != RaceSession.State.FINISHED)
+
+
+# ---------------------------------------------------------------- engine callbacks
 func _notification(what: int) -> void:
 	# Pause when the window loses focus (alt-tab, screenshot tool, etc.). Tests keep running.
-	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and _pause_panel != null and not _testing and not get_tree().paused:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and menu != null and not _testing and _can_pause():
 		_set_paused(true)
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_F12:
+		_save_screenshot()
+	elif event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_F11:
+		Save.set_setting("fullscreen", not Save.settings["fullscreen"])
+	elif mode == Mode.MENU:
+		return
+	elif event.is_action_pressed("pause"):
+		if get_tree().paused:
+			if menu.current == "pause":
+				_set_paused(false)
+		elif _can_pause():
+			_set_paused(true)
+	elif get_tree().paused:
+		return
+	elif event.is_action_pressed("restart") and _can_pause():
+		_restart()
+	elif event.is_action_pressed("camera_next"):
+		camera.next_mode()
+	elif event.is_action_pressed("reset_to_road") and track_world != null and not controls.locked:
+		car.reset_to(track_world.road_transform_near(car.global_position))
+		camera.snap()
+
+
+func _process(dt: float) -> void:
+	camera.look_back = Input.is_action_pressed("look_back") and mode != Mode.MENU and menu.current == ""
+	hud.camera_name = camera.mode_name()
+	if mode == Mode.MENU:
+		_orbit += dt * 0.12
+		var centre := car.global_position + Vector3.UP * 0.7
+		var offset := Vector3(cos(_orbit) * 6.2, 1.3, sin(_orbit) * 6.2)
+		# Aim a little to the left of the car so it sits right of the menu panel.
+		centre -= menu_camera.global_transform.basis.x * 1.6
+		menu_camera.global_position = centre + offset
+		menu_camera.look_at(centre, Vector3.UP)
+	if mode == Mode.RACE and race.state == RaceSession.State.RACING and ghost.frame_count() > 0:
+		ghost.show_at(race.time)
+		if ghost.global_position.distance_to(car.global_position) < 7.0:
+			ghost.visible = false   # never cover the player's own car
+	elif ghost.visible and race.state != RaceSession.State.RACING:
+		ghost.visible = false
 
 
 func _save_screenshot() -> void:
@@ -104,108 +306,28 @@ func _save_screenshot() -> void:
 	print("Screenshot saved: ", path)
 
 
+# ---------------------------------------------------------------- development helpers
 func _add_test(path: String) -> void:
-	_testing = true
 	var t: Node = load(path).new()
 	t.main = self
 	add_child(t)
 
 
-func _unhandled_input(event: InputEvent) -> void:
-	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_F12:
-		_save_screenshot()
-	elif event.is_action_pressed("pause"):
-		_set_paused(not get_tree().paused)
-	elif event.is_action_pressed("restart"):
-		_set_paused(false)
-		car.reset_to(level.spawn_transform())
-		camera.snap()
-		_run_state = 0
-		_run_time = 0.0
-		_road_index = -1
-	elif get_tree().paused:
-		if (event is InputEventKey and event.pressed and event.physical_keycode == KEY_Q) \
-				or (event is InputEventJoypadButton and event.pressed and event.button_index == JOY_BUTTON_X):
-			get_tree().quit()
-	elif event.is_action_pressed("camera_next"):
-		camera.next_mode()
-	elif event.is_action_pressed("reset_to_road") and track_world != null:
-		car.reset_to(track_world.road_transform_near(car.global_position))
-		camera.snap()
-	elif event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_F11:
-		var w := get_window()
-		w.mode = Window.MODE_WINDOWED if w.mode != Window.MODE_WINDOWED else Window.MODE_FULLSCREEN
+func _demo_menu(screen: String) -> void:
+	if screen == "results":
+		Save.add_score(track_world.track.id, CAR_ID, "MARKO", 512.345, [])
+		Save.add_score(track_world.track.id, CAR_ID, "ANA", 498.21, [])
+		menu.show_results(503.456, 2, [61.2, 118.9, 170.3], [60.9, 119.4, 171.0], 498.21)
+	elif screen == "race":
+		start_race()
+	else:
+		menu.show_screen(screen)
 
 
-func _process(_dt: float) -> void:
-	camera.look_back = Input.is_action_pressed("look_back")
-	var gear_txt := "R" if car.gear < 0 else ("N" if car.gear == 0 else str(car.gear))
-	_speed.text = "%d km/h\n%s   %d rpm" % [roundi(car.speed_kmh()), gear_txt, roundi(car.rpm / 10.0) * 10]
-	var where := "Test plane"
-	if track_world != null:
-		var t := track_world.track
-		_road_index = t.nearest_index(car.global_position, _road_index)
-		var along := clampf(_road_index * t.spacing - t.start_dist, 0.0, t.length)
-		# Simple run timer by distance along the road, so the finish counts wherever you cross it.
-		var dist := _road_index * t.spacing
-		if _run_state == 0 and dist >= t.start_dist and dist < t.start_dist + 200.0:
-			_run_state = 1
-			_run_time = 0.0
-		elif _run_state == 1 and dist >= t.finish_dist:
-			_run_state = 2
-		elif _run_state == 1 and not get_tree().paused:
-			_run_time += _dt
-		var clock := "%d:%06.3f" % [int(_run_time) / 60, fmod(_run_time, 60.0)]
-		where = "%s   %.1f / %.1f km (%d%%)   %s%s" % [t.display_name, along / 1000.0, t.length / 1000.0,
-				roundi(along / t.length * 100.0), clock, "   FINISHED" if _run_state == 2 else ""]
-	_info.text = "%s   |   %s   |   camera: %s   |   %d fps\n%s" % [
-		where, car.def.display_name, camera.mode_name(), Engine.get_frames_per_second(),
-		"Pad: stick steer, RT throttle, LT brake/reverse, A handbrake, B look back, Y camera, X back to road, Start pause, Back restart\n"
-		+ "Keys: W/S/A/D, Space handbrake, B look back, C camera, T back to road, R restart, Esc pause, F11 window, F12 screenshot"]
-
-
-func _set_paused(p: bool) -> void:
-	get_tree().paused = p
-	_pause_panel.visible = p
-
-
-func _build_hud() -> void:
-	var layer := CanvasLayer.new()
-	add_child(layer)
-	_info = Label.new()
-	_info.position = Vector2(24, 16)
-	_info.add_theme_font_size_override("font_size", 16)
-	_info.add_theme_color_override("font_outline_color", Color.BLACK)
-	_info.add_theme_constant_override("outline_size", 4)
-	layer.add_child(_info)
-
-	_speed = Label.new()
-	_speed.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
-	_speed.grow_horizontal = Control.GROW_DIRECTION_BEGIN
-	_speed.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	_speed.offset_right = -40
-	_speed.offset_bottom = -30
-	_speed.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_speed.add_theme_font_size_override("font_size", 44)
-	_speed.add_theme_color_override("font_outline_color", Color.BLACK)
-	_speed.add_theme_constant_override("outline_size", 8)
-	layer.add_child(_speed)
-
-	_pause_panel = Label.new()
-	_pause_panel.text = "PAUSED\n\nEsc / Start: resume\nR / Back: restart\nQ / X: quit"
-	_pause_panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_pause_panel.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_pause_panel.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_pause_panel.add_theme_font_size_override("font_size", 40)
-	_pause_panel.add_theme_color_override("font_outline_color", Color.BLACK)
-	_pause_panel.add_theme_constant_override("outline_size", 10)
-	_pause_panel.visible = false
-	layer.add_child(_pause_panel)
-
-
-func _screenshot(path: String) -> void:
-	controls.scripted = true
-	controls.throttle = 0.6
+func _screenshot(path: String, drive: bool) -> void:
+	if drive:
+		controls.scripted = true
+		controls.throttle = 0.6
 	await get_tree().create_timer(3.0).timeout
 	await RenderingServer.frame_post_draw
 	get_viewport().get_texture().get_image().save_png(path)

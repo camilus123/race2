@@ -1,7 +1,8 @@
 extends Node
-## An automatic driver takes the car from start to finish to prove the track is drivable end to end:
+## An automatic driver completes a real time trial from countdown to finish, then the test checks the
+## clock, splits, leaderboard and ghost files:
 ##   godot --headless --path . --fixed-fps 120 -- --drive-test
-## Exits 0 when it reaches the finish without leaving the road or needing a reset.
+## Exits 0 when everything passes. Uses a separate test save folder.
 
 const LAT_ACCEL := 7.5
 const BRAKE_ACCEL := 6.0
@@ -11,14 +12,17 @@ var main: Node
 var _car: Car
 var _c: CarInput
 var _track: TrackData
+var _race: RaceSession
 var _idx := -1
-var _time := 0.0
+var _sim_time := 0.0
 var _max_error := 0.0
 var _max_speed := 0.0
 var _resets := 0
-var _started := false
-var _next_report := 2000.0
+var _next_report := 4000.0
 var _stuck := 0.0
+var _moved_in_countdown := 0.0
+var _failures := 0
+var _done := false
 
 
 func _ready() -> void:
@@ -26,19 +30,28 @@ func _ready() -> void:
 	_c = main.controls
 	_c.scripted = true
 	_track = main.track_world.track
+	_race = main.race
 	process_physics_priority = -20
+	main.start_race()
 
 
 func _physics_process(dt: float) -> void:
+	if _done:
+		return
 	var t := _track
+	if _race.state == RaceSession.State.COUNTDOWN:
+		_c.throttle = 1.0   # must be ignored while the countdown runs
+		_moved_in_countdown = maxf(_moved_in_countdown, absf(_car.forward_speed))
+		return
+	if _race.state == RaceSession.State.FINISHED:
+		_finish()
+		return
+	_sim_time += dt
+	_c.handbrake = false
 	var pos := _car.global_position
 	_idx = t.nearest_index(pos, _idx)
 	var dist := _idx * t.spacing
 	var speed := _car.forward_speed
-	if not _started:
-		_started = _car.grounded_wheels >= 3
-		return
-	_time += dt
 
 	# Steering: pure pursuit towards a point ahead on the centreline.
 	var look_m := 7.0 + maxf(speed, 0.0) * 0.5
@@ -71,16 +84,61 @@ func _physics_process(dt: float) -> void:
 		print("  reset #%d at %.0f m (error %.1f m, fell=%s, stuck=%.1f s)" % [_resets, dist, error, fell, _stuck])
 		_car.reset_to(t.frame_at(dist + 6.0, 0.35))
 		_stuck = 0.0
-		_max_error = 0.0
 
 	if dist - t.start_dist >= _next_report:
-		print("  %2.0f km at %5.1f s, %3.0f km/h, %d chunks loaded" % [_next_report / 1000.0, _time, speed * 3.6, main.track_world.streamer.loaded_count()])
-		_next_report += 2000.0
+		print("  %2.0f km at %s, %3.0f km/h, splits %d" % [_next_report / 1000.0, Save.format_time(_race.time), speed * 3.6, _race.splits.size()])
+		_next_report += 4000.0
+	if _sim_time > 1800.0 or _resets > 20:
+		_check("reaches the finish", false, "gave up at %.0f m" % dist)
+		_end()
 
-	if dist >= t.finish_dist or _time > 1800.0 or _resets > 20:
-		var finished := dist >= t.finish_dist
-		print("  finished=%s  time %.1f s  avg %.0f km/h  top %.0f km/h  max off-centre %.1f m  resets %d" % [
-			finished, _time, t.length / maxf(_time, 0.1) * 3.6, _max_speed * 3.6, _max_error, _resets])
-		var ok := finished and _resets == 0
-		print("DRIVE TEST %s" % ("PASSED" if ok else "FAILED"))
-		get_tree().quit(0 if ok else 1)
+
+func _finish() -> void:
+	var t := _track
+	print("  finished in %s  avg %.0f km/h  top %.0f km/h  max off-centre %.1f m  resets %d" % [
+		Save.format_time(_race.time), t.length / maxf(_race.time, 0.1) * 3.6, _max_speed * 3.6, _max_error, _resets])
+	_check("stays on the road with no resets", _resets == 0, "%d resets" % _resets)
+	_check("car held during the countdown", _moved_in_countdown < 0.5, "%.2f m/s" % _moved_in_countdown)
+	_check("clock matches simulated time", absf(_race.time - _sim_time) < 0.05, "%.3f vs %.3f" % [_race.time, _sim_time])
+	_check("one split per checkpoint", _race.splits.size() == t.checkpoints.size(), "%d of %d" % [_race.splits.size(), t.checkpoints.size()])
+	var rising := true
+	for i in range(1, _race.splits.size()):
+		rising = rising and _race.splits[i] > _race.splits[i - 1]
+	_check("splits increase and end before the finish", rising and _race.splits[-1] < _race.time, str(_race.splits))
+	_check("first run ranks first", Save.rank_for(t.id, main.CAR_ID, _race.time) == 1, "")
+	main._submit_score("TEST")
+	_check("score stored", Save.board(t.id, main.CAR_ID).size() == 1, "")
+	Save.scores = {}
+	Save.load_all()
+	var board := Save.board(t.id, main.CAR_ID)
+	_check("leaderboard reloads from disk", board.size() == 1 and board[0]["name"] == "TEST"
+			and absf(float(board[0]["time"]) - _race.time) < 0.002, str(board).left(120))
+	_check("slower time ranks second, faster first", Save.rank_for(t.id, main.CAR_ID, _race.time + 1.0) == 2
+			and Save.rank_for(t.id, main.CAR_ID, _race.time - 1.0) == 1, "")
+	for i in 12:
+		Save.add_score(t.id, main.CAR_ID, "P%d" % i, _race.time + 10.0 + i, [])
+	_check("board keeps only the top ten", Save.board(t.id, main.CAR_ID).size() == 10
+			and Save.rank_for(t.id, main.CAR_ID, _race.time + 500.0) == 0, "")
+	var g := Save.load_ghost(t.id, main.CAR_ID)
+	_check("ghost saved for the best run", g.size() >= 7 * 100 and absf(g.size() / 7.0 / 20.0 - _race.time) < 1.0, "%d frames" % (g.size() / 7))
+	main.ghost.frames = g
+	main.ghost.show_at(_race.time * 0.5)
+	_check("ghost replays on the road", main.ghost.visible and _on_road(main.ghost.global_position), "")
+	_end()
+
+
+func _on_road(p: Vector3) -> bool:
+	var i := _track.nearest_index(p)
+	return Vector2(p.x - _track.points[i].x, p.z - _track.points[i].z).length() < _track.road_width
+
+
+func _check(what: String, ok: bool, detail: String) -> void:
+	if not ok:
+		_failures += 1
+	print("  [%s] %s %s" % ["ok" if ok else "FAIL", what, detail])
+
+
+func _end() -> void:
+	_done = true
+	print("DRIVE TEST %s (%d failed)" % ["PASSED" if _failures == 0 else "FAILED", _failures])
+	get_tree().quit(0 if _failures == 0 else 1)

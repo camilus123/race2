@@ -8,6 +8,7 @@ var throttle := 0.0
 var brake := 0.0
 var handbrake := false
 var scripted := false
+var locked := false     # hold the car still (menus, countdown, after the finish)
 
 var _keyboard_steering := false
 var _kb_steer := 0.0
@@ -26,6 +27,13 @@ func _input(event: InputEvent) -> void:
 
 
 func _physics_process(dt: float) -> void:
+	if locked:
+		steer = 0.0
+		throttle = 0.0
+		brake = 0.0
+		handbrake = true
+		_kb_steer = 0.0
+		return
 	if scripted:
 		return
 	var s: Dictionary = InputSetup.settings

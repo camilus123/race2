@@ -42,3 +42,13 @@
 - Run timer by distance along the road (the finish counts even if you miss the gate) and a barrier at the end of the road.
 - New test: the car is dropped beside the road at 12 places and must drive back on.
 
+
+## m3 (2026-12-17): time trial
+
+- Time trial: 3-2-1 countdown with the car held, nine split points, finish line, restart and back-to-road.
+- HUD: speedometer with rev arc and gear, race clock, split delta against the best run, progress bar, best time.
+- Menus for pad and keyboard: main menu, car colour (ten swatches plus custom hue, saturation and brightness), settings, pause, results.
+- Local leaderboard: top ten per track and car with name entry, stored as JSON, shown on the main menu and after each run.
+- Ghost of the best run, can be switched off in settings.
+- Settings saved to disk: player name, fullscreen, v-sync, frame cap, FSR resolution scale, km/h or mph, master volume, stick deadzone, steering sensitivity, rumble strength.
+- The drive test now runs a complete time trial and checks timing, splits, scores and the ghost.

@@ -110,6 +110,11 @@ func nearest_index(pos: Vector3, hint := -1) -> int:
 	return best
 
 
+## Distance along the road for a position, finer than the point spacing.
+func distance_at(pos: Vector3, index: int) -> float:
+	return index * spacing + (pos - points[index]).dot(tangent(index))
+
+
 func is_bridge(i: int) -> bool:
 	var d := i * spacing
 	for b: Array in bridges:

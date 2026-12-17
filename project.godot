@@ -12,6 +12,7 @@ config/features=PackedStringArray("4.7", "Forward Plus")
 
 Data="*res://scripts/core/data.gd"
 InputSetup="*res://scripts/input/input_setup.gd"
+Save="*res://scripts/core/save.gd"
 
 [display]
 

@@ -2,7 +2,7 @@
 
 An original PC arcade time-trial racer on a real-data coastal road. Built with Godot 4.7 (Forward+ renderer, Jolt physics). Windows 11, gamepad first, ultrawide friendly.
 
-Status: **Milestone 2** (a 20 km real-data coastal road, drivable end to end). See [CHANGELOG.md](CHANGELOG.md).
+Status: **Milestone 3** (time trial with countdown, splits, HUD, menus, colour picker, leaderboard and ghost on a 20 km real-data coastal road). See [CHANGELOG.md](CHANGELOG.md).
 
 ## Run
 
@@ -14,7 +14,7 @@ Status: **Milestone 2** (a 20 km real-data coastal road, drivable end to end). S
 .\.tools\godot\Godot_v4.7.1-stable_win64.exe --path .
 ```
 
-To open the project in the editor, add `--editor`. The game starts on the track. Add `-- --track=test` for the flat test plane, or `-- --at=13000` to start 13 km along the road.
+To open the project in the editor, add `--editor`. The game opens on the main menu. Add `-- --free` to drive the track without a race, `-- --free --at=13000` to start 13 km along the road, or `-- --track=test` for the flat test plane.
 
 The terrain files are stored with Git LFS, so run `git lfs install` once before cloning.
 
@@ -33,7 +33,9 @@ The terrain files are stored with Git LFS, so run `git lfs install` once before 
 | Back to road | X | T |
 | Toggle fullscreen | | F11 |
 
-While paused, Q (or X on the pad) quits.
+Menus work with the stick or D-pad, A to confirm and B to go back, or with the arrow keys, Enter and Esc. F12 saves a screenshot to `screenshots\`.
+
+Settings, best times and ghosts are saved in `%APPDATA%\Godot\app_userdata\Race2` (`settings.json`, `scores.json`, `ghosts\`). Best times are kept as a top ten per track and car.
 
 ## Test
 
@@ -43,7 +45,7 @@ A scripted drive checks acceleration, top speed, braking, reverse, cornering, ha
 .\.tools\godot\Godot_v4.7.1-stable_win64_console.exe --headless --path . --fixed-fps 120 -- --autotest
 ```
 
-The automatic driver runs the whole track and fails if it leaves the road:
+The automatic driver runs a whole time trial and checks the countdown, clock, splits, leaderboard and ghost (it uses a separate test save folder):
 
 ```powershell
 .\.tools\godot\Godot_v4.7.1-stable_win64_console.exe --headless --path . --fixed-fps 120 -- --drive-test

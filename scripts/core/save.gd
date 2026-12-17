@@ -1,0 +1,164 @@
+extends Node
+## Player settings, leaderboards and ghosts, stored as files in the user data folder
+## (%APPDATA%\Godot\app_userdata\Race2 on Windows).
+
+signal settings_changed
+
+const MAX_SCORES := 10
+const DEFAULTS := {
+	"player_name": "PLAYER",
+	"paint": "#b01e24",
+	"fullscreen": true,
+	"vsync": true,
+	"max_fps": 0,
+	"render_scale": 1.0,
+	"units_mph": false,
+	"ghost": true,
+	"master_volume": 0.8,
+	"stick_deadzone": 0.12,
+	"steer_sensitivity": 1.0,
+	"rumble_strength": 1.0,
+}
+
+var settings: Dictionary = DEFAULTS.duplicate()
+var scores: Dictionary = {}      # "track|car" -> Array of {name, time, splits, date}
+var dir := "user://"
+
+
+func _ready() -> void:
+	load_all()
+
+
+## Tests call this so they never touch the player's real files.
+func use_test_dir() -> void:
+	dir = "user://test/"
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(dir))
+	for f in ["settings.json", "scores.json"]:
+		if FileAccess.file_exists(dir + f):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(dir + f))
+	settings = DEFAULTS.duplicate()
+	scores = {}
+	var gd := DirAccess.open(dir + "ghosts")
+	if gd != null:
+		for f in gd.get_files():
+			gd.remove(f)
+
+
+func load_all() -> void:
+	var s: Variant = _read_json(dir + "settings.json")
+	if typeof(s) == TYPE_DICTIONARY:
+		for k: String in DEFAULTS:
+			if s.has(k) and typeof(s[k]) == typeof(DEFAULTS[k]):
+				settings[k] = s[k]
+			elif s.has(k) and typeof(DEFAULTS[k]) in [TYPE_FLOAT, TYPE_INT] and typeof(s[k]) in [TYPE_FLOAT, TYPE_INT]:
+				settings[k] = s[k]
+	var sc: Variant = _read_json(dir + "scores.json")
+	if typeof(sc) == TYPE_DICTIONARY and typeof(sc.get("boards")) == TYPE_DICTIONARY:
+		scores = sc["boards"]
+
+
+func save_settings() -> void:
+	_write_json(dir + "settings.json", settings)
+
+
+func set_setting(key: String, value: Variant) -> void:
+	settings[key] = value
+	apply_settings()
+	save_settings()
+
+
+func apply_settings() -> void:
+	var win := get_window()
+	if DisplayServer.get_name() != "headless":
+		var want := Window.MODE_FULLSCREEN if settings["fullscreen"] else Window.MODE_WINDOWED
+		if win.mode != want and win.mode != Window.MODE_MINIMIZED:
+			win.mode = want
+		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if settings["vsync"] else DisplayServer.VSYNC_DISABLED)
+	Engine.max_fps = int(settings["max_fps"])
+	var scale := clampf(float(settings["render_scale"]), 0.5, 1.0)
+	var vp := get_viewport()
+	vp.scaling_3d_scale = scale
+	vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR2 if scale < 0.99 else Viewport.SCALING_3D_MODE_BILINEAR
+	AudioServer.set_bus_volume_db(0, linear_to_db(maxf(float(settings["master_volume"]), 0.0001)))
+	InputSetup.settings["stick_deadzone"] = settings["stick_deadzone"]
+	InputSetup.settings["steer_sensitivity"] = settings["steer_sensitivity"]
+	InputSetup.settings["rumble_strength"] = settings["rumble_strength"]
+	settings_changed.emit()
+
+
+# ---------------------------------------------------------------- leaderboards
+func board_key(track_id: String, car_id: String) -> String:
+	return "%s|%s" % [track_id, car_id]
+
+
+func board(track_id: String, car_id: String) -> Array:
+	return scores.get(board_key(track_id, car_id), [])
+
+
+## 1-based rank a time would take, or 0 if it does not make the top ten.
+func rank_for(track_id: String, car_id: String, time: float) -> int:
+	var b := board(track_id, car_id)
+	for i in b.size():
+		if time < float(b[i]["time"]):
+			return i + 1
+	return b.size() + 1 if b.size() < MAX_SCORES else 0
+
+
+func add_score(track_id: String, car_id: String, player: String, time: float, splits: Array) -> int:
+	var rank := rank_for(track_id, car_id, time)
+	if rank == 0:
+		return 0
+	var key := board_key(track_id, car_id)
+	var b: Array = scores.get(key, [])
+	b.insert(rank - 1, {
+		"name": player, "time": snappedf(time, 0.001), "splits": splits,
+		"date": Time.get_datetime_string_from_system(false, true),
+	})
+	if b.size() > MAX_SCORES:
+		b.resize(MAX_SCORES)
+	scores[key] = b
+	_write_json(dir + "scores.json", {"version": 1, "boards": scores})
+	return rank
+
+
+# ---------------------------------------------------------------- ghosts
+func _ghost_path(track_id: String, car_id: String) -> String:
+	return dir + "ghosts/%s_%s.ghost" % [track_id, car_id]
+
+
+func save_ghost(track_id: String, car_id: String, frames: PackedFloat32Array) -> void:
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(dir + "ghosts"))
+	var f := FileAccess.open(_ghost_path(track_id, car_id), FileAccess.WRITE)
+	if f != null:
+		f.store_var(frames)
+
+
+func load_ghost(track_id: String, car_id: String) -> PackedFloat32Array:
+	var path := _ghost_path(track_id, car_id)
+	if not FileAccess.file_exists(path):
+		return PackedFloat32Array()
+	var f := FileAccess.open(path, FileAccess.READ)
+	var v: Variant = f.get_var()
+	return v if typeof(v) == TYPE_PACKED_FLOAT32_ARRAY else PackedFloat32Array()
+
+
+# ---------------------------------------------------------------- helpers
+static func format_time(t: float) -> String:
+	if t <= 0.0:
+		return "-:--.---"
+	var ms := roundi(t * 1000.0)
+	return "%d:%02d.%03d" % [ms / 60000, (ms / 1000) % 60, ms % 1000]
+
+
+func _read_json(path: String) -> Variant:
+	if not FileAccess.file_exists(path):
+		return null
+	return JSON.parse_string(FileAccess.get_file_as_string(path))
+
+
+func _write_json(path: String, data: Variant) -> void:
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	if f == null:
+		push_error("Save: cannot write %s" % path)
+		return
+	f.store_string(JSON.stringify(data, "  "))
