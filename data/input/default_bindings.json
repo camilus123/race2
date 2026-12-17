@@ -2,9 +2,9 @@
   "settings": {
     "stick_deadzone": 0.12,
     "trigger_deadzone": 0.04,
-    "steer_gamma": 1.5,
+    "steer_gamma": 1.8,
     "steer_sensitivity": 1.0,
-    "keyboard_steer_rate": 3.5,
+    "keyboard_steer_rate": 2.4,
     "keyboard_return_rate": 6.0,
     "rumble_strength": 1.0
   },

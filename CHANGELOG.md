@@ -10,3 +10,9 @@
 - Debug HUD (speed, gear, rpm, camera, fps), pause, restart.
 - Mod override folder and headless automated smoke test.
 - Placeholder box car model. The real model comes with the graphics milestone.
+
+## m1.1 (2026-12-17): feedback tune
+
+- Easier handling: more rear grip than front, stronger yaw stability, gentler slide grip loss, slower and less sharp steering, softer mid-range torque, even front/rear drive split.
+- Much stronger rumble using both motors for slides and landings.
+

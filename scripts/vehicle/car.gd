@@ -127,7 +127,7 @@ func _physics_process(dt: float) -> void:
 			grounded_wheels += 1
 		slip_sum += w.slip
 	slip_intensity = lerpf(slip_intensity, slip_sum * 0.25, 1.0 - exp(-dt * 10.0))
-	impact = maxf(0.0, impact - dt * 4.0)
+	impact = maxf(0.0, impact - dt * 3.0)
 
 	# Aerodynamics and yaw stability.
 	var v := linear_velocity
@@ -201,7 +201,7 @@ func _update_wheel(w: Wheel, dt: float, xf: Transform3D, up: Vector3, com_global
 		var rate := (comp - w.prev_compression) / dt
 		if not w.grounded:
 			rate = 0.0
-			impact = maxf(impact, comp * 6.0)
+			impact = maxf(impact, comp * 10.0)
 		w.prev_compression = comp
 		w.grounded = true
 		var k := def.spring_front if w.front else def.spring_rear
@@ -246,7 +246,7 @@ func _update_wheel(w: Wheel, dt: float, xf: Transform3D, up: Vector3, com_global
 		if absf(fy) > lat_limit:
 			var slide := clampf((absf(v_lat) - 0.3) / def.slide_falloff_speed, 0.0, 1.0)
 			fy = signf(fy) * lat_limit * lerpf(1.0, def.slide_grip, slide)
-			w.slip = clampf(absf(v_lat) / 4.0, 0.0, 1.0)
+			w.slip = clampf(absf(v_lat) / 2.5, 0.0, 1.0)
 		apply_force(wf * fx + ws * fy, hit_pos + up * def.force_height - xf.origin)
 
 	# Visuals.

@@ -10,7 +10,7 @@
     "collision_size": [1.72, 0.95, 4.46],
     "collision_center": [0.0, 0.72, 0.0],
     "angular_damp": 0.35,
-    "yaw_damping": 600.0
+    "yaw_damping": 1800.0
   },
 
   "wheels": {
@@ -32,13 +32,13 @@
   },
 
   "tyres": {
-    "grip_front": 1.35,
-    "grip_rear": 1.30,
+    "grip_front": 1.30,
+    "grip_rear": 1.42,
     "lateral_response": 0.55,
-    "slide_grip": 0.82,
+    "slide_grip": 0.90,
     "slide_falloff_speed": 5.0,
     "combined_slip": 0.7,
-    "handbrake_grip": 0.55,
+    "handbrake_grip": 0.62,
     "rolling_resistance": 0.015
   },
 
@@ -46,7 +46,7 @@
     "idle_rpm": 900.0,
     "launch_rpm": 4200.0,
     "redline_rpm": 6600.0,
-    "torque_curve": [[900, 150], [2000, 235], [3000, 320], [4500, 335], [5500, 305], [6600, 250]],
+    "torque_curve": [[900, 140], [2000, 210], [3000, 280], [4500, 300], [5500, 290], [6600, 250]],
     "engine_brake": 55.0,
     "efficiency": 0.9
   },
@@ -58,7 +58,7 @@
     "shift_up_rpm": 6200.0,
     "shift_down_rpm": 2700.0,
     "shift_time": 0.18,
-    "front_drive_share": 0.42
+    "front_drive_share": 0.50
   },
 
   "brakes": {
@@ -68,10 +68,10 @@
   },
 
   "steering": {
-    "max_deg": 32.0,
-    "min_deg": 6.5,
+    "max_deg": 28.0,
+    "min_deg": 5.0,
     "speed_ref": 55.0,
-    "rate_deg": 140.0
+    "rate_deg": 105.0
   },
 
   "aero": {
