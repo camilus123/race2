@@ -1,12 +1,18 @@
 extends Node3D
-## Milestone 1 entry point: one car on the test plane with cameras, a debug HUD, pause and restart.
-## Command line (after "--"):  --autotest   scripted drive that checks the physics and exits
-##                             --screenshot=<file.png>  save a frame after 3 s and exit
+## Entry point: one car in a world (a real-data track, or the flat test plane), cameras, debug HUD.
+## Command line (after "--"):
+##   --track=<id>       track folder under data/tracks, or "test" for the flat test plane
+##   --at=<metres>      spawn this far along the track
+##   --autotest         scripted physics checks on the test plane, then exit
+##   --drive-test       an automatic driver runs the whole track, then exit
+##   --screenshot=<png> save a frame after 3 s and exit
 
 const CAR_ID := "saloon_t4"
+const DEFAULT_TRACK := "cormorant_coast"
 
 var world: Node3D
-var plane: TestPlane
+var level: Node3D          # TestPlane or TrackWorld
+var track_world: TrackWorld
 var car: Car
 var controls: CarInput
 var camera: ChaseCamera
@@ -14,24 +20,47 @@ var camera: ChaseCamera
 var _info: Label
 var _speed: Label
 var _pause_panel: Label
-var _autotest: Node
+var _road_index := -1
 
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	var args := {}
+	for arg in OS.get_cmdline_user_args():
+		var kv := arg.trim_prefix("--").split("=", true, 1)
+		args[kv[0]] = kv[1] if kv.size() > 1 else ""
+	var track_id: String = args.get("track", DEFAULT_TRACK)
+	if args.has("autotest"):
+		track_id = "test"
+	var headless_test := args.has("drive-test")
+
 	world = Node3D.new()
 	world.process_mode = Node.PROCESS_MODE_PAUSABLE
 	add_child(world)
 
-	plane = TestPlane.new()
-	world.add_child(plane)
+	if track_id != "test":
+		track_world = TrackWorld.new()
+		world.add_child(track_world)
+		if track_world.setup(track_id, headless_test):
+			level = track_world
+		else:
+			push_error("Track '%s' not found, using the test plane" % track_id)
+			track_world.queue_free()
+			track_world = null
+	if level == null:
+		level = TestPlane.new()
+		world.add_child(level)
 
 	controls = CarInput.new()
 	world.add_child(controls)
 	car = Car.new()
 	world.add_child(car)
 	car.setup(CarDefinition.load_car(CAR_ID), controls)
-	car.reset_to(plane.spawn_transform())
+	var spawn: Transform3D = level.spawn_transform()
+	if track_world != null and args.has("at"):
+		spawn = track_world.transform_at(float(args["at"]))
+		track_world.streamer.prime(spawn.origin)
+	car.reset_to(spawn)
 
 	var rumble := Rumble.new()
 	rumble.car = car
@@ -41,16 +70,23 @@ func _ready() -> void:
 	world.add_child(camera)
 	camera.setup(car, Data.load_json("cameras/default.json"))
 	camera.make_current()
+	if track_world != null:
+		track_world.focus = car
 
 	_build_hud()
 
-	for arg in OS.get_cmdline_user_args():
-		if arg == "--autotest":
-			_autotest = load("res://tests/autotest.gd").new()
-			_autotest.main = self
-			add_child(_autotest)
-		elif arg.begins_with("--screenshot="):
-			_screenshot(arg.trim_prefix("--screenshot="))
+	if args.has("autotest"):
+		_add_test("res://tests/autotest.gd")
+	elif args.has("drive-test"):
+		_add_test("res://tests/track_autotest.gd")
+	elif args.has("screenshot"):
+		_screenshot(args["screenshot"])
+
+
+func _add_test(path: String) -> void:
+	var t: Node = load(path).new()
+	t.main = self
+	add_child(t)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -58,28 +94,36 @@ func _unhandled_input(event: InputEvent) -> void:
 		_set_paused(not get_tree().paused)
 	elif event.is_action_pressed("restart"):
 		_set_paused(false)
-		car.reset_to(plane.spawn_transform())
+		car.reset_to(level.spawn_transform())
 		camera.snap()
-	elif event.is_action_pressed("camera_next") and not get_tree().paused:
-		camera.next_mode()
-	elif event is InputEventKey and event.pressed and not event.echo:
-		if event.physical_keycode == KEY_F11:
-			var w := get_window()
-			w.mode = Window.MODE_WINDOWED if w.mode != Window.MODE_WINDOWED else Window.MODE_FULLSCREEN
-		elif event.physical_keycode == KEY_Q and get_tree().paused:
+	elif get_tree().paused:
+		if (event is InputEventKey and event.pressed and event.physical_keycode == KEY_Q) \
+				or (event is InputEventJoypadButton and event.pressed and event.button_index == JOY_BUTTON_X):
 			get_tree().quit()
-	elif event is InputEventJoypadButton and event.pressed and event.button_index == JOY_BUTTON_X and get_tree().paused:
-		get_tree().quit()
+	elif event.is_action_pressed("camera_next"):
+		camera.next_mode()
+	elif event.is_action_pressed("reset_to_road") and track_world != null:
+		car.reset_to(track_world.road_transform_near(car.global_position))
+		camera.snap()
+	elif event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_F11:
+		var w := get_window()
+		w.mode = Window.MODE_WINDOWED if w.mode != Window.MODE_WINDOWED else Window.MODE_FULLSCREEN
 
 
 func _process(_dt: float) -> void:
 	camera.look_back = Input.is_action_pressed("look_back")
 	var gear_txt := "R" if car.gear < 0 else ("N" if car.gear == 0 else str(car.gear))
 	_speed.text = "%d km/h\n%s   %d rpm" % [roundi(car.speed_kmh()), gear_txt, roundi(car.rpm / 10.0) * 10]
-	_info.text = "%s   |   camera: %s   |   %d fps\n%s" % [
-		car.def.display_name, camera.mode_name(), Engine.get_frames_per_second(),
-		"Pad: stick steer, RT throttle, LT brake/reverse, A handbrake, B look back, Y camera, Start pause, Back restart\n"
-		+ "Keys: W/S/A/D, Space handbrake, B look back, C camera, R restart, Esc pause, F11 window"]
+	var where := "Test plane"
+	if track_world != null:
+		var t := track_world.track
+		_road_index = t.nearest_index(car.global_position, _road_index)
+		var along := clampf(_road_index * t.spacing - t.start_dist, 0.0, t.length)
+		where = "%s   %.1f / %.1f km (%d%%)" % [t.display_name, along / 1000.0, t.length / 1000.0, roundi(along / t.length * 100.0)]
+	_info.text = "%s   |   %s   |   camera: %s   |   %d fps\n%s" % [
+		where, car.def.display_name, camera.mode_name(), Engine.get_frames_per_second(),
+		"Pad: stick steer, RT throttle, LT brake/reverse, A handbrake, B look back, Y camera, X back to road, Start pause, Back restart\n"
+		+ "Keys: W/S/A/D, Space handbrake, B look back, C camera, T back to road, R restart, Esc pause, F11 window"]
 
 
 func _set_paused(p: bool) -> void:
@@ -123,8 +167,7 @@ func _build_hud() -> void:
 
 func _screenshot(path: String) -> void:
 	controls.scripted = true
-	controls.throttle = 1.0
-	controls.steer = 0.15
+	controls.throttle = 0.6
 	await get_tree().create_timer(3.0).timeout
 	await RenderingServer.frame_post_draw
 	get_viewport().get_texture().get_image().save_png(path)

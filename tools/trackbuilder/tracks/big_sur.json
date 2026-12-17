@@ -1,0 +1,37 @@
+{
+  "id": "cormorant_coast",
+  "name": "Cormorant Coast",
+  "epsg": 32610,
+  "raw_dir": "data_raw/big_sur",
+  "osm": {
+    "bbox": [36.22, -121.99, 36.53, -121.78],
+    "ref_regex": "(^|;)CA 1($|;)"
+  },
+  "start": [36.4770, -121.9375],
+  "length_m": 20000,
+  "lead_in_m": 120,
+  "run_out_m": 400,
+  "road": {
+    "width": 9.0,
+    "spacing": 2.0,
+    "elevation_smooth_m": 12.0,
+    "path_smooth_m": 5.0,
+    "bank_gain": 180.0,
+    "max_bank_deg": 3.5,
+    "shoulder_m": 2.5,
+    "blend_m": 16.0,
+    "profile_res_m": 2.0
+  },
+  "terrain": {
+    "near_res_m": 4.0,
+    "near_margin_m": 1100,
+    "chunk_cells": 64,
+    "far_res_m": 32.0,
+    "far_margin_m": 6000
+  },
+  "checkpoint_every_m": 2000,
+  "attribution": [
+    "Road geometry (c) OpenStreetMap contributors, ODbL 1.0",
+    "Elevation: U.S. Geological Survey 3D Elevation Program (3DEP), public domain"
+  ]
+}

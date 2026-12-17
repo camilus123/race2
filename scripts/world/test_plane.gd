@@ -16,36 +16,7 @@ func spawn_transform() -> Transform3D:
 
 
 func _build_environment() -> void:
-	var sun := DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-24, -128, 0)
-	sun.light_color = Color(1.0, 0.86, 0.68)
-	sun.light_energy = 1.6
-	sun.shadow_enabled = true
-	sun.directional_shadow_max_distance = 250.0
-	add_child(sun)
-
-	var sky_mat := ProceduralSkyMaterial.new()
-	sky_mat.sky_top_color = Color(0.20, 0.36, 0.62)
-	sky_mat.sky_horizon_color = Color(0.86, 0.68, 0.52)
-	sky_mat.ground_horizon_color = Color(0.86, 0.68, 0.52)
-	sky_mat.ground_bottom_color = Color(0.12, 0.12, 0.13)
-	sky_mat.sun_angle_max = 8.0
-	var sky := Sky.new()
-	sky.sky_material = sky_mat
-	var env := Environment.new()
-	env.background_mode = Environment.BG_SKY
-	env.sky = sky
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.tonemap_mode = Environment.TONE_MAPPER_ACES
-	env.ssao_enabled = true
-	env.glow_enabled = true
-	env.fog_enabled = true
-	env.fog_light_color = Color(0.86, 0.72, 0.6)
-	env.fog_density = 0.0006
-	env.fog_sky_affect = 0.0
-	var we := WorldEnvironment.new()
-	we.environment = env
-	add_child(we)
+	add_child(SkyEnv.new())
 
 
 func _build_ground() -> void:

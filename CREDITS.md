@@ -11,9 +11,11 @@
 
 ## Data and assets
 
-Milestone 1 ships no third-party data or assets. Everything on screen is generated in code.
-
-Planned for the track (attribution will be completed here when the data is added):
+Track "Cormorant Coast" (`data/tracks/cormorant_coast/`) is derived from:
 
 - Road geometry: © OpenStreetMap contributors, Open Database License (ODbL) 1.0. <https://www.openstreetmap.org/copyright>
-- Elevation: U.S. Geological Survey 3D Elevation Program (3DEP), public domain.
+- Elevation: U.S. Geological Survey, 3D Elevation Program (3DEP), public domain. Data available from the U.S. Geological Survey, <https://www.usgs.gov/3d-elevation-program>
+
+The road has been widened, smoothed and banked for play, and the track name is fictional.
+
+All models, materials, shaders and textures so far are generated in code. No third-party art or audio is included yet.

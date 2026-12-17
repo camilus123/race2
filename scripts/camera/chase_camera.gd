@@ -15,7 +15,7 @@ func setup(car: Car, cfg: Dictionary) -> void:
 	modes = cfg.get("modes", [])
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	near = 0.1
-	far = 8000.0
+	far = 40000.0
 	snap()
 
 

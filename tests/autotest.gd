@@ -64,7 +64,7 @@ func _run() -> void:
 	_check("returns to forward gear", car.gear >= 1 and car.forward_speed > 5.0, "gear=%d v=%.1f" % [car.gear, car.forward_speed])
 
 	# Cornering at moderate speed: should turn right and stay upright.
-	main.car.reset_to(main.plane.spawn_transform().translated(Vector3(200, 0, 0)))
+	main.car.reset_to(main.level.spawn_transform().translated(Vector3(200, 0, 0)))
 	c.throttle = 1.0
 	c.brake = 0.0
 	await _wait(4.0)

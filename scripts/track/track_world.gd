@@ -1,0 +1,153 @@
+class_name TrackWorld
+extends Node3D
+## A real-data track: road, streamed near terrain, coarse far terrain, sea, sky and gate markers.
+
+const SWAP_RADIUS := 900.0
+
+var track: TrackData
+var streamer: TerrainStreamer
+var sea: MeshInstance3D
+var focus: Node3D
+var synchronous := false
+
+var _far_data: Dictionary = {}
+var _far_mutex := Mutex.new()
+var _far_material: ShaderMaterial
+
+
+func setup(track_id: String, sync := false) -> bool:
+	synchronous = sync
+	track = TrackData.load_track(track_id)
+	if track == null:
+		return false
+	add_child(SkyEnv.new(0.00012, 400.0))
+	add_child(RoadBuilder.build(track))
+
+	var shader: Shader = load("res://shaders/terrain.gdshader")
+	var near_mat := ShaderMaterial.new()
+	near_mat.shader = shader
+	near_mat.set_shader_parameter("swap_radius", SWAP_RADIUS)
+	near_mat.set_shader_parameter("is_far", false)
+	_far_material = ShaderMaterial.new()
+	_far_material.shader = shader
+	_far_material.set_shader_parameter("swap_radius", SWAP_RADIUS)
+	_far_material.set_shader_parameter("is_far", true)
+
+	streamer = TerrainStreamer.new()
+	streamer.synchronous = sync
+	add_child(streamer)
+	streamer.setup(track.near, near_mat, SWAP_RADIUS + 60.0)
+	streamer.prime(spawn_transform().origin)
+
+	if not sync:   # the far backdrop has no collision, so tests skip it
+		WorkerThreadPool.add_task(_build_far)
+
+	var plane := PlaneMesh.new()
+	plane.size = Vector2(90000, 90000)
+	var sea_mat := ShaderMaterial.new()
+	sea_mat.shader = load("res://shaders/sea.gdshader")
+	sea = MeshInstance3D.new()
+	sea.mesh = plane
+	sea.material_override = sea_mat
+	sea.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	sea.position.y = track.info.get("sea_level", 0.0)
+	add_child(sea)
+
+	_gate(track.start_dist, Color(0.1, 0.8, 0.2))
+	_gate(track.finish_dist, Color(0.9, 0.1, 0.1))
+	for d: float in track.checkpoints:
+		_gate(d, Color(0.95, 0.75, 0.1))
+	return true
+
+
+func spawn_transform() -> Transform3D:
+	return track.frame_at(maxf(track.start_dist - 8.0, 0.0), 0.35)
+
+
+func transform_at(dist: float) -> Transform3D:
+	return track.frame_at(dist, 0.35)
+
+
+## Nearest spot on the road, facing the direction of travel (reset to road).
+func road_transform_near(pos: Vector3) -> Transform3D:
+	return track.frame_at(track.nearest_index(pos) * track.spacing, 0.35)
+
+
+func _process(_dt: float) -> void:
+	if focus == null:
+		return
+	var p := focus.global_position
+	streamer.set_focus(p)
+	sea.position.x = snappedf(p.x, 64.0)
+	sea.position.z = snappedf(p.z, 64.0)
+	if not _far_data.is_empty():
+		_far_mutex.lock()
+		var d := _far_data
+		_far_data = {}
+		_far_mutex.unlock()
+		_finish_far(d)
+
+
+func _gate(dist: float, color: Color) -> void:
+	var xf := track.frame_at(dist)
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = color
+	mat.emission_enabled = true
+	mat.emission = color
+	mat.emission_energy_multiplier = 0.4
+	var half := track.road_width * 0.5 + 1.2
+	var parts := [
+		[Vector3(0.35, 6.0, 0.35), Vector3(-half, 3.0, 0)],
+		[Vector3(0.35, 6.0, 0.35), Vector3(half, 3.0, 0)],
+		[Vector3(half * 2.0 + 0.35, 0.6, 0.35), Vector3(0, 6.0, 0)],
+	]
+	for part: Array in parts:
+		var mesh := BoxMesh.new()
+		mesh.size = part[0]
+		var mi := MeshInstance3D.new()
+		mi.mesh = mesh
+		mi.material_override = mat
+		mi.transform = xf * Transform3D(Basis.IDENTITY, part[1])
+		add_child(mi)
+
+
+func _build_far() -> void:
+	var r := track.far
+	var verts := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var indices := PackedInt32Array()
+	verts.resize(r.rows * r.cols)
+	normals.resize(r.rows * r.cols)
+	indices.resize((r.rows - 1) * (r.cols - 1) * 6)
+	var k := 0
+	for row in r.rows:
+		for col in r.cols:
+			verts[k] = Vector3(col * r.res, r.h(row, col), row * r.res)
+			normals[k] = Vector3(r.h(row, col - 1) - r.h(row, col + 1), 2.0 * r.res, r.h(row - 1, col) - r.h(row + 1, col)).normalized()
+			k += 1
+	k = 0
+	for row in r.rows - 1:
+		for col in r.cols - 1:
+			var a := row * r.cols + col
+			indices[k] = a; indices[k + 1] = a + 1; indices[k + 2] = a + r.cols + 1
+			indices[k + 3] = a; indices[k + 4] = a + r.cols + 1; indices[k + 5] = a + r.cols
+			k += 6
+	_far_mutex.lock()
+	_far_data = {"verts": verts, "normals": normals, "indices": indices}
+	_far_mutex.unlock()
+
+
+func _finish_far(d: Dictionary) -> void:
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = d["verts"]
+	arrays[Mesh.ARRAY_NORMAL] = d["normals"]
+	arrays[Mesh.ARRAY_INDEX] = d["indices"]
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	mesh.surface_set_material(0, _far_material)
+	var mi := MeshInstance3D.new()
+	mi.mesh = mesh
+	mi.position = Vector3(track.far.x, 0.0, track.far.z)
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mi)

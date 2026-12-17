@@ -16,3 +16,12 @@
 - Easier handling: more rear grip than front, stronger yaw stability, gentler slide grip loss, slower and less sharp steering, softer mid-range torque, even front/rear drive split.
 - Much stronger rumble using both motors for slides and landings.
 
+
+## m2 (2026-12-17): real-data track
+
+- Track build tool (	ools/trackbuilder): OpenStreetMap centreline plus USGS 3DEP elevation to a track package, documented in docs/TRACK_PIPELINE.md.
+- Track "Cormorant Coast": 20 km point to point from real coastline data, five bridges, widened to 9 m with gentle banking.
+- Road mesh with painted lines, shoulders and bridge walls; terrain streamed in 256 m chunks with collision; coarse far terrain; sea; start, finish and checkpoint gates.
+- Back-to-road reset, track progress in the HUD, --track and --at options.
+- Automatic driver test that runs the full track.
+

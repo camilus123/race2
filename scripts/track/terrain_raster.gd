@@ -1,0 +1,46 @@
+class_name TerrainRaster
+extends RefCounted
+## A grid of 16-bit heights (.r16, little endian, row 0 = north = smallest Z).
+## Sample (row, col) sits at world (x + col * res, z + row * res).
+
+var bytes: PackedByteArray
+var rows := 0
+var cols := 0
+var res := 4.0
+var x := 0.0
+var z := 0.0
+var offset := -20.0
+var scale := 0.02
+var chunk_cells := 64
+
+
+static func load_raster(folder: String, meta: Dictionary) -> TerrainRaster:
+	var r := TerrainRaster.new()
+	r.rows = int(meta["rows"])
+	r.cols = int(meta["cols"])
+	r.res = float(meta["res"])
+	r.x = float(meta["x"])
+	r.z = float(meta["z"])
+	r.offset = float(meta["height_offset"])
+	r.scale = float(meta["height_scale"])
+	r.chunk_cells = int(meta.get("chunk_cells", 64))
+	r.bytes = FileAccess.get_file_as_bytes(Data.resolve(folder.path_join(String(meta["file"]))))
+	if r.bytes.size() != r.rows * r.cols * 2:
+		push_error("TerrainRaster: %s has the wrong size" % meta["file"])
+	return r
+
+
+func h(row: int, col: int) -> float:
+	row = clampi(row, 0, rows - 1)
+	col = clampi(col, 0, cols - 1)
+	return bytes.decode_u16((row * cols + col) * 2) * scale + offset
+
+
+func height_at(wx: float, wz: float) -> float:
+	var fc := clampf((wx - x) / res, 0.0, cols - 1.001)
+	var fr := clampf((wz - z) / res, 0.0, rows - 1.001)
+	var c := int(fc)
+	var r := int(fr)
+	var tc := fc - c
+	var tr := fr - r
+	return lerpf(lerpf(h(r, c), h(r, c + 1), tc), lerpf(h(r + 1, c), h(r + 1, c + 1), tc), tr)

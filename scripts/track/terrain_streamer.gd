@@ -1,0 +1,168 @@
+class_name TerrainStreamer
+extends Node3D
+## Streams the near terrain in square chunks around a focus point.
+## Chunk meshes are built on worker threads; each loaded chunk has a height-field collider.
+
+var raster: TerrainRaster
+var material: Material
+var load_radius := 1000.0
+var synchronous := false   # build on the main thread (tests, first frame)
+
+var _chunks: Dictionary = {}    # Vector2i -> Node3D
+var _pending: Dictionary = {}   # Vector2i -> true
+var _results: Array = []
+var _mutex := Mutex.new()
+var _indices := PackedInt32Array()
+var _focus := Vector3.ZERO
+var _size := 256.0
+var _nx := 0
+var _nz := 0
+
+
+func setup(r: TerrainRaster, mat: Material, radius: float) -> void:
+	raster = r
+	material = mat
+	load_radius = radius
+	var cells := r.chunk_cells
+	_size = cells * r.res
+	_nx = (r.cols - 1) / cells
+	_nz = (r.rows - 1) / cells
+	var n := cells + 1
+	_indices.resize(cells * cells * 6)
+	var k := 0
+	for row in cells:
+		for col in cells:
+			var a := row * n + col
+			_indices[k] = a; _indices[k + 1] = a + 1; _indices[k + 2] = a + n + 1
+			_indices[k + 3] = a; _indices[k + 4] = a + n + 1; _indices[k + 5] = a + n
+			k += 6
+
+
+func loaded_count() -> int:
+	return _chunks.size()
+
+
+## Load everything around a point right now (blocks). Call before spawning the car.
+func prime(pos: Vector3) -> void:
+	_focus = pos
+	for key in _wanted():
+		if not _chunks.has(key) and not _pending.has(key):
+			_finish(_build(key))
+
+
+func set_focus(pos: Vector3) -> void:
+	_focus = pos
+
+
+func _process(_dt: float) -> void:
+	if raster == null:
+		return
+	var wanted := _wanted()
+	var started := 0
+	for key in wanted:
+		if _chunks.has(key) or _pending.has(key):
+			continue
+		if synchronous:
+			_finish(_build(key))
+		elif _pending.size() < 6 and started < 2:
+			_pending[key] = true
+			started += 1
+			WorkerThreadPool.add_task(_thread_build.bind(key))
+	_mutex.lock()
+	var done := _results
+	_results = []
+	_mutex.unlock()
+	for data: Dictionary in done:
+		_pending.erase(data["key"])
+		_finish(data)
+	# Unload chunks well outside the radius.
+	var limit := load_radius + _size * 2.0
+	for key: Vector2i in _chunks.keys():
+		if _center(key).distance_to(Vector2(_focus.x, _focus.z)) > limit:
+			_chunks[key].queue_free()
+			_chunks.erase(key)
+
+
+func _center(key: Vector2i) -> Vector2:
+	return Vector2(raster.x + (key.x + 0.5) * _size, raster.z + (key.y + 0.5) * _size)
+
+
+func _wanted() -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	var f := Vector2(_focus.x, _focus.z)
+	var reach := load_radius + _size * 0.75
+	var cx0 := maxi(int(floor((f.x - reach - raster.x) / _size)), 0)
+	var cx1 := mini(int(floor((f.x + reach - raster.x) / _size)), _nx - 1)
+	var cz0 := maxi(int(floor((f.y - reach - raster.z) / _size)), 0)
+	var cz1 := mini(int(floor((f.y + reach - raster.z) / _size)), _nz - 1)
+	for cz in range(cz0, cz1 + 1):
+		for cx in range(cx0, cx1 + 1):
+			var key := Vector2i(cx, cz)
+			if _center(key).distance_to(f) <= reach:
+				out.append(key)
+	out.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return _center(a).distance_squared_to(f) < _center(b).distance_squared_to(f))
+	return out
+
+
+func _thread_build(key: Vector2i) -> void:
+	var data := _build(key)
+	_mutex.lock()
+	_results.append(data)
+	_mutex.unlock()
+
+
+func _build(key: Vector2i) -> Dictionary:
+	var cells := raster.chunk_cells
+	var n := cells + 1
+	var res := raster.res
+	var r0 := key.y * cells
+	var c0 := key.x * cells
+	var verts := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var heights := PackedFloat32Array()
+	verts.resize(n * n)
+	normals.resize(n * n)
+	heights.resize(n * n)
+	var k := 0
+	for row in n:
+		for col in n:
+			var r := r0 + row
+			var c := c0 + col
+			var h := raster.h(r, c)
+			verts[k] = Vector3(col * res, h, row * res)
+			heights[k] = h
+			normals[k] = Vector3(raster.h(r, c - 1) - raster.h(r, c + 1), 2.0 * res, raster.h(r - 1, c) - raster.h(r + 1, c)).normalized()
+			k += 1
+	return {"key": key, "verts": verts, "normals": normals, "heights": heights}
+
+
+func _finish(data: Dictionary) -> void:
+	var key: Vector2i = data["key"]
+	if _chunks.has(key):
+		return
+	var cells := raster.chunk_cells
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = data["verts"]
+	arrays[Mesh.ARRAY_NORMAL] = data["normals"]
+	arrays[Mesh.ARRAY_INDEX] = _indices
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	mesh.surface_set_material(0, material)
+
+	var body := StaticBody3D.new()
+	body.position = Vector3(raster.x + key.x * _size, 0.0, raster.z + key.y * _size)
+	var mi := MeshInstance3D.new()
+	mi.mesh = mesh
+	body.add_child(mi)
+	var shape := HeightMapShape3D.new()
+	shape.map_width = cells + 1
+	shape.map_depth = cells + 1
+	shape.map_data = data["heights"]
+	var cs := CollisionShape3D.new()
+	cs.shape = shape
+	cs.position = Vector3(_size * 0.5, 0.0, _size * 0.5)
+	cs.scale = Vector3(raster.res, 1.0, raster.res)
+	body.add_child(cs)
+	add_child(body)
+	_chunks[key] = body

@@ -1,0 +1,78 @@
+{
+  "id": "cormorant_coast",
+  "name": "Cormorant Coast",
+  "length_m": 20000,
+  "road_width": 9.0,
+  "start_dist": 120.0,
+  "finish_dist": 20120.0,
+  "checkpoints": [
+    2120.0,
+    4120.0,
+    6120.0,
+    8120.0,
+    10120.0,
+    12120.0,
+    14120.0,
+    16120.0,
+    18120.0
+  ],
+  "bridges": [
+    [
+      5198.0,
+      5302.0,
+      "Granite Canyon Bridge"
+    ],
+    [
+      7420.0,
+      7526.0,
+      "Cabrillo Highway"
+    ],
+    [
+      12042.0,
+      12174.0,
+      "Rocky Creek Bridge"
+    ],
+    [
+      13074.0,
+      13320.0,
+      "Bixby Creek Bridge"
+    ],
+    [
+      18434.0,
+      18564.0,
+      "Cabrillo Highway"
+    ]
+  ],
+  "sea_level": 0.0,
+  "origin": {
+    "epsg": 32610,
+    "easting": 595307.0,
+    "northing": 4037403.0
+  },
+  "centerline": "centerline.json",
+  "terrain_near": {
+    "file": "terrain_near.r16",
+    "rows": 4993,
+    "cols": 1793,
+    "height_offset": -20.0,
+    "height_scale": 0.02,
+    "res": 4.0,
+    "x": -1129.0,
+    "z": -1255.0,
+    "chunk_cells": 64
+  },
+  "terrain_far": {
+    "file": "terrain_far.r16",
+    "rows": 1000,
+    "cols": 600,
+    "height_offset": -20.0,
+    "height_scale": 0.02,
+    "res": 32.0,
+    "x": -7131.0,
+    "z": -7253.0
+  },
+  "attribution": [
+    "Road geometry (c) OpenStreetMap contributors, ODbL 1.0",
+    "Elevation: U.S. Geological Survey 3D Elevation Program (3DEP), public domain"
+  ]
+}

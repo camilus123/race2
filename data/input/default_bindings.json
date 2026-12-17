@@ -17,6 +17,7 @@
     "look_back":   { "keys": ["B"],      "joy_buttons": ["b"] },
     "camera_next": { "keys": ["C"],      "joy_buttons": ["y"] },
     "pause":       { "keys": ["Escape"], "joy_buttons": ["start"] },
-    "restart":     { "keys": ["R"],      "joy_buttons": ["back"] }
+    "restart":     { "keys": ["R"],      "joy_buttons": ["back"] },
+    "reset_to_road": { "keys": ["T", "Backspace"], "joy_buttons": ["x"] }
   }
 }
