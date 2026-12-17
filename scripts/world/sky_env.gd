@@ -9,11 +9,16 @@ var environment: Environment
 
 func _init(fog_density := 0.0006, shadow_distance := 300.0) -> void:
 	sun = DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-30, 105, 0)   # low sun over the ocean (west)
+	sun.rotation_degrees = Vector3(-37, 105, 0)   # low sun over the ocean (west)
 	sun.light_color = Color(1.0, 0.86, 0.68)
 	sun.light_energy = 1.6
 	sun.shadow_enabled = true
 	sun.directional_shadow_max_distance = shadow_distance
+	sun.directional_shadow_blend_splits = true
+	sun.directional_shadow_fade_start = 0.8
+	sun.shadow_blur = 1.6
+	sun.shadow_normal_bias = 1.6
+	sun.shadow_bias = 0.06
 	add_child(sun)
 
 	var sky_mat := ProceduralSkyMaterial.new()

@@ -20,6 +20,9 @@ void fragment() {
 	float grain = noise(m * 9.0) * 0.5 + noise(m * 1.3) * 0.5;
 	vec3 asphalt = mix(vec3(0.085, 0.087, 0.09), vec3(0.14, 0.14, 0.145), grain);
 	vec3 gravel = mix(vec3(0.33, 0.30, 0.25), vec3(0.46, 0.42, 0.36), noise(m * 5.0));
+	// The verge beyond the shoulder fades to the scrub colour of the terrain.
+	float verge = smoothstep(0.3, 0.75, max(-UV.x, UV.x - 1.0));
+	gravel = mix(gravel, vec3(0.36, 0.33, 0.17) * (0.8 + 0.4 * noise(m * 0.9)), verge);
 	float aa = fwidth(across) * 1.2;
 
 	// White edge lines, double yellow centre line.

@@ -31,3 +31,14 @@
 - The game pauses when its window loses focus.
 - F12 saves a screenshot to the screenshots folder.
 
+
+## m2.2 (2026-12-17): track feedback fixes
+
+- Detailed and distant terrain now cross-fade over 120 m instead of switching at a hard line; distant terrain is finer (20 m grid).
+- Shadows: larger shadow map, blended cascades, longer range with fade-out, bias tuned to remove stair-step patterns; shadow pass now agrees with the main view about which terrain is visible.
+- Road edge rebuilt as a 3 m level shoulder plus a gentle verge ramp into the terrain, so there is no lip to catch the car. Spin rate is capped so knocks cannot turn into tumbles.
+- Handbrake brakes much harder while still letting the tail slide.
+- Sea level detected correctly from the data, with a smooth coastline and seabed; calmer sea highlights.
+- Run timer by distance along the road (the finish counts even if you miss the gate) and a barrier at the end of the road.
+- New test: the car is dropped beside the road at 12 places and must drive back on.
+

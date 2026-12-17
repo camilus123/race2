@@ -43,7 +43,7 @@
       "Cabrillo Highway"
     ]
   ],
-  "sea_level": 0.0,
+  "sea_level": 0.9,
   "origin": {
     "epsg": 32610,
     "easting": 595307.0,
@@ -63,13 +63,13 @@
   },
   "terrain_far": {
     "file": "terrain_far.r16",
-    "rows": 1000,
-    "cols": 600,
+    "rows": 1599,
+    "cols": 960,
     "height_offset": -20.0,
     "height_scale": 0.02,
-    "res": 32.0,
-    "x": -7131.0,
-    "z": -7253.0
+    "res": 20.0,
+    "x": -7137.0,
+    "z": -7247.0
   },
   "attribution": [
     "Road geometry (c) OpenStreetMap contributors, ODbL 1.0",

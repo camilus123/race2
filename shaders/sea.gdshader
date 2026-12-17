@@ -28,11 +28,11 @@ void fragment() {
 	vec2 p = wpos.xz;
 	float e = 0.6;
 	float h0 = waves(p);
-	vec3 n = normalize(vec3((h0 - waves(p + vec2(e, 0.0))) * 1.6, 1.0, (h0 - waves(p + vec2(0.0, e))) * 1.6));
+	vec3 n = normalize(vec3((h0 - waves(p + vec2(e, 0.0))) * 0.9, 1.0, (h0 - waves(p + vec2(0.0, e))) * 0.9));
 	NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
 	float fres = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 4.0);
 	ALBEDO = mix(vec3(0.02, 0.16, 0.24), vec3(0.03, 0.30, 0.36), h0) * (1.0 - fres * 0.5);
-	ROUGHNESS = 0.12;
+	ROUGHNESS = 0.32;
 	METALLIC = 0.0;
-	SPECULAR = 0.7;
+	SPECULAR = 0.45;
 }

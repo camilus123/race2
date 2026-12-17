@@ -3,8 +3,10 @@ extends RefCounted
 ## Turns the centreline into road meshes with collision, in sections so they cull well.
 
 const SECTION_POINTS := 100
-const SHOULDER_WIDTH := 1.8
-const SHOULDER_DROP := 0.25
+const SHOULDER_WIDTH := 3.0   # gravel beside the lanes, almost level
+const SHOULDER_DROP := 0.10
+const VERGE_WIDTH := 4.0      # gentle ramp down into the terrain so there is never a lip
+const VERGE_DROP := 1.1
 const WALL_HEIGHT := 1.0
 
 
@@ -43,22 +45,26 @@ static func build(track: TrackData) -> Node3D:
 			var drop := 0.0 if bridge else SHOULDER_DROP
 			var sl := l - right * sw - Vector3.UP * drop
 			var sr := r + right * sw - Vector3.UP * drop
+			var vw := 0.01 if bridge else VERGE_WIDTH
+			var vd := 0.0 if bridge else VERGE_DROP
+			var vl := sl - right * vw - Vector3.UP * vd
+			var vr := sr + right * vw - Vector3.UP * vd
 			var v := i * track.spacing
-			var row := [sl, l, r, sr]
-			var us := [-0.25, 0.0, 1.0, 1.25]
-			for k in 4:
+			var row := [vl, sl, l, r, sr, vr]
+			var us := [-0.9, -0.3, 0.0, 1.0, 1.3, 1.9]
+			for k in 6:
 				st.set_uv(Vector2(us[k], v))
 				st.add_vertex(row[k])
 			if i > start:
-				var base := (i - start - 1) * 4
-				for k in 3:
+				var base := (i - start - 1) * 6
+				for k in 5:
 					var a := base + k
-					var b := base + k + 4
+					var b := base + k + 6
 					st.add_index(a); st.add_index(b); st.add_index(b + 1)
 					st.add_index(a); st.add_index(b + 1); st.add_index(a + 1)
 					faces.append_array([prev[k], row[k], row[k + 1], prev[k], row[k + 1], prev[k + 1]])
 				if bridge:
-					for side: int in [0, 3]:
+					for side: int in [1, 4]:
 						var a0: Vector3 = prev[side]
 						var a1: Vector3 = row[side]
 						var up := Vector3.UP * WALL_HEIGHT

@@ -10,7 +10,8 @@
     "collision_size": [1.72, 0.95, 4.46],
     "collision_center": [0.0, 0.72, 0.0],
     "angular_damp": 0.35,
-    "yaw_damping": 1800.0
+    "yaw_damping": 1800.0,
+    "max_angular_speed": 3.2
   },
 
   "wheels": {
@@ -38,7 +39,7 @@
     "slide_grip": 0.90,
     "slide_falloff_speed": 5.0,
     "combined_slip": 0.7,
-    "handbrake_grip": 0.62,
+    "handbrake_grip": 0.45,
     "rolling_resistance": 0.015
   },
 
@@ -64,7 +65,7 @@
   "brakes": {
     "force": 15000.0,
     "front_bias": 0.62,
-    "handbrake_force": 9000.0
+    "handbrake_force": 15000.0
   },
 
   "steering": {

@@ -137,6 +137,9 @@ func _physics_process(dt: float) -> void:
 	apply_central_force(-up * 0.5 * AIR_DENSITY * def.downforce_cla * forward_speed * forward_speed)
 	if grounded_wheels >= 2 and def.yaw_damping > 0.0:
 		apply_torque(-up * angular_velocity.dot(up) * def.yaw_damping)
+	# Arcade safety net: never let a knock turn into a wild tumble.
+	if angular_velocity.length() > def.max_angular_speed:
+		angular_velocity = angular_velocity.normalized() * def.max_angular_speed
 
 
 func _update_gearbox(dt: float, throttle: float) -> void:
@@ -236,11 +239,11 @@ func _update_wheel(w: Wheel, dt: float, xf: Transform3D, up: Vector3, com_global
 
 		# Lateral: cancel side slip up to the grip limit, lose some grip when sliding.
 		var mu := def.grip_front if w.front else def.grip_rear
-		if handbrake:
-			mu *= def.handbrake_grip
 		var limit := mu * n_force
 		fx = clampf(fx, -limit, limit)
 		var lat_limit := sqrt(maxf(limit * limit - pow(fx * def.combined_slip, 2.0), 0.0))
+		if handbrake:   # locked wheels still brake hard but give up most of their side grip
+			lat_limit = minf(lat_limit, limit * def.handbrake_grip)
 		var fy := -v_lat * m_eff / dt * def.lateral_response
 		w.slip = 0.0
 		if absf(fy) > lat_limit:

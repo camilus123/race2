@@ -15,7 +15,7 @@ Downloads are cached in the config's `raw_dir` (under `data_raw/`, not committed
 1. **Road geometry.** Downloads the road's ways from OpenStreetMap through the Overpass API (`fetch_osm.py`), stitches them into one line, cuts the section starting at `start`, rounds the corners (Chaikin subdivision plus a small smoothing) and resamples to one point every `road.spacing` metres.
 2. **Elevation.** Downloads USGS 3DEP elevation from the National Map image service at three levels: fine tiles only under the road (`road.profile_res_m`), a near grid around the road (`terrain.near_res_m` within `near_margin_m`) and a coarse far grid for the backdrop.
 3. **Road profile.** Samples the height under each centreline point, spans tagged bridges in a straight line, fills dips narrower than `road.dip_fill_m` (culverts, untagged bridges, places where the map line drifts off the road bench) and smooths the result. Banking comes from curvature.
-4. **Terrain fit.** Cuts and fills the near terrain so it meets the road edge and blends back to the real terrain over `road.blend_m`. Anything at or below the waterline is pushed under the sea plane.
+4. **Terrain fit.** Cuts and fills the near terrain so it meets the road edge and blends back to the real terrain over `road.blend_m`. Water is detected as anything below `sea.water_below_m` (survey tiles flatten the ocean at slightly different heights), the sea plane is drawn at `sea.level_m`, and the seabed slopes smoothly away from a softened coastline.
 5. **Package.** Writes `data/tracks/<id>/`.
 
 ## Package format

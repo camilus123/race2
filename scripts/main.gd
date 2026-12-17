@@ -22,6 +22,8 @@ var _speed: Label
 var _pause_panel: Label
 var _road_index := -1
 var _testing := false
+var _run_time := 0.0
+var _run_state := 0   # 0 before the start line, 1 running, 2 finished
 
 
 func _ready() -> void:
@@ -33,7 +35,7 @@ func _ready() -> void:
 	var track_id: String = args.get("track", DEFAULT_TRACK)
 	if args.has("autotest"):
 		track_id = "test"
-	var headless_test := args.has("drive-test")
+	var headless_test := args.has("drive-test") or args.has("rejoin-test")
 
 	world = Node3D.new()
 	world.process_mode = Node.PROCESS_MODE_PAUSABLE
@@ -80,6 +82,8 @@ func _ready() -> void:
 		_add_test("res://tests/autotest.gd")
 	elif args.has("drive-test"):
 		_add_test("res://tests/track_autotest.gd")
+	elif args.has("rejoin-test"):
+		_add_test("res://tests/rejoin_test.gd")
 	elif args.has("screenshot"):
 		_testing = true
 		_screenshot(args["screenshot"])
@@ -116,6 +120,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		_set_paused(false)
 		car.reset_to(level.spawn_transform())
 		camera.snap()
+		_run_state = 0
+		_run_time = 0.0
+		_road_index = -1
 	elif get_tree().paused:
 		if (event is InputEventKey and event.pressed and event.physical_keycode == KEY_Q) \
 				or (event is InputEventJoypadButton and event.pressed and event.button_index == JOY_BUTTON_X):
@@ -139,7 +146,18 @@ func _process(_dt: float) -> void:
 		var t := track_world.track
 		_road_index = t.nearest_index(car.global_position, _road_index)
 		var along := clampf(_road_index * t.spacing - t.start_dist, 0.0, t.length)
-		where = "%s   %.1f / %.1f km (%d%%)" % [t.display_name, along / 1000.0, t.length / 1000.0, roundi(along / t.length * 100.0)]
+		# Simple run timer by distance along the road, so the finish counts wherever you cross it.
+		var dist := _road_index * t.spacing
+		if _run_state == 0 and dist >= t.start_dist and dist < t.start_dist + 200.0:
+			_run_state = 1
+			_run_time = 0.0
+		elif _run_state == 1 and dist >= t.finish_dist:
+			_run_state = 2
+		elif _run_state == 1 and not get_tree().paused:
+			_run_time += _dt
+		var clock := "%d:%06.3f" % [int(_run_time) / 60, fmod(_run_time, 60.0)]
+		where = "%s   %.1f / %.1f km (%d%%)   %s%s" % [t.display_name, along / 1000.0, t.length / 1000.0,
+				roundi(along / t.length * 100.0), clock, "   FINISHED" if _run_state == 2 else ""]
 	_info.text = "%s   |   %s   |   camera: %s   |   %d fps\n%s" % [
 		where, car.def.display_name, camera.mode_name(), Engine.get_frames_per_second(),
 		"Pad: stick steer, RT throttle, LT brake/reverse, A handbrake, B look back, Y camera, X back to road, Start pause, Back restart\n"

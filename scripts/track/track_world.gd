@@ -2,7 +2,7 @@ class_name TrackWorld
 extends Node3D
 ## A real-data track: road, streamed near terrain, coarse far terrain, sea, sky and gate markers.
 
-const SWAP_RADIUS := 900.0
+const SWAP_RADIUS := 980.0
 
 var track: TrackData
 var streamer: TerrainStreamer
@@ -20,7 +20,7 @@ func setup(track_id: String, sync := false) -> bool:
 	track = TrackData.load_track(track_id)
 	if track == null:
 		return false
-	add_child(SkyEnv.new(0.00012, 400.0))
+	add_child(SkyEnv.new(0.00012, 650.0))
 	add_child(RoadBuilder.build(track))
 
 	var shader: Shader = load("res://shaders/terrain.gdshader")
@@ -57,6 +57,7 @@ func setup(track_id: String, sync := false) -> bool:
 	_gate(track.finish_dist, Color(0.9, 0.1, 0.1))
 	for d: float in track.checkpoints:
 		_gate(d, Color(0.95, 0.75, 0.1))
+	_end_wall()
 	return true
 
 
@@ -78,6 +79,8 @@ func _process(_dt: float) -> void:
 		return
 	var p := focus.global_position
 	streamer.set_focus(p)
+	var cam := get_viewport().get_camera_3d()
+	RenderingServer.global_shader_parameter_set("view_origin", cam.global_position if cam != null else p)
 	sea.position.x = snappedf(p.x, 64.0)
 	sea.position.z = snappedf(p.z, 64.0)
 	if not _far_data.is_empty():
@@ -109,6 +112,28 @@ func _gate(dist: float, color: Color) -> void:
 		mi.material_override = mat
 		mi.transform = xf * Transform3D(Basis.IDENTITY, part[1])
 		add_child(mi)
+
+
+## A solid barrier across the very end of the road so nobody drives off the end of the world.
+func _end_wall() -> void:
+	var xf := track.frame_at((track.count() - 2) * track.spacing)
+	var size := Vector3(track.road_width + 16.0, 3.0, 1.0)
+	var body := StaticBody3D.new()
+	var box := BoxShape3D.new()
+	box.size = size
+	var cs := CollisionShape3D.new()
+	cs.shape = box
+	body.add_child(cs)
+	var mesh := BoxMesh.new()
+	mesh.size = size
+	var mi := MeshInstance3D.new()
+	mi.mesh = mesh
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.85, 0.2, 0.1)
+	mi.material_override = mat
+	body.add_child(mi)
+	body.transform = xf * Transform3D(Basis.IDENTITY, Vector3(0, 1.0, 0))
+	add_child(body)
 
 
 func _build_far() -> void:

@@ -13,6 +13,7 @@ var collision_size := Vector3(1.7, 0.95, 4.4)
 var collision_center := Vector3(0, 0.72, 0)
 var angular_damp := 0.3
 var yaw_damping := 0.0
+var max_angular_speed := 3.5
 
 var wheel_radius := 0.31
 var wheel_width := 0.21
@@ -80,6 +81,7 @@ static func load_car(car_id: String) -> CarDefinition:
 	c.collision_center = Data.vec3(b.get("collision_center"), c.collision_center)
 	c.angular_damp = b.get("angular_damp", c.angular_damp)
 	c.yaw_damping = b.get("yaw_damping", c.yaw_damping)
+	c.max_angular_speed = b.get("max_angular_speed", c.max_angular_speed)
 
 	var w: Dictionary = d.get("wheels", {})
 	c.wheel_radius = w.get("radius", c.wheel_radius)

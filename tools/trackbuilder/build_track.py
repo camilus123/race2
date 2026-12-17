@@ -255,10 +255,30 @@ def main():
     touched = best_d < 1e8
     h[touched] = ((best_z - rc.get("terrain_drop_m", 0.6)) * (1 - t) + h * t)[touched]
     # Sea: push anything at or below the waterline well under the sea plane.
-    sea = (near.data < 0.6) & ~touched
-    h[sea] = np.minimum(h[sea], -6.0)
-    fh = far.data.copy()
-    fh[fh < 0.6] = -6.0
+    # Water surfaces in the source data sit at slightly different levels per survey, so anything
+    # below water_below counts as sea and the sea plane is drawn at sea_level.
+    sea_level = cfg.get("sea", {}).get("level_m", 0.9)
+    water_below = cfg.get("sea", {}).get("water_below_m", 1.3)
+
+    def soften_coast(raw, out, radius_m, cell, keep=None):
+        """Replace the stair-stepped waterline with a smooth seabed that slopes away from the shore."""
+        land = (raw >= water_below).astype(np.float32)
+        k = max(1, int(radius_m / cell))
+        for _ in range(3):   # three box blurs approximate a Gaussian
+            c = np.cumsum(np.pad(land, ((0, 0), (k + 1, k)), mode="edge"), axis=1)
+            land = (c[:, 2 * k + 1:] - c[:, :-(2 * k + 1)]) / (2 * k + 1)
+            c = np.cumsum(np.pad(land, ((k + 1, k), (0, 0)), mode="edge"), axis=0)
+            land = (c[2 * k + 1:, :] - c[:-(2 * k + 1), :]) / (2 * k + 1)
+        shore = np.clip(land * 2.0, 0.0, 1.0)          # 1 at the waterline and inland, 0 far out
+        seabed = sea_level + 0.3 - 9.0 * (1.0 - shore) ** 1.5
+        water = raw < water_below
+        if keep is not None:
+            water &= ~keep
+        out[water] = seabed[water]
+        return out
+
+    h = soften_coast(near.data, h, 28.0, res, touched)
+    fh = soften_coast(far.data, far.data.copy(), 60.0, fres)
 
     # 4. Write the package.
     print("[4/4] writing package")
@@ -294,7 +314,7 @@ def main():
         "start_dist": start_dist, "finish_dist": finish_dist,
         "checkpoints": [start_dist + d for d in range(every, int(cfg["length_m"]), every)],
         "bridges": [[a * spacing, b * spacing, name] for a, b, name in bridges],
-        "sea_level": 0.0,
+        "sea_level": sea_level,
         "origin": {"epsg": epsg, "easting": ox, "northing": oy},
         "centerline": "centerline.json",
         "terrain_near": near_meta, "terrain_far": far_meta,
