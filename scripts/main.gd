@@ -38,6 +38,7 @@ var traffic: Traffic
 var crash_fx: CrashFx
 var tyre_fx: TyreFx
 var weather: Weather
+var mirror: Mirror
 var _testing := false
 var _orbit := 0.6
 var _result_rank := 0
@@ -164,6 +165,11 @@ func _ready() -> void:
 	weather = Weather.new()
 	world.add_child(weather)
 	weather.setup(track_world.sky if track_world != null else null, car)
+	if track_world != null:
+		mirror = Mirror.new()
+		world.add_child(mirror)
+		mirror.setup(RoadBuilder.road_material, track_world.track, car, track_world.sky)
+		Mirror.tag(car.visual)
 	menu = GameMenu.new()
 	menu.weather_names = weather.names()
 	add_child(menu)
@@ -200,6 +206,8 @@ func _ready() -> void:
 		Save.apply_preset(int(args["quality"]))
 	if args.has("no-reflect"):
 		Save.settings["gfx_reflect"] = false
+	if args.has("no-mirror"):
+		Save.settings["gfx_mirror"] = false
 	if args.has("weather"):
 		Save.settings["weather"] = int(args["weather"])
 	_apply_world_settings()
@@ -282,6 +290,8 @@ func _apply_world_settings() -> void:
 	if track_world != null:
 		track_world.wet = weather.wetness if weather != null else 0.0
 		track_world.apply_graphics(Save.settings)
+	if mirror != null:
+		mirror.enabled = bool(Save.settings.get("gfx_mirror", false)) and weather != null and weather.wetness > 0.3
 	if traffic != null and traffic.enabled != bool(Save.settings.get("traffic", true)):
 		traffic.enabled = bool(Save.settings.get("traffic", true))
 	if traffic != null:

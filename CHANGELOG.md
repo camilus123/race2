@@ -210,3 +210,11 @@
 - Puddles and the soaked road mirror what is above them: cars, their lamps, poles, rails and hills, on top of the sky they already showed. New option under Settings, Graphics: "Reflections on wet roads", on in High and Ultra. It only works, and only costs anything, while the road is wet.
 - In heavy rain the whole road carries a film of water, so it is smoother and mirrors more.
 - Cost measured in heavy rain on High: 161 fps average with reflections, 174 without (worst 1%: 111 and 122).
+
+## m4.19 (2026-12-19): mirror reflections in puddles
+
+- New option under Settings, Graphics: "Mirror reflections in puddles", on in Ultra. A second camera looks at the world from below the road and its picture is laid into the standing water, so puddles show true mirror images of cars, lamps, poles, signs and rails, also of things the screen reflections cannot see. The wet film around the puddles shows them more faintly, broken up by the grain of the road, and drop rings ripple them.
+- The asphalt around a puddle is soaked darker.
+- With that option on, the screen reflections run at full size with more steps.
+- Only things standing on the road are in the mirror. Hills and plants still reflect through the screen reflections, because the engine cannot cut the mirror view off at the road surface.
+- Cost on Ultra in heavy rain: 112 fps average with mirrors, 125 without, 132 with no reflections at all (worst 1%: 77, 86, 92).

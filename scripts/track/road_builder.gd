@@ -65,10 +65,14 @@ static func concrete_material() -> StandardMaterial3D:
 	return m
 
 
+static var road_material: ShaderMaterial    # the last road built, for the mirror reflections
+
+
 static func build(track: TrackData) -> Node3D:
 	var root := Node3D.new()
 	root.name = "Road"
 	var road_mat := ShaderMaterial.new()
+	road_material = road_mat
 	road_mat.shader = load("res://shaders/road.gdshader")
 	road_mat.set_shader_parameter("road_width", track.road_width)
 	Tex.bind(road_mat, {"asphalt_d": "asphalt_02_diff", "asphalt_n": "asphalt_02_nor", "asphalt_r": "asphalt_02_rough",

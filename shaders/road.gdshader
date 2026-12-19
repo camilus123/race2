@@ -10,6 +10,9 @@ uniform sampler2D gravel_d : source_color, filter_linear_mipmap_anisotropic, rep
 uniform sampler2D gravel_n : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D grass_d : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D macro_d : source_color, filter_linear_mipmap, repeat_enable;
+uniform sampler2D mirror_tex : filter_linear, repeat_disable;   // the world as a mirror on the road shows it
+uniform float mirror_on = 0.0;
+uniform vec4 mirror_plane = vec4(0.0, 1.0, 0.0, 0.0);
 global uniform vec3 view_origin;
 global uniform float wetness;   // 0 dry, 1 soaked with standing water
 global uniform float rain;      // 0..1, how hard it is raining now
@@ -148,14 +151,17 @@ void fragment() {
 	float hollow = fbm(m * vec2(0.30, 0.07) + 11.3) + tracks * 0.10 - 0.25 * (1.0 - smoothstep(0.0, 0.5, min(across, road_width - across)));
 	float puddle = smoothstep(0.80 - 0.24 * pool, 0.88 - 0.24 * pool, hollow) * pool * on_road;
 	c *= mix(1.0, mix(0.60, 0.66, verge * (1.0 - on_road)), damp);
+	// The asphalt around a puddle is soaked darker, and the water is clear enough to see the bottom.
+	float rim = smoothstep(0.68 - 0.24 * pool, 0.86 - 0.24 * pool, hollow) * pool * on_road;
+	c *= 1.0 - 0.22 * rim * (1.0 - puddle);
 	c = mix(c, c * 0.55 + vec3(0.004, 0.005, 0.006), puddle);
 	ALBEDO = c;
 	vec3 nm = mix(texture(gravel_n, m / 2.2).rgb, mix(texture(asphalt_n, uv).rgb, texture(asphalt_n, uv2).rgb, pick), on_road);
 	nm = mix(nm, vec3(0.5, 0.5, 1.0), verge * (1.0 - on_road));
 	// Still water is flat, except for the rings where drops land.
 	vec3 water_n = vec3(0.5, 0.5, 1.0);
+	vec2 ring_sum = vec2(0.0);
 	if (puddle > 0.01 && rain > 0.01 && length(VERTEX) < 35.0) {
-		vec2 ring_sum = vec2(0.0);
 		for (int k = 0; k < 2; k++) {
 			vec2 g = m * (4.5 + float(k) * 2.7) + float(k) * 17.0;
 			vec2 cell = floor(g);
@@ -165,7 +171,8 @@ void fragment() {
 			float wave = sin((d - t0 * 0.45) * 60.0) * smoothstep(0.08, 0.0, abs(d - t0 * 0.45)) * (1.0 - t0);
 			ring_sum += normalize(off + 1e-4) * wave * step(1.0 - rain, hash(cell + 9.0 + floor(TIME * (1.1 + 0.3 * float(k)) + hash(cell + 0.37))));
 		}
-		water_n.xy += ring_sum * 0.14 * (1.0 - smoothstep(20.0, 35.0, length(VERTEX)));
+		ring_sum *= 1.0 - smoothstep(20.0, 35.0, length(VERTEX));
+		water_n.xy += ring_sum * 0.14;
 	}
 	NORMAL_MAP = mix(mix(nm, vec3(0.5, 0.5, 1.0), (damp * 0.35 + pool * 0.4) * on_road), water_n, puddle);
 	NORMAL_MAP_DEPTH = 0.8;
@@ -181,4 +188,23 @@ void fragment() {
 	AO = mix(1.0, mix(0.42, 1.0, cavity), on_road);
 	AO_LIGHT_AFFECT = 0.7;
 	SPECULAR = mix(mix(0.35, 0.3, verge), mix(0.35, 0.6, max(damp * 0.6, puddle)), on_road);
+	// --- True mirror images of cars and roadside things, laid into the standing water and, more
+	// faintly and broken up by the grain of the road, into the wet film around it.
+	if (mirror_on > 0.5 && damp > 0.0) {
+		float off_plane = abs(dot(wpos, mirror_plane.xyz) - mirror_plane.w);
+		float near = (1.0 - smoothstep(0.2, 0.5, off_plane)) * (1.0 - smoothstep(90.0, 130.0, length(VERTEX)));
+		float film = pool * (1.0 - puddle) * 0.55;
+		float amount = max(puddle, film) * near * on_road;
+		if (amount > 0.005) {
+			vec2 wobble = ring_sum * 0.012 + (nm.xy - 0.5) * 0.035 * (1.0 - puddle);
+			vec4 seen = texture(mirror_tex, vec2(1.0 - SCREEN_UV.x, SCREEN_UV.y) + wobble);
+			float ndv = clamp(dot(normalize(NORMAL), VIEW), 0.0, 1.0);
+			float fresnel = 0.02 + 0.98 * pow(1.0 - ndv, 5.0);
+			float cover = seen.a * amount;
+			EMISSION = seen.rgb * cover * mix(fresnel, 1.0, 0.25);
+			// What the mirror shows stands in front of the sky, so the sky's reflection gives way.
+			SPECULAR *= 1.0 - cover;
+			ROUGHNESS = mix(ROUGHNESS, 1.0, cover * 0.7);
+		}
+	}
 }

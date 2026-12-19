@@ -90,12 +90,16 @@ func setup(track_id: String, sync := false) -> bool:
 			m.set_shader_parameter("grove_rect", Vector4(track.near.x, track.near.z, track.near.cols * track.near.res, track.near.rows * track.near.res))
 			m.set_shader_parameter("has_grove", true)
 	lap("grove texture")
-	add_child(Roadside.build_rails(track))
+	var rails := Roadside.build_rails(track)
+	Mirror.tag(rails)
+	add_child(rails)
 	lap("rails")
 	add_child(Roadside.build_houses(track, scatter))
 	lap("houses")
 	if not OS.get_cmdline_user_args().has("--no-furniture"):
-		add_child(RoadFurniture.build(track, scatter, Roadside.house_spots))
+		var furniture := RoadFurniture.build(track, scatter, Roadside.house_spots)
+		Mirror.tag(furniture)
+		add_child(furniture)
 	lap("road furniture")
 	streamer = TerrainStreamer.new()
 	streamer.scatter = scatter
@@ -205,7 +209,9 @@ func apply_graphics(s: Dictionary) -> void:
 	env.ssil_enabled = bool(s["gfx_ssil"])
 	# Reflections in the puddles and on the wet road. Only worth their cost when it is wet.
 	env.ssr_enabled = bool(s.get("gfx_reflect", false)) and wet > 0.3
-	env.ssr_max_steps = 96
+	var best := bool(s.get("gfx_mirror", false))
+	RenderingServer.environment_set_ssr_half_size(not best)
+	env.ssr_max_steps = 160 if best else 96
 	env.ssr_fade_in = 0.1
 	env.ssr_fade_out = 3.0
 	env.ssr_depth_tolerance = 0.5
