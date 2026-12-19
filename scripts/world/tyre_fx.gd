@@ -17,9 +17,10 @@ var _used := 0
 var _mesh := ArrayMesh.new()
 var _mi := MeshInstance3D.new()
 var _last: Array = []           # per wheel: [has a previous point, left edge, right edge, strength]
-var _smoke: Array[CPUParticles3D] = []
+var _smoke: Array[GPUParticles3D] = []
 var _dirty := false
 var smoke_material: StandardMaterial3D
+var wet := 0.0                  # on a wet road there is spray instead of smoke, and little rubber is left
 var marks := 0                  # pieces of mark laid so far, for the tests
 
 
@@ -75,24 +76,32 @@ func setup(player: Car) -> void:
 	var grow := Curve.new()
 	grow.add_point(Vector2(0.0, 0.3))
 	grow.add_point(Vector2(1.0, 1.0))
+	var ramp := GradientTexture1D.new()
+	ramp.gradient = fade
+	var grow_tex := CurveTexture.new()
+	grow_tex.curve = grow
+	var m := ParticleProcessMaterial.new()
+	m.direction = Vector3.UP
+	m.spread = 35.0
+	m.initial_velocity_min = 0.3
+	m.initial_velocity_max = 1.1
+	m.gravity = Vector3(0, 0.5, 0)
+	m.damping_min = 0.4
+	m.damping_max = 0.8
+	m.scale_min = 1.4
+	m.scale_max = 2.6
+	m.scale_curve = grow_tex
+	m.color_ramp = ramp
 	for k in 4:
-		var p := CPUParticles3D.new()
-		p.mesh = quad
+		# GPU particles: the CPU kind drew a black patch at each emitter.
+		var p := GPUParticles3D.new()
+		p.process_material = m
+		p.draw_pass_1 = quad
 		p.amount = 36
 		p.lifetime = 1.5
 		p.emitting = false
 		p.local_coords = false
-		p.direction = Vector3.UP
-		p.spread = 35.0
-		p.initial_velocity_min = 0.3
-		p.initial_velocity_max = 1.1
-		p.gravity = Vector3(0, 0.5, 0)
-		p.damping_min = 0.4
-		p.damping_max = 0.8
-		p.scale_amount_min = 1.4
-		p.scale_amount_max = 2.6
-		p.scale_amount_curve = grow
-		p.color_ramp = fade
+		p.visibility_aabb = AABB(Vector3(-30, -10, -30), Vector3(60, 20, 60))
 		p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(p)
 		_smoke.append(p)
@@ -122,9 +131,9 @@ func _physics_process(_dt: float) -> void:
 	for k in car.wheels.size():
 		var w := car.wheels[k]
 		var l: Array = _last[k]
-		var strength := w.skid if w.grounded and speed > 2.0 else 0.0
+		var strength := w.skid * (1.0 - 0.75 * wet) if w.grounded and speed > 2.0 else 0.0
 		if k < _smoke.size():
-			_smoke[k].emitting = strength > 0.55 and speed > 5.0
+			_smoke[k].emitting = strength > 0.55 and speed > 5.0 and wet < 0.3
 			_smoke[k].global_position = w.contact + Vector3.UP * 0.12
 		if strength < 0.3:
 			l[0] = false

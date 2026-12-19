@@ -7,6 +7,7 @@ uniform float swap_radius = 900.0;
 uniform bool is_far = false;
 uniform float sea_level = 0.0;
 global uniform vec3 view_origin;
+global uniform float wetness;
 uniform sampler2D road_tex : filter_linear, repeat_disable;   // 1 beside the road, 0 away from it
 uniform vec4 road_rect = vec4(0.0, 0.0, 1.0, 1.0);
 uniform bool has_road = false;
@@ -140,8 +141,8 @@ void fragment() {
 	c *= mix(1.0, 0.45, wet);   // wet at the waterline, higher up the rocks where waves splash
 	n = normalize(mix(N, normalize(n), mix(0.35, 1.0, mid_w)));
 
-	ALBEDO = c;
+	ALBEDO = c * mix(1.0, 0.68, smoothstep(0.0, 0.6, wetness));
 	NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
-	ROUGHNESS = mix(mix(0.92, 0.8, rock_w), 0.45, wet);
+	ROUGHNESS = mix(mix(0.92, 0.8, rock_w), 0.45, wet) - 0.28 * smoothstep(0.0, 0.6, wetness);
 	SPECULAR = 0.3;
 }

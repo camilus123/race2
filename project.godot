@@ -43,4 +43,12 @@ view_origin={
 "type": "vec3",
 "value": Vector3(0, 0, 0)
 }
+wetness={
+"type": "float",
+"value": 0.0
+}
+rain={
+"type": "float",
+"value": 0.0
+}
 

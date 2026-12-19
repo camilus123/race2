@@ -38,6 +38,7 @@ var sky: SkyEnv
 var enabled := true: set = set_enabled
 var amount := 1: set = set_amount
 var drivers: Array[Driver] = []
+var pace := 1.0                # the weather slows everyone down
 var beams := true               # whether their headlights light the road
 
 var _hint := -1
@@ -151,7 +152,7 @@ func _physics_process(dt: float) -> void:
 		_hint = track.nearest_index(target.global_position)   # the player was moved: search the whole road
 	var me := _hint * track.spacing
 	var end := (track.points.size() - 1) * track.spacing
-	var dark := sky != null and sky.sun_elevation < 4.0
+	var dark := sky != null and (sky.sun_elevation < 4.0 or sky.murk > 0.05)
 	var by_car := {}
 	for dr in drivers:
 		by_car[dr.car] = dr
@@ -254,7 +255,7 @@ func _physics_process(dt: float) -> void:
 				want_lat = choice
 				found = true
 				break
-		var want_speed := dr.cruise
+		var want_speed := dr.cruise * pace
 		if not found:
 			want_lat = lat
 		if absf(want_lat - lat) > 0.3 or want_lat != home:

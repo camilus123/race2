@@ -12,6 +12,7 @@ uniform vec3 cloud_dark = vec3(0.5);
 uniform float cloud_cover = 0.36;
 uniform vec2 cloud_offset = vec2(0.0);
 uniform float stars = 0.0;
+uniform float overcast = 0.0;    // 0 = broken cloud, 1 = one grey sheet
 uniform sampler2D noise_tex : filter_linear_mipmap, repeat_enable;
 
 float hash3(vec3 p) {
@@ -41,12 +42,16 @@ void sky() {
 		float n = texture(noise_tex, uv * 0.035 + cloud_offset).r * 0.62
 			+ texture(noise_tex, uv * 0.11 + cloud_offset * 2.3 + vec2(0.31, 0.57)).r * 0.38;
 		float cov = smoothstep(1.0 - cloud_cover - 0.12, 1.0 - cloud_cover + 0.16, n);
+		cov = mix(cov, 1.0, overcast * overcast);
 		cov *= smoothstep(0.0, 0.10, d.y);
 		float shade = smoothstep(1.0 - cloud_cover - 0.1, 1.0 - cloud_cover + 0.4, n);
 		vec3 cl = mix(cloud_lit, cloud_dark, shade * 0.85);
-		cl += sun_color * sun_power * pow(sd, 10.0) * 0.5 * (1.0 - shade);   // silver lining towards the sun
+		// A rain sky: no bright tops, only lighter and darker grey, a little brighter where the sun is.
+		vec3 sheet = mix(cloud_dark * 1.25, cloud_dark * 0.7, smoothstep(0.3, 0.75, n)) * (1.0 + 0.5 * pow(sd, 3.0));
+		cl = mix(cl, sheet, overcast);
+		cl += sun_color * sun_power * pow(sd, 10.0) * 0.5 * (1.0 - shade) * (1.0 - overcast);   // silver lining towards the sun
 		cl = mix(cl, horizon_color, (1.0 - smoothstep(0.0, 0.3, d.y)) * 0.75);   // haze at distance
-		c = mix(c, cl, cov * 0.92);
+		c = mix(c, cl, cov * mix(0.92, 1.0, overcast));
 		disc *= 1.0 - cov;
 	} else {
 		c = mix(horizon_color, horizon_color * 0.35, smoothstep(0.0, 0.4, -d.y));

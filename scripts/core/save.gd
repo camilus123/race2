@@ -20,6 +20,7 @@ const DEFAULTS := {
 	"rumble_strength": 1.0,
 	"start_time": 17.5,
 	"time_flow": 1,
+	"weather": 0,
 	"quality": 2,
 	"motion_blur": true,
 	"traffic": true,

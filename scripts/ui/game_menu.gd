@@ -18,6 +18,7 @@ const FPS_CAPS := [0, 60, 120, 144, 165, 240]
 var current := ""
 var track_id := ""
 var car_id := ""
+var weather_names: Array = ["Clear"]    # set before the menu is built
 
 var _root: Control
 var _screens: Dictionary = {}
@@ -367,6 +368,8 @@ func _build_settings() -> void:
 	_options(game, "Traffic amount", ["Light", "Normal", "Busy"], int(Save.settings["traffic_amount"]),
 		func(i: int) -> void: Save.set_setting("traffic_amount", i))
 	game.add_child(_spacer(6))
+	_options(game, "Weather", weather_names, clampi(int(Save.settings["weather"]), 0, weather_names.size() - 1),
+		func(i: int) -> void: Save.set_setting("weather", i))
 	_slider(game, "Start time", "start_time", 0.0, 23.5, 0.5, false,
 		func(v: float) -> String: return "%02d:%02d" % [int(v), int(fposmod(v, 1.0) * 60.0)])
 	_options(game, "Time passes", ["Frozen", "10x faster", "30x faster", "60x faster"], int(Save.settings["time_flow"]),

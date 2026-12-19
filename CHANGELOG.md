@@ -193,3 +193,14 @@
 - The best-time ghost now shows a running gap on the HUD: how far ahead of or behind the best run you are at this point of the road, between the checkpoint splits.
 - Start-up is faster, 8.6 s down to 5.6 s to the first picture on the development PC, and a loading screen appears after about 1.3 s instead of a blank window. Textures and the road masks are prepared on other processor cores, the ground with the road cut into it is kept in `user://cache` between starts (rebuilt when the track files change, or with `--no-cache`), and the first terrain is built on four threads.
 - `--timing` prints how long each start-up step takes.
+
+## m4.17 (2026-12-19): weather
+
+- Weather under Settings, Game: Clear, Overcast, Rain and Heavy rain. It is fixed for a run and changes in the menu or while driving freely.
+- Rain: a closed grey sky with dim, soft light, thicker air, falling streaks that lean back with speed, a darker and shiny road with puddles in the wheel tracks and hollows, rings where drops land, wet verges and hills, spray behind the wheels of every moving car, and lamps on in daytime rain.
+- Wet handling: less tyre grip and more of it lost once sliding. From 100 km/h the car stops in 32.5 m dry, 35.1 m in rain and 38.9 m in heavy rain, and corners at 1.14 g, 0.92 g and 0.78 g. Other drivers slow down. Tyres leave little rubber and no smoke on a wet road.
+- Wet and dry runs have separate best times and separate ghosts.
+- Rain and wet-tyre sound, generated in code.
+- Every kind of weather is an entry in `data/weather/weather.json`.
+- Tyre smoke moved to GPU particles: the CPU kind could draw a dark patch at each wheel.
+- New test `--weather-test`, and `--weather=<0-3>` to force the weather.

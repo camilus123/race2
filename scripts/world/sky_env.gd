@@ -28,6 +28,8 @@ var time_hours := 17.5
 var time_speed := 0.0
 var sun_elevation := 30.0     # degrees, read by headlights and the HUD
 var base_fog := 0.0006
+var overcast := 0.0           # 0 = fair weather, 1 = a closed grey sky
+var murk := 0.0               # 0..1, how much rain thickens the air
 
 var _cloud_offset := Vector2.ZERO
 
@@ -123,27 +125,36 @@ func _apply() -> void:
 	var night := smoothstep(-3.0, -8.0, e)
 	if sun_e > 0.001:
 		sun.basis = Basis.looking_at(-to_sun, Vector3.UP)
-		sun.light_color = _ramp(SUN_COLOR, e)
-		sun.light_energy = sun_e
+		sun.light_color = (_ramp(SUN_COLOR, e) as Color).lerp(Color(0.8, 0.85, 0.92), overcast * 0.8)
+		sun.light_energy = sun_e * lerpf(1.0, 0.16, overcast)
 	else:
 		# Moonlight from a fixed high angle once the sun is gone.
 		sun.basis = Basis.looking_at(-Vector3(0.35, 0.8, 0.45).normalized(), Vector3.UP)
 		sun.light_color = Color(0.55, 0.66, 1.0)
-		sun.light_energy = 0.5 * night
+		sun.light_energy = 0.5 * night * lerpf(1.0, 0.6, overcast)
 	var zenith: Color = _ramp(ZENITH, e)
 	var horizon: Color = _ramp(HORIZON, e)
+	var cloud_dark: Color = _ramp(CLOUD_DARK, e)
+	if overcast > 0.0:
+		# Under cloud the whole sky takes the grey of the cloud base.
+		var grey := cloud_dark.lerp(Color(cloud_dark.v, cloud_dark.v, cloud_dark.v * 1.06), 0.7)
+		zenith = zenith.lerp(grey * 0.9, overcast)
+		horizon = horizon.lerp(grey * 1.25, overcast)
+		cloud_dark = cloud_dark.lerp(grey, overcast)
 	sky_material.set_shader_parameter("zenith_color", zenith)
 	sky_material.set_shader_parameter("horizon_color", horizon)
 	sky_material.set_shader_parameter("sun_dir", to_sun)
 	sky_material.set_shader_parameter("sun_color", _ramp(SUN_COLOR, e))
-	sky_material.set_shader_parameter("sun_power", clampf(sun_e + smoothstep(-6.0, 0.0, e) * 0.5, 0.0, 2.0) * 0.5)
+	sky_material.set_shader_parameter("sun_power", clampf(sun_e + smoothstep(-6.0, 0.0, e) * 0.5, 0.0, 2.0) * 0.5 * (1.0 - overcast * 0.9))
 	sky_material.set_shader_parameter("cloud_lit", _ramp(CLOUD_LIT, e))
-	sky_material.set_shader_parameter("cloud_dark", _ramp(CLOUD_DARK, e))
+	sky_material.set_shader_parameter("cloud_dark", cloud_dark)
+	sky_material.set_shader_parameter("overcast", overcast)
+	sky_material.set_shader_parameter("cloud_cover", lerpf(0.36, 0.8, overcast))
 	sky_material.set_shader_parameter("cloud_offset", _cloud_offset)
 	sky_material.set_shader_parameter("stars", night)
 	environment.fog_light_color = horizon.lerp(zenith, 0.15)
-	environment.fog_density = base_fog * lerpf(1.0, 1.6, smoothstep(12.0, 0.0, e))
-	environment.ambient_light_energy = lerpf(1.0, 5.0, night)
+	environment.fog_density = base_fog * lerpf(1.0, 1.6, smoothstep(12.0, 0.0, e)) * (1.0 + overcast * 0.6 + murk * 5.0)
+	environment.ambient_light_energy = lerpf(1.0, 5.0, night) * lerpf(1.0, 1.5, overcast)
 	environment.background_energy_multiplier = 1.0
 
 
@@ -156,3 +167,9 @@ static func _ramp(keys: Array, x: float) -> Variant:
 			var t := (x - float(keys[i - 1][0])) / (float(keys[i][0]) - float(keys[i - 1][0]))
 			return lerp(keys[i - 1][1], keys[i][1], t)
 	return keys[-1][1]
+
+
+
+## Whether cars should have their lamps on: at dusk and night, and in the gloom of rain.
+func lamps_needed() -> bool:
+	return sun_elevation < 5.0 or murk > 0.05

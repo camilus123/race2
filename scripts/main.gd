@@ -9,6 +9,7 @@ extends Node3D
 ##   --rejoin-test      checks the car can drive back onto the road, then exit
 ##   --bench=<seconds>  with --drive-test in a window: print frame rates, then exit
 ##   --quality=<0-3>    force a quality preset, --time=<hours> force a fixed time of day
+##   --weather=<0-3>    clear, overcast, rain, heavy rain
 ##   --ghost-test       checks the ghost appears after "Try again", then exit
 ##   --screenshot=<png> save a frame after 3 s and exit (add --menu=<screen> to capture a menu)
 
@@ -36,6 +37,7 @@ var mode := Mode.FREE
 var traffic: Traffic
 var crash_fx: CrashFx
 var tyre_fx: TyreFx
+var weather: Weather
 var _testing := false
 var _orbit := 0.6
 var _result_rank := 0
@@ -43,6 +45,7 @@ var _result_saved := false
 var _mouse_idle := 99.0
 var _fixed_time := -1.0
 var _booting := false
+var _weather_set := false
 
 
 func _ready() -> void:
@@ -52,9 +55,9 @@ func _ready() -> void:
 		var kv := arg.trim_prefix("--").split("=", true, 1)
 		args[kv[0]] = kv[1] if kv.size() > 1 else ""
 	var track_id: String = args.get("track", DEFAULT_TRACK)
-	if args.has("autotest"):
+	if args.has("autotest") or args.has("weather-test"):
 		track_id = "test"
-	_testing = args.has("menu-pad-test") or args.has("traffic-test") or args.has("autotest") or args.has("drive-test") or args.has("rejoin-test") or args.has("crash-test") or args.has("ghost-test") or args.has("screenshot")
+	_testing = args.has("weather-test") or args.has("menu-pad-test") or args.has("traffic-test") or args.has("autotest") or args.has("drive-test") or args.has("rejoin-test") or args.has("crash-test") or args.has("ghost-test") or args.has("screenshot")
 	var sync_world := (args.has("traffic-test") or args.has("drive-test") or args.has("rejoin-test") or args.has("crash-test") or args.has("ghost-test")) and not args.has("bench")
 	if _testing:
 		Save.use_test_dir()
@@ -158,7 +161,11 @@ func _ready() -> void:
 	hud_layer.add_child(hud)
 
 	TrackWorld.lap("camera, ghost, hud")
+	weather = Weather.new()
+	world.add_child(weather)
+	weather.setup(track_world.sky if track_world != null else null, car)
 	menu = GameMenu.new()
+	menu.weather_names = weather.names()
 	add_child(menu)
 	menu.start_requested.connect(start_race)
 	menu.resume_requested.connect(func() -> void: _set_paused(false))
@@ -168,7 +175,7 @@ func _ready() -> void:
 	menu.paint_changed.connect(func(c: Color) -> void: car.visual.set_paint(c))
 	menu.score_submitted.connect(_submit_score)
 	if track_world != null:
-		menu.set_context(track_world.track.id, CAR_ID, track_world.track.display_name, car.def.display_name)
+		menu.set_context(track_world.track.id, _board_id(), track_world.track.display_name, car.def.display_name + ("" if _board_id() == CAR_ID else "   ·   %s road times" % weather.board()))
 	if track_world != null and not (args.has("autotest") or args.has("drive-test") or args.has("rejoin-test") or args.has("crash-test") or args.has("ghost-test")):
 		traffic = Traffic.new()
 		world.add_child(traffic)
@@ -191,6 +198,8 @@ func _ready() -> void:
 	_fixed_time = float(args.get("time", -1.0))
 	if args.has("quality"):
 		Save.apply_preset(int(args["quality"]))
+	if args.has("weather"):
+		Save.settings["weather"] = int(args["weather"])
 	_apply_world_settings()
 	TrackWorld.lap("effects and settings")
 	if args.has("timing") and splash != null:
@@ -215,6 +224,8 @@ func _ready() -> void:
 		_enter_free()
 		if args.has("autotest"):
 			_add_test("res://tests/autotest.gd")
+		elif args.has("weather-test"):
+			_add_test("res://tests/weather_test.gd")
 		elif args.has("rejoin-test"):
 			_add_test("res://tests/rejoin_test.gd")
 		elif args.has("crash-test"):
@@ -249,7 +260,23 @@ func _reset_clock() -> void:
 	sky.time_speed = 0.0 if mode == Mode.MENU or _fixed_time >= 0.0 else flow / 3600.0
 
 
+## Wet and dry runs are ranked apart, each with its own ghost.
+func _board_id() -> String:
+	var b := weather.board() if weather != null else "dry"
+	return CAR_ID if b == "dry" else "%s_%s" % [CAR_ID, b]
+
+
 func _apply_world_settings() -> void:
+	if weather != null and (weather.kind != int(Save.settings.get("weather", 0)) or not _weather_set):
+		# The weather is fixed for a run: it changes in the menu or in free driving, not mid-race.
+		if mode != Mode.RACE or not _weather_set:
+			_weather_set = true
+			weather.apply(int(Save.settings.get("weather", 0)))
+			tyre_fx.wet = weather.wetness
+			if track_world != null:
+				menu.set_context(track_world.track.id, _board_id(), track_world.track.display_name, car.def.display_name + ("" if _board_id() == CAR_ID else "   ·   %s road times" % weather.board()))
+	if traffic != null and weather != null:
+		traffic.pace = weather.traffic_pace
 	if track_world != null:
 		track_world.apply_graphics(Save.settings)
 	if traffic != null and traffic.enabled != bool(Save.settings.get("traffic", true)):
@@ -294,12 +321,15 @@ func start_race() -> void:
 	_set_paused(false)
 	mode = Mode.RACE
 	var t := track_world.track
+	if weather.kind != int(Save.settings.get("weather", 0)):
+		_weather_set = false
+		_apply_world_settings()
 	track_world.streamer.prime(level.spawn_transform().origin)
 	car.reset_to(level.spawn_transform())
 	controls.locked = true
 	camera.make_current()
 	camera.snap()
-	var board := Save.board(t.id, CAR_ID)
+	var board := Save.board(t.id, _board_id())
 	race.begin(t, car, board[0] if not board.is_empty() else {})
 	KnockableCar.reset_all()
 	car.visual.repair()
@@ -307,7 +337,7 @@ func start_race() -> void:
 	tyre_fx.clear()
 	if traffic != null:
 		traffic.reset()
-	ghost.frames = Save.load_ghost(t.id, CAR_ID) if Save.settings["ghost"] else PackedFloat32Array()
+	ghost.frames = Save.load_ghost(t.id, _board_id()) if Save.settings["ghost"] else PackedFloat32Array()
 	ghost.index(t)
 	ghost.playing = false
 	ghost.visible = false
@@ -340,7 +370,7 @@ func _on_finished(time: float) -> void:
 	var t := track_world.track
 	controls.locked = true
 	hud.set_banner("FINISH")
-	_result_rank = Save.rank_for(t.id, CAR_ID, time)
+	_result_rank = Save.rank_for(t.id, _board_id(), time)
 	_result_saved = _result_rank == 0
 	if _testing:
 		return
@@ -355,9 +385,9 @@ func _submit_score(player: String) -> void:
 	var t := track_world.track
 	Save.settings["player_name"] = player
 	Save.save_settings()
-	var rank := Save.add_score(t.id, CAR_ID, player, race.time, race.splits)
+	var rank := Save.add_score(t.id, _board_id(), player, race.time, race.splits)
 	if rank == 1:
-		Save.save_ghost(t.id, CAR_ID, race.ghost_frames)
+		Save.save_ghost(t.id, _board_id(), race.ghost_frames)
 	_result_saved = true
 	menu.score_saved(rank)
 
@@ -432,7 +462,7 @@ func _process(dt: float) -> void:
 	camera.look_back = Input.is_action_pressed("look_back") and mode != Mode.MENU and menu.current == ""
 	hud.camera_name = camera.mode_name()
 	if track_world != null:
-		car.visual.set_lights(track_world.sky.sun_elevation < 5.0)
+		car.visual.set_lights(track_world.sky.lamps_needed())
 	car.visual.set_braking(controls.brake > 0.1 and not controls.locked and mode != Mode.MENU)
 	# Speed blur: off below about 90 km/h, full at about 230 km/h.
 	var blur_amount := 0.0

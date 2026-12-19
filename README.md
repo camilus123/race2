@@ -65,6 +65,8 @@ Traffic is checked for going round a car parked in its lane and for stopping at 
 
 ```powershell
 .\.tools\godot\Godot_v4.7.1-stable_win64_console.exe --path . -- --menu-pad-test
+# braking and cornering in every kind of weather
+.\.tools\godot\Godot_v4.7.1-stable_win64_console.exe --headless --path . --fixed-fps 120 -- --weather-test
 # how long each start-up step takes (add --no-cache to rebuild the cached ground)
 .\.tools\godot\Godot_v4.7.1-stable_win64_console.exe --path . --quit-after 4 -- --timing
 ```

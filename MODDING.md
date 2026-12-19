@@ -42,3 +42,18 @@ These are loaded from plain files when the game starts, so dropping a file in is
 
 These are planned and will be documented here when they work:
 - Adding new cars and tracks as new folders, picked up automatically.
+
+## Weather
+
+`data/weather/weather.json` lists the kinds of weather in the order of the Weather setting. Copy the file to `mods/weather/weather.json` to change them or add more.
+
+| Field | Meaning |
+| --- | --- |
+| `name` | shown in the settings |
+| `overcast` | 0 broken cloud to 1 a closed grey sky |
+| `rain` | 0 to 1, how hard it falls (streaks, thicker air, sound) |
+| `wetness` | 0 dry, 0.5 damp and shiny, 1 standing water |
+| `grip` | multiplies the car's tyre grip |
+| `slide_grip` | multiplies the grip kept while sliding |
+| `traffic_pace` | multiplies the speed of other drivers |
+| `board` | runs are ranked on a separate leaderboard, with its own ghost, for each different name |

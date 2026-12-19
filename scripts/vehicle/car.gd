@@ -33,6 +33,8 @@ var steer_angle := 0.0
 var slip_intensity := 0.0
 var impact := 0.0
 var grounded_wheels := 0
+var surface_grip := 1.0       # the weather's share: 1 on a dry road, less in the wet
+var surface_slide := 1.0      # how much more grip is lost once sliding on a wet road
 
 var _shift_timer := 0.0
 
@@ -242,7 +244,7 @@ func _update_wheel(w: Wheel, dt: float, xf: Transform3D, up: Vector3, com_global
 		fx -= clampf(v_long * m_eff / dt, -brake_f, brake_f)
 
 		# Lateral: cancel side slip up to the grip limit, lose some grip when sliding.
-		var mu := def.grip_front if w.front else def.grip_rear
+		var mu := (def.grip_front if w.front else def.grip_rear) * surface_grip
 		var limit := mu * n_force
 		var spinning := absf(fx) > limit * 1.3 and absf(v_long) > 2.0 and absf(v_long) < 18.0
 		fx = clampf(fx, -limit, limit)
@@ -253,7 +255,7 @@ func _update_wheel(w: Wheel, dt: float, xf: Transform3D, up: Vector3, com_global
 		w.slip = 0.0
 		if absf(fy) > lat_limit:
 			var slide := clampf((absf(v_lat) - 0.3) / def.slide_falloff_speed, 0.0, 1.0)
-			fy = signf(fy) * lat_limit * lerpf(1.0, def.slide_grip, slide)
+			fy = signf(fy) * lat_limit * lerpf(1.0, def.slide_grip * surface_slide, slide)
 			w.slip = clampf(absf(v_lat) / 2.5, 0.0, 1.0)
 		w.contact = hit_pos
 		# Marks and smoke need a real slide: the tyre pointing well away from where it is going.
