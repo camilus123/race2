@@ -88,7 +88,7 @@ func _run() -> void:
 		var along := t.tangent(t.nearest_index(at))
 		var before := b.broken
 		_shot_name = String(case[0]).replace(" ", "_")
-		await _charge(at, along, 14.0, 22.0, 1.6)
+		await _charge(at, along, 14.0, 22.0, 3.0)
 		_shot_name = ""
 		var moved := 0.0
 		var node: Node3D = it.get("fly_node")

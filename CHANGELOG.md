@@ -244,3 +244,7 @@
 - A sign or marker post that is driven into is now a real loose object of a few kilos. The car's bumper strikes it and the physics engine does the rest: it tips, is thrown ahead, tumbles and comes to rest on the ground. Before, its flight was made up and it could pass through the car.
 - It is far too light to slow the car, it does not dent it, and traffic does not take it for a crash.
 - `--knock-test --shots=<path>` (in a window) saves pictures of a post and a sign being knocked down, seen from the side.
+
+## m4.24 (2026-12-20): big signs bend over instead of flying
+
+- A sign on a steel post no longer flies off. The bumper bends it over at the foot, it goes down in front of the car, the car runs over it, and it is left lying flat a metre or two from where it stood. Light marker posts still snap off and tumble ahead as before.

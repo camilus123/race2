@@ -1,9 +1,10 @@
 class_name Breakables
 extends Node3D
 ## Signs and marker posts beside the road. They do not stop the car: driving into one snaps it off
-## just before the car reaches it, and the physics engine does the rest: the car strikes a loose
-## body of a few kilos, which is thrown, tumbles and comes to lie on the ground. It is far too light
-## to slow the car, and cars do not count it as a crash. They stand again at
+## A light marker post snaps off just before the car reaches it and the car strikes it as a loose
+## body, which the physics engine throws and tumbles. A sign on a steel post is bent over at the foot
+## by the bumper, goes down in front of the car and is run over. Neither slows or dents the car, and
+## cars do not count them as a crash. They stand again at
 ## the start of a run.
 ##
 ## Each entry of `items` is one of
@@ -23,6 +24,9 @@ var broken := 0               # how many are down, for the tests
 var _items: Array = []
 var _grid := {}               # Vector2i -> indices into _items
 var _rng := RandomNumberGenerator.new()
+var _folding: Array = []      # signs being bent over right now
+
+const BUMPER := 0.5           # height at which a car strikes a post
 
 
 func _enter_tree() -> void:
@@ -60,19 +64,50 @@ func restore() -> void:
 			(it["mm"] as MultiMesh).set_instance_transform(it["index"], it["local"])
 		else:
 			var node: Node3D = it["node"]
-			node.get_parent().remove_child(node)
-			(it["home"] as Node).add_child(node)
+			if it.has("home"):
+				node.get_parent().remove_child(node)
+				(it["home"] as Node).add_child(node)
+				it.erase("home")
 			node.global_transform = it["xf"]
 		if is_instance_valid(loose):
 			loose.queue_free()
 		it.erase("loose")
+	_folding.clear()
 	broken = 0
 
 
 func _physics_process(_dt: float) -> void:
 	if car != null and car.linear_velocity.length() > 1.5:
 		_check_car()
+	var k := 0
+	while k < _folding.size():
+		if _fold(_items[_folding[k]]):
+			_folding.remove_at(k)
+		else:
+			k += 1
 
+
+## A sign on a steel post is set in the ground. The bumper bends it over at the foot, so it folds
+## forward and down in front of the car as the car comes on, and the car then runs over it. Only
+## when it is nearly flat does it tear free. Returns true once it has.
+func _fold(it: Dictionary) -> bool:
+	var node: Node3D = it["node"]
+	var xf: Transform3D = it["xf"]
+	var dir: Vector3 = it["fold_dir"]
+	var gone := (car.global_position - (it["fold_from"] as Vector3)).dot(dir) if car != null else 99.0
+	it["fold_time"] = float(it["fold_time"]) + 1.0 / Engine.physics_ticks_per_second
+	# The bumper, half a metre up, has come `gone` metres past the foot: that fixes the angle.
+	var angle := maxf(atan2(maxf(gone, 0.0), BUMPER), float(it["fold_angle"]))
+	it["fold_angle"] = angle
+	var axis := Vector3.UP.cross(dir).normalized()
+	node.global_transform = Transform3D(Basis(axis, minf(angle, 1.5)) * xf.basis.orthonormalized(), xf.origin)
+	if angle < 1.25 and float(it["fold_time"]) < 0.6:
+		return false
+	node.global_transform = Transform3D(Basis(axis, 1.5) * xf.basis.orthonormalized(), xf.origin + Vector3.UP * 0.06)
+	var loose := _make_loose(it, node.global_transform, true)
+	loose.linear_velocity = dir * float(it["fold_speed"]) * 0.22
+	loose.angular_velocity = Vector3.UP * _rng.randf_range(-1.5, 1.5)
+	return true
 
 func _check_car() -> void:
 	var inv := car.global_transform.affine_inverse()
@@ -103,18 +138,38 @@ func _knock_down(i: int) -> void:
 	it["down"] = true
 	broken += 1
 	var xf: Transform3D = it["xf"]
+	var flat := Vector3(car.linear_velocity.x, 0.0, car.linear_velocity.z)
+	if CrashFx.instance != null:
+		CrashFx.instance.clatter(xf.origin + Vector3.UP * 0.5, flat.length())
+	if it.has("node"):
+		it["fold_dir"] = flat.normalized()
+		it["fold_speed"] = flat.length()
+		# Where the car is when its nose reaches the foot of the post.
+		var nose := car.def.collision_size.z * 0.5 + absf(car.def.collision_center.z)
+		it["fold_from"] = xf.origin - flat.normalized() * nose
+		it["fold_angle"] = 0.0
+		it["fold_time"] = 0.0
+		it["fly_node"] = it["node"]
+		_folding.append(i)
+		return
+	# A marker post is light plastic: it snaps off at once and the car strikes it as a loose thing.
+	(it["mm"] as MultiMesh).set_instance_transform(it["index"], Transform3D(Basis.IDENTITY.scaled(Vector3.ZERO), (it["local"] as Transform3D).origin))
+	_make_loose(it, Transform3D(xf.basis.orthonormalized(), xf.origin), false)
+
+
+## A loose body the shape of the thing: a thin post, and for a sign its plate on top.
+func _make_loose(it: Dictionary, at: Transform3D, sign: bool) -> RigidBody3D:
 	var h: float = it["h"]
-	var sign := it.has("node")
-	# A loose body the shape of the thing: a thin post, and for a sign its plate on top.
 	var loose := RigidBody3D.new()
 	loose.collision_layer = LOOSE
-	loose.collision_mask = 1 | GROUND | LOOSE
-	loose.mass = 14.0 if sign else 4.0
+	# A fallen sign lies under the car, which passes over it. A post is hit by the car.
+	loose.collision_mask = (GROUND | LOOSE) if sign else (1 | GROUND | LOOSE)
+	loose.mass = 30.0 if sign else 4.0
 	loose.continuous_cd = true
-	loose.angular_damp = 0.4
+	loose.angular_damp = 1.5 if sign else 0.4
 	var pm := PhysicsMaterial.new()
 	pm.friction = 0.8
-	pm.bounce = 0.25
+	pm.bounce = 0.0 if sign else 0.25
 	loose.physics_material_override = pm
 	var post := BoxShape3D.new()
 	post.size = Vector3(0.12, h - 0.06, 0.10)
@@ -130,7 +185,7 @@ func _knock_down(i: int) -> void:
 		sc.position = Vector3(0, h - 0.4, 0.03)
 		loose.add_child(sc)
 	add_child(loose)
-	loose.global_transform = Transform3D(xf.basis.orthonormalized(), xf.origin)
+	loose.global_transform = at
 	loose.reset_physics_interpolation()
 	if sign:
 		var node: Node3D = it["node"]
@@ -139,13 +194,10 @@ func _knock_down(i: int) -> void:
 		loose.add_child(node)
 		node.transform = Transform3D.IDENTITY
 	else:
-		(it["mm"] as MultiMesh).set_instance_transform(it["index"], Transform3D(Basis.IDENTITY.scaled(Vector3.ZERO), (it["local"] as Transform3D).origin))
 		var piece := MeshInstance3D.new()
 		piece.mesh = it["mesh"]
 		loose.add_child(piece)
 		Mirror.tag(piece)
 	it["loose"] = loose
 	it["fly_node"] = loose
-	var flat := Vector3(car.linear_velocity.x, 0.0, car.linear_velocity.z)
-	if CrashFx.instance != null:
-		CrashFx.instance.clatter(xf.origin + Vector3.UP * 0.5, flat.length())
+	return loose
