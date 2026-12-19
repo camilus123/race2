@@ -8,6 +8,9 @@ var mode_index := 0
 var look_back := false
 
 var _dir := Vector3.FORWARD
+var _lift := 0.0            # how far it has been raised to stay above the ground
+
+const CLEARANCE := 0.55    # metres kept between the camera and the ground
 
 
 func setup(car: Car, cfg: Dictionary) -> void:
@@ -79,5 +82,27 @@ func _update(dt: float) -> void:
 	var look_h := float(m.get("look_height", 1.0))
 	var dist := float(m.get("distance", 5.0)) * (1.0 + float(m.get("speed_pull", 0.0)) * sr)
 	var pivot := xf.origin + Vector3.UP * look_h
-	global_position = pivot - d * dist + Vector3.UP * (float(m.get("height", 1.6)) - look_h)
+	var pos := pivot - d * dist + Vector3.UP * (float(m.get("height", 1.6)) - look_h)
+	# On a slope the ground can rise to where the camera wants to be. Go up over it, quickly, and
+	# come back down gently once it is clear.
+	var need := 0.0
+	if is_inside_tree():
+		var space := get_world_3d().direct_space_state
+		# Is there ground between the car and the camera? Then find its top there. If not, the
+		# camera is in the open and only has to keep off the ground right under it. (Looking for
+		# ground from high above would take a bridge or a road overhead for it.)
+		var blocked := space.intersect_ray(PhysicsRayQueryParameters3D.create(pivot, pos, Breakables.GROUND))
+		var from := Vector3(pos.x, maxf(pivot.y, pos.y) + 15.0, pos.z) if not blocked.is_empty() else pos + Vector3.UP * 1.5
+		var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(from, pos + Vector3.DOWN * CLEARANCE, Breakables.GROUND))
+		if not hit.is_empty():
+			need = maxf(0.0, float(hit.position.y) + CLEARANCE - pos.y)
+		# A rise between the two can still hide the car: go higher until it is in view.
+		for step in 8:
+			if need <= 0.0 and blocked.is_empty():
+				break
+			if space.intersect_ray(PhysicsRayQueryParameters3D.create(pivot, pos + Vector3.UP * need, Breakables.GROUND)).is_empty():
+				break
+			need += 0.4
+	_lift = need if (need > _lift or dt >= 1.0) else lerpf(_lift, need, 1.0 - exp(-dt * 3.0))
+	global_position = pos + Vector3.UP * _lift
 	look_at(pivot + d * float(m.get("look_ahead", 4.0)), Vector3.UP)

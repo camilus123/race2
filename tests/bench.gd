@@ -82,6 +82,8 @@ func _process(dt: float) -> void:
 		for node in get_tree().root.find_children("*", "TrackWorld", true, false):
 			if node.scatter != null:
 				print("BENCH plants  %d batches, longest queue %d" % [node.scatter.total_batches, node.scatter.longest_queue])
+		if CrashFx.instance != null:
+			print("BENCH knocks  %d crashes shown, %d signs and posts down" % [CrashFx.instance.hits, Breakables.instance.broken if Breakables.instance != null else 0])
 		var s := maxf(float(_slow), 1.0)
 		print("BENCH slow  %d frames over 8.3 ms (%.1f%%):%s  within 3 frames of new terrain %d  in them: gpu %.2f ms  render cpu %.2f ms  physics steps %.2f" % [_slow, 100.0 * _slow / n, why, _slow_after_piece, _slow_gpu / s, _slow_cpu / s, _slow_steps / s])
 		get_tree().quit()

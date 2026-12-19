@@ -13,7 +13,11 @@ const PAINTS := [Color(0.80, 0.80, 0.78), Color(0.12, 0.20, 0.36), Color(0.45, 0
 	Color(0.10, 0.10, 0.11), Color(0.70, 0.62, 0.40), Color(0.55, 0.57, 0.60)]
 
 
+static var breakable: Array = []     # signs and posts a car can knock down, for Breakables
+
+
 static func build(track: TrackData, scatter: Scatter, house_spots: Array) -> Node3D:
+	breakable = []
 	var root := Node3D.new()
 	root.name = "RoadFurniture"
 	var rng := RandomNumberGenerator.new()
@@ -105,7 +109,7 @@ static func _instance(root: Node3D, mesh: Mesh, range_m := 0.0) -> MeshInstance3
 
 
 ## Instances in track order, split into sections that are only drawn within `range_m` of the camera.
-static func _multimesh(root: Node3D, mesh: Mesh, xfs: Array[Transform3D], per_section: int, range_m: float, shadows: bool) -> void:
+static func _multimesh(root: Node3D, mesh: Mesh, xfs: Array[Transform3D], per_section: int, range_m: float, shadows: bool, knock_height := 0.0) -> void:
 	var k := 0
 	while k < xfs.size():
 		var count := mini(per_section, xfs.size() - k)
@@ -119,7 +123,10 @@ static func _multimesh(root: Node3D, mesh: Mesh, xfs: Array[Transform3D], per_se
 			var xf := xfs[k + j]
 			reach = maxf(reach, xf.origin.distance_to(origin))
 			mm.set_instance_transform(j, Transform3D(xf.basis, xf.origin - origin))
+			if knock_height > 0.0:
+				breakable.append({"mm": mm, "index": j, "local": Transform3D(xf.basis, xf.origin - origin), "xf": xf, "mesh": mesh, "h": knock_height})
 		var mi := MultiMeshInstance3D.new()
+		mi.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 		mi.multimesh = mm
 		mi.position = origin
 		mi.visibility_range_end = range_m + reach
@@ -229,6 +236,7 @@ static func _stand(track: TrackData, root: Node3D, i: int, side: float, lateral:
 	for mi: MeshInstance3D in [p, s]:
 		mi.visibility_range_end = 420.0
 	root.add_child(holder)
+	breakable.append({"node": holder, "h": height + 0.4})
 	return holder
 
 
@@ -262,7 +270,7 @@ static func _reflector_posts(track: TrackData, root: Node3D) -> void:
 		var b := Basis.looking_at(Vector3(t.x, 0, t.z).normalized(), Vector3.UP)
 		for side: float in [-1.0, 1.0]:
 			xfs.append(Transform3D(b, _on_road(track, i, side, lateral)))
-	_multimesh(root, mesh, xfs, 16, 320.0, false)
+	_multimesh(root, mesh, xfs, 16, 320.0, false, 1.1)
 
 
 # ---------------------------------------------------------------- kilometre boards

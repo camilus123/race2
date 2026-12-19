@@ -231,3 +231,10 @@
   - High: clear day without traffic 175 / 161 (before: 174 / 114), clear day with busy traffic 168 / 128, clear night with busy traffic 164 / 135, heavy rain by day with busy traffic 151 / 126, heavy rain at night with busy traffic 150 / 128.
   - Ultra: clear day without traffic 134 / 125, clear day with busy traffic 130 / 121, clear night 127 / 117, heavy rain by day 106 / 100, heavy rain at night 106 / 98. Without mirror reflections in puddles heavy rain by day is 119 / 111.
 - The benchmark (`--drive-test --bench=<seconds>` in a window) now also prints the graphics card's time per frame, draw calls, triangles and what the slow frames had in common. New flags for it: `--with-traffic`, `--traffic-amount=<0-2>`, `--scale=<0.5-1>`, `--no-mirror`.
+
+## m4.22 (2026-12-20): camera stays above ground, walls dent the car, signs break
+
+- The chase camera no longer goes into the ground. When a slope or a rise comes between it and the car it goes up over it at once and comes back down gently.
+- Hitting something solid (a bridge rail, a house, a wall, a pole, a rock face) now dents the car, throws sparks and bits and makes the crash sound, as hitting another car does. A light brush only throws sparks.
+- Signs and the marker posts along the road snap off when the car drives into them, fly ahead and stay lying on the ground. They do not slow or damage the car, and they stand again at the start of a run.
+- New test: `--knock-test`.

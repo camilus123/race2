@@ -192,6 +192,7 @@ func _finish(data: Dictionary) -> void:
 
 	var body := StaticBody3D.new()
 	body.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF   # it never moves
+	body.collision_layer = 1 | Breakables.GROUND
 	body.position = Vector3(raster.x + key.x * _size, 0.0, raster.z + key.y * _size)
 	var mi := MeshInstance3D.new()
 	mi.mesh = mesh

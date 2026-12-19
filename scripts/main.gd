@@ -39,6 +39,7 @@ var crash_fx: CrashFx
 var tyre_fx: TyreFx
 var weather: Weather
 var mirror: Mirror
+var breakables: Breakables
 var _testing := false
 var _orbit := 0.6
 var _result_rank := 0
@@ -58,8 +59,8 @@ func _ready() -> void:
 	var track_id: String = args.get("track", DEFAULT_TRACK)
 	if args.has("autotest") or args.has("weather-test"):
 		track_id = "test"
-	_testing = args.has("weather-test") or args.has("menu-pad-test") or args.has("traffic-test") or args.has("autotest") or args.has("drive-test") or args.has("rejoin-test") or args.has("crash-test") or args.has("ghost-test") or args.has("screenshot")
-	var sync_world := (args.has("traffic-test") or args.has("drive-test") or args.has("rejoin-test") or args.has("crash-test") or args.has("ghost-test")) and not args.has("bench")
+	_testing = args.has("weather-test") or args.has("menu-pad-test") or args.has("traffic-test") or args.has("autotest") or args.has("drive-test") or args.has("rejoin-test") or args.has("crash-test") or args.has("knock-test") or args.has("ghost-test") or args.has("screenshot")
+	var sync_world := (args.has("traffic-test") or args.has("drive-test") or args.has("rejoin-test") or args.has("crash-test") or args.has("knock-test") or args.has("ghost-test")) and not args.has("bench")
 	if _testing:
 		Save.use_test_dir()
 
@@ -182,7 +183,7 @@ func _ready() -> void:
 	menu.score_submitted.connect(_submit_score)
 	if track_world != null:
 		menu.set_context(track_world.track.id, _board_id(), track_world.track.display_name, car.def.display_name + ("" if _board_id() == CAR_ID else "   ·   %s road times" % weather.board()))
-	if track_world != null and (args.has("with-traffic") or not (args.has("autotest") or args.has("drive-test") or args.has("rejoin-test") or args.has("crash-test") or args.has("ghost-test"))):
+	if track_world != null and (args.has("with-traffic") or not (args.has("autotest") or args.has("drive-test") or args.has("rejoin-test") or args.has("crash-test") or args.has("knock-test") or args.has("ghost-test"))):
 		traffic = Traffic.new()
 		world.add_child(traffic)
 		traffic.setup(track_world.track, car, track_world.sky)
@@ -190,6 +191,10 @@ func _ready() -> void:
 	KnockableCar.player = car
 	crash_fx = CrashFx.new()
 	world.add_child(crash_fx)
+	if track_world != null:
+		breakables = Breakables.new()
+		world.add_child(breakables)
+		breakables.setup(RoadFurniture.breakable, car)
 	tyre_fx = TyreFx.new()
 	world.add_child(tyre_fx)
 	tyre_fx.setup(car)
@@ -227,7 +232,7 @@ func _ready() -> void:
 		set_process_input(true)
 		set_process_unhandled_input(true)
 
-	var free := track_world == null or args.has("traffic-test") or args.has("free") or args.has("at") or args.has("autotest") or args.has("rejoin-test") or args.has("crash-test")
+	var free := track_world == null or args.has("traffic-test") or args.has("free") or args.has("at") or args.has("autotest") or args.has("rejoin-test") or args.has("crash-test") or args.has("knock-test")
 	if args.has("drive-test"):
 		_enter_free()
 		_add_test("res://tests/track_autotest.gd")
@@ -244,6 +249,8 @@ func _ready() -> void:
 			_add_test("res://tests/rejoin_test.gd")
 		elif args.has("crash-test"):
 			_add_test("res://tests/crash_test.gd")
+		elif args.has("knock-test"):
+			_add_test("res://tests/knock_test.gd")
 		elif args.has("traffic-test"):
 			_add_test("res://tests/traffic_test.gd")
 	else:
@@ -351,6 +358,8 @@ func start_race() -> void:
 	KnockableCar.reset_all()
 	car.visual.repair()
 	crash_fx.clear()
+	if breakables != null:
+		breakables.restore()
 	tyre_fx.clear()
 	if traffic != null:
 		traffic.reset()

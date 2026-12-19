@@ -119,12 +119,16 @@ func warm_up(visual: CarVisual, extra: Array[Material] = []) -> void:
 	holder.queue_free()
 
 
-## A hard knock between two cars at a point. `knock` is the speed it took off or put on, in m/s.
+## A hard knock between two cars at a point, or of one car against something solid (b is null).
+## `knock` is the speed it took off or put on, in m/s.
 func hit(at: Vector3, knock: float, a: RigidBody3D, b: RigidBody3D) -> void:
 	hits += 1
 	var colours: Array[Color] = [Color(0.03, 0.03, 0.035), Color(0.03, 0.03, 0.035), Color(0.55, 0.62, 0.62), Color(0.6, 0.6, 0.62)]
 	var mean := Vector3.ZERO
-	for body: RigidBody3D in [a, b]:
+	var bodies: Array[RigidBody3D] = [a]
+	if b != null:
+		bodies.append(b)
+	for body: RigidBody3D in bodies:
 		mean += body.linear_velocity * 0.5
 		var visual := body.get("visual") as CarVisual
 		if visual == null:
@@ -140,7 +144,10 @@ func hit(at: Vector3, knock: float, a: RigidBody3D, b: RigidBody3D) -> void:
 			visual.set_cracked(true)
 	# Where the road is under the crash, so that the bits land on it.
 	var q := PhysicsRayQueryParameters3D.create(at + Vector3.UP * 0.5, at + Vector3.DOWN * 4.0)
-	q.exclude = [a.get_rid(), b.get_rid()]
+	var skip: Array[RID] = []
+	for body in bodies:
+		skip.append(body.get_rid())
+	q.exclude = skip
 	var ground := get_world_3d().direct_space_state.intersect_ray(q)
 	var floor_y: float = ground.position.y if not ground.is_empty() else at.y - 0.6
 	var amount := clampi(int(knock * 5.0), 8, 46)
@@ -162,6 +169,11 @@ func hit(at: Vector3, knock: float, a: RigidBody3D, b: RigidBody3D) -> void:
 	if knock > 3.0:
 		_play(_glass, at, clampf(-16.0 + knock * 1.6, -14.0, 0.0), _rng.randf_range(0.9, 1.2))
 	set_process(true)
+
+
+## A sign or post snapping off: a short knock, no sparks and no damage.
+func clatter(at: Vector3, speed: float) -> void:
+	_play(_crunch, at, clampf(-20.0 + speed * 0.25, -20.0, -8.0), _rng.randf_range(1.5, 1.9))
 
 
 ## Metal dragging on metal: a few sparks, nothing else.

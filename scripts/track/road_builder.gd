@@ -157,6 +157,7 @@ static func build(track: TrackData) -> Node3D:
 			walls.commit(mesh)
 			mesh.surface_set_material(1, wall_mat)
 		var body := StaticBody3D.new()
+		body.collision_layer = 1 | Breakables.GROUND
 		var mi := MeshInstance3D.new()
 		mi.mesh = mesh
 		body.add_child(mi)

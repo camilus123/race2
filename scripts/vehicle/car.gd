@@ -37,6 +37,8 @@ var surface_grip := 1.0       # the weather's share: 1 on a dry road, less in th
 var surface_slide := 1.0      # how much more grip is lost once sliding on a wet road
 
 var _shift_timer := 0.0
+var _hit_wait := 0.0
+var _last_velocity := Vector3.ZERO
 
 
 func setup(definition: CarDefinition, input: CarInput) -> void:
@@ -46,6 +48,8 @@ func setup(definition: CarDefinition, input: CarInput) -> void:
 	center_of_mass_mode = RigidBody3D.CENTER_OF_MASS_MODE_CUSTOM
 	center_of_mass = def.center_of_mass
 	can_sleep = false
+	contact_monitor = true
+	max_contacts_reported = 6
 	continuous_cd = true
 	linear_damp_mode = RigidBody3D.DAMP_MODE_REPLACE
 	linear_damp = 0.0
@@ -79,10 +83,39 @@ func setup(definition: CarDefinition, input: CarInput) -> void:
 	rpm = def.idle_rpm
 
 
+## Knocks against things that do not move (walls, rails, houses, poles, rock faces) dent the car
+## and throw sparks. Other cars report their own knocks, and the ground under the car is not one.
+func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
+	var change := (state.linear_velocity - _last_velocity).length()
+	_last_velocity = state.linear_velocity
+	_hit_wait -= state.step
+	if _hit_wait > 0.0 or CrashFx.instance == null:
+		return
+	for k in state.get_contact_count():
+		var other := state.get_contact_collider_object(k)
+		if other == null or other is RigidBody3D:
+			continue
+		if absf(state.get_contact_local_normal(k).y) > 0.6:
+			continue
+		var knock := maxf(state.get_contact_impulse(k).length() / mass, change)
+		if knock < 0.15:
+			continue
+		var at := state.get_contact_local_position(k)
+		if knock < 1.2:
+			CrashFx.instance.scrape(at, state.linear_velocity)
+			_hit_wait = 0.06
+		else:
+			CrashFx.instance.hit(at, knock, self, null)
+			_hit_wait = 0.25
+		return
+
+
 func reset_to(xf: Transform3D) -> void:
 	global_transform = xf
 	linear_velocity = Vector3.ZERO
 	angular_velocity = Vector3.ZERO
+	_last_velocity = Vector3.ZERO
+	_hit_wait = 0.3
 	gear = 1
 	steer_angle = 0.0
 	_shift_timer = 0.0
