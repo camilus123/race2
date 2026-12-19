@@ -238,3 +238,9 @@
 - Hitting something solid (a bridge rail, a house, a wall, a pole, a rock face) now dents the car, throws sparks and bits and makes the crash sound, as hitting another car does. A light brush only throws sparks.
 - Signs and the marker posts along the road snap off when the car drives into them, fly ahead and stay lying on the ground. They do not slow or damage the car, and they stand again at the start of a run.
 - New test: `--knock-test`.
+
+## m4.23 (2026-12-20): knocked signs fly by real physics
+
+- A sign or marker post that is driven into is now a real loose object of a few kilos. The car's bumper strikes it and the physics engine does the rest: it tips, is thrown ahead, tumbles and comes to rest on the ground. Before, its flight was made up and it could pass through the car.
+- It is far too light to slow the car, it does not dent it, and traffic does not take it for a crash.
+- `--knock-test --shots=<path>` (in a window) saves pictures of a post and a sign being knocked down, seen from the side.

@@ -97,7 +97,11 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 			continue
 		if absf(state.get_contact_local_normal(k).y) > 0.6:
 			continue
-		var knock := maxf(state.get_contact_impulse(k).length() / mass, change)
+		# Only what this contact itself did: a loose sign bouncing off at the same moment must not
+		# be counted against the wall.
+		var knock := state.get_contact_impulse(k).length() / mass
+		if knock < 0.05:
+			knock = change
 		if knock < 0.15:
 			continue
 		var at := state.get_contact_local_position(k)

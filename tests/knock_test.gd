@@ -8,6 +8,8 @@ var _failures := 0
 var _least_clear := INF
 var _blocked := 0
 var _ticks := 0
+var _shots := ""          # --shots=<path>: pictures of a sign and a post being knocked down
+var _shot_name := ""
 
 
 func _ready() -> void:
@@ -34,10 +36,21 @@ func _charge(target: Vector3, dir: Vector3, back: float, speed: float, seconds: 
 	car.reset_to(Transform3D(Basis.looking_at(dir, Vector3.UP), from + Vector3.UP * 0.35))
 	main.camera.snap()
 	car.visual.repair()
+	if _shots != "" and _shot_name != "":
+		var side_cam := Camera3D.new()
+		main.add_child(side_cam)
+		var across := dir.cross(Vector3.UP)
+		side_cam.global_position = target + across * 11.0 + dir * 4.0 + Vector3.UP * 2.2
+		side_cam.look_at(target + dir * 5.0 + Vector3.UP * 1.2, Vector3.UP)
+		side_cam.fov = 60.0
+		side_cam.make_current()
 	for tick in int(seconds * 120.0):
 		if tick < 30:
 			car.linear_velocity = dir * speed + Vector3.UP * car.linear_velocity.y
 		await get_tree().physics_frame
+		if _shots != "" and _shot_name != "" and tick in [70, 78, 86, 96, 110, 135, 185]:
+			await RenderingServer.frame_post_draw
+			get_viewport().get_texture().get_image().save_png("%s_%s_%d.png" % [_shots, _shot_name, tick])
 		var cam: Vector3 = main.camera.global_position
 		# The camera must see the car with no ground in between, and not sit on the ground.
 		_ticks += 1
@@ -53,6 +66,9 @@ func _run() -> void:
 	var c: CarInput = main.controls
 	var t: TrackData = main.track_world.track
 	var b: Breakables = main.breakables
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--shots="):
+			_shots = arg.get_slice("=", 1)
 	c.scripted = true
 	c.throttle = 0.0
 	c.steer = 0.0
@@ -71,13 +87,18 @@ func _run() -> void:
 		var at: Vector3 = (it["xf"] as Transform3D).origin
 		var along := t.tangent(t.nearest_index(at))
 		var before := b.broken
+		_shot_name = String(case[0]).replace(" ", "_")
 		await _charge(at, along, 14.0, 22.0, 1.6)
+		_shot_name = ""
 		var moved := 0.0
 		var node: Node3D = it.get("fly_node")
 		if node != null:
 			moved = node.global_position.distance_to(at)
 		_check("%s breaks" % case[0], b.broken > before and it["down"] and not car.visual.damaged and car.linear_velocity.length() > 12.0 and moved > 1.0,
 			"down=%s, car damaged=%s, speed after %.0f km/h, thrown %.1f m" % [it["down"], car.visual.damaged, car.linear_velocity.length() * 3.6, moved])
+	if _shots != "":
+		get_tree().quit(0)
+		return
 	b.restore()
 	_check("everything stands again at a restart", b.broken == 0 and not post["down"] and (sign["node"] as Node3D).global_transform.is_equal_approx(sign["xf"]), "broken=%d" % b.broken)
 

@@ -153,8 +153,8 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 		return
 	for k in state.get_contact_count():
 		var other := state.get_contact_collider_object(k)
-		if not (other is RigidBody3D):
-			continue
+		if not (other is Car or other is KnockableCar):
+			continue    # walls, and signs that have been knocked off
 		if other is KnockableCar and other.get_instance_id() < get_instance_id():
 			continue    # the other one reports it
 		# How hard: the speed the contact took off or put on, or failing that (a car that is being
