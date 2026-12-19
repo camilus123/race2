@@ -36,7 +36,7 @@ func setup(track_data: TrackData, player: Node3D, sky_env: SkyEnv) -> void:
 		var car := KnockableCar.create(_def, PAINTS[_rng.randi() % PAINTS.size()], true)
 		_limit_range(car.visual)
 		add_child(car)
-		_cars.append([car, -1.0, 20.0, 20.0, -LANE])   # car, distance, speed, cruising speed, sideways position
+		_cars.append([car, -1.0, 20.0, 20.0, -LANE, 0.0])   # car, distance, speed, cruising speed, sideways position, sideways speed
 	set_enabled(enabled)
 
 
@@ -125,6 +125,7 @@ func _physics_process(dt: float) -> void:
 			c[3] = _rng.randf_range(16.0, 24.0)
 			c[2] = c[3]
 			c[4] = -LANE
+			c[5] = 0.0
 			car.visual.set_paint(PAINTS[_rng.randi() % PAINTS.size()])
 			car.restore(car.global_transform)
 		var speed: float = c[2]
@@ -170,9 +171,11 @@ func _physics_process(dt: float) -> void:
 			# Not round it yet: be able to stop 7 m short.
 			want_speed = minf(want_speed, sqrt(maxf(2.0 * 5.0 * (gap - 7.0), 0.0)))
 		speed = move_toward(speed, want_speed, (8.0 if want_speed < speed else 2.5) * dt)
-		var slide := clampf(want_lat - lat, -1.0, 1.0) * minf(1.8, 0.4 + speed * 0.12)
-		if speed < 0.3:
-			slide = 0.0
+		# Sideways speed comes from pointing the car across the road, so it is limited by how fast
+		# the car is going, builds up and dies away gradually, and is zero at a standstill.
+		var want_slide := clampf((want_lat - lat) * 0.9, -1.0, 1.0) * minf(1.9, speed * 0.16)
+		var slide: float = move_toward(float(c[5]), want_slide, 2.2 * dt)
+		c[5] = slide
 		lat += slide * dt
 		d -= speed * dt
 		c[1] = d
@@ -190,22 +193,25 @@ func _physics_process(dt: float) -> void:
 		var t := track.tangent(i).lerp(track.tangent(i + 1), frac).normalized()
 		var right := Vector3(t.x, 0, t.z).normalized().cross(Vector3.UP)
 		car.cruise = -t * maxf(speed, 0.05) + right * slide
+		# The nose points where the car is going, so it turns into a lane change front first.
+		var heading := (-t * maxf(speed, 2.0) + right * slide).normalized()
+		var bank := lerpf(track.bank[i], track.bank[i + 1], frac)
+		var basis := Basis.looking_at(heading, Vector3.UP).rotated(t, -bank)
 		car.visual.set_lights(dark)
 		car.visual.set_braking(want_speed < speed - 0.5)
 		var spin := speed * dt / _def.wheel_radius
 		for s in car.visual.wheel_spinners:
 			s.rotate_x(-spin)
 		var p := track.points[i].lerp(track.points[i + 1], frac)
-		var bank := lerpf(track.bank[i], track.bank[i + 1], frac)
 		var pos := p + right * lat + Vector3.UP * (lat * tan(bank))
 		if car.live:
 			# Physics is moving it and it holds the velocity set here, which also keeps it just
 			# clear of the road surface.
 			car.cruise.y += (pos.y + 0.04 - car.global_position.y) * 6.0
+			var now := car.global_transform.basis
+			var err := (now.z.cross(basis.z) + now.x.cross(basis.x) + now.y.cross(basis.y)) * 0.5
+			car.turn = err * 8.0
 			continue
-		# Facing back down the road, leaning with the camber, turned a little into a lane change.
-		var basis := Basis.looking_at(-t, Vector3.UP).rotated(t, -bank)
-		basis = basis.rotated(Vector3.UP, -atan2(slide, maxf(speed, 3.0)))
 		var first := not car.visible
 		car.visible = true
 		(car.get_child(1) as CollisionShape3D).disabled = false

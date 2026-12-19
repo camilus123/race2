@@ -39,6 +39,8 @@ func _run() -> void:
 		var hit := false
 		var closest := INF
 		var moving := 0
+		var worst_slip := 0.0     # largest angle between where a car points and where it moves
+		var last := {}
 		for tick in 120 * 30:
 			await get_tree().physics_frame
 			var now_past := 0
@@ -48,6 +50,14 @@ func _run() -> void:
 				if k.crashed and not hit:
 					hit = true
 					print("    crash at %.1f s: car %.0f m ahead, %.1f m right of centre, %.0f km/h" % [tick / 120.0, float(entry[1]) - d0, entry[4], float(entry[2]) * 3.6])
+				if k.visible and last.has(k) and float(entry[2]) > 4.0:
+					var step: Vector3 = k.global_position - last[k]
+					step.y = 0.0
+					var nose := -k.global_transform.basis.z
+					nose.y = 0.0
+					if step.length() > 0.02 and step.length() < 1.0:
+						worst_slip = maxf(worst_slip, rad_to_deg(nose.normalized().angle_to(step.normalized())))
+				last[k] = k.global_position
 				if k.visible:
 					closest = minf(closest, k.global_position.distance_to(car.global_position))
 					if float(entry[2]) > 1.0:
@@ -56,15 +66,15 @@ func _run() -> void:
 					now_past += 1
 			passed = maxi(passed, now_past)
 		var drift := Vector2(car.global_position.x - start.x, car.global_position.z - start.z).length()
-		var ok := not hit and drift < 1.5
+		var ok := not hit and drift < 1.5 and worst_slip < 4.0
 		if case[2]:
 			ok = ok and passed == 0 and moving == 0
 		else:
 			ok = ok and passed >= 2
 		if not ok:
 			_failures += 1
-		print("  [%s] %s: cars past %d, still moving %d, any crash=%s, closest %.1f m, player moved %.2f m" % [
-			"ok" if ok else "FAIL", case[0], passed, moving, hit, closest, drift])
+		print("  [%s] %s: cars past %d, still moving %d, any crash=%s, closest %.1f m, player moved %.2f m, worst sideways slip %.1f deg" % [
+			"ok" if ok else "FAIL", case[0], passed, moving, hit, closest, drift, worst_slip])
 		for b in blockers:
 			b.queue_free()
 		await get_tree().physics_frame

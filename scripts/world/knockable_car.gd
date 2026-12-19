@@ -12,6 +12,7 @@ static var player: Node3D        # the car that wakes them
 
 var visual: CarVisual
 var cruise := Vector3.ZERO      # velocity while being driven by Traffic; zero when parked
+var turn := Vector3.ZERO        # rate of turn while being driven, so it keeps facing where it goes
 var crashed := false            # true once something has hit it
 var live := false               # true while it is a real rigid body
 var home := Transform3D.IDENTITY
@@ -122,7 +123,7 @@ func _physics_process(_dt: float) -> void:
 			return
 		linear_velocity = cruise
 		_held = cruise
-		angular_velocity = Vector3.ZERO
+		angular_velocity = turn
 	if d > WAKE_AT + 6.0:
 		freeze = true
 		live = false

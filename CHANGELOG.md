@@ -159,3 +159,7 @@
 - Traffic no longer loses track of where you are after a restart.
 - Menus: up and down are handled by the game itself, so a gamepad works from the very first press, also when nothing is focused, and one push of the stick moves one item. A with nothing focused picks the first item.
 - New automated tests: `--traffic-test --traffic-near` (headless) and `--menu-pad-test` (needs a window).
+
+## m4.12 (2026-12-19): traffic steers instead of sliding
+
+- An oncoming car changing lane now points where it is going, so it turns in nose first, and its sideways movement builds up and dies away gradually and depends on its speed. Before, it was turned the wrong way and looked as if it slid across. The traffic test now also checks that no car moves more than 4 degrees off the way it points.
