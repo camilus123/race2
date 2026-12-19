@@ -45,7 +45,10 @@ func _run() -> void:
 			await get_tree().physics_frame
 			var now_past := 0
 			moving = 0
-			for entry: Array in traffic._cars:
+			for dr in traffic.drivers:
+				if dr.dir > 0 or not dr.active:
+					continue
+				var entry: Array = [dr.car, dr.d, dr.speed, 0.0, dr.lat]
 				var k: KnockableCar = entry[0]
 				if k.crashed and not hit:
 					hit = true
@@ -78,5 +81,46 @@ func _run() -> void:
 		for b in blockers:
 			b.queue_free()
 		await get_tree().physics_frame
+	# A car that has been knocked askew but is still on its wheels: it must put its hazard lights
+	# on, then straighten up and drive off, without anyone running into it.
+	var xf2 := t.frame_at(9800.0, 0.0)
+	main.track_world.streamer.prime(xf2.origin)
+	car.reset_to(Transform3D(xf2.basis, xf2.origin + xf2.basis.x * 7.5 + Vector3.UP * 0.5))   # the player waits off the road
+	traffic.reset()
+	var victim: Traffic.Driver = null
+	var wrecked_at := 0.0
+	var hazards_seen := false
+	var any_other_crash := false
+	for tick in 120 * 40:
+		await get_tree().physics_frame
+		if victim == null:
+			for dr in traffic.drivers:
+				if dr.dir < 0 and dr.active and dr.car.visible and dr.d - 9800.0 < 45.0 and dr.d - 9800.0 > 25.0:
+					victim = dr
+					wrecked_at = dr.d
+					dr.car.global_transform = Transform3D(dr.car.global_transform.basis.rotated(Vector3.UP, 1.2), dr.car.global_position)
+					dr.car._wreck()
+					break
+			continue
+		if victim.car.crashed and victim.car.visual._blink_l and victim.car.visual._blink_r:
+			hazards_seen = true
+		for dr in traffic.drivers:
+			if dr != victim and dr.car.crashed:
+				any_other_crash = true
+	var drove := victim != null and not victim.car.crashed and wrecked_at - victim.d > 40.0
+	var straight := victim != null and absf(victim.lat + Traffic.LANE) < 0.6 and victim.recover <= 0.0
+	var ok3 := drove and straight and hazards_seen and not any_other_crash
+	if not ok3:
+		_failures += 1
+	print("  [%s] knocked askew, then drives off: hazards=%s, drove %.0f m, back in lane=%s, others crashed=%s" % [
+		"ok" if ok3 else "FAIL", hazards_seen, (wrecked_at - victim.d) if victim != null else 0.0, straight, any_other_crash])
+	# Slower cars going the player's way exist and keep to the player's lane.
+	var same := 0
+	for dr in traffic.drivers:
+		if dr.dir > 0 and dr.active and absf(dr.lat - Traffic.LANE) < 0.5 and dr.cruise < 19.0:
+			same += 1
+	if same < 2:
+		_failures += 1
+	print("  [%s] slower traffic in the player's lane: %d cars" % ["ok" if same >= 2 else "FAIL", same])
 	print("TRAFFIC TEST %s (%d failed)" % ["PASSED" if _failures == 0 else "FAILED", _failures])
 	get_tree().quit(0 if _failures == 0 else 1)

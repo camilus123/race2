@@ -23,6 +23,16 @@ static var _wheel_cache: Dictionary = {}
 static var _tex_cache: Dictionary = {}
 var _section_shade := PackedFloat32Array()
 var contact_shadow: MeshInstance3D
+var style := "saloon"           # body shape: saloon, estate, hatch or van. Set before build().
+var damaged := false
+
+var _amber: Array[StandardMaterial3D] = []    # left and right indicators
+var _blink_l := false
+var _blink_r := false
+var _glass: StandardMaterial3D
+var _body_mi: MeshInstance3D
+var _arrays: Array = []         # the body's surfaces as built, kept so that dents can be pressed in
+var _pristine: Array = []       # the same before any damage, while there is damage
 
 
 ## xtras adds the things only a solid car has: number plates and the dark patch on the road under it.
@@ -41,6 +51,7 @@ func build(def: CarDefinition, extras := true) -> void:
 	glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	glass.metallic_specular = 0.9
 	_mats["glass"] = glass
+	_glass = glass
 	_mats["cabin"] = _mat(Color(0.045, 0.045, 0.05), 0.95, 0.0)
 	_mats["seat"] = _lens(_mat(Color(0.16, 0.16, 0.18), 0.95, 0.0), "cloth", 9.0)
 	_mats["mirror"] = _mat(Color(0.55, 0.6, 0.65), 0.05, 1.0)
@@ -62,7 +73,14 @@ func build(def: CarDefinition, extras := true) -> void:
 	_tail.emission = Color(1.0, 0.04, 0.02)
 	_tail.emission_texture = _texture("grid")
 	_mats["tail"] = _tail
-	_mats["amber"] = _lens(_mat(Color(0.9, 0.45, 0.05), 0.25, 0.0), "grid", 14.0)
+	for key: String in ["amber_l", "amber_r"]:
+		var amber := _lens(_mat(Color(0.9, 0.45, 0.05), 0.25, 0.0), "grid", 14.0)
+		amber.emission_enabled = true
+		amber.emission = Color(1.0, 0.5, 0.05)
+		amber.emission_energy_multiplier = 0.0
+		_mats[key] = amber
+		_amber.append(amber)
+	set_process(false)
 
 	var custom: String = Data.resolve("cars/%s/body.glb" % def.id)
 	if FileAccess.file_exists(custom) and DisplayServer.get_name() != "headless":
@@ -102,6 +120,96 @@ func drop_beams() -> void:
 	_beams.clear()
 
 
+## Flashes the indicators on one side, or both as hazard lights.
+func set_blink(left: bool, right: bool) -> void:
+	if left == _blink_l and right == _blink_r:
+		return
+	_blink_l = left
+	_blink_r = right
+	set_process(left or right)
+	_update_blink()
+
+
+func _process(_dt: float) -> void:
+	_update_blink()
+
+
+func _update_blink() -> void:
+	var on := Time.get_ticks_msec() % 760 < 400
+	_amber[0].emission_energy_multiplier = 6.0 if _blink_l and on else 0.0
+	_amber[1].emission_energy_multiplier = 6.0 if _blink_r and on else 0.0
+
+
+## Presses a dent into the body around a point (in the car's own space), pushing along dir.
+func dent(at: Vector3, dir: Vector3, depth: float) -> void:
+	if _body_mi == null or _arrays.is_empty():
+		return
+	if _pristine.is_empty():
+		_pristine = _arrays.duplicate(true)
+	damaged = true
+	# The collision box is taller and squarer than the body: bring the point onto the bodywork.
+	at.y = clampf(at.y, 0.38, 0.68)
+	at.z = clampf(at.z, -_hl, _hl)
+	at.x = clampf(at.x, -_hw, _hw) * (0.55 if absf(at.z) > _hl - 0.35 else 1.0)
+	var radius := 0.55 + depth * 1.8
+	for arrays: Array in _arrays:
+		var v: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var nm: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+		var cols := PackedColorArray()
+		if arrays[Mesh.ARRAY_COLOR] != null:
+			cols = arrays[Mesh.ARRAY_COLOR]
+		for i in v.size():
+			var dist := v[i].distance_to(at)
+			if dist >= radius:
+				continue
+			var k := 1.0 - dist / radius
+			k = k * k * (3.0 - 2.0 * k)
+			# The same crumple for every vertex at the same place, so the surface does not tear.
+			var p := v[i]
+			var h1 := fposmod(sin(p.x * 37.1 + p.y * 91.7 + p.z * 53.3) * 4375.5, 1.0)
+			var h2 := fposmod(sin(p.x * 71.3 + p.y * 17.9 + p.z * 29.1) * 2531.7, 1.0)
+			v[i] = p + dir * (depth * k * (0.35 + 0.65 * h1)) + Vector3(0, (h2 - 0.5) * depth * 0.5 * k, 0)
+			nm[i] = (nm[i] + Vector3(h1 - 0.5, h2 - 0.5, h1 * h2 - 0.25) * (2.4 * k)).normalized()
+			if cols.size() == v.size():
+				cols[i] = cols[i].darkened(0.3 * k * h2)     # scuffed paint
+		arrays[Mesh.ARRAY_VERTEX] = v
+		arrays[Mesh.ARRAY_NORMAL] = nm
+		if cols.size() == v.size():
+			arrays[Mesh.ARRAY_COLOR] = cols
+	_rebuild_body()
+
+
+func set_cracked(on: bool) -> void:
+	if _glass == null:
+		return
+	damaged = damaged or on
+	_glass.albedo_texture = _texture("crack") if on else null
+	_glass.uv1_triplanar = on
+	_glass.uv1_scale = Vector3.ONE * 0.55
+	_glass.albedo_color = Color(1, 1, 1, 0.86) if on else Color(0.035, 0.055, 0.06, 0.8)
+
+
+## Undoes dents and cracked glass.
+func repair() -> void:
+	if not _pristine.is_empty():
+		_arrays = _pristine
+		_pristine = []
+		_rebuild_body()
+	set_cracked(false)
+	damaged = false
+
+
+func _rebuild_body() -> void:
+	var mesh := _body_mi.mesh as ArrayMesh
+	var mats: Array = []
+	for s in mesh.get_surface_count():
+		mats.append(mesh.surface_get_material(s))
+	mesh.clear_surfaces()
+	for s in _arrays.size():
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, _arrays[s])
+		mesh.surface_set_material(s, mats[s])
+
+
 func set_braking(on: bool) -> void:
 	if on != _braking:
 		_braking = on
@@ -128,6 +236,23 @@ func _build_body(def: CarDefinition) -> void:
 	_hw = hw
 	_hl = hl
 	_warp_on = true
+	# The cabin: where the glass starts and ends, and how tall and how tucked in the roof is.
+	var top_y := 1.37
+	var a_z := -0.98; var b_z := -0.36; var c_z := 0.78; var d_z := 1.22
+	var tuck := 0.20
+	match style:
+		"estate":
+			c_z = hl - 0.42
+			d_z = hl - 0.07
+		"hatch":
+			c_z = hl - 0.66
+			d_z = hl - 0.12
+		"van":
+			top_y = 1.78
+			b_z = -0.62
+			c_z = hl - 0.2
+			d_z = hl - 0.05
+			tuck = 0.1
 
 	# ---- shell
 	var front := -hl
@@ -157,7 +282,7 @@ func _build_body(def: CarDefinition) -> void:
 			if zz >= top_line[k].x - 0.0001 and zz <= top_line[k + 1].x + 0.0001:
 				yt = lerpf(top_line[k].y, top_line[k + 1].y, smoothstep(top_line[k].x, top_line[k + 1].x, zz))
 		var crown := 0.022 * minf(minf(zz - front - 0.09, hl - 0.10 - zz) / 0.3, 1.0)
-		crown *= 1.0 - smoothstep(-1.2, -0.98, zz) * (1.0 - smoothstep(1.22, 1.45, zz))   # flat under the cabin
+		crown *= 1.0 - smoothstep(-1.2, -0.98, zz) * (1.0 - smoothstep(d_z, d_z + 0.23, zz))   # flat under the cabin
 		rings.append([zz, yt, crown, false])
 	rings.append_array([[hl - 0.04, 0.915, 0.0, true], [hl - 0.012, 0.80, 0.0, false], [hl, 0.57, 0.0, true],
 		[hl + 0.035, 0.545, 0.0, true], [hl + 0.04, 0.34, 0.0, false], [hl + 0.01, 0.25, 0.0, false]])
@@ -193,10 +318,8 @@ func _build_body(def: CarDefinition) -> void:
 		_boxm(Vector3(w - 0.5, 0.5, r * 2.0 - 0.04), Vector3(0, 0.44, arch), "trim")
 
 	# ---- cabin: tinted glass all round, painted roof and pillars laid over it, seats inside
-	var top_y := 1.37
 	var bw := hw - 0.045    # half width at the belt line
-	var tw := hw - 0.20     # half width at the roof
-	var a_z := -0.98; var b_z := -0.36; var c_z := 0.78; var d_z := 1.22
+	var tw := hw - tuck     # half width at the roof
 	var belt_f := 0.868; var belt_r := 0.90
 	for side: float in [-1.0, 1.0]:
 		_quad("glass", Vector3(side * bw, belt_f, a_z), Vector3(side * tw, top_y, b_z), Vector3(side * tw, top_y, c_z), Vector3(side * bw, belt_r, d_z))
@@ -209,9 +332,16 @@ func _build_body(def: CarDefinition) -> void:
 		var o := side * 0.008
 		# A pillar, B pillar, thick C pillar, roof rail and a black frame along the belt.
 		_strip("paint", Vector3(side * bw + o, belt_f, a_z), Vector3(side * tw + o, top_y, b_z), Vector3(0, 0, 0.08))
-		_strip("paint", Vector3(side * bw + o, belt_r, d_z), Vector3(side * tw + o, top_y, c_z), Vector3(0, 0, -0.27))
+		_strip("paint", Vector3(side * bw + o, belt_r, d_z), Vector3(side * tw + o, top_y, c_z), Vector3(0, 0, -0.27 if style == "saloon" else -0.11))
 		var mid_z := 0.14
-		_strip("trim", Vector3(side * bw + o, lerpf(belt_f, belt_r, 0.5), mid_z), Vector3(side * tw + o, top_y, mid_z), Vector3(0, 0, 0.08))
+		var mid_belt := lerpf(belt_f, belt_r, (mid_z - a_z) / (d_z - a_z))
+		_strip("trim", Vector3(side * bw + o, mid_belt, mid_z), Vector3(side * tw + o, top_y, mid_z), Vector3(0, 0, 0.08))
+		if style == "estate":
+			var pz := 1.08
+			_strip("paint", Vector3(side * bw + o, lerpf(belt_f, belt_r, (pz - a_z) / (d_z - a_z)), pz), Vector3(side * tw + o, top_y, pz), Vector3(0, 0, 0.09))
+		elif style == "van":
+			# Panelled sides behind the front doors, and a panel under a small back window.
+			_quad("paint", Vector3(side * bw + o, mid_belt, mid_z), Vector3(side * tw + o, top_y, mid_z), Vector3(side * tw + o, top_y, c_z), Vector3(side * bw + o, belt_r, d_z))
 		_strip("paint", Vector3(side * tw + o, top_y - 0.05, b_z), Vector3(side * tw + o, top_y - 0.05, c_z), Vector3(side * 0.02, 0.06, 0))
 		_strip("trim", Vector3(side * (bw + 0.003) + o, belt_f, a_z), Vector3(side * (bw + 0.003) + o, belt_r, d_z), Vector3(-side * 0.012, 0.028, 0))
 		# Windscreen and rear-window edge pillars seen from the front and back.
@@ -229,7 +359,7 @@ func _build_body(def: CarDefinition) -> void:
 		_boxm(Vector3(0.014, 0.055, hl - rz - r - 0.14), Vector3(side * (_side_x(0.50) + 0.004), 0.50, (rz + r + hl - 0.10) * 0.5), "trim")
 		_boxm(Vector3(0.045, 0.085, between - 0.01), Vector3(side * (_side_x(0.24) + 0.004), 0.238, (fz + rz) * 0.5), "paint")
 		# Door shut lines following the curve of the side.
-		for sz: float in [a_z + 0.05, mid_z + 0.04, d_z - 0.26]:
+		for sz: float in [a_z + 0.05, mid_z + 0.04, 0.96]:
 			for k in 6:
 				var y0 := lerpf(0.29, 0.865, k / 6.0)
 				var y1 := lerpf(0.29, 0.865, (k + 1) / 6.0)
@@ -238,17 +368,18 @@ func _build_body(def: CarDefinition) -> void:
 		_boxm(Vector3(0.50, 0.115, 0.02), Vector3(side * 0.53, 0.65, front + 0.034), "trim")
 		_boxm(Vector3(0.47, 0.092, 0.02), Vector3(side * 0.515, 0.65, front + 0.026), "lamp")
 		_boxm(Vector3(0.006, 0.092, 0.022), Vector3(side * 0.50, 0.65, front + 0.025), "trim")
-		_boxm(Vector3(0.11, 0.092, 0.02), Vector3(side * 0.795, 0.65, front + 0.03), "amber")
+		_boxm(Vector3(0.11, 0.092, 0.02), Vector3(side * 0.795, 0.65, front + 0.03), "amber_l" if side < 0.0 else "amber_r")
 		_boxm(Vector3(0.25, 0.10, 0.02), Vector3(side * 0.56, 0.31, front - 0.002), "trim")
 		_boxm(Vector3(0.21, 0.07, 0.02), Vector3(side * 0.56, 0.31, front - 0.008), "fog")
 		# Rear: wide lamp clusters, red with an amber outer corner and a clear inner lamp.
 		_boxm(Vector3(0.54, 0.17, 0.02), Vector3(side * 0.565, 0.69, hl + 0.002), "trim")
 		_boxm(Vector3(0.30, 0.15, 0.02), Vector3(side * 0.53, 0.69, hl + 0.008), "tail")
-		_boxm(Vector3(0.12, 0.15, 0.02), Vector3(side * 0.755, 0.69, hl + 0.008), "amber")
+		_boxm(Vector3(0.12, 0.15, 0.02), Vector3(side * 0.755, 0.69, hl + 0.008), "amber_l" if side < 0.0 else "amber_r")
 		_boxm(Vector3(0.07, 0.15, 0.02), Vector3(side * 0.34, 0.69, hl + 0.008), "clear")
 		_boxm(Vector3(0.52, 0.004, 0.022), Vector3(side * 0.565, 0.69, hl + 0.009), "trim")
 		# Boot spoiler ends and stalks.
-		_boxm(Vector3(0.03, 0.075, 0.19), Vector3(side * (hw - 0.075), 0.965, hl - 0.135), "paint")
+		if style == "saloon":
+			_boxm(Vector3(0.03, 0.075, 0.19), Vector3(side * (hw - 0.075), 0.965, hl - 0.135), "paint")
 		# Front seats and head restraints.
 		_boxm(Vector3(0.44, 0.30, 0.11), Vector3(side * 0.36, 1.04, 0.10), "seat")
 		_boxm(Vector3(0.22, 0.13, 0.08), Vector3(side * 0.36, 1.24, 0.11), "seat")
@@ -263,7 +394,11 @@ func _build_body(def: CarDefinition) -> void:
 	_boxm(Vector3(0.58, 0.15, 0.02), Vector3(0, 0.69, hl + 0.004), "reflector")
 	_boxm(Vector3(w - 0.02, 0.03, 0.02), Vector3(0, 0.47, hl + 0.038), "trim")
 	_boxm(Vector3(0.50, 0.11, 0.012), Vector3(0, 0.40, hl + 0.046), "plate_r")
-	_boxm(Vector3(w - 0.15, 0.028, 0.19), Vector3(0, 0.992, hl - 0.135), "paint")
+	if style == "saloon":
+		_boxm(Vector3(w - 0.15, 0.028, 0.19), Vector3(0, 0.992, hl - 0.135), "paint")
+	elif style == "van":
+		var half := lerpf(belt_r, top_y, 0.5)
+		_quad("paint", Vector3(-bw, belt_r, d_z + 0.006), Vector3(bw, belt_r, d_z + 0.006), Vector3(lerpf(bw, tw, 0.5), half, lerpf(d_z, c_z, 0.5) + 0.006), Vector3(-lerpf(bw, tw, 0.5), half, lerpf(d_z, c_z, 0.5) + 0.006))
 	_boxm(Vector3(0.075, 0.06, 0.16), Vector3(-0.47, 0.245, hl), "chrome")
 	_boxm(Vector3(0.055, 0.04, 0.02), Vector3(-0.47, 0.245, hl + 0.076), "trim")
 	# Wipers, cabin floor at the belt line, dashboard, steering wheel, rear seat.
@@ -509,11 +644,14 @@ func _commit() -> void:
 	for key: String in _tools:
 		if key == "body":
 			(_tools[key] as SurfaceTool).generate_normals()
-		(_tools[key] as SurfaceTool).commit(mesh)
+		var arrays := (_tools[key] as SurfaceTool).commit_to_arrays()
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 		mesh.surface_set_material(mesh.get_surface_count() - 1, _mats[key])
+		_arrays.append(arrays)
 	var mi := MeshInstance3D.new()
 	mi.mesh = mesh
 	add_child(mi)
+	_body_mi = mi
 	_tools.clear()
 
 
@@ -530,6 +668,9 @@ static func _lens(m: StandardMaterial3D, kind: String, per_metre: float) -> Stan
 ## the soft dark patch under a car.
 static func _texture(kind: String) -> ImageTexture:
 	if _tex_cache.has(kind):
+		return _tex_cache[kind]
+	if kind == "crack":
+		_tex_cache[kind] = _crack_texture()
 		return _tex_cache[kind]
 	var n := 256 if kind == "tyre" else 64
 	var img := Image.create(n, n, false, Image.FORMAT_RGBA8)
@@ -587,6 +728,51 @@ static func _texture(kind: String) -> ImageTexture:
 	var tex := ImageTexture.create_from_image(img)
 	_tex_cache[kind] = tex
 	return tex
+
+
+## Broken glass: thin cracks running out from a few impact points, joined here and there by
+## shorter ones, on the dark tint of the glass. It tiles.
+static func _crack_texture() -> ImageTexture:
+	var n := 256
+	var img := Image.create(n, n, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0.035, 0.055, 0.06))
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7
+	var line := Color(0.72, 0.78, 0.78)
+	for centre: Vector2 in [Vector2(70, 90), Vector2(190, 200)]:
+		var rays := 11
+		var ends: Array = []
+		for k in rays:
+			var ang := TAU * (k + rng.randf_range(-0.3, 0.3)) / rays
+			var p := centre
+			var reach := rng.randf_range(60.0, 125.0)
+			var steps := int(reach)
+			var stops: Array[Vector2] = []
+			for sstep in steps:
+				ang += rng.randf_range(-0.035, 0.035)
+				p += Vector2(cos(ang), sin(ang))
+				img.set_pixel(posmod(int(p.x), n), posmod(int(p.y), n), line)
+				if sstep % 24 == 12:
+					stops.append(p)
+			ends.append(stops)
+		# Short cracks from one ray to the next, at a few distances from the centre.
+		for k in rays:
+			var a: Array = ends[k]
+			var b: Array = ends[(k + 1) % rays]
+			for j in mini(a.size(), b.size()):
+				if rng.randf() < 0.45:
+					continue
+				var from: Vector2 = a[j]
+				var to: Vector2 = b[j]
+				var length := int(from.distance_to(to))
+				for sstep in length:
+					var q := from.lerp(to, float(sstep) / maxf(length, 1.0))
+					img.set_pixel(posmod(int(q.x), n), posmod(int(q.y), n), line)
+		for dx in range(-2, 3):
+			for dy in range(-2, 3):
+				img.set_pixel(posmod(int(centre.x) + dx, n), posmod(int(centre.y) + dy, n), Color(0.85, 0.88, 0.88))
+	img.generate_mipmaps()
+	return ImageTexture.create_from_image(img)
 
 
 func _build_extras(def: CarDefinition) -> void:

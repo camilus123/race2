@@ -34,6 +34,10 @@ These are loaded from plain files when the game starts, so dropping a file in is
 | `mods/props/bush.glb`, `tree.glb`, `rock.glb`, `tuft.glb` | The scattered plant or rock. The first mesh in the file is used, origin at ground level, Y up, in metres |
 | `mods/cars/<id>/body.glb` | The car body. Forward is -Z, origin on the ground under the centre. Any material whose name starts with `paint` takes the colour picked in the menu. Wheels are still generated from `car.json` |
 
+## Traffic vehicles
+
+`data/traffic/vehicles.json` lists the body shapes of the other cars on the road. Each entry starts from a car folder (`base`) and may change `length`, `width`, `front_z`, `rear_z` (where the axles are) and `mass`. `style` picks the shape drawn (`saloon`, `estate`, `hatch` or `van`) and `share` how often it appears. Copy the file to `mods/traffic/vehicles.json` to change the mix.
+
 ## Coming in later milestones
 
 These are planned and will be documented here when they work:

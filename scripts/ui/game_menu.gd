@@ -23,6 +23,11 @@ var _root: Control
 var _screens: Dictionary = {}
 var _first_focus: Dictionary = {}
 var _nav_held: Dictionary = {}
+var _tabs: Array[Button] = []
+var _pages: Array[Control] = []
+var _tab := 0
+var _preset: OptionButton
+var _gfx: Dictionary = {}        # setting key -> its control
 var _settings_back := "main"
 var _boards: Array[GridContainer] = []
 var _subtitle: Label
@@ -129,6 +134,8 @@ func pending_name() -> String:
 
 func open_settings(back_to: String) -> void:
 	_settings_back = back_to
+	_set_tab(0, false, false)
+	_refresh_gfx()
 	show_screen("settings")
 
 
@@ -163,6 +170,19 @@ func _input(event: InputEvent) -> void:
 			_nav_held[action] = held
 			get_viewport().set_input_as_handled()   # the engine must not also act on the held stick
 	var f := get_viewport().gui_get_focus_owner()
+	if current == "settings" and not (f is OptionButton and (f as OptionButton).get_popup().visible):
+		var step := 0
+		if event is InputEventJoypadButton and event.pressed:
+			step = -1 if event.button_index == JOY_BUTTON_LEFT_SHOULDER else (1 if event.button_index == JOY_BUTTON_RIGHT_SHOULDER else 0)
+		elif event is InputEventKey and event.pressed and not event.echo:
+			step = -1 if event.keycode == KEY_PAGEUP else (1 if event.keycode == KEY_PAGEDOWN else 0)
+		var on_tab: bool = f is Button and _tabs.has(f as Button)
+		if step == 0 and on_tab:
+			step = -1 if event.is_action_pressed("ui_left") else (1 if event.is_action_pressed("ui_right") else 0)
+		if step != 0:
+			_set_tab(_tab + step, on_tab)
+			get_viewport().set_input_as_handled()
+			return
 	var inside: bool = f != null and (_screens[current] as Node).is_ancestor_of(f)
 	if dir == 0:
 		# A press of A with nothing focused picks the first item instead of doing nothing.
@@ -283,35 +303,49 @@ func _hsv_changed() -> void:
 
 
 func _build_settings() -> void:
-	var box := _vbox(10)
+	var box := _vbox(12)
 	box.add_child(_label("Settings", 40, AMBER))
-	var cols := HBoxContainer.new()
-	cols.add_theme_constant_override("separation", 56)
-	box.add_child(cols)
-	var left := _vbox(8)
-	var right := _vbox(8)
-	cols.add_child(left)
-	cols.add_child(right)
+	var bar := HBoxContainer.new()
+	bar.add_theme_constant_override("separation", 8)
+	box.add_child(bar)
+	var holder := MarginContainer.new()
+	holder.custom_minimum_size = Vector2(700, 430)
+	box.add_child(holder)
+	for title: String in ["Graphics", "Display", "Game", "Audio", "Controls"]:
+		var k := _tabs.size()
+		var b := Button.new()
+		b.text = title
+		b.toggle_mode = true
+		b.custom_minimum_size = Vector2(150, 48)
+		b.pressed.connect(func() -> void: _set_tab(k, true))
+		bar.add_child(b)
+		_tabs.append(b)
+		var page := _vbox(8)
+		holder.add_child(page)
+		_pages.append(page)
 
-	left.add_child(_label("Graphics", 28, AMBER))
-	var first := _options(left, "Quality", ["Low", "Medium", "High", "Ultra"], int(Save.settings["quality"]),
-		func(i: int) -> void: Save.set_setting("quality", i))
-	_slider(left, "Resolution scale (FSR)", "render_scale", 0.5, 1.0, 0.05, true)
-	_toggle(left, "Fullscreen", "fullscreen")
-	_toggle(left, "V-sync", "vsync")
+	var gfx := _pages[0]
+	_preset = _options(gfx, "Preset", ["Low", "Medium", "High", "Ultra", "Custom"], Save.matching_preset(), _pick_preset)
+	_gfx_options(gfx, "Shadows", "gfx_shadows", ["Off", "Low", "Medium", "High", "Ultra"])
+	_gfx_options(gfx, "Ambient occlusion", "gfx_ao", ["Off", "Medium", "High"])
+	_gfx_options(gfx, "Anti-aliasing", "gfx_msaa", ["Off", "2x", "4x"])
+	_gfx_options(gfx, "Plant density", "gfx_plants", ["Low", "Medium", "High", "Ultra"])
+	_gfx_toggle(gfx, "Glow", "gfx_glow")
+	_gfx_toggle(gfx, "Bounced light", "gfx_ssil")
+	_toggle(gfx, "Motion blur", "motion_blur")
+	gfx.add_child(_label("Plant and shadow changes fully apply as you drive on.", 18, Color(1, 1, 1, 0.55)))
+
+	var disp := _pages[1]
+	_toggle(disp, "Fullscreen", "fullscreen")
+	_toggle(disp, "V-sync", "vsync")
 	var caps: Array = []
 	for fps: int in FPS_CAPS:
 		caps.append("Off" if fps == 0 else "%d fps" % fps)
-	_options(left, "Frame cap", caps, maxi(FPS_CAPS.find(int(Save.settings["max_fps"])), 0),
+	_options(disp, "Frame cap", caps, maxi(FPS_CAPS.find(int(Save.settings["max_fps"])), 0),
 		func(i: int) -> void: Save.set_setting("max_fps", FPS_CAPS[i]))
-	_toggle(left, "Motion blur", "motion_blur")
-	left.add_child(_label("Time of day", 28, AMBER))
-	_slider(left, "Start time", "start_time", 0.0, 23.5, 0.5, false,
-		func(v: float) -> String: return "%02d:%02d" % [int(v), int(fposmod(v, 1.0) * 60.0)])
-	_options(left, "Time passes", ["Frozen", "10x faster", "30x faster", "60x faster"], int(Save.settings["time_flow"]),
-		func(i: int) -> void: Save.set_setting("time_flow", i))
+	_slider(disp, "Resolution scale (FSR)", "render_scale", 0.5, 1.0, 0.05, true)
 
-	right.add_child(_label("Game", 28, AMBER))
+	var game := _pages[2]
 	var name_line := HBoxContainer.new()
 	var nl := _label("Player name", 22)
 	nl.custom_minimum_size.x = 260
@@ -324,21 +358,87 @@ func _build_settings() -> void:
 		Save.settings["player_name"] = t.strip_edges() if t.strip_edges() != "" else "PLAYER"
 		Save.save_settings())
 	name_line.add_child(name_edit)
-	right.add_child(name_line)
-	_toggle(right, "Speed in mph", "units_mph")
-	_toggle(right, "Show best-time ghost", "ghost")
-	_toggle(right, "Oncoming traffic", "traffic")
-	right.add_child(_label("Audio", 28, AMBER))
-	_slider(right, "Master volume", "master_volume", 0.0, 1.0, 0.05, true)
-	right.add_child(_label("Controls", 28, AMBER))
-	_slider(right, "Stick deadzone", "stick_deadzone", 0.0, 0.4, 0.01, true)
-	_slider(right, "Steering sensitivity", "steer_sensitivity", 0.5, 2.0, 0.05, true)
-	_slider(right, "Rumble strength", "rumble_strength", 0.0, 2.0, 0.1, true)
-	box.add_child(_spacer(4))
-	box.add_child(_label("Quality changes to plants and shadows fully apply as you drive on.", 18, Color(1, 1, 1, 0.55)))
-	box.add_child(_button("Back", func() -> void: show_screen(_settings_back)))
-	_add_screen("settings", box, first, Control.PRESET_CENTER)
+	game.add_child(name_line)
+	_toggle(game, "Speed in mph", "units_mph")
+	_toggle(game, "Show best-time ghost", "ghost")
+	_toggle(game, "Traffic", "traffic")
+	_options(game, "Traffic amount", ["Light", "Normal", "Busy"], int(Save.settings["traffic_amount"]),
+		func(i: int) -> void: Save.set_setting("traffic_amount", i))
+	game.add_child(_spacer(6))
+	_slider(game, "Start time", "start_time", 0.0, 23.5, 0.5, false,
+		func(v: float) -> String: return "%02d:%02d" % [int(v), int(fposmod(v, 1.0) * 60.0)])
+	_options(game, "Time passes", ["Frozen", "10x faster", "30x faster", "60x faster"], int(Save.settings["time_flow"]),
+		func(i: int) -> void: Save.set_setting("time_flow", i))
 
+	_slider(_pages[3], "Master volume", "master_volume", 0.0, 1.0, 0.05, true)
+
+	var ctl := _pages[4]
+	_slider(ctl, "Stick deadzone", "stick_deadzone", 0.0, 0.4, 0.01, true)
+	_slider(ctl, "Steering sensitivity", "steer_sensitivity", 0.5, 2.0, 0.05, true)
+	_slider(ctl, "Rumble strength", "rumble_strength", 0.0, 2.0, 0.1, true)
+
+	box.add_child(_label("LB / RB or Page Up / Page Down change tab", 18, Color(1, 1, 1, 0.55)))
+	box.add_child(_button("Back", func() -> void: show_screen(_settings_back)))
+	_add_screen("settings", box, _preset, Control.PRESET_CENTER)
+	_set_tab(0, false, false)
+
+
+## Shows one tab of the settings screen.
+func _set_tab(i: int, focus_tab := false, focus := true) -> void:
+	_tab = posmod(i, _tabs.size())
+	for k in _tabs.size():
+		_pages[k].visible = k == _tab
+		_tabs[k].set_pressed_no_signal(k == _tab)
+		# Only the open tab's button is in the up and down order; left and right on it change tab.
+		_tabs[k].focus_mode = Control.FOCUS_ALL if k == _tab else Control.FOCUS_NONE
+	if not focus:
+		return
+	var items: Array[Control] = []
+	_focusables(_pages[_tab], items)
+	if focus_tab or items.is_empty():
+		_tabs[_tab].grab_focus()
+	else:
+		items[0].grab_focus()
+
+
+func _pick_preset(i: int) -> void:
+	if i < Save.PRESETS.size():
+		Save.apply_preset(i)
+		Save.apply_settings()
+		Save.save_settings()
+	_refresh_gfx()
+
+
+## A change to one graphics option: the preset shown follows what the options add up to.
+func _gfx_set(key: String, value: Variant) -> void:
+	Save.settings[key] = value
+	Save.settings["quality"] = Save.matching_preset()
+	Save.apply_settings()
+	Save.save_settings()
+	_refresh_gfx()
+
+
+func _refresh_gfx() -> void:
+	_preset.selected = Save.matching_preset()
+	for key: String in _gfx:
+		var c: Control = _gfx[key]
+		if c is OptionButton:
+			(c as OptionButton).selected = int(Save.settings[key])
+		elif c is CheckButton:
+			(c as CheckButton).set_pressed_no_signal(bool(Save.settings[key]))
+
+
+func _gfx_options(parent: Control, text: String, key: String, items: Array) -> void:
+	_gfx[key] = _options(parent, text, items, int(Save.settings[key]), func(i: int) -> void: _gfx_set(key, i))
+
+
+func _gfx_toggle(parent: Control, text: String, key: String) -> void:
+	var c := CheckButton.new()
+	c.text = text
+	c.button_pressed = bool(Save.settings[key])
+	c.toggled.connect(func(on: bool) -> void: _gfx_set(key, on))
+	parent.add_child(c)
+	_gfx[key] = c
 
 func _options(parent: Control, text: String, items: Array, selected: int, on_pick: Callable) -> OptionButton:
 	var line := HBoxContainer.new()

@@ -163,3 +163,15 @@
 ## m4.12 (2026-12-19): traffic steers instead of sliding
 
 - An oncoming car changing lane now points where it is going, so it turns in nose first, and its sideways movement builds up and dies away gradually and depends on its speed. Before, it was turned the wrong way and looked as if it slid across. The traffic test now also checks that no car moves more than 4 degrees off the way it points.
+
+## m4.13 (2026-12-19): livelier traffic, crash feedback, settings in tabs
+
+- Settings are split into five tabs: Graphics, Display, Game, Audio and Controls. LB and RB, or Page Up and Page Down, change tab; so do left and right on the tab itself.
+- Graphics: Low, Medium, High and Ultra are now presets over separate options for shadows, ambient occlusion, anti-aliasing, plant density, glow and bounced light. Changing one option shows the preset as Custom. An existing settings file keeps its preset.
+- Traffic comes in four body shapes (saloon, estate, hatchback, van) and twelve colours, listed in `data/traffic/vehicles.json`. Parked cars use them too.
+- Slower cars now drive in your own lane to be overtaken. A Traffic amount setting (Light, Normal, Busy) sets how many cars there are in both directions.
+- Other cars turn their front wheels, indicate when they change lane, put their hazard lights on after a crash, and oncoming drivers will not pull out into a car coming the other way.
+- A crashed car that is still on its wheels and on the road straightens up and drives off after about seven seconds. One that is on its roof or off the road stays until you have left.
+- Crashes throw sparks, glass and bits of trim and paint that lie on the road for a while, make a crunch (generated in code), press dents into both cars and crack the glass. Your car is repaired at a restart. Scrapes throw a few sparks.
+- Your car leaves tyre marks and smoke when it slides, locks its wheels with the handbrake or spins them.
+- Tests: the crash test also checks the effects, the dents and the tyre marks; the traffic test also checks a knocked car driving off and the same-way traffic; the menu test checks the tabs and presets.

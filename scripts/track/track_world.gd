@@ -121,24 +121,26 @@ func _road_mask() -> ImageTexture:
 	return ImageTexture.create_from_image(Image.create_from_data(r.cols, r.rows, false, Image.FORMAT_R8, data))
 
 
-## Quality preset 0..3 (low, medium, high, ultra). Vegetation density applies to newly loaded terrain.
-func apply_quality(q: int) -> void:
-	q = clampi(q, 0, 3)
+## Applies the graphics options (see Save.PRESETS). Vegetation density applies to newly loaded terrain.
+func apply_graphics(s: Dictionary) -> void:
 	var env := sky.environment
-	env.ssao_enabled = q >= 2
-	if q >= 2:
-		RenderingServer.environment_set_ssao_quality(RenderingServer.ENV_SSAO_QUALITY_MEDIUM if q == 2 else RenderingServer.ENV_SSAO_QUALITY_HIGH, q == 2, 0.5, 2, 50.0, 300.0)
-	env.ssil_enabled = q >= 3
-	env.glow_enabled = q >= 1
+	var ao := clampi(int(s["gfx_ao"]), 0, 2)
+	env.ssao_enabled = ao > 0
+	if ao > 0:
+		RenderingServer.environment_set_ssao_quality(RenderingServer.ENV_SSAO_QUALITY_MEDIUM if ao == 1 else RenderingServer.ENV_SSAO_QUALITY_HIGH, ao == 1, 0.5, 2, 50.0, 300.0)
+	env.ssil_enabled = bool(s["gfx_ssil"])
+	env.glow_enabled = bool(s["gfx_glow"])
+	var sh := clampi(int(s["gfx_shadows"]), 0, 4)
+	sky.sun.shadow_enabled = sh > 0
+	var q := maxi(sh - 1, 0)
 	sky.sun.directional_shadow_max_distance = [220.0, 400.0, 650.0, 800.0][q]
 	sky.sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS if q == 0 else DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
 	RenderingServer.directional_shadow_atlas_set_size([2048, 4096, 8192, 8192][q], true)
 	RenderingServer.directional_soft_shadow_filter_set_quality([RenderingServer.SHADOW_QUALITY_SOFT_LOW, RenderingServer.SHADOW_QUALITY_SOFT_LOW,
 		RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM, RenderingServer.SHADOW_QUALITY_SOFT_HIGH][q])
-	get_viewport().msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_2X, Viewport.MSAA_4X][q]
-	scatter.density = [0.35, 0.65, 1.0, 1.4][q]
-	scatter.shadows = q >= 2
-
+	get_viewport().msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X][clampi(int(s["gfx_msaa"]), 0, 2)]
+	scatter.density = [0.35, 0.65, 1.0, 1.4][clampi(int(s["gfx_plants"]), 0, 3)]
+	scatter.shadows = sh >= 3
 
 func spawn_transform() -> Transform3D:
 	return track.frame_at(maxf(track.start_dist - 8.0, 0.0), 0.35)

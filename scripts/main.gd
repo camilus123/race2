@@ -34,6 +34,8 @@ var blur: ColorRect
 var mode := Mode.FREE
 
 var traffic: Traffic
+var crash_fx: CrashFx
+var tyre_fx: TyreFx
 var _testing := false
 var _orbit := 0.6
 var _result_rank := 0
@@ -142,11 +144,18 @@ func _ready() -> void:
 		world.add_child(traffic)
 		traffic.setup(track_world.track, car, track_world.sky)
 	KnockableCar.player = car
+	crash_fx = CrashFx.new()
+	world.add_child(crash_fx)
+	tyre_fx = TyreFx.new()
+	world.add_child(tyre_fx)
+	tyre_fx.setup(car)
+	if track_world != null:
+		tyre_fx.sky = track_world.sky
 	Save.apply_settings()
 	Save.settings_changed.connect(_apply_world_settings)
 	_fixed_time = float(args.get("time", -1.0))
 	if args.has("quality"):
-		Save.settings["quality"] = int(args["quality"])
+		Save.apply_preset(int(args["quality"]))
 	_apply_world_settings()
 	_reset_clock()
 
@@ -197,9 +206,11 @@ func _reset_clock() -> void:
 
 func _apply_world_settings() -> void:
 	if track_world != null:
-		track_world.apply_quality(int(Save.settings["quality"]))
+		track_world.apply_graphics(Save.settings)
 	if traffic != null and traffic.enabled != bool(Save.settings.get("traffic", true)):
 		traffic.enabled = bool(Save.settings.get("traffic", true))
+	if traffic != null and traffic.amount != int(Save.settings.get("traffic_amount", 1)):
+		traffic.amount = int(Save.settings.get("traffic_amount", 1))
 	if mode == Mode.MENU or menu.current == "":
 		_reset_clock()
 
@@ -244,6 +255,9 @@ func start_race() -> void:
 	var board := Save.board(t.id, CAR_ID)
 	race.begin(t, car, board[0] if not board.is_empty() else {})
 	KnockableCar.reset_all()
+	car.visual.repair()
+	crash_fx.clear()
+	tyre_fx.clear()
 	if traffic != null:
 		traffic.reset()
 	ghost.frames = Save.load_ghost(t.id, CAR_ID) if Save.settings["ghost"] else PackedFloat32Array()

@@ -17,6 +17,8 @@ class Wheel:
 	var prev_compression := 0.0
 	var normal_force := 0.0
 	var slip := 0.0
+	var skid := 0.0              # how hard it is marking the road: sliding, locked or spinning
+	var contact := Vector3.ZERO  # where it touches the ground
 
 
 var def: CarDefinition
@@ -196,6 +198,7 @@ func _update_wheel(w: Wheel, dt: float, xf: Transform3D, up: Vector3, com_global
 		w.prev_compression = 0.0
 		w.normal_force = 0.0
 		w.slip = 0.0
+		w.skid = 0.0
 	else:
 		var hit_pos: Vector3 = hit.position
 		var n: Vector3 = hit.normal
@@ -241,6 +244,7 @@ func _update_wheel(w: Wheel, dt: float, xf: Transform3D, up: Vector3, com_global
 		# Lateral: cancel side slip up to the grip limit, lose some grip when sliding.
 		var mu := def.grip_front if w.front else def.grip_rear
 		var limit := mu * n_force
+		var spinning := absf(fx) > limit * 1.02 and absf(v_long) > 2.0 and absf(v_long) < 30.0
 		fx = clampf(fx, -limit, limit)
 		var lat_limit := sqrt(maxf(limit * limit - pow(fx * def.combined_slip, 2.0), 0.0))
 		if handbrake:   # locked wheels still brake hard but give up most of their side grip
@@ -251,6 +255,8 @@ func _update_wheel(w: Wheel, dt: float, xf: Transform3D, up: Vector3, com_global
 			var slide := clampf((absf(v_lat) - 0.3) / def.slide_falloff_speed, 0.0, 1.0)
 			fy = signf(fy) * lat_limit * lerpf(1.0, def.slide_grip, slide)
 			w.slip = clampf(absf(v_lat) / 2.5, 0.0, 1.0)
+		w.contact = hit_pos
+		w.skid = maxf(w.slip, 1.0 if (handbrake and absf(v_long) > 2.0) else (0.6 if spinning else 0.0))
 		apply_force(wf * fx + ws * fy, hit_pos + up * def.force_height - xf.origin)
 
 	# Visuals.

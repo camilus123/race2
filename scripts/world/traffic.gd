@@ -1,23 +1,44 @@
 class_name Traffic
 extends Node3D
-## A few cars coming the other way, in their own lane. Their drivers look ahead: they go round a
-## crashed car or the player through whichever lane or shoulder is clear, and stop if none is. Each is a KnockableCar: scenery while it
-## drives, a real rigid body when the player is close, so a crash pushes both cars about. A car is
-## recycled to a spot further up the road once the player has left it behind. Turn it off in the
-## settings.
+## Other cars on the road: some coming the other way, some slower ones going the player's way.
+## Their drivers look ahead: they queue behind each other, go round a crashed car or the player
+## through whichever lane or shoulder is clear (indicating as they do), and stop if none is. After a
+## crash a car sits with its hazard lights on, then straightens up and drives off if it still can.
+## Each is a KnockableCar: scenery while it drives, a real rigid body when the player is close. A car
+## is recycled to a spot further up the road once the player has left it behind.
 
-const CARS := 4
-const LANE := 2.25              # metres left of the centreline
+const LANE := 2.25              # metres from the centreline to the middle of a lane
+const AMOUNTS := [[3, 1], [4, 2], [6, 3]]     # [oncoming, same way] for light, normal, busy
 const PAINTS := [Color(0.75, 0.75, 0.73), Color(0.12, 0.2, 0.42), Color(0.5, 0.08, 0.07), Color(0.1, 0.1, 0.11),
-	Color(0.85, 0.82, 0.7), Color(0.12, 0.3, 0.2), Color(0.55, 0.57, 0.6)]
+	Color(0.85, 0.82, 0.7), Color(0.12, 0.3, 0.2), Color(0.55, 0.57, 0.6), Color(0.78, 0.62, 0.12), Color(0.16, 0.42, 0.5),
+	Color(0.42, 0.24, 0.12), Color(0.9, 0.9, 0.88), Color(0.62, 0.3, 0.1)]
+
+
+class Driver:
+	var car: KnockableCar
+	var dir := -1               # -1 comes towards the player's start, 1 goes the player's way
+	var slot := 0
+	var active := true
+	var d := -1.0               # distance along the road
+	var speed := 20.0
+	var cruise := 20.0
+	var lat := 0.0              # metres right of the centreline
+	var slide := 0.0            # sideways speed
+	var steer := 0.0
+	var heading := Vector3.ZERO
+	var basis := Basis.IDENTITY
+	var wrecked_for := 0.0
+	var recover := 0.0          # seconds left of straightening up after a crash
+	var askew := 0.0            # how far it still is from facing down the road, in radians
+
 
 var track: TrackData
 var target: Node3D              # the player's car
 var sky: SkyEnv
 var enabled := true: set = set_enabled
+var amount := 1: set = set_amount
+var drivers: Array[Driver] = []
 
-var _cars: Array = []           # [KnockableCar, distance along the road, speed, cruising speed, sideways position]
-var _def: CarDefinition
 var _hint := -1
 var _rng := RandomNumberGenerator.new()
 var _near_first := OS.get_cmdline_user_args().has("--traffic-near")
@@ -29,31 +50,47 @@ func setup(track_data: TrackData, player: Node3D, sky_env: SkyEnv) -> void:
 	KnockableCar.player = player
 	sky = sky_env
 	_rng.seed = 99
-	_def = CarDefinition.load_car("saloon_t4")
-	if _def == null:
+	var kinds := KnockableCar.variants()
+	if kinds.is_empty():
 		return
-	for k in CARS:
-		var car := KnockableCar.create(_def, PAINTS[_rng.randi() % PAINTS.size()], true)
-		_limit_range(car.visual)
-		add_child(car)
-		_cars.append([car, -1.0, 20.0, 20.0, -LANE, 0.0])   # car, distance, speed, cruising speed, sideways position, sideways speed
-	set_enabled(enabled)
+	for dir: int in [-1, 1]:
+		for k in int(AMOUNTS[AMOUNTS.size() - 1][0 if dir < 0 else 1]):
+			var kind: Dictionary = kinds[_rng.randi() % kinds.size()]
+			for arg in OS.get_cmdline_user_args():     # --traffic-style=van: all of one shape, for looking at it
+				if arg.begins_with("--traffic-style="):
+					for other: Dictionary in kinds:
+						if other["style"] == arg.get_slice("=", 1):
+							kind = other
+			var dr := Driver.new()
+			dr.car = KnockableCar.create(kind["def"], PAINTS[_rng.randi() % PAINTS.size()], true, kind["style"])
+			dr.dir = dir
+			dr.slot = k + 1
+			_limit_range(dr.car.visual)
+			add_child(dr.car)
+			drivers.append(dr)
+	set_amount(amount)
 
 
 func set_enabled(on: bool) -> void:
 	enabled = on
-	for c: Array in _cars:
-		var car: KnockableCar = c[0]
-		_park(car)
-		car.process_mode = Node.PROCESS_MODE_INHERIT if on else Node.PROCESS_MODE_DISABLED
-		c[1] = -1.0
+	set_amount(amount)
+
+
+func set_amount(value: int) -> void:
+	amount = clampi(value, 0, AMOUNTS.size() - 1)
+	for dr in drivers:
+		dr.active = enabled and dr.slot <= int(AMOUNTS[amount][0 if dr.dir < 0 else 1])
+		dr.car.process_mode = Node.PROCESS_MODE_INHERIT if dr.active else Node.PROCESS_MODE_DISABLED
+		if not dr.active or not enabled:
+			_park(dr.car)
+			dr.d = -1.0
 
 
 ## Sends every car back up the road, for the start of a run.
 func reset() -> void:
 	_hint = -1
-	for c: Array in _cars:
-		c[1] = -1.0
+	for dr in drivers:
+		dr.d = -1.0
 	KnockableCar.reset_all()
 
 
@@ -71,7 +108,7 @@ static func _limit_range(node: Node) -> void:
 		_limit_range(child)
 
 
-## Where a point is in road terms: [distance along the road, metres right of the centreline].
+## Where a point is in road terms: [distance along the road, metres right of the centreline, index].
 func _road_coords(pos: Vector3, hint: int) -> Array:
 	var i := track.nearest_index(pos, hint)
 	var t := track.tangent(i)
@@ -80,8 +117,33 @@ func _road_coords(pos: Vector3, hint: int) -> Array:
 	return [i * track.spacing + off.dot(t), off.dot(right), i]
 
 
+func _respawn(dr: Driver, me: float) -> void:
+	var count := float(AMOUNTS[amount][0 if dr.dir < 0 else 1])
+	if dr.dir < 0:
+		# Well out of sight ahead and spaced from the others.
+		dr.d = me + 320.0 + 1680.0 / count * dr.slot + _rng.randf_range(0.0, 260.0)
+		dr.cruise = _rng.randf_range(16.0, 24.0)
+	else:
+		dr.d = me + 420.0 + 1500.0 / count * (dr.slot - 1) + _rng.randf_range(0.0, 300.0)
+		dr.cruise = _rng.randf_range(12.0, 18.0)     # slow enough to be caught and passed
+	if _near_first:
+		dr.d = me + (20.0 + 45.0 * dr.slot) * (1.0 if dr.dir < 0 else 0.8)   # --traffic-near: for tests and screenshots
+	if OS.get_cmdline_user_args().has("--traffic-still"):
+		dr.cruise = 0.0      # standing still, for looking at them
+	dr.speed = dr.cruise
+	dr.lat = dr.dir * LANE
+	dr.slide = 0.0
+	dr.steer = 0.0
+	dr.recover = 0.0
+	dr.wrecked_for = 0.0
+	dr.heading = Vector3.ZERO
+	dr.car.visual.set_paint(PAINTS[_rng.randi() % PAINTS.size()])
+	dr.car.visual.repair()
+	dr.car.restore(dr.car.global_transform)
+
+
 func _physics_process(dt: float) -> void:
-	if not enabled or target == null or track == null or _cars.is_empty():
+	if not enabled or target == null or track == null or drivers.is_empty():
 		return
 	_hint = track.nearest_index(target.global_position, _hint)
 	if track.points[_hint].distance_squared_to(target.global_position) > 60.0 * 60.0:
@@ -89,72 +151,101 @@ func _physics_process(dt: float) -> void:
 	var me := _hint * track.spacing
 	var end := (track.points.size() - 1) * track.spacing
 	var dark := sky != null and sky.sun_elevation < 4.0
+	var by_car := {}
+	for dr in drivers:
+		by_car[dr.car] = dr
 
-	# Everything a driver has to look out for: [distance along the road, sideways position, who].
+	# Everything a driver has to look out for:
+	# [distance along the road, sideways position, who, direction (0 = not driving), speed along the road].
 	var hazards: Array = []
 	var mine := _road_coords(target.global_position, _hint)
-	hazards.append([mine[0], mine[1], target])
+	var my_speed := 0.0
+	if target is RigidBody3D:
+		my_speed = (target as RigidBody3D).linear_velocity.dot(track.tangent(_hint))
+	hazards.append([mine[0], mine[1], target, 0, my_speed])
 	for other in KnockableCar.all:
 		if not other.visible or other.global_position.y < -100.0:
 			continue
-		var is_traffic := other.cruise != Vector3.ZERO or other.get_parent() == self
-		if not is_traffic and not other.crashed:
+		var dr: Driver = by_car.get(other)
+		if dr == null and not other.crashed:
 			continue    # parked where it belongs, off the road
 		if other.global_position.distance_squared_to(target.global_position) > 700.0 * 700.0:
+			continue
+		if dr != null and not other.crashed:
+			hazards.append([dr.d, dr.lat, other, dr.dir, dr.dir * dr.speed])
 			continue
 		var rc := _road_coords(other.global_position, int(other.get_meta("road_i", -1)))
 		other.set_meta("road_i", rc[2])
 		if absf(rc[1]) < 7.0:
-			hazards.append([rc[0], rc[1], other])
+			hazards.append([rc[0], rc[1], other, 0, 0.0])
 
-	var slot := 0
-	for c: Array in _cars:
-		slot += 1
-		var car: KnockableCar = c[0]
-		var d: float = c[1]
+	for dr in drivers:
+		if not dr.active:
+			continue
+		var car := dr.car
+		var s := float(dr.dir)
 		if car.crashed:
-			# Left where the crash put it until the player has driven on.
-			if car.global_position.distance_to(target.global_position) < 130.0:
+			# It sits where the crash put it with its hazard lights on. If it is still on its wheels
+			# and on the road, the driver gets going again after a while; otherwise it stays until
+			# the player has driven on.
+			dr.wrecked_for += dt
+			var away := car.global_position.distance_to(target.global_position)
+			var rc := _road_coords(car.global_position, int(dr.d / track.spacing))
+			var drivable: bool = car.global_transform.basis.y.y > 0.85 and absf(rc[1]) < 6.5 and car.linear_velocity.length() < 0.5
+			if dr.wrecked_for > 7.0 and drivable and away > 9.0:
+				dr.d = rc[0]
+				dr.lat = rc[1]
+				dr.speed = 0.0
+				dr.slide = 0.0
+				dr.recover = 4.0
+				dr.askew = PI
+				dr.wrecked_for = 0.0
+				dr.basis = car.global_transform.basis.orthonormalized()
+				dr.heading = Vector3.ZERO
+				car.restore(car.global_transform)
+			elif away > 130.0:
+				dr.d = -1.0
+				car.crashed = false
+			else:
 				continue
-			d = -1.0
-		if d < 0.0 or d < me - 160.0 or d > me + 2600.0:
-			# Back into the queue, well out of sight ahead and spaced from the others.
-			d = me + 320.0 + 420.0 * slot + _rng.randf_range(0.0, 260.0)
-			if _near_first:
-				d = me + 20.0 + 45.0 * slot   # --traffic-near: for looking at them in a screenshot
-			c[3] = _rng.randf_range(16.0, 24.0)
-			c[2] = c[3]
-			c[4] = -LANE
-			c[5] = 0.0
-			car.visual.set_paint(PAINTS[_rng.randi() % PAINTS.size()])
-			car.restore(car.global_transform)
-		var speed: float = c[2]
-		var lat: float = c[4]
+		if dr.d < 0.0 or dr.d < me - 160.0 or dr.d > me + 2600.0:
+			_respawn(dr, me)
+		var d := dr.d
+		var speed := dr.speed
+		var lat := dr.lat
 		if car.live:
 			# A real body for the moment: read back where physics has put it.
 			var rc := _road_coords(car.global_position, int(d / track.spacing))
 			d = rc[0]
 			lat = rc[1]
 
-		# Look ahead (this car travels towards smaller distances). Pick the first of its own lane,
-		# the other lane and the shoulder that is clear; if none is, stop short of the blockage.
+		# Look ahead. Pick the first of its own lane, the other lane and the shoulder that is clear;
+		# if none is, stop short of the blockage.
+		var home := s * LANE
 		var look := 30.0 + speed * 3.5
-		var want_lat := -LANE
-		var gap := INF
+		var want_lat := home
+		var limit := INF             # the fastest it may go because of what is in front
 		var found := false
 		for h: Array in hazards:
-			# Anything directly in front, moving or not, is something to stop for.
-			var ahead: float = d - float(h[0])
+			# Anything directly in front is something to slow for: a car going the same way down
+			# to its speed, anything else to a stop.
+			var ahead: float = (float(h[0]) - d) * s
 			if h[2] != car and ahead > 3.0 and ahead < look and absf(float(h[1]) - lat) < 2.0:
-				gap = minf(gap, ahead)
-		for choice: float in [-LANE, LANE * 0.85, -LANE - 2.3]:
+				limit = minf(limit, maxf(float(h[4]) * s, 0.0) + sqrt(maxf(2.0 * 5.0 * (ahead - 7.0), 0.0)))
+		for choice: float in [home, -home * 0.85, home + s * 2.3]:
 			var blocked := false
 			for h: Array in hazards:
-				var other := h[2] as KnockableCar
-				if h[2] == car or (other != null and not other.crashed):
-					continue    # other drivers keep moving: queue behind them, do not go round
-				var ahead: float = d - float(h[0])
-				if ahead < -5.0 or ahead > (look * 2.2 if h[2] == target else look):   # the player closes fast
+				if h[2] == car or int(h[3]) == dr.dir:
+					continue    # drivers going the same way keep moving: queue behind, do not go round
+				var ahead: float = (float(h[0]) - d) * s
+				var reach := look
+				if int(h[3]) != 0:
+					reach = look * 2.2      # coming towards it: closes fast
+				elif h[2] == target:
+					if speed - float(h[4]) * s < 1.0:
+						continue            # the player is pulling away
+					reach = look * 2.2
+				if ahead < -5.0 or ahead > reach:
 					continue
 				if absf(float(h[1]) - choice) < 2.15:
 					blocked = true
@@ -162,25 +253,25 @@ func _physics_process(dt: float) -> void:
 				want_lat = choice
 				found = true
 				break
-		var want_speed: float = c[3]
+		var want_speed := dr.cruise
 		if not found:
 			want_lat = lat
-		if absf(want_lat - lat) > 0.3 or want_lat != -LANE:
+		if absf(want_lat - lat) > 0.3 or want_lat != home:
 			want_speed *= 0.6           # ease off while going round something
-		if gap < INF:
-			# Not round it yet: be able to stop 7 m short.
-			want_speed = minf(want_speed, sqrt(maxf(2.0 * 5.0 * (gap - 7.0), 0.0)))
+		if dr.recover > 0.0:
+			dr.recover -= dt
+			want_speed = minf(want_speed, 3.5 if dr.askew < 0.35 else 0.7)   # barely moving until it faces the right way
+		want_speed = minf(want_speed, limit)
 		speed = move_toward(speed, want_speed, (8.0 if want_speed < speed else 2.5) * dt)
 		# Sideways speed comes from pointing the car across the road, so it is limited by how fast
 		# the car is going, builds up and dies away gradually, and is zero at a standstill.
 		var want_slide := clampf((want_lat - lat) * 0.9, -1.0, 1.0) * minf(1.9, speed * 0.16)
-		var slide: float = move_toward(float(c[5]), want_slide, 2.2 * dt)
-		c[5] = slide
-		lat += slide * dt
-		d -= speed * dt
-		c[1] = d
-		c[2] = speed
-		c[4] = lat
+		dr.slide = move_toward(dr.slide, want_slide, 2.2 * dt)
+		lat += dr.slide * dt
+		d += s * speed * dt
+		dr.d = d
+		dr.speed = speed
+		dr.lat = lat
 
 		var on_road := d > 30.0 and d < end - 30.0
 		if not on_road:
@@ -192,16 +283,34 @@ func _physics_process(dt: float) -> void:
 		var frac := clampf(f - i, 0.0, 1.0)
 		var t := track.tangent(i).lerp(track.tangent(i + 1), frac).normalized()
 		var right := Vector3(t.x, 0, t.z).normalized().cross(Vector3.UP)
-		car.cruise = -t * maxf(speed, 0.05) + right * slide
+		car.cruise = t * s * maxf(speed, 0.05) + right * dr.slide
 		# The nose points where the car is going, so it turns into a lane change front first.
-		var heading := (-t * maxf(speed, 2.0) + right * slide).normalized()
+		var heading := (t * s * maxf(speed, 2.0) + right * dr.slide).normalized()
 		var bank := lerpf(track.bank[i], track.bank[i + 1], frac)
 		var basis := Basis.looking_at(heading, Vector3.UP).rotated(t, -bank)
+		if dr.recover > 0.0:
+			# Turning back to face down the road after a crash.
+			dr.basis = dr.basis.slerp(basis, 1.0 - exp(-1.6 * dt)).orthonormalized()
+			dr.askew = dr.basis.z.angle_to(basis.z)
+			basis = dr.basis
+			heading = -basis.z
+		# Front wheels turn with the car (shown a little larger than life so that it can be seen).
+		var flat := Vector3(heading.x, 0, heading.z).normalized()
+		if dr.heading != Vector3.ZERO:
+			var yaw_rate := dr.heading.signed_angle_to(flat, Vector3.UP) / dt
+			var wheelbase := car.def.rear_z - car.def.front_z
+			var want_steer := clampf(atan(wheelbase * yaw_rate / maxf(speed, 2.5)) * 2.5, -0.6, 0.6)
+			dr.steer = lerpf(dr.steer, want_steer, 1.0 - exp(-8.0 * dt))
+			car.visual.wheel_nodes[0].rotation.y = dr.steer
+			car.visual.wheel_nodes[1].rotation.y = dr.steer
+		dr.heading = flat
 		car.visual.set_lights(dark)
 		car.visual.set_braking(want_speed < speed - 0.5)
-		var spin := speed * dt / _def.wheel_radius
-		for s in car.visual.wheel_spinners:
-			s.rotate_x(-spin)
+		var going := (want_lat - lat) * s      # to the car's own right when positive
+		car.visual.set_blink(going < -0.4, going > 0.4)
+		var spin := speed * dt / car.def.wheel_radius
+		for w in car.visual.wheel_spinners:
+			w.rotate_x(-spin)
 		var p := track.points[i].lerp(track.points[i + 1], frac)
 		var pos := p + right * lat + Vector3.UP * (lat * tan(bank))
 		if car.live:

@@ -1,0 +1,9 @@
+{
+  "_comment": "Body shapes of the other cars on the road. Each starts from the car named in 'base' (a folder under data/cars) and changes its size, wheel positions and weight. 'style' is one of saloon, estate, hatch, van. 'share' is how often it appears.",
+  "vehicles": [
+    { "style": "saloon", "base": "saloon_t4", "share": 3 },
+    { "style": "estate", "base": "saloon_t4", "share": 2, "length": 4.62, "rear_z": 1.34, "mass": 1380 },
+    { "style": "hatch", "base": "saloon_t4", "share": 3, "length": 3.86, "front_z": -1.17, "rear_z": 1.2, "mass": 980 },
+    { "style": "van", "base": "saloon_t4", "share": 1, "length": 4.5, "mass": 1650 }
+  ]
+}

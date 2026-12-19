@@ -5,6 +5,7 @@ extends Node
 
 var main: Node
 var _failures := 0
+var _shots := ""
 
 
 func _ready() -> void:
@@ -17,6 +18,9 @@ func _run() -> void:
 	var t: TrackData = main.track_world.track
 	var def := CarDefinition.load_car("saloon_t4")
 	c.scripted = true
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--shots="):
+			_shots = arg.get_slice("=", 1)
 	# [name, start distance, other car's speed towards the player, sideways offset of the other car]
 	for case: Array in [["parked, square on", 2600.0, 0.0, 0.0], ["parked, corner", 6400.0, 0.0, 1.1],
 			["oncoming, square on", 2600.0, 18.0, 0.0], ["oncoming, glancing", 6400.0, 18.0, 1.3]]:
@@ -56,6 +60,16 @@ func _run() -> void:
 			else:
 				if ticks == hit_tick + 12:
 					speed_after = car.linear_velocity.length()
+				if _shots != "":
+					# --shots=<path>: pictures of the crash, for looking at the sparks, dents and marks.
+					c.handbrake = true
+					c.steer = 0.5
+					if ticks == hit_tick + 14 or ticks == hit_tick + 330:
+						await RenderingServer.frame_post_draw
+						get_viewport().get_texture().get_image().save_png("%s_%s.png" % [_shots, "a" if ticks == hit_tick + 14 else "b"])
+						if ticks == hit_tick + 330:
+							get_tree().quit(0)
+							return
 				var road_y := t.points[t.nearest_index(car.global_position, idx)].y
 				max_lift = maxf(max_lift, maxf(car.global_position.y - road_y, other.global_position.y - road_y))
 				min_up = minf(min_up, minf(car.global_transform.basis.y.y, other.global_transform.basis.y.y))
@@ -69,5 +83,30 @@ func _run() -> void:
 			"ok" if ok else "FAIL", case[0], hit_tick > 0, peak_speed * 3.6, speed_after * 3.6, moved, max_lift, min_up])
 		other.queue_free()
 		await get_tree().physics_frame
+	# Sliding with the handbrake on must leave marks on the road.
+	var sxf := t.frame_at(2600.0, 0.0)
+	main.track_world.streamer.prime(sxf.origin)
+	car.reset_to(Transform3D(sxf.basis, sxf.origin + Vector3.UP * 0.5))
+	var before: int = main.tyre_fx.marks
+	for tick in 120 * 5:
+		await get_tree().physics_frame
+		c.throttle = 1.0 if tick < 360 else 0.0
+		c.handbrake = tick >= 360
+		c.steer = 0.0 if tick < 360 else 0.6
+	c.handbrake = false
+	c.steer = 0.0
+	var laid: int = main.tyre_fx.marks - before
+	if laid < 20:
+		_failures += 1
+	print("  [%s] handbrake slide leaves tyre marks: %d pieces" % ["ok" if laid >= 20 else "FAIL", laid])
+	# Every one of those hits must have thrown sparks and debris, dented the player's car, and be
+	# undone by a repair.
+	var fx: CrashFx = CrashFx.instance
+	var shown: bool = fx != null and fx.hits >= 4 and main.car.visual.damaged
+	main.car.visual.repair()
+	shown = shown and not main.car.visual.damaged
+	if not shown:
+		_failures += 1
+	print("  [%s] crash effects: %d hits shown, player's car dented and repaired=%s" % ["ok" if shown else "FAIL", fx.hits if fx != null else -1, shown])
 	print("CRASH TEST %s (%d failed)" % ["PASSED" if _failures == 0 else "FAILED", _failures])
 	get_tree().quit(0 if _failures == 0 else 1)

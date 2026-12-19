@@ -67,6 +67,17 @@ func _run() -> void:
 	for k in 40:
 		await _press(JOY_BUTTON_DPAD_DOWN)
 		seen[vp.gui_get_focus_owner()] = true
-	_check("d-pad reaches every item in Settings", seen.size() >= 14 and not seen.has(null), "%d items" % seen.size())
+	_check("d-pad reaches every item on the Graphics tab", seen.size() >= 10 and not seen.has(null), "%d items" % seen.size())
+	var tabs_seen := {}
+	for k in 5:
+		await _press(JOY_BUTTON_RIGHT_SHOULDER)
+		tabs_seen[main.menu._tab] = vp.gui_get_focus_owner()
+	_check("RB goes through all five tabs and focuses each", tabs_seen.size() == 5 and not tabs_seen.values().has(null), str(tabs_seen.keys()))
+	# Changing one option turns the preset into Custom, and picking a preset sets the options.
+	main.menu._gfx_set("gfx_msaa", 0)
+	var custom: bool = main.menu._preset.selected == 4
+	main.menu._pick_preset(3)
+	_check("presets and single options follow each other", custom and int(Save.settings["gfx_msaa"]) == 2 and main.menu._preset.selected == 3,
+		"custom=%s msaa=%s preset=%s" % [custom, Save.settings["gfx_msaa"], main.menu._preset.selected])
 	print("MENU PAD TEST %s (%d failed)" % ["PASSED" if _failures == 0 else "FAILED", _failures])
 	get_tree().quit(0 if _failures == 0 else 1)

@@ -17,12 +17,45 @@ var crashed := false            # true once something has hit it
 var live := false               # true while it is a real rigid body
 var home := Transform3D.IDENTITY
 
+var def: CarDefinition
 var _grip := PhysicsMaterial.new()
+var _hit_wait := 0.0
+static var _variants: Array = []
+static var _next_variant := 0
 var _held := Vector3.ZERO       # the velocity it was last told to hold
 
 
-static func create(def: CarDefinition, paint: Color, moving: bool) -> KnockableCar:
+## The body shapes listed in data/traffic/vehicles.json, as [{style, def, share}].
+static func variants() -> Array:
+	if not _variants.is_empty():
+		return _variants
+	var listed: Array = Data.load_json("traffic/vehicles.json").get("vehicles", [])
+	if listed.is_empty():
+		listed = [{"style": "saloon", "base": "saloon_t4"}]
+	for v: Dictionary in listed:
+		var d := CarDefinition.load_car(String(v.get("base", "saloon_t4")))
+		if d == null:
+			continue
+		d.collision_size.z = float(v.get("length", d.collision_size.z))
+		d.collision_size.x = float(v.get("width", d.collision_size.x))
+		d.front_z = float(v.get("front_z", d.front_z))
+		d.rear_z = float(v.get("rear_z", d.rear_z))
+		d.mass = float(v.get("mass", d.mass))
+		for k in maxi(int(v.get("share", 1)), 1):
+			_variants.append({"style": String(v.get("style", "saloon")), "def": d})
+	return _variants
+
+
+## The next body shape in a fixed, mixed-up order.
+static func next_variant() -> Dictionary:
+	var list := variants()
+	_next_variant += 1
+	return list[(_next_variant * 7) % list.size()] if not list.is_empty() else {}
+
+
+static func create(def: CarDefinition, paint: Color, moving: bool, style := "saloon") -> KnockableCar:
 	var car := KnockableCar.new()
+	car.def = def
 	car.mass = def.mass
 	car.center_of_mass_mode = RigidBody3D.CENTER_OF_MASS_MODE_CUSTOM
 	car.center_of_mass = Vector3(0, 0.32, 0)
@@ -37,6 +70,7 @@ static func create(def: CarDefinition, paint: Color, moving: bool) -> KnockableC
 	car._grip.bounce = 0.05
 	car.physics_material_override = car._grip
 	car.visual = CarVisual.new()
+	car.visual.style = style
 	car.add_child(car.visual)
 	car.visual.build(def)
 	car.visual.drop_beams()
@@ -74,6 +108,7 @@ static func reset_all() -> void:
 	for car in all:
 		if car.cruise == Vector3.ZERO and car.crashed:
 			car.restore(car.home)
+		car.visual.repair()
 
 
 ## Back to being scenery at a given place.
@@ -81,6 +116,7 @@ func restore(xf: Transform3D) -> void:
 	freeze = true
 	live = false
 	crashed = false
+	visual.set_blink(false, false)
 	gravity_scale = 1.0
 	linear_velocity = Vector3.ZERO
 	angular_velocity = Vector3.ZERO
@@ -90,8 +126,48 @@ func restore(xf: Transform3D) -> void:
 
 func _on_hit(_body: Node) -> void:
 	if live and (_body is RigidBody3D):
-		crashed = true
-		gravity_scale = 1.0
+		_wreck()
+		# Normally the contact itself reports the knock (below); this covers the ones it misses.
+		var other := _body as RigidBody3D
+		var closing := (other.linear_velocity - linear_velocity).length()
+		if _hit_wait <= 0.0 and closing > 3.0 and CrashFx.instance != null:
+			_hit_wait = 0.25
+			CrashFx.instance.hit(global_position.lerp(other.global_position, 0.5) + Vector3.UP * 0.55, closing * 0.4, self, other)
+
+
+func _wreck() -> void:
+	crashed = true
+	gravity_scale = 1.0
+	visual.set_blink(true, true)    # hazard lights
+
+
+## Reports hard knocks from other cars, with where they landed, for sparks, dents and noise.
+func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
+	if not live:
+		return
+	_hit_wait -= state.step
+	if _hit_wait > 0.0 or CrashFx.instance == null:
+		return
+	for k in state.get_contact_count():
+		var other := state.get_contact_collider_object(k)
+		if not (other is RigidBody3D):
+			continue
+		if other is KnockableCar and other.get_instance_id() < get_instance_id():
+			continue    # the other one reports it
+		# How hard: the speed the contact took off or put on, or failing that (a car that is being
+		# held at its speed reports very little) a share of the speed the two met at.
+		var meeting := ((other as RigidBody3D).linear_velocity - state.linear_velocity).length()
+		var knock := maxf(state.get_contact_impulse(k).length() / mass, meeting * 0.35)
+		if knock < 0.15:
+			continue
+		var at := state.get_contact_collider_position(k)
+		if knock < 0.8:
+			CrashFx.instance.scrape(at, linear_velocity)
+			_hit_wait = 0.06
+		else:
+			CrashFx.instance.hit(at, knock, self, other as RigidBody3D)
+			_hit_wait = 0.25
+		return
 
 
 func _physics_process(_dt: float) -> void:
@@ -118,8 +194,7 @@ func _physics_process(_dt: float) -> void:
 		# Still driving: hold its speed so the road's friction does not slow it. A hit shows up as
 		# a sudden change in speed that it did not ask for.
 		if linear_velocity.distance_to(_held) > 1.5:
-			crashed = true
-			gravity_scale = 1.0
+			_wreck()
 			return
 		linear_velocity = cruise
 		_held = cruise

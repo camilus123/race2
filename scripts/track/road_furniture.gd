@@ -648,7 +648,8 @@ static func _parked_car(parent: Node3D, xf: Transform3D, rng: RandomNumberGenera
 		_car_def = CarDefinition.load_car("saloon_t4")
 	if _car_def == null:
 		return
-	var body := KnockableCar.create(_car_def, PAINTS[rng.randi() % PAINTS.size()], false)
+	var kind := KnockableCar.next_variant()
+	var body := KnockableCar.create(kind.get("def", _car_def), PAINTS[rng.randi() % PAINTS.size()], false, kind.get("style", "saloon"))
 	body.transform = xf
 	_limit_range(body.visual, 450.0)
 	parent.add_child(body)
