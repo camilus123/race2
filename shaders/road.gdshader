@@ -174,29 +174,27 @@ void fragment() {
 		ring_sum *= 1.0 - smoothstep(20.0, 35.0, length(VERTEX));
 		water_n.xy += ring_sum * 0.14;
 	}
-	NORMAL_MAP = mix(mix(nm, vec3(0.5, 0.5, 1.0), (damp * 0.35 + pool * 0.4) * on_road), water_n, puddle);
+	NORMAL_MAP = mix(mix(nm, vec3(0.5, 0.5, 1.0), damp * 0.35 * on_road), water_n, puddle);
 	NORMAL_MAP_DEPTH = 0.8;
 	// The outer edge of the verge folds down under the terrain. Light it as level ground so it
 	// does not show as a darker stripe where the two meet.
 	float fold = smoothstep(0.55, 0.88, max(-UV.x, UV.x - 1.0));
 	NORMAL = normalize(mix(NORMAL, (VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz, fold));
 	float road_rough = mix(mix(0.6, 0.9, rough), 0.45, metal);
-	road_rough = mix(road_rough, mix(0.22, 0.07, pool) + mix(0.30, 0.16, pool) * rough, damp);   // a film of water in heavy rain
+	road_rough = mix(road_rough, 0.24 + 0.32 * rough, damp);   // wet asphalt shines but is no mirror
 	road_rough = mix(road_rough, 0.03, puddle);
 	ROUGHNESS = mix(mix(0.95, 0.92, verge) - 0.3 * damp, road_rough, on_road);
 	METALLIC = metal * on_road * 0.8;
 	AO = mix(1.0, mix(0.42, 1.0, cavity), on_road);
 	AO_LIGHT_AFFECT = 0.7;
 	SPECULAR = mix(mix(0.35, 0.3, verge), mix(0.35, 0.6, max(damp * 0.6, puddle)), on_road);
-	// --- True mirror images of cars and roadside things, laid into the standing water and, more
-	// faintly and broken up by the grain of the road, into the wet film around it.
+	// --- True mirror images of cars and roadside things, laid into the standing water.
 	if (mirror_on > 0.5 && damp > 0.0) {
 		float off_plane = abs(dot(wpos, mirror_plane.xyz) - mirror_plane.w);
 		float near = (1.0 - smoothstep(0.2, 0.5, off_plane)) * (1.0 - smoothstep(90.0, 130.0, length(VERTEX)));
-		float film = pool * (1.0 - puddle) * 0.55;
-		float amount = max(puddle, film) * near * on_road;
+		float amount = puddle * near * on_road;   // only the standing water is a mirror
 		if (amount > 0.005) {
-			vec2 wobble = ring_sum * 0.012 + (nm.xy - 0.5) * 0.035 * (1.0 - puddle);
+			vec2 wobble = ring_sum * 0.012;
 			vec4 seen = texture(mirror_tex, vec2(1.0 - SCREEN_UV.x, SCREEN_UV.y) + wobble);
 			float ndv = clamp(dot(normalize(NORMAL), VIEW), 0.0, 1.0);
 			float fresnel = 0.02 + 0.98 * pow(1.0 - ndv, 5.0);

@@ -218,3 +218,7 @@
 - With that option on, the screen reflections run at full size with more steps.
 - Only things standing on the road are in the mirror. Hills and plants still reflect through the screen reflections, because the engine cannot cut the mirror view off at the road surface.
 - Cost on Ultra in heavy rain: 112 fps average with mirrors, 125 without, 132 with no reflections at all (worst 1%: 77, 86, 92).
+
+## m4.20 (2026-12-19): only puddles are mirrors
+
+- Mirror images now appear only in the standing water. The rest of the wet road is shiny again but no longer smooth enough to reflect everything.
