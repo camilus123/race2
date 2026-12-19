@@ -64,6 +64,11 @@ func prime(pos: Vector3) -> void:
 	WorkerThreadPool.wait_for_group_task_completion(job)
 	for data: Dictionary in built:
 		_finish(data)
+	if scatter != null:
+		scatter.pump(1 << 30)
+
+
+const PLANT_TIME := 800     # microseconds a frame spent adding plants to new terrain
 
 
 func set_focus(pos: Vector3) -> void:
@@ -90,11 +95,16 @@ func _process(_dt: float) -> void:
 	_mutex.unlock()
 	for data: Dictionary in done:
 		_pending.erase(data["key"])
+		var t0 := Perf.begin()
 		_finish(data)
+		Perf.end("terrain piece", t0)
 	if _pending.is_empty() and not _tasks.is_empty():
 		for id in _tasks:
 			WorkerThreadPool.wait_for_task_completion(id)
 		_tasks.clear()
+	if scatter != null:
+		# Plants go in a little each frame, faster when many are waiting.
+		scatter.pump(1 << 30 if synchronous else (PLANT_TIME if scatter.waiting() < 600 else PLANT_TIME * 3))
 	# Unload chunks well outside the radius.
 	var limit := load_radius + _size * 2.0
 	for key: Vector2i in _chunks.keys():
@@ -181,6 +191,7 @@ func _finish(data: Dictionary) -> void:
 	mesh.surface_set_material(0, material)
 
 	var body := StaticBody3D.new()
+	body.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF   # it never moves
 	body.position = Vector3(raster.x + key.x * _size, 0.0, raster.z + key.y * _size)
 	var mi := MeshInstance3D.new()
 	mi.mesh = mesh

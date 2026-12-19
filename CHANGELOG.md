@@ -222,3 +222,12 @@
 ## m4.20 (2026-12-19): only puddles are mirrors
 
 - Mirror images now appear only in the standing water. The rest of the wet road is shiny again but no longer smooth enough to reflect everything.
+
+## m4.21 (2026-12-19): performance check, no more hitches when terrain loads
+
+- Fixed short hitches while driving. Every new batch of plants on a new piece of terrain made the game wait for the graphics card to finish the previous frame, because the engine was preparing to smooth the movement of plants that never move. Plants and terrain are now marked as still.
+- Plants of a new piece of terrain are added a little each frame, those seen from furthest away first.
+- Measured at 3440x1440, 30 seconds of driving, average fps and the worst 1% of frames:
+  - High: clear day without traffic 175 / 161 (before: 174 / 114), clear day with busy traffic 168 / 128, clear night with busy traffic 164 / 135, heavy rain by day with busy traffic 151 / 126, heavy rain at night with busy traffic 150 / 128.
+  - Ultra: clear day without traffic 134 / 125, clear day with busy traffic 130 / 121, clear night 127 / 117, heavy rain by day 106 / 100, heavy rain at night 106 / 98. Without mirror reflections in puddles heavy rain by day is 119 / 111.
+- The benchmark (`--drive-test --bench=<seconds>` in a window) now also prints the graphics card's time per frame, draw calls, triangles and what the slow frames had in common. New flags for it: `--with-traffic`, `--traffic-amount=<0-2>`, `--scale=<0.5-1>`, `--no-mirror`.

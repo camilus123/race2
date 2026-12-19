@@ -202,14 +202,52 @@ func _normal_y(x: float, z: float) -> float:
 
 
 # ---------------------------------------------------------------- per chunk (main thread)
+var _jobs: Array = []     # batches of plants waiting to be added, a few each frame
+var _next_job := 0
+var longest_queue := 0
+var total_batches := 0
+
+
+## Queues the plants and rocks of a new piece of terrain. Adding them all in one frame makes that
+## frame slow, so pump() adds them a few at a time.
 func finish_chunk(parent: Node3D, data: Dictionary, size: float) -> void:
-	for key_s: String in data:
-		var buf: PackedFloat32Array = data[key_s]
+	# What shows from furthest away goes in first.
+	var keys: Array = data.keys()
+	keys.sort_custom(func(a: String, b: String) -> bool: return float(RANGE[a.get_slice(":", 0)]) > float(RANGE[b.get_slice(":", 0)]))
+	for key_s: String in keys:
+		_jobs.append([parent, key_s, data[key_s], size])
+	total_batches += keys.size()
+	longest_queue = maxi(longest_queue, _jobs.size() - _next_job)
+
+
+## Adds waiting batches for at most this many microseconds, and at least one.
+func pump(budget: int) -> void:
+	var started := Time.get_ticks_usec()
+	while _next_job < _jobs.size():
+		var job: Array = _jobs[_next_job]
+		_jobs[_next_job] = null
+		_next_job += 1
+		if is_instance_valid(job[0]):
+			_add_batch(job[0], job[1], job[2], job[3])
+			if Time.get_ticks_usec() - started >= budget:
+				break
+	Perf.end("plants", started)
+	if _next_job >= _jobs.size():
+		_jobs.clear()
+		_next_job = 0
+
+
+func waiting() -> int:
+	return _jobs.size() - _next_job
+
+
+func _add_batch(parent: Node3D, key_s: String, buf: PackedFloat32Array, size: float) -> void:
+	if true:
 		var parts := key_s.split(":")
 		var kind := parts[0]
 		if parts.size() == 1:
 			_add_instances(parent, kind, meshes[kind], buf, Vector3(size * 0.5, 0, size * 0.5), size, 0.0, RANGE[kind])
-			continue
+			return
 		var pair: Dictionary = variants[kind][int(parts[1])]
 		var cell := size / int(CELLS[kind])
 		var centre := Vector3((int(parts[2]) + 0.5) * cell, 0, (int(parts[3]) + 0.5) * cell)
@@ -225,6 +263,9 @@ func _add_instances(parent: Node3D, kind: String, mesh: Mesh, buf: PackedFloat32
 	mm.mesh = mesh
 	mm.instance_count = buf.size() / 16
 	var mi := MultiMeshInstance3D.new()
+	# Plants stand still. Left to smooth their movement between physics steps, the engine reads every
+	# new batch back from the graphics card, which holds the frame up until the card has caught up.
+	mi.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	mi.multimesh = mm
 	# Ranges are measured from the node's origin, so put it in the middle and allow for the half width.
 	var slack := extent * 0.6

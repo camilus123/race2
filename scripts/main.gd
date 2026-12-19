@@ -182,7 +182,7 @@ func _ready() -> void:
 	menu.score_submitted.connect(_submit_score)
 	if track_world != null:
 		menu.set_context(track_world.track.id, _board_id(), track_world.track.display_name, car.def.display_name + ("" if _board_id() == CAR_ID else "   ·   %s road times" % weather.board()))
-	if track_world != null and not (args.has("autotest") or args.has("drive-test") or args.has("rejoin-test") or args.has("crash-test") or args.has("ghost-test")):
+	if track_world != null and (args.has("with-traffic") or not (args.has("autotest") or args.has("drive-test") or args.has("rejoin-test") or args.has("crash-test") or args.has("ghost-test"))):
 		traffic = Traffic.new()
 		world.add_child(traffic)
 		traffic.setup(track_world.track, car, track_world.sky)
@@ -204,6 +204,10 @@ func _ready() -> void:
 	_fixed_time = float(args.get("time", -1.0))
 	if args.has("quality"):
 		Save.apply_preset(int(args["quality"]))
+	if args.has("scale"):
+		Save.settings["render_scale"] = float(args["scale"])
+	if args.has("traffic-amount"):
+		Save.settings["traffic_amount"] = int(args["traffic-amount"])
 	if args.has("no-reflect"):
 		Save.settings["gfx_reflect"] = false
 	if args.has("no-mirror"):
