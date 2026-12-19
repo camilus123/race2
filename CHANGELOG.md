@@ -103,3 +103,7 @@
 - Trees and bushes are now built from many small leaf cards with a painted leaf texture, a dark inner mass and real bark on trunks and limbs, instead of smooth blobs.
 - Rocks are scanned models (Poly Haven, CC0) that lie along the slope, with a lighter version drawn in the distance.
 - High preset benchmark: about 200 fps average, 130 fps 1% low (was 221 / 163 before the new plants).
+
+## m4.5 (2026-12-19): tree fix
+
+- Tree trunks and limbs no longer have a crack where their sections join, and crowns are fuller so the dark inside shows through less.

@@ -470,35 +470,42 @@ static func _tree_mesh() -> Mesh:
 	_limb(wood, trunk, 0.36, 0.12)
 	var crowns := [[Vector3(1.2, 4.9, 0.3), Vector3(3.0, 1.0, 2.6)], [Vector3(2.0, 6.1, -0.4), Vector3(2.5, 0.9, 2.2)],
 		[Vector3(-0.2, 5.6, 1.5), Vector3(2.1, 0.85, 1.9)], [Vector3(1.5, 7.2, 0.4), Vector3(1.9, 0.9, 1.7)], [Vector3(-0.9, 4.5, -1.3), Vector3(1.6, 0.7, 1.5)]]
-	var dark := Color(0.04, 0.06, 0.03)
+	var dark := Color(0.07, 0.10, 0.04)
 	for c: Array in crowns:
 		var centre: Vector3 = c[0]
 		var xf := Transform3D(Basis.IDENTITY.scaled(c[1]), centre)
-		_foliage(leaves, xf, int(46.0 * (c[1] as Vector3).x / 2.4), 1.4, rng)
-		_blob(core, Transform3D(xf.basis.scaled(Vector3.ONE * 0.72), centre), dark, dark, 0.3, 40)
+		_foliage(leaves, xf, int(60.0 * (c[1] as Vector3).x / 2.4), 1.4, rng)
+		_blob(core, Transform3D(xf.basis.scaled(Vector3.ONE * 0.8), centre), dark, dark, 0.3, 40)
 		# A limb from the trunk up into each crown.
 		var from := trunk[2].lerp(trunk[1], clampf((5.4 - centre.y) * 0.5, 0.0, 1.0))
 		_limb(wood, [from, from.lerp(centre, 0.55) + Vector3(0, 0.25, 0), centre - Vector3(0, 0.2, 0)], 0.13, 0.05)
 	return _commit_plant(leaves, core, wood)
 
 
-## A tapering tube through the given points.
+## A tapering tube through the given points. Each point gets one ring that both neighbouring
+## sections share, so there are no cracks at the joints.
 static func _limb(st: SurfaceTool, pts: Array, r0: float, r1: float) -> void:
 	var sides := 7
-	for r in pts.size() - 1:
-		var a: Vector3 = pts[r]
-		var b: Vector3 = pts[r + 1]
-		var ra := lerpf(r0, r1, float(r) / (pts.size() - 1))
-		var rb := lerpf(r0, r1, float(r + 1) / (pts.size() - 1))
-		var axis := (b - a).normalized()
+	var rings: Array = []
+	for r in pts.size():
+		var p: Vector3 = pts[r]
+		var prev: Vector3 = pts[maxi(r - 1, 0)]
+		var next: Vector3 = pts[mini(r + 1, pts.size() - 1)]
+		var axis := (next - prev).normalized()
 		var u := axis.cross(Vector3.RIGHT if absf(axis.x) < 0.9 else Vector3.FORWARD).normalized()
 		var v := axis.cross(u)
+		var rad := lerpf(r0, r1, float(r) / (pts.size() - 1))
+		var ring := PackedVector3Array()
 		for s in sides:
-			var a0 := TAU * s / sides
-			var a1 := TAU * (s + 1) / sides
-			var d0 := u * cos(a0) + v * sin(a0)
-			var d1 := u * cos(a1) + v * sin(a1)
-			for q: Vector3 in [a + d0 * ra, a + d1 * ra, b + d1 * rb, a + d0 * ra, b + d1 * rb, b + d0 * rb]:
+			var a := TAU * s / sides
+			ring.append(p + (u * cos(a) + v * sin(a)) * rad)
+		rings.append(ring)
+	for r in pts.size() - 1:
+		var lo: PackedVector3Array = rings[r]
+		var hi: PackedVector3Array = rings[r + 1]
+		for s in sides:
+			var s1 := (s + 1) % sides
+			for q: Vector3 in [lo[s], lo[s1], hi[s1], lo[s], hi[s1], hi[s]]:
 				st.set_color(Color.WHITE)
 				st.add_vertex(q)
 
