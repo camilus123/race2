@@ -38,6 +38,7 @@ var sky: SkyEnv
 var enabled := true: set = set_enabled
 var amount := 1: set = set_amount
 var drivers: Array[Driver] = []
+var beams := true               # whether their headlights light the road
 
 var _hint := -1
 var _rng := RandomNumberGenerator.new()
@@ -304,6 +305,7 @@ func _physics_process(dt: float) -> void:
 			car.visual.wheel_nodes[0].rotation.y = dr.steer
 			car.visual.wheel_nodes[1].rotation.y = dr.steer
 		dr.heading = flat
+		car.visual.beams_allowed = beams
 		car.visual.set_lights(dark)
 		car.visual.set_braking(want_speed < speed - 0.5)
 		var going := (want_lat - lat) * s      # to the car's own right when positive

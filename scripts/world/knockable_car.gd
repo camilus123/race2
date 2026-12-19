@@ -73,7 +73,10 @@ static func create(def: CarDefinition, paint: Color, moving: bool, style := "sal
 	car.visual.style = style
 	car.add_child(car.visual)
 	car.visual.build(def)
-	car.visual.drop_beams()
+	if moving:
+		car.visual.single_beam()
+	else:
+		car.visual.drop_beams()
 	# Wheels where the suspension rests, as the player's car would sit.
 	var rest := def.mount_height - def.susp_travel * 0.55
 	car.visual.position.y = def.wheel_radius - rest

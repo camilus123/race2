@@ -182,3 +182,8 @@
 - The cracked glass and tyre smoke are drawn once, tiny and under the car, when the game starts, so the first crash no longer makes the game stop for a moment while they are prepared. Pressing a dent is also quicker.
 - Tyre marks and smoke now need a real slide (the tyre pointing more than about eight degrees away from where it is going), the handbrake, or clear wheelspin at low speed. Gentle steering leaves nothing; the crash test checks this.
 - Back to road (X on the pad, T on the keyboard) also repairs your car.
+
+## m4.15 (2026-12-19): red rear lamps, traffic headlights light the road
+
+- Rear lamps are red. Their lens pattern was being added to the light instead of multiplied with it, which washed them out to pink.
+- The headlights of moving traffic now light the road: one wide beam per car that fades out beyond about 300 m. "Traffic headlights light the road" on the Graphics tab turns it off; the Low preset has it off.

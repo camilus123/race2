@@ -25,6 +25,7 @@ var _section_shade := PackedFloat32Array()
 var contact_shadow: MeshInstance3D
 var style := "saloon"           # body shape: saloon, estate, hatch or van. Set before build().
 var damaged := false
+var beams_allowed := true       # false: the lamps glow but throw no light (a graphics option)
 
 var _amber: Array[StandardMaterial3D] = []    # left and right indicators
 var _blink_l := false
@@ -67,11 +68,13 @@ func build(def: CarDefinition, extras := true) -> void:
 	_lamp.emission_enabled = true
 	_lamp.emission = Color(1.0, 0.95, 0.82)
 	_lamp.emission_texture = _texture("ribs")
+	_lamp.emission_operator = BaseMaterial3D.EMISSION_OP_MULTIPLY
 	_mats["lamp"] = _lamp
-	_tail = _lens(_mat(Color(0.36, 0.012, 0.012), 0.3, 0.0), "grid", 14.0)
+	_tail = _lens(_mat(Color(0.55, 0.012, 0.012), 0.3, 0.0), "grid", 14.0)
 	_tail.emission_enabled = true
-	_tail.emission = Color(1.0, 0.04, 0.02)
+	_tail.emission = Color(1.0, 0.03, 0.015)
 	_tail.emission_texture = _texture("grid")
+	_tail.emission_operator = BaseMaterial3D.EMISSION_OP_MULTIPLY   # added, the white pattern washed the red out to pink
 	_mats["tail"] = _tail
 	for key: String in ["amber_l", "amber_r"]:
 		var amber := _lens(_mat(Color(0.9, 0.45, 0.05), 0.25, 0.0), "grid", 14.0)
@@ -103,14 +106,33 @@ func set_paint(color: Color) -> void:
 
 
 func set_lights(on: bool) -> void:
-	if on == _lights_on and (_beams.is_empty() or _beams[0].visible == on) and _lit_once:
+	if on == _lights_on and (_beams.is_empty() or _beams[0].visible == (on and beams_allowed)) and _lit_once:
 		return
 	_lit_once = true
 	_lights_on = on
 	for beam in _beams:
-		beam.visible = on
+		beam.visible = on and beams_allowed
 	_lamp.emission_energy_multiplier = 4.0 if on else 0.25
 	_update_tail()
+
+
+## One wide beam in place of two, which fades out with distance: for the other cars on the road,
+## whose headlights should light the road without costing much.
+func single_beam() -> void:
+	if _beams.size() < 2:
+		return
+	_beams[1].free()
+	_beams.resize(1)
+	var beam := _beams[0]
+	beam.position.x = 0.0
+	beam.rotation_degrees = Vector3(-5.0, 0, 0)
+	beam.spot_range = 60.0
+	beam.spot_angle = 44.0
+	beam.light_energy = 16.0
+	beam.light_specular = 0.3
+	beam.distance_fade_enabled = true
+	beam.distance_fade_begin = 260.0
+	beam.distance_fade_length = 60.0
 
 
 ## Removes the headlight beams (the lamps still glow), for cars that are only scenery.

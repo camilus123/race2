@@ -332,6 +332,7 @@ func _build_settings() -> void:
 	_gfx_options(gfx, "Plant density", "gfx_plants", ["Low", "Medium", "High", "Ultra"])
 	_gfx_toggle(gfx, "Glow", "gfx_glow")
 	_gfx_toggle(gfx, "Bounced light", "gfx_ssil")
+	_gfx_toggle(gfx, "Traffic headlights light the road", "gfx_car_lights")
 	_toggle(gfx, "Motion blur", "motion_blur")
 	gfx.add_child(_label("Plant and shadow changes fully apply as you drive on.", 18, Color(1, 1, 1, 0.55)))
 

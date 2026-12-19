@@ -30,13 +30,14 @@ const DEFAULTS := {
 	"gfx_plants": 2,
 	"gfx_glow": true,
 	"gfx_ssil": false,
+	"gfx_car_lights": true,
 }
 ## What each quality preset (low, medium, high, ultra) sets. "quality" 4 means custom.
 const PRESETS := [
-	{"gfx_shadows": 1, "gfx_ao": 0, "gfx_msaa": 0, "gfx_plants": 0, "gfx_glow": false, "gfx_ssil": false},
-	{"gfx_shadows": 2, "gfx_ao": 0, "gfx_msaa": 1, "gfx_plants": 1, "gfx_glow": true, "gfx_ssil": false},
-	{"gfx_shadows": 3, "gfx_ao": 1, "gfx_msaa": 1, "gfx_plants": 2, "gfx_glow": true, "gfx_ssil": false},
-	{"gfx_shadows": 4, "gfx_ao": 2, "gfx_msaa": 2, "gfx_plants": 3, "gfx_glow": true, "gfx_ssil": true},
+	{"gfx_shadows": 1, "gfx_ao": 0, "gfx_msaa": 0, "gfx_plants": 0, "gfx_glow": false, "gfx_ssil": false, "gfx_car_lights": false},
+	{"gfx_shadows": 2, "gfx_ao": 0, "gfx_msaa": 1, "gfx_plants": 1, "gfx_glow": true, "gfx_ssil": false, "gfx_car_lights": true},
+	{"gfx_shadows": 3, "gfx_ao": 1, "gfx_msaa": 1, "gfx_plants": 2, "gfx_glow": true, "gfx_ssil": false, "gfx_car_lights": true},
+	{"gfx_shadows": 4, "gfx_ao": 2, "gfx_msaa": 2, "gfx_plants": 3, "gfx_glow": true, "gfx_ssil": true, "gfx_car_lights": true},
 ]
 
 var settings: Dictionary = DEFAULTS.duplicate()
@@ -71,6 +72,8 @@ func load_all() -> void:
 				settings[k] = s[k]
 			elif s.has(k) and typeof(DEFAULTS[k]) in [TYPE_FLOAT, TYPE_INT] and typeof(s[k]) in [TYPE_FLOAT, TYPE_INT]:
 				settings[k] = s[k]
+		if s.has("gfx_shadows") and not s.has("gfx_car_lights"):
+			settings["gfx_car_lights"] = int(settings["quality"]) != 0   # a file from before this option
 		if not s.has("gfx_shadows"):
 			apply_preset(int(settings["quality"]))   # a file from before the options were separate
 	var sc: Variant = _read_json(dir + "scores.json")

@@ -213,6 +213,8 @@ func _apply_world_settings() -> void:
 		track_world.apply_graphics(Save.settings)
 	if traffic != null and traffic.enabled != bool(Save.settings.get("traffic", true)):
 		traffic.enabled = bool(Save.settings.get("traffic", true))
+	if traffic != null:
+		traffic.beams = bool(Save.settings.get("gfx_car_lights", true))
 	if traffic != null and traffic.amount != int(Save.settings.get("traffic_amount", 1)):
 		traffic.amount = int(Save.settings.get("traffic_amount", 1))
 	if mode == Mode.MENU or menu.current == "":
