@@ -24,6 +24,7 @@ const DEFAULTS := {
 	"motion_blur": true,
 	"traffic": true,
 	"traffic_amount": 1,
+	"minimap": true,
 	"gfx_shadows": 3,
 	"gfx_ao": 1,
 	"gfx_msaa": 1,

@@ -42,6 +42,7 @@ var _result_rank := 0
 var _result_saved := false
 var _mouse_idle := 99.0
 var _fixed_time := -1.0
+var _booting := false
 
 
 func _ready() -> void:
@@ -58,6 +59,31 @@ func _ready() -> void:
 	if _testing:
 		Save.use_test_dir()
 
+	# Something to look at while the world is put together: one frame is drawn with it first.
+	var splash: CanvasLayer = null
+	if DisplayServer.get_name() != "headless":
+		splash = CanvasLayer.new()
+		splash.layer = 50
+		var back := ColorRect.new()
+		back.color = Color(0.03, 0.04, 0.05)
+		back.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		splash.add_child(back)
+		var text := Label.new()
+		text.text = "Loading the coast road..."
+		text.add_theme_font_size_override("font_size", 40)
+		text.add_theme_color_override("font_color", Color(1.0, 0.72, 0.15))
+		text.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+		text.grow_horizontal = Control.GROW_DIRECTION_BOTH
+		splash.add_child(text)
+		add_child(splash)
+		Save.apply_settings()      # the window is fullscreen (or not) before the wait, not after
+		_booting = true
+		set_process(false)
+		set_process_input(false)
+		set_process_unhandled_input(false)
+		await get_tree().process_frame
+		await RenderingServer.frame_post_draw
+		TrackWorld.lap("loading screen shown")
 	world = Node3D.new()
 	world.process_mode = Node.PROCESS_MODE_PAUSABLE
 	add_child(world)
@@ -75,6 +101,7 @@ func _ready() -> void:
 		level = TestPlane.new()
 		world.add_child(level)
 
+	TrackWorld.lap("world done")
 	controls = CarInput.new()
 	world.add_child(controls)
 	car = Car.new()
@@ -87,6 +114,7 @@ func _ready() -> void:
 		track_world.streamer.prime(spawn.origin)
 	car.reset_to(spawn)
 
+	TrackWorld.lap("player car")
 	var rumble := Rumble.new()
 	rumble.car = car
 	world.add_child(rumble)
@@ -126,8 +154,10 @@ func _ready() -> void:
 	add_child(hud_layer)
 	hud = Hud.new()
 	hud.car = car
+	hud.ghost = ghost
 	hud_layer.add_child(hud)
 
+	TrackWorld.lap("camera, ghost, hud")
 	menu = GameMenu.new()
 	add_child(menu)
 	menu.start_requested.connect(start_race)
@@ -143,6 +173,7 @@ func _ready() -> void:
 		traffic = Traffic.new()
 		world.add_child(traffic)
 		traffic.setup(track_world.track, car, track_world.sky)
+	TrackWorld.lap("menu and traffic")
 	KnockableCar.player = car
 	crash_fx = CrashFx.new()
 	world.add_child(crash_fx)
@@ -161,7 +192,17 @@ func _ready() -> void:
 	if args.has("quality"):
 		Save.apply_preset(int(args["quality"]))
 	_apply_world_settings()
+	TrackWorld.lap("effects and settings")
+	if args.has("timing") and splash != null:
+		get_tree().process_frame.connect(func() -> void: TrackWorld.lap("first frame"), CONNECT_ONE_SHOT)
+		RenderingServer.frame_post_draw.connect(func() -> void: TrackWorld.lap("first frame drawn"), CONNECT_ONE_SHOT)
 	_reset_clock()
+	if splash != null:
+		splash.queue_free()
+		_booting = false
+		set_process(true)
+		set_process_input(true)
+		set_process_unhandled_input(true)
 
 	var free := track_world == null or args.has("traffic-test") or args.has("free") or args.has("at") or args.has("autotest") or args.has("rejoin-test") or args.has("crash-test")
 	if args.has("drive-test"):
@@ -267,6 +308,8 @@ func start_race() -> void:
 	if traffic != null:
 		traffic.reset()
 	ghost.frames = Save.load_ghost(t.id, CAR_ID) if Save.settings["ghost"] else PackedFloat32Array()
+	ghost.index(t)
+	ghost.playing = false
 	ghost.visible = false
 	hud.visible = true
 	hud.show_help = false
@@ -341,6 +384,8 @@ func _can_pause() -> bool:
 
 # ---------------------------------------------------------------- engine callbacks
 func _notification(what: int) -> void:
+	if _booting:
+		return
 	# Pause when the window loses focus (alt-tab, screenshot tool, etc.). Tests keep running.
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and menu != null and not _testing and _can_pause():
 		_set_paused(true)
@@ -415,8 +460,9 @@ func _process(dt: float) -> void:
 		ghost.set_fade((gap - 2.0) / 4.0)
 		if gap < 2.0:
 			ghost.visible = false
-	elif ghost.visible and race.state != RaceSession.State.RACING:
+	elif (ghost.visible or ghost.playing) and race.state != RaceSession.State.RACING:
 		ghost.visible = false
+		ghost.playing = false
 
 
 func _save_screenshot() -> void:

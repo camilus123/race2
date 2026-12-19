@@ -47,9 +47,23 @@ func loaded_count() -> int:
 ## Load everything around a point right now (blocks). Call before spawning the car.
 func prime(pos: Vector3) -> void:
 	_focus = pos
+	var keys: Array[Vector2i] = []
 	for key in _wanted():
 		if not _chunks.has(key) and not _pending.has(key):
-			_finish(_build(key))
+			keys.append(key)
+	if keys.is_empty():
+		return
+	# The pieces are worked out on a few worker threads, then put into the world here.
+	var built: Array = []
+	built.resize(keys.size())
+	var job := WorkerThreadPool.add_group_task(func(i: int) -> void:
+		var data := _build(keys[i])
+		_mutex.lock()
+		built[i] = data
+		_mutex.unlock(), keys.size(), 4)    # four at a time measured fastest; more get in each other's way
+	WorkerThreadPool.wait_for_group_task_completion(job)
+	for data: Dictionary in built:
+		_finish(data)
 
 
 func set_focus(pos: Vector3) -> void:

@@ -41,6 +41,33 @@ func _physics_process(dt: float) -> void:
 		_t = 0.0
 	elif _step == 2 and main.race.state == RaceSession.State.RACING and main.race.time > 2.5:
 		_check(main.ghost.visible, "ghost visible while racing")
+		var track: TrackData = main.track_world.track
+		var here := track.distance_at(main.car.global_position, track.nearest_index(main.car.global_position))
+		var then: float = main.ghost.time_at(here)
+		_check(then >= 0.0 and then < main.race.time, "gap to the ghost known, and the parked car is behind (ghost was here at %.2f s)" % then)
+		_check(main.ghost.time_at(here + 5000.0) < 0.0, "no gap for road the ghost never reached")
+		# Corner warnings: sweep the road and see that corners of every kind are found.
+		var hud: Hud = main.hud
+		hud.track = track
+		hud._prepare_turns()
+		var found := [0, 0, 0]
+		var rights := 0
+		var total := 0
+		var sample := ""
+		for i in range(0, track.count() - 1, 25):
+			hud._at = i
+			var c := hud.next_corner()
+			if c.is_empty():
+				continue
+			total += 1
+			rights += 1 if c["right"] else 0
+			var tight := 2 if c["radius"] < 50.0 else (1 if c["radius"] < 85.0 else 0)
+			found[tight] += 1
+			if tight >= 1 and sample == "" and float(c["dist"]) > 60.0 and float(c["dist"]) < 120.0:
+				sample = "sharper corner %d m after %d m" % [int(c["dist"]), int(i * track.spacing)]
+		print("  corners seen: easy %d, medium %d, tight %d, to the right %d of %d. %s" % [found[0], found[1], found[2], rights, total, sample])
+		_check(found[0] > 5 and found[1] > 5, "easy and medium corners are warned of")
+		_check(rights > total / 5 and rights < total * 4 / 5, "corners to both sides")
 		print("GHOST TEST %s (%d failed)" % ["PASSED" if _fails == 0 else "FAILED", _fails])
 		get_tree().quit(_fails)
 		_step = 3

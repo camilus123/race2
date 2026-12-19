@@ -18,21 +18,48 @@ var _far_task := -1
 
 
 func _exit_tree() -> void:
+	Tex.finish()
 	if _far_task >= 0:
 		WorkerThreadPool.wait_for_task_completion(_far_task)
 		_far_task = -1
 var _far_material: ShaderMaterial
 
 
+static var _lap_at := 0
+static var _timing := OS.get_cmdline_user_args().has("--timing")
+
+
+## --timing: prints how long each step of starting up took.
+static func lap(what: String) -> void:
+	if _timing:
+		var now := Time.get_ticks_msec()
+		print("  timing %5d ms (+%4d)  %s" % [now, now - _lap_at, what])
+		_lap_at = now
+
+
 func setup(track_id: String, sync := false) -> bool:
 	synchronous = sync
+	lap("engine started")
 	track = TrackData.load_track(track_id)
+	lap("track data")
 	if track == null:
 		return false
 	sky = SkyEnv.new(0.00026, 650.0)
 	add_child(sky)
-	RoadBuilder.fit_terrain(track)
+	lap("sky")
+	Tex.preload_all()
+	scatter = Scatter.new()
+	scatter.begin(track)
+	var mask_bytes: Array = [PackedByteArray()]
+	var mask_job := -1
+	if DisplayServer.get_name() != "headless":
+		mask_job = WorkerThreadPool.add_task(func() -> void: mask_bytes[0] = _road_mask_bytes())
+	if not _load_fitted():
+		RoadBuilder.fit_terrain(track)
+		_save_fitted()
+	lap("fit terrain to road")
 	add_child(RoadBuilder.build(track))
+	lap("road mesh")
 
 	var shader: Shader = load("res://shaders/terrain.gdshader")
 	var near_mat := ShaderMaterial.new()
@@ -49,27 +76,34 @@ func setup(track_id: String, sync := false) -> bool:
 			"rock_d": "rock_face_03_diff", "rock_n": "rock_face_03_nor", "sand_d": "coast_sand_01_diff", "sand_n": "coast_sand_01_nor"})
 
 	if DisplayServer.get_name() != "headless":
-		near_mat.set_shader_parameter("road_tex", _road_mask())
+		WorkerThreadPool.wait_for_task_completion(mask_job)
+		near_mat.set_shader_parameter("road_tex", ImageTexture.create_from_image(Image.create_from_data(track.near.cols, track.near.rows, false, Image.FORMAT_R8, mask_bytes[0])))
 		near_mat.set_shader_parameter("road_rect", Vector4(track.near.x, track.near.z, track.near.cols * track.near.res, track.near.rows * track.near.res))
 		near_mat.set_shader_parameter("has_road", true)
-	scatter = Scatter.new()
+	lap("terrain textures and road mask")
 	scatter.setup(track)
+	lap("scatter setup")
 	if DisplayServer.get_name() != "headless":
 		var groves := scatter.grove_texture()
 		for m: ShaderMaterial in [near_mat, _far_material]:
 			m.set_shader_parameter("grove_tex", groves)
 			m.set_shader_parameter("grove_rect", Vector4(track.near.x, track.near.z, track.near.cols * track.near.res, track.near.rows * track.near.res))
 			m.set_shader_parameter("has_grove", true)
+	lap("grove texture")
 	add_child(Roadside.build_rails(track))
+	lap("rails")
 	add_child(Roadside.build_houses(track, scatter))
+	lap("houses")
 	if not OS.get_cmdline_user_args().has("--no-furniture"):
 		add_child(RoadFurniture.build(track, scatter, Roadside.house_spots))
+	lap("road furniture")
 	streamer = TerrainStreamer.new()
 	streamer.scatter = scatter
 	streamer.synchronous = sync
 	add_child(streamer)
 	streamer.setup(track.near, near_mat, SWAP_RADIUS + 60.0)
 	streamer.prime(spawn_transform().origin)
+	lap("first terrain")
 
 	if not sync:   # the far backdrop has no collision, so tests skip it
 		_far_task = WorkerThreadPool.add_task(_build_far)
@@ -92,6 +126,7 @@ func setup(track_id: String, sync := false) -> bool:
 		add_child(life)
 		life.setup(track, scatter)
 
+	lap("sea and ambient life")
 	_gate(track.start_dist, Color(0.1, 0.8, 0.2))
 	_gate(track.finish_dist, Color(0.9, 0.1, 0.1))
 	for d: float in track.checkpoints:
@@ -103,7 +138,43 @@ func setup(track_id: String, sync := false) -> bool:
 ## A map of how close each terrain cell is to the road: 1 within 15 m of the centreline, falling
 ## to 0 at 30 m. The terrain keeps grass there, so cut banks and beaches never meet the verge
 ## along a ruler-straight line.
-func _road_mask() -> ImageTexture:
+## The ground with the road already cut into it is kept from one start to the next, because
+## working it out takes about a second. The key changes when the track files or the road-fitting
+## code change.
+func _fit_key() -> String:
+	var parts: Array = [track.near.bytes.size(), track.points.size(), track.road_width, (RoadBuilder as Script).source_code.hash()]
+	for file: String in ["track.json", String(track.info.get("centerline", "centerline.json")), String(track.info["terrain_near"]["file"])]:
+		parts.append(FileAccess.get_modified_time(Data.resolve(track.folder.path_join(file))))
+	return str(parts).md5_text()
+
+
+func _load_fitted() -> bool:
+	var base := "user://cache/%s_fitted" % track.id
+	if OS.get_cmdline_user_args().has("--no-cache") or not FileAccess.file_exists(base + ".key"):
+		return false
+	if FileAccess.get_file_as_string(base + ".key") != _fit_key():
+		return false
+	var bytes := FileAccess.get_file_as_bytes(base + ".r16")
+	if bytes.size() != track.near.bytes.size():
+		return false
+	track.near.bytes = bytes
+	return true
+
+
+func _save_fitted() -> void:
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("user://cache"))
+	var base := "user://cache/%s_fitted" % track.id
+	var f := FileAccess.open(base + ".r16", FileAccess.WRITE)
+	if f == null:
+		return
+	f.store_buffer(track.near.bytes)
+	f.close()
+	var k := FileAccess.open(base + ".key", FileAccess.WRITE)
+	if k != null:
+		k.store_string(_fit_key())
+
+
+func _road_mask_bytes() -> PackedByteArray:
 	var r := track.near
 	var data := PackedByteArray()
 	data.resize(r.rows * r.cols)
@@ -118,7 +189,7 @@ func _road_mask() -> ImageTexture:
 				var k := row * r.cols + col
 				if v > data[k]:
 					data[k] = v
-	return ImageTexture.create_from_image(Image.create_from_data(r.cols, r.rows, false, Image.FORMAT_R8, data))
+	return data
 
 
 ## Applies the graphics options (see Save.PRESETS). Vegetation density applies to newly loaded terrain.

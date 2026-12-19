@@ -187,3 +187,9 @@
 
 - Rear lamps are red. Their lens pattern was being added to the light instead of multiplied with it, which washed them out to pink.
 - The headlights of moving traffic now light the road: one wide beam per car that fades out beyond about 300 m. "Traffic headlights light the road" on the Graphics tab turns it off; the Low preset has it off.
+## m4.16 (2026-12-19): minimap, ghost gap, faster start
+
+- Minimap in the bottom left that turns with the car: the road ahead and behind, start, checkpoints and finish, other cars (wrecks in red) and the ghost. Above it a warning for the next corner with its direction, how sharp it is (one to three chevrons) and the distance. Can be switched off under Settings, Game.
+- The best-time ghost now shows a running gap on the HUD: how far ahead of or behind the best run you are at this point of the road, between the checkpoint splits.
+- Start-up is faster, 8.6 s down to 5.6 s to the first picture on the development PC, and a loading screen appears after about 1.3 s instead of a blank window. Textures and the road masks are prepared on other processor cores, the ground with the road cut into it is kept in `user://cache` between starts (rebuilt when the track files change, or with `--no-cache`), and the first terrain is built on four threads.
+- `--timing` prints how long each start-up step takes.

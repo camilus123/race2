@@ -3,6 +3,9 @@ extends Node3D
 ## Translucent replay of the best run. Frames are 7 floats each: position xyz, rotation quaternion xyzw.
 
 var frames := PackedFloat32Array()
+var playing := false            # true while the replay is running, also when the ghost is faded out
+var _dists := PackedFloat32Array()    # how far along the road the ghost was at each frame
+var _seek := 0
 var _visual: CarVisual
 var _mat: StandardMaterial3D
 
@@ -43,6 +46,7 @@ func frame_count() -> int:
 
 func show_at(time: float) -> void:
 	var n := frame_count()
+	playing = false
 	if n < 2:
 		visible = false
 		return
@@ -52,6 +56,7 @@ func show_at(time: float) -> void:
 		visible = false
 		return
 	visible = true
+	playing = true
 	var t := f - i
 	var a := i * 7
 	var b := a + 7
@@ -60,3 +65,34 @@ func show_at(time: float) -> void:
 	var qa := Quaternion(frames[a + 3], frames[a + 4], frames[a + 5], frames[a + 6]).normalized()
 	var qb := Quaternion(frames[b + 3], frames[b + 4], frames[b + 5], frames[b + 6]).normalized()
 	global_transform = Transform3D(Basis(qa.slerp(qb, t)), pa.lerp(pb, t))
+
+
+
+## Works out where along the road the ghost was at every moment, so that the gap to it can be shown.
+func index(track: TrackData) -> void:
+	_dists.clear()
+	_seek = 0
+	var hint := -1
+	var best := 0.0
+	for k in frame_count():
+		var p := Vector3(frames[k * 7], frames[k * 7 + 1], frames[k * 7 + 2])
+		hint = track.nearest_index(p, hint)
+		best = maxf(best, track.distance_at(p, hint))    # never backwards, so it can be searched
+		_dists.append(best)
+
+
+## Seconds into its run at which the ghost reached a distance along the road, or -1 if it never did.
+func time_at(dist: float) -> float:
+	var n := _dists.size()
+	if n < 2 or dist > _dists[n - 1]:
+		return -1.0
+	if dist <= _dists[0]:
+		return 0.0
+	_seek = clampi(_seek, 0, n - 2)
+	while _seek > 0 and _dists[_seek] > dist:
+		_seek -= 1
+	while _seek < n - 2 and _dists[_seek + 1] < dist:
+		_seek += 1
+	var span := _dists[_seek + 1] - _dists[_seek]
+	var part := clampf((dist - _dists[_seek]) / span, 0.0, 1.0) if span > 0.001 else 0.0
+	return (_seek + part) / RaceSession.GHOST_RATE

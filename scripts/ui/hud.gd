@@ -15,7 +15,12 @@ var camera_name := ""
 var banner := ""            # big centre text (countdown, FINISH)
 var banner_age := 0.0
 var show_help := false
+var ghost: GhostCar
+var corner := {}            # the next corner, as last worked out: {dist, right, radius}
 var _font: Font
+var _at := -1               # the car's place along the road
+var _turn := PackedFloat32Array()    # signed curvature of the road, + = to the right
+var _turn_for: TrackData
 
 
 func _ready() -> void:
@@ -79,6 +84,13 @@ func _draw() -> void:
 			var d := race.last_delta
 			_text(Vector2(cx - 300, 122), "%s%.3f" % ["+" if d >= 0.0 else "-", absf(d)], 34,
 					BAD if d > 0.0 else GOOD, HORIZONTAL_ALIGNMENT_CENTER, 600)
+		elif race.state == RaceSession.State.RACING and ghost != null and ghost.playing and _at >= 0 and race.last_delta_age >= 5.0:
+			# Running gap to the best run: when the ghost was where the car is now.
+			var then := ghost.time_at(track.distance_at(car.global_position, _at))
+			if then >= 0.0:
+				var d := race.time - then
+				_text(Vector2(cx - 300, 118), "ghost %s%.2f" % ["+" if d >= 0.0 else "-", absf(d)], 28,
+						BAD if d > 0.0 else GOOD, HORIZONTAL_ALIGNMENT_CENTER, 600)
 		elif race.last_delta_age < 3.0 and not race.splits.is_empty():
 			_text(Vector2(cx - 300, 122), "split %d  %s" % [race.splits.size(), Save.format_time(race.splits[-1])], 28,
 					Color(1, 1, 1, 0.85), HORIZONTAL_ALIGNMENT_CENTER, 600)
@@ -100,6 +112,9 @@ func _draw() -> void:
 
 	_text(Vector2(right - 420, 50), "%s   %d fps" % [camera_name, Engine.get_frames_per_second()], 18, Color(1, 1, 1, 0.6), HORIZONTAL_ALIGNMENT_RIGHT, 384)
 
+	if track != null and bool(Save.settings.get("minimap", true)):
+		_draw_map(Vector2(left + 170.0, view.y - 215.0), 125.0)
+
 	# --- Centre banner.
 	if banner != "" and banner_age < 1.6:
 		var alpha := clampf(1.6 - banner_age, 0.0, 1.0)
@@ -113,3 +128,124 @@ func _draw() -> void:
 	if show_help:
 		_text(Vector2(left + 36, view.y - 62), "Pad: stick steer, RT throttle, LT brake/reverse, A handbrake, B look back, Y camera, X back to road, Start pause, Back restart", 16, Color(1, 1, 1, 0.75))
 		_text(Vector2(left + 36, view.y - 38), "Keys: W/S/A/D, Space handbrake, B look back, C camera, T back to road, R restart, Esc pause, F11 window, F12 screenshot", 16, Color(1, 1, 1, 0.75))
+
+
+
+## Signed curvature of the whole road, worked out once per track.
+func _prepare_turns() -> void:
+	_turn_for = track
+	_at = -1
+	var n := track.count()
+	_turn.resize(n)
+	for i in n:
+		var a := track.points[maxi(i - 4, 0)]
+		var b := track.points[i]
+		var c := track.points[mini(i + 4, n - 1)]
+		var v1 := Vector2(b.x - a.x, b.z - a.z)
+		var v2 := Vector2(c.x - b.x, c.z - b.z)
+		var seg := maxf((v1.length() + v2.length()) * 0.5, 0.01)
+		_turn[i] = v1.angle_to(v2) / seg
+
+
+## The next real corner within 450 m: {dist, right, radius}, or empty on a straight.
+func next_corner() -> Dictionary:
+	var n := track.count()
+	var ahead := int(450.0 / track.spacing)
+	var j := _at
+	while j < mini(_at + ahead, n - 1) and absf(_turn[j]) < 1.0 / 130.0:
+		j += 1
+	if j >= mini(_at + ahead, n - 1):
+		return {}
+	# How tight it gets before the road straightens again, or turns the other way.
+	var tight := absf(_turn[j])
+	var side := signf(_turn[j])
+	var k := j
+	while k < n - 1 and k < j + int(160.0 / track.spacing) and _turn[k] * side > 1.0 / 260.0:
+		tight = maxf(tight, absf(_turn[k]))
+		k += 1
+	return {"dist": (j - _at) * track.spacing, "right": side > 0.0, "radius": 1.0 / tight}
+
+
+## A round map that turns with the car: the road ahead and behind, the gates, other cars, the
+## ghost, and above it a warning for the next corner.
+func _draw_map(centre: Vector2, radius: float) -> void:
+	if _turn_for != track:
+		_prepare_turns()
+	_at = track.nearest_index(car.global_position, _at)
+	var reach := 420.0                      # metres from the car to the top edge
+	var scale_px := radius * 1.5 / reach
+	var me := centre + Vector2(0, radius * 0.5)      # the car sits below the middle: more road ahead
+	var fwd := -car.global_transform.basis.z
+	fwd.y = 0.0
+	fwd = fwd.normalized() if fwd.length() > 0.01 else Vector3.FORWARD
+	var side := fwd.cross(Vector3.UP)
+	var origin := car.global_position
+	var to_map := func(p: Vector3) -> Vector2:
+		var rel := p - origin
+		return me + Vector2(rel.dot(side), -rel.dot(fwd)) * scale_px
+	draw_circle(centre, radius, Color(0, 0, 0, 0.42))
+	draw_arc(centre, radius, 0.0, TAU, 64, Color(1, 1, 1, 0.35), 2.0, true)
+
+	var step := maxi(int(8.0 / track.spacing), 1)
+	var from := maxi(_at - int(260.0 / track.spacing), 0)
+	var to := mini(_at + int(700.0 / track.spacing), track.count() - 1)
+	var line := PackedVector2Array()
+	var inside := radius - 3.0
+	var i := from
+	while i <= to:
+		var p: Vector2 = to_map.call(track.points[i])
+		if p.distance_to(centre) <= inside:
+			line.append(p)
+		else:
+			if line.size() >= 2:
+				draw_polyline(line, Color(0.92, 0.92, 0.9, 0.95), 6.0, true)
+			line.clear()
+		i += step
+	if line.size() >= 2:
+		draw_polyline(line, Color(0.92, 0.92, 0.9, 0.95), 6.0, true)
+
+	# Start, checkpoints and finish across the road.
+	var gates: Array = [[track.start_dist, GOOD], [track.finish_dist, BAD]]
+	for d: float in track.checkpoints:
+		gates.append([d, AMBER])
+	for g: Array in gates:
+		var gi := track.index_at(float(g[0]))
+		if gi < from or gi > to:
+			continue
+		var gp: Vector2 = to_map.call(track.points[gi])
+		if gp.distance_to(centre) > inside - 8.0:
+			continue
+		var across := track.tangent(gi).cross(Vector3.UP).normalized() * 26.0
+		var q: Vector2 = to_map.call(track.points[gi] + across)
+		draw_line(gp - (q - gp), q, g[1], 4.0, true)
+
+	for other in KnockableCar.all:
+		if not other.visible or (other.cruise == Vector3.ZERO and not other.crashed):
+			continue
+		var op: Vector2 = to_map.call(other.global_position)
+		if op.distance_to(centre) < inside - 4.0:
+			draw_circle(op, 4.5, BAD if other.crashed else Color(1, 1, 1, 0.95))
+	if ghost != null and ghost.playing:
+		var gpos: Vector2 = to_map.call(ghost.global_position)
+		if gpos.distance_to(centre) < inside - 4.0:
+			draw_circle(gpos, 5.5, Color(0.45, 0.8, 1.0))
+	draw_colored_polygon(PackedVector2Array([me + Vector2(0, -11), me + Vector2(7.5, 8), me + Vector2(0, 4), me + Vector2(-7.5, 8)]), AMBER)
+
+	# The next corner: which way, how tight (one to three chevrons) and how far.
+	corner = next_corner()
+	if corner.is_empty():
+		return
+	var tightness := 3 if corner["radius"] < 50.0 else (2 if corner["radius"] < 85.0 else 1)
+	var colour: Color = [Color.WHITE, AMBER, BAD][tightness - 1]
+	var dir := 1.0 if corner["right"] else -1.0
+	var top := centre + Vector2(0, -radius - 34.0)
+	var width := 14.0 * tightness
+	for c in tightness:
+		var x := top.x + dir * (c * 14.0 - width * 0.5) - dir * 34.0
+		var pts := PackedVector2Array([Vector2(x, top.y - 13), Vector2(x + dir * 11, top.y), Vector2(x, top.y + 13)])
+		draw_polyline(pts, Color(0, 0, 0, 0.7), 9.0, true)
+		draw_polyline(pts, colour, 5.0, true)
+	var metres := int(roundf(float(corner["dist"]) / 10.0)) * 10
+	var mph: bool = Save.settings["units_mph"]
+	var label := ("%d yd" % (int(roundf(metres * 1.0936 / 10.0)) * 10)) if mph else ("%d m" % metres)
+	_text(Vector2(top.x - 6.0 if dir > 0.0 else top.x - 74.0, top.y + 8.0), label if metres > 0 else "now", 22, colour, HORIZONTAL_ALIGNMENT_LEFT if dir > 0.0 else HORIZONTAL_ALIGNMENT_RIGHT, 80)

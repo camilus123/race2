@@ -29,7 +29,11 @@ var _noise := FastNoiseLite.new()
 var _groves := FastNoiseLite.new()
 
 
-func setup(track: TrackData) -> void:
+var _mask_job := -1
+
+
+## Starts working out where the road is (where nothing may grow) on a worker thread.
+func begin(track: TrackData) -> void:
 	raster = track.near
 	sea_level = float(track.info.get("sea_level", 0.0))
 	_noise.seed = 11
@@ -37,10 +41,24 @@ func setup(track: TrackData) -> void:
 	_groves.seed = 29
 	_groves.frequency = 0.004
 	mask.resize(raster.rows * raster.cols)
-	var reach := int(ceil(ROAD_CLEAR / raster.res))
 	beside.resize(raster.rows * raster.cols)
+	_mask_job = WorkerThreadPool.add_task(_mark_road.bind(track.points))
+
+
+func setup(track: TrackData) -> void:
+	if _mask_job < 0:
+		begin(track)
+	WorkerThreadPool.wait_for_task_completion(_mask_job)
+	if DisplayServer.get_name() != "headless":
+		for kind: String in KINDS:
+			meshes[kind] = _load_or_make(kind)
+		_load_models()
+
+
+func _mark_road(points: PackedVector3Array) -> void:
+	var reach := int(ceil(ROAD_CLEAR / raster.res))
 	var wide := int(ceil(40.0 / raster.res))
-	for p in track.points:
+	for p in points:
 		block(p.x, p.z, reach)
 		var c0 := int((p.x - raster.x) / raster.res)
 		var r0 := int((p.z - raster.z) / raster.res)
@@ -48,10 +66,6 @@ func setup(track: TrackData) -> void:
 			for c in range(maxi(c0 - wide, 0), mini(c0 + wide + 1, raster.cols)):
 				beside[r * raster.cols + c] = 1
 				beside[mini(r + 1, raster.rows - 1) * raster.cols + c] = 1
-	if DisplayServer.get_name() != "headless":
-		for kind: String in KINDS:
-			meshes[kind] = _load_or_make(kind)
-		_load_models()
 
 
 ## Marks a square of cells as occupied so nothing grows there.
