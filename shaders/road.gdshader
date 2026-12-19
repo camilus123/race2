@@ -58,6 +58,78 @@ void fragment() {
 	float yellow = 1.0 - smoothstep(0.05, 0.05 + aa, centre);
 	float wear = clamp(0.55 + 0.6 * noise(m * 2.0) - 0.5 * (1.0 - rough), 0.0, 1.0);
 
+	// --- Signs of use, placed by a hash of the stretch of road they are on.
+	float metal = 0.0;
+	if (UV.x > -0.03 && UV.x < 1.03 && length(VERTEX) < 260.0) {
+	// Repair patches: rectangles of newer, darker asphalt with a sealed edge.
+	{
+		float seg = floor(UV.y / 37.0);
+		float r1 = hash(vec2(seg, 3.0));
+		if (r1 > 0.55) {
+			float r2 = hash(vec2(seg, 9.0));
+			float r3 = hash(vec2(seg, 17.0));
+			vec2 centre = vec2(mix(1.3, road_width - 1.3, r2), seg * 37.0 + 6.0 + r3 * 25.0);
+			vec2 half_size = vec2(0.7 + r3 * 1.2, 1.5 + r2 * 4.5);
+			vec2 q = abs(m - centre) - half_size;
+			float inside = 1.0 - smoothstep(-0.03, 0.03, max(q.x, q.y));
+			float rim = 1.0 - smoothstep(0.0, 0.07, abs(max(q.x, q.y)));
+			asphalt = mix(asphalt, asphalt * vec3(0.62, 0.62, 0.64) + 0.006, inside * 0.85);
+			asphalt = mix(asphalt, vec3(0.012), rim * 0.8);
+			rough = mix(rough, rough * 0.85, inside);
+		}
+	}
+	// Tar seams: wandering sealed cracks that run along the road for a while.
+	{
+		float seg = floor(UV.y / 61.0);
+		float r1 = hash(vec2(seg, 23.0));
+		if (r1 > 0.35) {
+			float along = fract(UV.y / 61.0);
+			float x0 = mix(0.8, road_width - 0.8, hash(vec2(seg, 29.0)));
+			float x = x0 + (noise(vec2(UV.y * 0.22, seg)) - 0.5) * 1.6;
+			float seam = (1.0 - smoothstep(0.02, 0.05, abs(across - x))) * smoothstep(0.0, 0.06, along) * (1.0 - smoothstep(0.55 + r1 * 0.4, 0.6 + r1 * 0.4, along));
+			asphalt = mix(asphalt, vec3(0.010), seam * 0.9);
+			rough = mix(rough, 0.35, seam);
+		}
+	}
+	// Skid marks: a pair of dark streaks, strongest in the middle.
+	{
+		float seg = floor(UV.y / 83.0);
+		float r1 = hash(vec2(seg, 41.0));
+		if (r1 > 0.6) {
+			float along = fract(UV.y / 83.0);
+			float len = 0.18 + 0.3 * hash(vec2(seg, 43.0));
+			float t01 = along / len;
+			float x0 = mix(1.2, road_width - 2.9, hash(vec2(seg, 47.0))) + (t01 - 0.5) * (hash(vec2(seg, 53.0)) - 0.5) * 2.2;
+			float tyre = max(1.0 - smoothstep(0.07, 0.11, abs(across - x0)), 1.0 - smoothstep(0.07, 0.11, abs(across - x0 - 1.45)));
+			float fade = smoothstep(0.0, 0.25, t01) * (1.0 - smoothstep(0.8, 1.0, t01));
+			asphalt *= 1.0 - tyre * fade * 0.55 * (0.6 + 0.4 * noise(m * vec2(9.0, 0.7)));
+		}
+	}
+	// Manhole covers and, near the edge, drain grates.
+	{
+		float seg = floor(UV.y / 173.0);
+		float r1 = hash(vec2(seg, 61.0));
+		if (r1 > 0.5) {
+			vec2 centre = vec2(r1 > 0.75 ? mix(1.6, road_width - 1.6, hash(vec2(seg, 67.0))) : 0.75, seg * 173.0 + 20.0 + 130.0 * hash(vec2(seg, 71.0)));
+			vec2 q = m - centre;
+			if (r1 > 0.75) {
+				float rad = length(q);
+				float lid = 1.0 - smoothstep(0.31, 0.33, rad);
+				float ring = (1.0 - smoothstep(0.36, 0.38, rad)) * (1.0 - lid);
+				float studs = step(0.5, fract(q.x * 9.0)) * step(0.5, fract(q.y * 9.0));
+				asphalt = mix(asphalt, vec3(0.05, 0.048, 0.045) * (0.8 + 0.5 * studs), lid);
+				asphalt = mix(asphalt, vec3(0.02), ring);
+				metal = lid;
+			} else {
+				vec2 a = abs(q) - vec2(0.22, 0.34);
+				float grate = 1.0 - smoothstep(-0.01, 0.01, max(a.x, a.y));
+				float bars = step(0.45, fract(q.y * 11.0));
+				asphalt = mix(asphalt, mix(vec3(0.004), vec3(0.06, 0.058, 0.055), bars), grate);
+				metal = grate * bars;
+			}
+		}
+	}
+	}
 	vec3 c = asphalt;
 	c = mix(c, vec3(0.78, 0.78, 0.75), white * wear);
 	c = mix(c, vec3(0.80, 0.58, 0.07), yellow * wear);
@@ -71,6 +143,7 @@ void fragment() {
 	// does not show as a darker stripe where the two meet.
 	float fold = smoothstep(0.55, 0.88, max(-UV.x, UV.x - 1.0));
 	NORMAL = normalize(mix(NORMAL, (VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz, fold));
-	ROUGHNESS = mix(mix(0.95, 0.92, verge), mix(0.6, 0.9, rough), on_road);
+	ROUGHNESS = mix(mix(0.95, 0.92, verge), mix(mix(0.6, 0.9, rough), 0.45, metal), on_road);
+	METALLIC = metal * on_road * 0.8;
 	SPECULAR = mix(mix(0.35, 0.3, verge), 0.35, on_road);
 }

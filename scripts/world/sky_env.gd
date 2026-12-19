@@ -71,8 +71,14 @@ func _init(fog_density := 0.0006, shadow_distance := 300.0) -> void:
 	environment.tonemap_mode = Environment.TONE_MAPPER_ACES
 	environment.tonemap_white = 6.0
 	environment.ssao_enabled = true
-	environment.ssao_radius = 1.2
-	environment.ssao_intensity = 1.6
+	# Ambient occlusion: wide enough to ground trees, rocks, rails and houses, and allowed to
+	# darken sunlit surfaces a little, or it would only show in the shade.
+	environment.ssao_radius = 2.2
+	environment.ssao_intensity = 2.6
+	environment.ssao_power = 1.6
+	environment.ssao_detail = 0.6
+	environment.ssao_light_affect = 0.4
+	environment.ssao_ao_channel_affect = 0.3
 	environment.glow_enabled = true
 	environment.glow_intensity = 0.5
 	environment.glow_bloom = 0.04
@@ -96,7 +102,7 @@ func clock_text() -> String:
 
 
 func _process(dt: float) -> void:
-	_cloud_offset += Vector2(0.0011, 0.0004) * dt
+	_cloud_offset += Vector2(0.0030, 0.0011) * dt
 	if time_speed != 0.0:
 		time_hours = fposmod(time_hours + time_speed * dt, 24.0)
 	_apply()

@@ -10,6 +10,9 @@ global uniform vec3 view_origin;
 uniform sampler2D road_tex : filter_linear, repeat_disable;   // 1 beside the road, 0 away from it
 uniform vec4 road_rect = vec4(0.0, 0.0, 1.0, 1.0);
 uniform bool has_road = false;
+uniform sampler2D grove_tex : filter_linear, repeat_disable;   // where the tree groves are
+uniform vec4 grove_rect = vec4(0.0, 0.0, 1.0, 1.0);
+uniform bool has_grove = false;
 
 uniform sampler2D grass_d : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D grass_n : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
@@ -58,6 +61,20 @@ void fragment() {
 	vec2 uv_a = wpos.xz / 3.3;
 	vec2 uv_b = wpos.xz / 31.0 + vec2(0.37, 0.11);
 	vec3 grass = ground_grass(grass_d, macro_d, wpos.xz, d, big, mid);
+	// Slopes facing away from the midday sun stay greener and carry more scrub.
+	float shady = clamp(-N.z * 3.0, 0.0, 1.0) * smoothstep(0.04, 0.25, slope);
+	grass = mix(grass, grass * vec3(0.58, 0.80, 0.52), shady * 0.55);
+	grass = mix(grass, grass * vec3(1.12, 1.0, 0.82), clamp(N.z * 3.0, 0.0, 1.0) * smoothstep(0.04, 0.25, slope) * 0.4);
+	// Tree cover painted on far hills where the groves are; real trees take over closer in.
+	if (has_grove && d > 450.0) {
+		vec2 guv = (wpos.xz - grove_rect.xy) / grove_rect.zw;
+		float g = texture(grove_tex, guv).r;
+		float forest = smoothstep(0.56, 0.68, g + (mid - 0.5) * 0.22) * (1.0 - smoothstep(0.2, 0.36, slope))
+			* smoothstep(8.0, 14.0, wpos.y - sea_level) * smoothstep(450.0, 1000.0, d);
+		float clump = noise(wpos.xz * 0.11);
+		forest *= smoothstep(0.25, 0.5, clump + forest * 0.35);
+		grass = mix(grass, vec3(0.040, 0.060, 0.022) * (0.7 + 0.9 * clump), forest * 0.9);
+	}
 	vec3 gn = mix(unpack(texture(grass_n, uv_b)), unpack(texture(grass_n, uv_a)), near_w * 0.8);
 	vec3 n_top = vec3(gn.x + N.x, abs(gn.z) * N.y, -gn.y + N.z);
 
@@ -74,6 +91,16 @@ void fragment() {
 	vec3 rock_far = mix(texture(rock_d, uvz_f).rgb, texture(rock_d, uvx_f).rgb, wx);
 	vec3 rock = mix(rock_far, rock_near * (0.55 + rock_far * 1.3), near_w);
 	rock *= mix(vec3(0.62, 0.57, 0.50), vec3(0.98, 0.91, 0.82), mid);
+	// Rock faces: layers of harder and softer rock, and streaks where water runs down them.
+	if (slope > 0.12 && d < 900.0) {
+		float along = (wpos.x + wpos.z) * 0.7;
+		float strata = noise(vec2(wpos.y * 1.9 + (mid - 0.5) * 9.0, (wpos.x + wpos.z) * 0.05));
+		float streak = noise(vec2(along * 1.3, wpos.y * 0.11));
+		float wide_streak = noise(vec2(along * 0.27, wpos.y * 0.04));
+		rock *= mix(1.0, 0.55 + 0.8 * strata, 0.8 * mid_w);
+		rock *= 1.0 - 0.5 * smoothstep(0.5, 0.8, streak) * near_w - 0.42 * smoothstep(0.5, 0.75, wide_streak) * mid_w;
+		rock = mix(rock, rock * vec3(1.18, 1.02, 0.86), smoothstep(0.6, 0.9, 1.0 - wide_streak) * 0.5 * mid_w);
+	}
 	vec3 rx = mix(unpack(texture(rock_n, uvx_f)), unpack(texture(rock_n, uvx)), near_w);
 	vec3 rz = mix(unpack(texture(rock_n, uvz_f)), unpack(texture(rock_n, uvz)), near_w);
 	vec3 n_rock = mix(vec3(rz.x + N.x, rz.y + N.y, abs(rz.z) * N.z), vec3(abs(rx.z) * N.x, rx.y + N.y, rx.x + N.z), wx);

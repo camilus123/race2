@@ -33,6 +33,7 @@ var menu: GameMenu
 var blur: ColorRect
 var mode := Mode.FREE
 
+var traffic: Traffic
 var _testing := false
 var _orbit := 0.6
 var _result_rank := 0
@@ -136,6 +137,10 @@ func _ready() -> void:
 	menu.score_submitted.connect(_submit_score)
 	if track_world != null:
 		menu.set_context(track_world.track.id, CAR_ID, track_world.track.display_name, car.def.display_name)
+	if track_world != null and not (args.has("autotest") or args.has("drive-test") or args.has("rejoin-test") or args.has("ghost-test")):
+		traffic = Traffic.new()
+		world.add_child(traffic)
+		traffic.setup(track_world.track, car, track_world.sky)
 	Save.apply_settings()
 	Save.settings_changed.connect(_apply_world_settings)
 	_fixed_time = float(args.get("time", -1.0))
@@ -186,6 +191,8 @@ func _reset_clock() -> void:
 func _apply_world_settings() -> void:
 	if track_world != null:
 		track_world.apply_quality(int(Save.settings["quality"]))
+	if traffic != null and traffic.enabled != bool(Save.settings.get("traffic", true)):
+		traffic.enabled = bool(Save.settings.get("traffic", true))
 	if mode == Mode.MENU or menu.current == "":
 		_reset_clock()
 
@@ -229,6 +236,8 @@ func start_race() -> void:
 	camera.snap()
 	var board := Save.board(t.id, CAR_ID)
 	race.begin(t, car, board[0] if not board.is_empty() else {})
+	if traffic != null:
+		traffic.reset()
 	ghost.frames = Save.load_ghost(t.id, CAR_ID) if Save.settings["ghost"] else PackedFloat32Array()
 	ghost.visible = false
 	hud.visible = true
@@ -409,7 +418,10 @@ func _demo_menu(screen: String) -> void:
 
 
 func _screenshot(path: String, drive: bool) -> void:
-	if drive:
+	if _args.has("parked"):
+		controls.scripted = true
+		controls.handbrake = true
+	elif drive:
 		controls.scripted = true
 		controls.throttle = 0.6
 	await get_tree().create_timer(3.0).timeout

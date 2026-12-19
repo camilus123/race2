@@ -1,7 +1,7 @@
 class_name CarVisual
 extends Node3D
-## The car body, generated in code: an original boxy three-box saloon in late-1980s style with no
-## badges. A model dropped at mods/cars/<id>/body.glb replaces the generated body; any material in
+## The car body, generated in code: an original three-box sports saloon in late-1980s style (low
+## smooth nose, deep air dam with fog lamps, side skirts, boot spoiler, slotted alloys), no badges. A model dropped at mods/cars/<id>/body.glb replaces the generated body; any material in
 ## it whose name starts with "paint" takes the chosen paint colour.
 
 var wheel_nodes: Array[Node3D] = []
@@ -12,9 +12,14 @@ var _tail: StandardMaterial3D
 var _lamp: StandardMaterial3D
 var _beams: Array[SpotLight3D] = []
 var _lights_on := false
+var _lit_once := false
 var _braking := false
 var _tools: Dictionary = {}     # material key -> SurfaceTool
 var _mats: Dictionary = {}
+var _hw := 0.86
+var _hl := 2.23
+var _warp_on := false
+static var _wheel_cache: Dictionary = {}
 
 
 func build(def: CarDefinition) -> void:
@@ -26,7 +31,19 @@ func build(def: CarDefinition) -> void:
 	paint_material.clearcoat_roughness = 0.08
 	paint_material.cull_mode = BaseMaterial3D.CULL_DISABLED
 	_mats["paint"] = paint_material
-	_mats["glass"] = _mat(Color(0.02, 0.03, 0.04), 0.06, 0.5)
+	_mats["body"] = paint_material
+	var glass := _mat(Color(0.035, 0.055, 0.06, 0.8), 0.04, 0.0)
+	glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	glass.metallic_specular = 0.9
+	_mats["glass"] = glass
+	_mats["cabin"] = _mat(Color(0.045, 0.045, 0.05), 0.95, 0.0)
+	_mats["seat"] = _mat(Color(0.12, 0.12, 0.135), 0.95, 0.0)
+	_mats["mirror"] = _mat(Color(0.55, 0.6, 0.65), 0.05, 1.0)
+	_mats["fog"] = _mat(Color(0.95, 0.85, 0.45), 0.12, 0.3)
+	_mats["clear"] = _mat(Color(0.82, 0.82, 0.8), 0.2, 0.2)
+	_mats["reflector"] = _mat(Color(0.30, 0.02, 0.02), 0.2, 0.0)
+	_mats["plate_f"] = _mat(Color(0.88, 0.88, 0.86), 0.4, 0.0)
+	_mats["plate_r"] = _mat(Color(0.88, 0.72, 0.12), 0.4, 0.0)
 	_mats["trim"] = _mat(Color(0.035, 0.035, 0.04), 0.65, 0.0)
 	_mats["chrome"] = _mat(Color(0.8, 0.8, 0.82), 0.25, 1.0)
 	_lamp = _mat(Color(0.9, 0.9, 0.86), 0.1, 0.3)
@@ -58,13 +75,21 @@ func set_paint(color: Color) -> void:
 
 
 func set_lights(on: bool) -> void:
-	if on == _lights_on and not _beams.is_empty() and _beams[0].visible == on:
+	if on == _lights_on and (_beams.is_empty() or _beams[0].visible == on) and _lit_once:
 		return
+	_lit_once = true
 	_lights_on = on
 	for beam in _beams:
 		beam.visible = on
 	_lamp.emission_energy_multiplier = 4.0 if on else 0.25
 	_update_tail()
+
+
+## Removes the headlight beams (the lamps still glow), for cars that are only scenery.
+func drop_beams() -> void:
+	for beam in _beams:
+		beam.free()
+	_beams.clear()
 
 
 func set_braking(on: bool) -> void:
@@ -78,6 +103,10 @@ func _update_tail() -> void:
 
 
 # ---------------------------------------------------------------- body
+## The shell is lofted: a cross-section (sill, curved side, rounded shoulder, crowned top) is swept
+## from the front air dam, over the bonnet, under the cabin and over the boot to the rear bumper,
+## with the wheel arches cut into its lower edge. Everything is then bent a little in plan so the
+## nose and tail narrow and their corners are rounded.
 func _build_body(def: CarDefinition) -> void:
 	var w := def.collision_size.x
 	var hw := w * 0.5
@@ -85,127 +114,279 @@ func _build_body(def: CarDefinition) -> void:
 	var r := def.wheel_radius + 0.07
 	var fz := def.front_z
 	var rz := def.rear_z
-	var low := 0.22
 	var axle := def.wheel_radius
+	_hw = hw
+	_hl = hl
+	_warp_on = true
 
-	# Side outline of the lower body (z, y), with the wheel arches cut out.
-	var outline := PackedVector2Array([
-		Vector2(-hl, 0.30), Vector2(-hl, 0.60), Vector2(-hl + 0.07, 0.75), Vector2(-0.98, 0.87),
-		Vector2(1.22, 0.90), Vector2(hl - 0.05, 0.88), Vector2(hl, 0.62), Vector2(hl, 0.32), Vector2(hl - 0.2, low),
-	])
-	for arch: float in [rz, fz]:
-		outline.append(Vector2(arch + r, low))
-		for k in 9:
-			var a := PI * k / 8.0
-			outline.append(Vector2(arch + cos(a) * r, axle + sin(a) * r))
-		outline.append(Vector2(arch - r, low))
-	outline.append(Vector2(-hl + 0.2, low))
-	var tris := Geometry2D.triangulate_polygon(outline)
-	for side: float in [-1.0, 1.0]:
-		for i in range(0, tris.size(), 3):
-			_tri("paint", _zy(outline[tris[i]], side * hw), _zy(outline[tris[i + 1]], side * hw), _zy(outline[tris[i + 2]], side * hw))
-	for i in outline.size():
-		var a := outline[i]
-		var b := outline[(i + 1) % outline.size()]
-		var under := a.y < 0.5 and b.y < 0.5 and absf(a.y - b.y) < 0.02   # flat underside
-		_quad("trim" if under else "paint", _zy(a, -hw), _zy(b, -hw), _zy(b, hw), _zy(a, hw))
-	# Dark liners inside the arches.
+	# ---- shell
+	var front := -hl
+	# [z, top height, crown, new crease] from the bottom of the air dam up the nose.
+	var rings: Array = [
+		[front, 0.18, 0.0, false], [front, 0.34, 0.0, false], [front, 0.50, 0.0, true],
+		[front + 0.03, 0.535, 0.0, true], [front + 0.04, 0.585, 0.0, true], [front + 0.052, 0.715, 0.0, true],
+	]
+	var top_line := [Vector2(front + 0.09, 0.742), Vector2(front + 0.5, 0.792), Vector2(-1.3, 0.838), Vector2(-0.98, 0.868),
+		Vector2(0.0, 0.885), Vector2(1.22, 0.90), Vector2(hl - 0.4, 0.925), Vector2(hl - 0.10, 0.93)]
+	var zs: Array[float] = []
+	var z := front + 0.09
+	while z < hl - 0.10:
+		zs.append(z)
+		z += 0.075
+	zs.append(hl - 0.10)
+	for arch: float in [fz, rz]:
+		for k in 15:
+			zs.append(arch + cos(PI * k / 14.0) * r)
+	zs.sort()
+	for zi in zs.size():
+		if zi > 0 and zs[zi] - zs[zi - 1] < 0.004:
+			continue
+		var zz: float = zs[zi]
+		var yt := 0.0
+		for k in top_line.size() - 1:
+			if zz >= top_line[k].x - 0.0001 and zz <= top_line[k + 1].x + 0.0001:
+				yt = lerpf(top_line[k].y, top_line[k + 1].y, smoothstep(top_line[k].x, top_line[k + 1].x, zz))
+		var crown := 0.022 * minf(minf(zz - front - 0.09, hl - 0.10 - zz) / 0.3, 1.0)
+		crown *= 1.0 - smoothstep(-1.2, -0.98, zz) * (1.0 - smoothstep(1.22, 1.45, zz))   # flat under the cabin
+		rings.append([zz, yt, crown, false])
+	rings.append_array([[hl - 0.04, 0.915, 0.0, true], [hl - 0.012, 0.80, 0.0, false], [hl, 0.57, 0.0, true],
+		[hl + 0.035, 0.545, 0.0, true], [hl + 0.04, 0.34, 0.0, false], [hl + 0.01, 0.25, 0.0, false]])
+	var st := _tool("body")
+	var group := 0
+	var prev := PackedVector3Array()
+	for ring: Array in rings:
+		var rz_ring: float = ring[0]
+		var yb := 0.20
+		if rz_ring < fz - r:
+			yb = 0.18
+		elif rz_ring > rz + r:
+			yb = 0.25
+		for arch: float in [fz, rz]:
+			var dz := absf(rz_ring - arch)
+			if dz < r:
+				yb = maxf(yb, axle + sqrt(r * r - dz * dz))
+		var pts := _section(rz_ring, minf(yb, ring[1]), ring[1], ring[2])
+		if not prev.is_empty():
+			st.set_smooth_group(group)
+			for k in pts.size() - 1:
+				_loft_tri(st, prev[k], prev[k + 1], pts[k + 1])
+				_loft_tri(st, prev[k], pts[k + 1], pts[k])
+		if ring[3]:
+			group += 1
+		prev = pts
+	# Floor, and dark liners inside the arches.
+	_boxm(Vector3(w - 0.12, 0.02, hl * 2.0 - 0.3), Vector3(0, 0.235, 0), "trim")
 	for arch: float in [fz, rz]:
 		_boxm(Vector3(w - 0.5, 0.5, r * 2.0 - 0.04), Vector3(0, 0.44, arch), "trim")
 
-	# Greenhouse: glass all round, painted roof and pillars laid over it.
+	# ---- cabin: tinted glass all round, painted roof and pillars laid over it, seats inside
 	var top_y := 1.37
-	var bw := hw - 0.03     # half width at the belt line
-	var tw := hw - 0.19     # half width at the roof
-	var a_z := -0.98; var b_z := -0.38; var c_z := 0.78; var d_z := 1.22
-	var belt_f := 0.87; var belt_r := 0.90
+	var bw := hw - 0.045    # half width at the belt line
+	var tw := hw - 0.20     # half width at the roof
+	var a_z := -0.98; var b_z := -0.36; var c_z := 0.78; var d_z := 1.22
+	var belt_f := 0.868; var belt_r := 0.90
 	for side: float in [-1.0, 1.0]:
 		_quad("glass", Vector3(side * bw, belt_f, a_z), Vector3(side * tw, top_y, b_z), Vector3(side * tw, top_y, c_z), Vector3(side * bw, belt_r, d_z))
 	_quad("glass", Vector3(-bw, belt_f, a_z), Vector3(bw, belt_f, a_z), Vector3(tw, top_y, b_z), Vector3(-tw, top_y, b_z))
 	_quad("glass", Vector3(-bw, belt_r, d_z), Vector3(bw, belt_r, d_z), Vector3(tw, top_y, c_z), Vector3(-tw, top_y, c_z))
-	# Roof panel with a small overhang.
-	_slab("paint", Vector3(0, top_y + 0.012, (b_z + c_z) * 0.5), Vector3(tw * 2.0 + 0.04, 0.03, c_z - b_z + 0.10))
+	_slab("paint", Vector3(0, top_y + 0.012, (b_z + c_z) * 0.5), Vector3(tw * 2.0 + 0.03, 0.03, c_z - b_z + 0.03))
+	_quad("cabin", Vector3(-bw + 0.01, top_y - 0.004, b_z), Vector3(bw - 0.01 - (bw - tw), top_y - 0.004, b_z),
+		Vector3(tw - 0.01, top_y - 0.004, c_z), Vector3(-tw + 0.01, top_y - 0.004, c_z))
 	for side: float in [-1.0, 1.0]:
 		var o := side * 0.008
-		# A pillar, B pillar, thick C pillar, roof rail and belt rail on each side.
-		_strip("paint", Vector3(side * bw + o, belt_f, a_z), Vector3(side * tw + o, top_y, b_z), Vector3(0, 0, 0.09))
-		_strip("paint", Vector3(side * bw + o, belt_r, d_z), Vector3(side * tw + o, top_y, c_z), Vector3(0, 0, -0.30))
+		# A pillar, B pillar, thick C pillar, roof rail and a black frame along the belt.
+		_strip("paint", Vector3(side * bw + o, belt_f, a_z), Vector3(side * tw + o, top_y, b_z), Vector3(0, 0, 0.08))
+		_strip("paint", Vector3(side * bw + o, belt_r, d_z), Vector3(side * tw + o, top_y, c_z), Vector3(0, 0, -0.27))
 		var mid_z := 0.14
-		_strip("trim", Vector3(side * bw + o, lerpf(belt_f, belt_r, 0.5), mid_z), Vector3(side * tw + o, top_y, mid_z), Vector3(0, 0, 0.07))
+		_strip("trim", Vector3(side * bw + o, lerpf(belt_f, belt_r, 0.5), mid_z), Vector3(side * tw + o, top_y, mid_z), Vector3(0, 0, 0.08))
 		_strip("paint", Vector3(side * tw + o, top_y - 0.05, b_z), Vector3(side * tw + o, top_y - 0.05, c_z), Vector3(side * 0.02, 0.06, 0))
+		_strip("trim", Vector3(side * (bw + 0.003) + o, belt_f, a_z), Vector3(side * (bw + 0.003) + o, belt_r, d_z), Vector3(-side * 0.012, 0.028, 0))
 		# Windscreen and rear-window edge pillars seen from the front and back.
 		_strip("paint", Vector3(side * (bw - 0.05), belt_f + 0.004, a_z - 0.008), Vector3(side * (tw - 0.05), top_y, b_z - 0.008), Vector3(side * 0.06, 0, 0))
 		_strip("paint", Vector3(side * (bw - 0.05), belt_r + 0.004, d_z + 0.008), Vector3(side * (tw - 0.05), top_y, c_z + 0.008), Vector3(side * 0.06, 0, 0))
-		# Door mirror, handles, rubbing strip, sill.
-		_boxm(Vector3(0.10, 0.09, 0.16), Vector3(side * (hw + 0.07), 0.93, a_z + 0.16), "trim")
-		_boxm(Vector3(0.02, 0.03, 0.12), Vector3(side * (hw + 0.008), 0.78, -0.02), "trim")
-		_boxm(Vector3(0.02, 0.03, 0.12), Vector3(side * (hw + 0.008), 0.79, 0.86), "trim")
-		_boxm(Vector3(0.025, 0.06, rz - fz - r * 2.0 - 0.04), Vector3(side * (hw + 0.008), 0.50, (fz + rz) * 0.5), "trim")
-		_boxm(Vector3(0.04, 0.07, rz - fz - r * 2.0), Vector3(side * (hw - 0.005), 0.25, (fz + rz) * 0.5), "trim")
-		# Door shut lines.
-		for z: float in [a_z + 0.06, mid_z + 0.03, d_z - 0.28]:
-			_boxm(Vector3(0.006, 0.55, 0.012), Vector3(side * (hw + 0.002), 0.58, z), "trim")
-		# Front: twin rectangular lamps and an amber corner lamp. Rear: lamp cluster.
-		_boxm(Vector3(0.19, 0.105, 0.03), Vector3(side * 0.69, 0.655, -hl - 0.012), "lamp")
-		_boxm(Vector3(0.19, 0.105, 0.03), Vector3(side * 0.48, 0.655, -hl - 0.012), "lamp")
-		_boxm(Vector3(0.03, 0.105, 0.12), Vector3(side * (hw + 0.004), 0.655, -hl + 0.07), "amber")
-		_boxm(Vector3(0.13, 0.06, 0.03), Vector3(side * 0.55, 0.30, -hl - 0.085), "lamp")
-		_boxm(Vector3(0.40, 0.15, 0.03), Vector3(side * 0.60, 0.70, hl + 0.006), "tail")
-		_boxm(Vector3(0.10, 0.15, 0.03), Vector3(side * 0.345, 0.70, hl + 0.006), "amber")
-	# Grille, bumpers, air dam, plates, boot spoiler, exhaust.
-	_boxm(Vector3(0.74, 0.10, 0.03), Vector3(0, 0.655, -hl - 0.008), "trim")
-	for k in 4:
-		_boxm(Vector3(0.70, 0.008, 0.012), Vector3(0, 0.625 + k * 0.022, -hl - 0.026), "chrome")
-	_boxm(Vector3(w + 0.05, 0.17, 0.20), Vector3(0, 0.44, -hl - 0.02), "trim")
-	_boxm(Vector3(w - 0.06, 0.13, 0.12), Vector3(0, 0.29, -hl - 0.02), "trim")
-	_boxm(Vector3(w + 0.05, 0.17, 0.20), Vector3(0, 0.44, hl + 0.02), "trim")
-	_boxm(Vector3(0.52, 0.15, 0.02), Vector3(0, 0.70, hl + 0.004), "trim")
-	_boxm(Vector3(0.50, 0.11, 0.012), Vector3(0, 0.44, hl + 0.125), "chrome")
-	_boxm(Vector3(0.50, 0.11, 0.012), Vector3(0, 0.44, -hl - 0.125), "chrome")
-	_boxm(Vector3(w - 0.10, 0.035, 0.22), Vector3(0, 0.975, hl - 0.16), "trim")
-	_boxm(Vector3(0.05, 0.08, 0.05), Vector3(-hw + 0.20, 0.93, hl - 0.16), "trim")
-	_boxm(Vector3(0.05, 0.08, 0.05), Vector3(hw - 0.20, 0.93, hl - 0.16), "trim")
-	_boxm(Vector3(0.07, 0.07, 0.16), Vector3(-0.45, 0.25, hl + 0.02), "chrome")
-	# Wipers and bonnet vents.
-	_boxm(Vector3(0.50, 0.012, 0.02), Vector3(-0.32, belt_f + 0.03, a_z + 0.03), "trim")
-	_boxm(Vector3(0.50, 0.012, 0.02), Vector3(0.32, belt_f + 0.03, a_z + 0.03), "trim")
-	for side: float in [-1.0, 1.0]:
-		_boxm(Vector3(0.22, 0.01, 0.30), Vector3(side * 0.42, 0.835, -1.45), "trim")
+		# Door mirror, handles, rubbing strip, side skirt.
+		_boxm(Vector3(0.11, 0.09, 0.15), Vector3(side * (hw + 0.06), 0.94, a_z + 0.17), "paint")
+		_boxm(Vector3(0.012, 0.075, 0.13), Vector3(side * (hw + 0.065), 0.94, a_z + 0.245), "mirror")
+		_boxm(Vector3(0.05, 0.035, 0.05), Vector3(side * (hw - 0.01), 0.90, a_z + 0.16), "trim")
+		for hz: float in [-0.04, 0.84]:
+			_boxm(Vector3(0.016, 0.028, 0.13), Vector3(side * (_side_x(0.775) + 0.004), 0.775, hz), "trim")
+		var between := rz - fz - r * 2.0
+		_boxm(Vector3(0.014, 0.055, between - 0.02), Vector3(side * (_side_x(0.50) + 0.004), 0.50, (fz + rz) * 0.5), "trim")
+		_boxm(Vector3(0.014, 0.055, hl + fz - r - 0.16), Vector3(side * (_side_x(0.50) + 0.004), 0.50, (fz - r - hl + 0.12) * 0.5), "trim")
+		_boxm(Vector3(0.014, 0.055, hl - rz - r - 0.14), Vector3(side * (_side_x(0.50) + 0.004), 0.50, (rz + r + hl - 0.10) * 0.5), "trim")
+		_boxm(Vector3(0.045, 0.085, between - 0.01), Vector3(side * (_side_x(0.24) + 0.004), 0.238, (fz + rz) * 0.5), "paint")
+		# Door shut lines following the curve of the side.
+		for sz: float in [a_z + 0.05, mid_z + 0.04, d_z - 0.26]:
+			for k in 6:
+				var y0 := lerpf(0.29, 0.865, k / 6.0)
+				var y1 := lerpf(0.29, 0.865, (k + 1) / 6.0)
+				_strip("trim", Vector3(side * (_side_x(y0) + 0.003), y0, sz), Vector3(side * (_side_x(y1) + 0.003), y1, sz), Vector3(0, 0, 0.012))
+		# Front: one wide slim lamp unit each side with an amber corner, fog lamps in the air dam.
+		_boxm(Vector3(0.50, 0.115, 0.02), Vector3(side * 0.53, 0.65, front + 0.034), "trim")
+		_boxm(Vector3(0.47, 0.092, 0.02), Vector3(side * 0.515, 0.65, front + 0.026), "lamp")
+		_boxm(Vector3(0.006, 0.092, 0.022), Vector3(side * 0.50, 0.65, front + 0.025), "trim")
+		_boxm(Vector3(0.11, 0.092, 0.02), Vector3(side * 0.795, 0.65, front + 0.03), "amber")
+		_boxm(Vector3(0.25, 0.10, 0.02), Vector3(side * 0.56, 0.31, front - 0.002), "trim")
+		_boxm(Vector3(0.21, 0.07, 0.02), Vector3(side * 0.56, 0.31, front - 0.008), "fog")
+		# Rear: wide lamp clusters, red with an amber outer corner and a clear inner lamp.
+		_boxm(Vector3(0.54, 0.17, 0.02), Vector3(side * 0.565, 0.69, hl + 0.002), "trim")
+		_boxm(Vector3(0.30, 0.15, 0.02), Vector3(side * 0.53, 0.69, hl + 0.008), "tail")
+		_boxm(Vector3(0.12, 0.15, 0.02), Vector3(side * 0.755, 0.69, hl + 0.008), "amber")
+		_boxm(Vector3(0.07, 0.15, 0.02), Vector3(side * 0.34, 0.69, hl + 0.008), "clear")
+		_boxm(Vector3(0.52, 0.004, 0.022), Vector3(side * 0.565, 0.69, hl + 0.009), "trim")
+		# Boot spoiler ends and stalks.
+		_boxm(Vector3(0.03, 0.075, 0.19), Vector3(side * (hw - 0.075), 0.965, hl - 0.135), "paint")
+		# Front seats and head restraints.
+		_boxm(Vector3(0.44, 0.30, 0.11), Vector3(side * 0.36, 1.04, 0.10), "seat")
+		_boxm(Vector3(0.22, 0.13, 0.08), Vector3(side * 0.36, 1.24, 0.11), "seat")
+		_boxm(Vector3(0.20, 0.11, 0.07), Vector3(side * 0.40, 1.185, 0.83), "seat")
+	# Nose panel slot, bumper inserts, intake, plates, tail panel, spoiler, exhaust.
+	_boxm(Vector3(0.52, 0.022, 0.02), Vector3(0, 0.655, front + 0.036), "trim")
+	_boxm(Vector3(0.52, 0.022, 0.02), Vector3(0, 0.615, front + 0.036), "trim")
+	_boxm(Vector3(w - 0.02, 0.03, 0.02), Vector3(0, 0.455, front - 0.003), "trim")
+	_boxm(Vector3(0.62, 0.075, 0.02), Vector3(0, 0.31, front - 0.003), "trim")
+	_boxm(Vector3(0.62, 0.03, 0.02), Vector3(0, 0.225, front - 0.003), "trim")
+	_boxm(Vector3(0.50, 0.11, 0.012), Vector3(0, 0.41, front - 0.01), "plate_f")
+	_boxm(Vector3(0.58, 0.15, 0.02), Vector3(0, 0.69, hl + 0.004), "reflector")
+	_boxm(Vector3(w - 0.02, 0.03, 0.02), Vector3(0, 0.47, hl + 0.038), "trim")
+	_boxm(Vector3(0.50, 0.11, 0.012), Vector3(0, 0.40, hl + 0.046), "plate_r")
+	_boxm(Vector3(w - 0.15, 0.028, 0.19), Vector3(0, 0.992, hl - 0.135), "paint")
+	_boxm(Vector3(0.075, 0.06, 0.16), Vector3(-0.47, 0.245, hl), "chrome")
+	_boxm(Vector3(0.055, 0.04, 0.02), Vector3(-0.47, 0.245, hl + 0.076), "trim")
+	# Wipers, cabin floor at the belt line, dashboard, steering wheel, rear seat.
+	_boxm(Vector3(0.50, 0.012, 0.02), Vector3(-0.32, belt_f + 0.03, a_z + 0.035), "trim")
+	_boxm(Vector3(0.50, 0.012, 0.02), Vector3(0.30, belt_f + 0.03, a_z + 0.035), "trim")
+	_quad("cabin", Vector3(-bw + 0.01, belt_f + 0.004, a_z + 0.01), Vector3(bw - 0.01, belt_f + 0.004, a_z + 0.01),
+		Vector3(bw - 0.01, belt_r + 0.004, d_z - 0.01), Vector3(-bw + 0.01, belt_r + 0.004, d_z - 0.01))
+	_boxm(Vector3(bw * 2.0 - 0.08, 0.07, 0.30), Vector3(0, belt_f + 0.035, a_z + 0.27), "cabin")
+	_boxm(Vector3(0.36, 0.06, 0.16), Vector3(-0.36, belt_f + 0.09, a_z + 0.30), "cabin")
+	_ring("seat", Vector3(-0.36, 1.0, a_z + 0.50), 0.17, 0.035, Vector3(0, 0.42, 1.0).normalized())
+	_boxm(Vector3(1.22, 0.24, 0.11), Vector3(0, 1.02, 0.90), "seat")
+	_warp_on = false
 	_commit()
 
 
+## Half-width of the body side at a height: fullest at the waist, tucking in above and below.
+func _side_x(y: float) -> float:
+	var u := (y - 0.55) / 0.35
+	return _hw * (1.0 - 0.02 * u * u)
+
+
+## One cross-section of the shell, from the bottom of the left side over the top to the right.
+func _section(z: float, yb: float, yt: float, crown: float) -> PackedVector3Array:
+	var c := clampf((yt - yb) * 0.45, 0.0, 0.045)
+	var ys := yt - c
+	var half: Array[Vector2] = []
+	for j in 6:
+		var y := lerpf(yb, ys, j / 5.0)
+		half.append(Vector2(_side_x(y), y))
+	for deg: float in [30.0, 60.0]:
+		var a := deg_to_rad(deg)
+		half.append(Vector2(_side_x(ys) - c * (1.0 - cos(a)), ys + c * sin(a)))
+	var hx := _side_x(ys) - c
+	for u: float in [1.0, 0.95, 0.84, 0.62, 0.35, 0.0]:
+		half.append(Vector2(hx * u, yt + crown * (1.0 - u * u)))
+	var pts := PackedVector3Array()
+	for p in half:
+		pts.append(_warp(Vector3(-p.x, p.y, z)))
+	for k in range(half.size() - 2, -1, -1):
+		pts.append(_warp(Vector3(half[k].x, half[k].y, z)))
+	return pts
+
+
+## Narrows the nose and tail in plan and rounds their corners.
+func _warp(v: Vector3) -> Vector3:
+	if not _warp_on:
+		return v
+	var u := clampf(absf(v.x) / _hw, 0.0, 1.08)
+	var tf := clampf((-v.z - 1.0) / (_hl - 1.0), 0.0, 1.0)
+	var tr := clampf((v.z - 1.25) / (_hl - 1.25), 0.0, 1.0)
+	var ef := smoothstep(_hl - 0.55, _hl - 0.02, -v.z)
+	var er := smoothstep(_hl - 0.55, _hl - 0.02, v.z)
+	v.x *= 1.0 - 0.07 * tf * tf - 0.05 * tr * tr
+	v.z += (0.06 * u * u + 0.08 * pow(u, 8.0)) * ef - (0.04 * u * u + 0.07 * pow(u, 8.0)) * er
+	return v
+
+
+func _loft_tri(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3) -> void:
+	if (b - a).cross(c - a).length_squared() < 1e-12:
+		return
+	st.add_vertex(a)
+	st.add_vertex(b)
+	st.add_vertex(c)
+
+
+## A flat ring, for the steering wheel.
+func _ring(key: String, centre: Vector3, radius: float, band: float, normal: Vector3) -> void:
+	var x := normal.cross(Vector3.UP).normalized()
+	var y := x.cross(normal).normalized()
+	for k in 14:
+		var a0 := TAU * k / 14.0
+		var a1 := TAU * (k + 1) / 14.0
+		var d0 := x * cos(a0) + y * sin(a0)
+		var d1 := x * cos(a1) + y * sin(a1)
+		_tri(key, centre + d0 * radius, centre + d1 * radius, centre + d1 * (radius - band), centre - normal)
+		_tri(key, centre + d0 * radius, centre + d1 * (radius - band), centre + d0 * (radius - band), centre - normal)
+	_boxm(Vector3(radius * 1.8, 0.03, 0.02), centre, key)
+
+
 func _build_wheels(def: CarDefinition) -> void:
-	var tyre := _mat(Color(0.03, 0.03, 0.035), 0.9, 0.0)
-	var rim := _mat(Color(0.78, 0.79, 0.81), 0.28, 0.95)
-	var dark := _mat(Color(0.05, 0.05, 0.055), 0.6, 0.4)
-	var rr := def.wheel_radius
 	for i in 4:
 		var root := Node3D.new()
 		add_child(root)
 		var spinner := Node3D.new()
 		root.add_child(spinner)
 		var outer := -1.0 if i % 2 == 0 else 1.0
-		_cyl(spinner, rr, def.wheel_width, 28, tyre, 0.0)
-		_cyl(spinner, rr * 0.66, def.wheel_width + 0.006, 24, dark, 0.0)
-		_cyl(spinner, rr * 0.70, 0.02, 24, rim, outer * (def.wheel_width * 0.5 - 0.004))
-		_cyl(spinner, rr * 0.18, 0.03, 12, rim, outer * (def.wheel_width * 0.5 + 0.004))
-		for k in 5:   # five flat spokes
-			var spoke := MeshInstance3D.new()
-			var box := BoxMesh.new()
-			box.size = Vector3(0.018, rr * 0.62, rr * 0.2)
-			spoke.mesh = box
-			spoke.material_override = rim
-			spoke.rotation.x = TAU * k / 5.0
-			spoke.position = Vector3(outer * (def.wheel_width * 0.5 + 0.002), 0, 0) + Vector3(0, cos(spoke.rotation.x), sin(spoke.rotation.x)) * rr * 0.36
-			spinner.add_child(spoke)
+		var mi := MeshInstance3D.new()
+		mi.mesh = _wheel_mesh(def, outer)
+		spinner.add_child(mi)
 		wheel_nodes.append(root)
 		wheel_spinners.append(spinner)
+
+
+## One mesh per side, shared by every car of the same kind: a tyre with a rounded shoulder and a
+## dished alloy with a polished lip and angled slots.
+static func _wheel_mesh(def: CarDefinition, outer: float) -> ArrayMesh:
+	var cache_key := "%s:%d" % [def.id, int(outer)]
+	if _wheel_cache.has(cache_key):
+		return _wheel_cache[cache_key]
+	var rr := def.wheel_radius
+	var hwid := def.wheel_width * 0.5
+	var parts := {"tyre": SurfaceTool.new(), "rim": SurfaceTool.new(), "dark": SurfaceTool.new()}
+	for key: String in parts:
+		(parts[key] as SurfaceTool).begin(Mesh.PRIMITIVE_TRIANGLES)
+	var side := Basis(Vector3.FORWARD, -PI * 0.5)   # turns a cylinder's axis onto the axle
+	# [surface, radius, width, segments, position along the axle]
+	for c: Array in [["tyre", rr, def.wheel_width * 0.78, 28, 0.0], ["tyre", rr * 0.965, def.wheel_width * 0.92, 28, 0.0],
+			["tyre", rr * 0.90, def.wheel_width, 28, 0.0], ["rim", rr * 0.70, def.wheel_width + 0.004, 28, 0.0],
+			["dark", rr * 0.645, 0.012, 28, outer * (hwid - 0.002)], ["rim", rr * 0.60, 0.012, 28, outer * (hwid + 0.002)],
+			["rim", rr * 0.19, 0.02, 14, outer * (hwid + 0.012)], ["dark", rr * 0.07, 0.024, 10, outer * (hwid + 0.012)]]:
+		var cyl := CylinderMesh.new()
+		cyl.top_radius = c[1]
+		cyl.bottom_radius = c[1]
+		cyl.height = c[2]
+		cyl.radial_segments = c[3]
+		cyl.rings = 1
+		(parts[c[0]] as SurfaceTool).append_from(cyl, 0, Transform3D(side, Vector3(c[4], 0, 0)))
+	for k in 12:   # angled slots, like a turbine
+		var box := BoxMesh.new()
+		box.size = Vector3(0.012, rr * 0.30, rr * 0.07)
+		var a := TAU * k / 12.0
+		var xf := Transform3D(Basis(Vector3.RIGHT, a + 0.55 * outer), Vector3(outer * (hwid + 0.004), 0, 0) + Vector3(0, cos(a), sin(a)) * rr * 0.40)
+		(parts["dark"] as SurfaceTool).append_from(box, 0, xf)
+	var mats := {"tyre": _mat(Color(0.03, 0.03, 0.035), 0.9, 0.0), "rim": _mat(Color(0.74, 0.75, 0.77), 0.3, 0.9), "dark": _mat(Color(0.04, 0.04, 0.045), 0.7, 0.3)}
+	var mesh := ArrayMesh.new()
+	for key: String in parts:
+		(parts[key] as SurfaceTool).commit(mesh)
+		mesh.surface_set_material(mesh.get_surface_count() - 1, mats[key])
+	_wheel_cache[cache_key] = mesh
+	return mesh
 
 
 func _build_beams(def: CarDefinition) -> void:
 	for side: float in [-1.0, 1.0]:
 		var beam := SpotLight3D.new()
-		beam.position = Vector3(side * 0.58, 0.66, -def.collision_size.z * 0.5 - 0.05)
+		beam.position = Vector3(side * 0.52, 0.66, -def.collision_size.z * 0.5 - 0.05)
 		beam.rotation_degrees = Vector3(-4.0, -side * 2.0, 0)
 		beam.spot_range = 95.0
 		beam.spot_angle = 38.0
@@ -255,7 +436,12 @@ func _tool(key: String) -> SurfaceTool:
 func _tri(key: String, a: Vector3, b: Vector3, c: Vector3, centre := Vector3(0, 0.6, 0)) -> void:
 	var st := _tool(key)
 	var n := (c - a).cross(b - a).normalized()
-	if n.dot((a + b + c) / 3.0 - centre) < 0.0:
+	var outward := n.dot((a + b + c) / 3.0 - centre) >= 0.0
+	a = _warp(a)
+	b = _warp(b)
+	c = _warp(c)
+	n = (c - a).cross(b - a).normalized()
+	if not outward:
 		n = -n
 		var swap := b
 		b = c
@@ -294,23 +480,11 @@ func _boxm(size: Vector3, pos: Vector3, key: String) -> void:
 func _commit() -> void:
 	var mesh := ArrayMesh.new()
 	for key: String in _tools:
+		if key == "body":
+			(_tools[key] as SurfaceTool).generate_normals()
 		(_tools[key] as SurfaceTool).commit(mesh)
 		mesh.surface_set_material(mesh.get_surface_count() - 1, _mats[key])
 	var mi := MeshInstance3D.new()
 	mi.mesh = mesh
 	add_child(mi)
 	_tools.clear()
-
-
-static func _cyl(parent: Node3D, radius: float, height: float, segments: int, mat: Material, x: float) -> void:
-	var cyl := CylinderMesh.new()
-	cyl.top_radius = radius
-	cyl.bottom_radius = radius
-	cyl.height = height
-	cyl.radial_segments = segments
-	var mi := MeshInstance3D.new()
-	mi.mesh = cyl
-	mi.rotation.z = PI * 0.5
-	mi.position.x = x
-	mi.material_override = mat
-	parent.add_child(mi)

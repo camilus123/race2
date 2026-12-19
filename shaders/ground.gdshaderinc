@@ -6,6 +6,7 @@
 float hash(vec2 p) {
 	uvec2 q = uvec2(ivec2(floor(p))) * uvec2(1597334673u, 3812015801u);
 	uint n = (q.x ^ q.y) * 1597334673u;
+	n = (n ^ (n >> 15u)) * 2246822519u;
 	return float(n >> 8u) * (1.0 / 16777216.0);
 }
 
@@ -52,7 +53,7 @@ vec3 ground_grass(sampler2D grass_tex, sampler2D macro_tex, vec2 xz, float d, ou
 	// Wildflowers: drifts of orange, yellow and violet. Single blooms up close, a wash of colour far off.
 	float field = smoothstep(0.56, 0.68, fbm2(xz * 0.017 + 41.0)) * (1.0 - bare);
 	float kind = noise(xz * 0.009 + 90.0);
-	vec3 bloom = kind < 0.45 ? vec3(0.95, 0.42, 0.04) : (kind < 0.56 ? vec3(0.92, 0.78, 0.10) : vec3(0.36, 0.22, 0.62));
+	vec3 bloom = mix(mix(vec3(0.95, 0.42, 0.04), vec3(0.92, 0.78, 0.10), smoothstep(0.42, 0.48, kind)), vec3(0.36, 0.22, 0.62), smoothstep(0.53, 0.59, kind));
 	vec2 cell = floor(xz * 7.0);
 	vec2 in_cell = fract(xz * 7.0) - 0.5 - (vec2(hash(cell + 3.1), hash(cell + 7.7)) - 0.5) * 0.6;
 	float size = 0.10 + 0.14 * hash(cell + 1.7);

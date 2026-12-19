@@ -54,6 +54,12 @@ func setup(track_id: String, sync := false) -> bool:
 		near_mat.set_shader_parameter("has_road", true)
 	scatter = Scatter.new()
 	scatter.setup(track)
+	if DisplayServer.get_name() != "headless":
+		var groves := scatter.grove_texture()
+		for m: ShaderMaterial in [near_mat, _far_material]:
+			m.set_shader_parameter("grove_tex", groves)
+			m.set_shader_parameter("grove_rect", Vector4(track.near.x, track.near.z, track.near.cols * track.near.res, track.near.rows * track.near.res))
+			m.set_shader_parameter("has_grove", true)
 	add_child(Roadside.build_rails(track))
 	add_child(Roadside.build_houses(track, scatter))
 	if not OS.get_cmdline_user_args().has("--no-furniture"):
@@ -79,6 +85,12 @@ func setup(track_id: String, sync := false) -> bool:
 	sea.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	sea.position.y = track.info.get("sea_level", 0.0)
 	add_child(sea)
+
+	if DisplayServer.get_name() != "headless" and not sync:
+		var life := AmbientLife.new()
+		life.visible = not OS.get_cmdline_user_args().has("--no-life")
+		add_child(life)
+		life.setup(track, scatter)
 
 	_gate(track.start_dist, Color(0.1, 0.8, 0.2))
 	_gate(track.finish_dist, Color(0.9, 0.1, 0.1))
@@ -113,7 +125,9 @@ func _road_mask() -> ImageTexture:
 func apply_quality(q: int) -> void:
 	q = clampi(q, 0, 3)
 	var env := sky.environment
-	env.ssao_enabled = q >= 1
+	env.ssao_enabled = q >= 2
+	if q >= 2:
+		RenderingServer.environment_set_ssao_quality(RenderingServer.ENV_SSAO_QUALITY_MEDIUM if q == 2 else RenderingServer.ENV_SSAO_QUALITY_HIGH, q == 2, 0.5, 2, 50.0, 300.0)
 	env.ssil_enabled = q >= 3
 	env.glow_enabled = q >= 1
 	sky.sun.directional_shadow_max_distance = [220.0, 400.0, 650.0, 800.0][q]

@@ -304,6 +304,7 @@ func _build_settings() -> void:
 	right.add_child(name_line)
 	_toggle(right, "Speed in mph", "units_mph")
 	_toggle(right, "Show best-time ghost", "ghost")
+	_toggle(right, "Oncoming traffic", "traffic")
 	right.add_child(_label("Audio", 28, AMBER))
 	_slider(right, "Master volume", "master_volume", 0.0, 1.0, 0.05, true)
 	right.add_child(_label("Controls", 28, AMBER))

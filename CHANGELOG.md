@@ -130,3 +130,15 @@
 ## m4.8 (2026-12-19): tree crowns joined to trunks at a distance
 
 - The distance version of each tree left out the limbs between trunk and crowns, so crowns seemed to float. It now keeps them, slightly thicker.
+
+## m4.9 (2026-12-19): second scenery pass and a new car body
+
+- Player car rebuilt: a lofted, rounded shell that narrows at the nose and tail, tinted see-through glass with seats, dashboard and steering wheel inside, slim wide headlamps with amber corners, deep air dam with fog lamps, side skirts, boot spoiler, wide tail lamps and slotted alloys. Still original and badge-free. Each wheel is now one shared mesh.
+- Ambient occlusion is stronger and now also darkens direct light a little, on High and Ultra only.
+- Cut banks: layered rock with water streaks, outcrops and loose stones within 40 m of the road.
+- Distant hills: tree cover painted where the groves really are, greener shaded slopes, drier sunny ones.
+- Sea: long swell from two directions, darker and paler patches of open water, tall rocks standing off the shore, sailing and motor boats.
+- Life: gulls circling ahead of you, clouds drift faster, and a few oncoming cars in the other lane. They are solid. "Oncoming traffic" in the settings turns them off; they never appear in the automated tests.
+- Road surface: repair patches, tar seams, skid marks, manhole covers and edge drains.
+- Screenshot helpers: `--parked` holds the car still, `--traffic-near` puts the oncoming cars close, `--no-life` hides birds and boats.
+- Frame rate on High at 3440x1440: 176 average, 110 in the worst 1% (the previous build measures 190 and 118 on the same day). Ultra: 134 and 84.

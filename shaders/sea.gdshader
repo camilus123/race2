@@ -30,7 +30,17 @@ void fragment() {
 	float e = 0.7;
 	float h0 = wave(p);
 	float flat_far = 1.0 - smoothstep(300.0, 2500.0, dist) * 0.75;   // calmer towards the horizon
-	vec3 n = normalize(vec3((h0 - wave(p + vec2(e, 0.0))) * 5.0 * flat_far, 1.0, (h0 - wave(p + vec2(0.0, e))) * 5.0 * flat_far));
+	vec3 n = vec3((h0 - wave(p + vec2(e, 0.0))) * 5.0 * flat_far, 1.0, (h0 - wave(p + vec2(0.0, e))) * 5.0 * flat_far);
+	// Swell: long, slow lines of waves from two directions, bent a little so they never look ruled.
+	float bend = (texture(noise_tex, p * 0.0016).r - 0.5) * 9.0;
+	vec2 dir_a = normalize(vec2(0.86, 0.5));
+	vec2 dir_b = normalize(vec2(0.5, 0.87));
+	float ph_a = dot(p, dir_a) * 0.062 + TIME * 0.52 + bend;
+	float ph_b = dot(p, dir_b) * 0.027 + TIME * 0.33 + bend * 0.6;
+	float swell_fade = 1.0 - smoothstep(600.0, 5000.0, dist) * 0.8;
+	n.xz -= (dir_a * cos(ph_a) * 0.085 + dir_b * cos(ph_b) * 0.11) * swell_fade;
+	float crest = sin(ph_a) * 0.5 + sin(ph_b) * 0.5;
+	n = normalize(n);
 	NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
 
 	// Water depth along the view ray, from the scene depth behind the surface.
@@ -52,7 +62,13 @@ void fragment() {
 		}
 	}
 	float shallow = max(exp(-water * 0.22), exp(-sd / 28.0) * 0.9);
-	vec3 col = mix(deep_color, shallow_color, shallow * 0.9 + h0 * 0.12);
+	// Open water is not one colour: darker over deep patches and kelp, paler where currents run.
+	float patch_a = texture(noise_tex, p * 0.00023 + vec2(0.13, 0.71)).r;
+	float patch_b = bend / 9.0 + 0.5;
+	vec3 deep = deep_color * mix(0.62, 1.45, smoothstep(0.3, 0.7, patch_a));
+	deep = mix(deep, deep + vec3(0.0, 0.035, 0.03), smoothstep(0.55, 0.75, patch_b));
+	deep *= 1.0 + crest * 0.10 * swell_fade;
+	vec3 col = mix(deep, shallow_color, shallow * 0.9 + h0 * 0.12);
 	// See the bottom through very shallow water.
 	vec3 behind = texture(screen_tex, SCREEN_UV + n.xz * 0.02 * clamp(water, 0.0, 1.0)).rgb;
 	col = mix(col, behind * vec3(0.75, 0.95, 0.9), exp(-water * 1.3) * 0.85);

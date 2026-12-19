@@ -22,6 +22,7 @@ const DEFAULTS := {
 	"time_flow": 1,
 	"quality": 2,
 	"motion_blur": true,
+	"traffic": true,
 }
 
 var settings: Dictionary = DEFAULTS.duplicate()

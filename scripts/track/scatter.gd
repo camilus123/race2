@@ -6,7 +6,7 @@ extends RefCounted
 ## mods/props/<bush|tree|rock|tuft>.glb replaces the generated one.
 
 const KINDS := ["bush", "tree", "rock", "tuft"]
-const CANDIDATES := {"bush": 520, "tree": 82, "rock": 90, "tuft": 3200}
+const CANDIDATES := {"bush": 520, "tree": 82, "rock": 420, "tuft": 3200}
 const RANGE := {"bush": 520.0, "tree": 1100.0, "rock": 520.0, "tuft": 130.0}
 const ROAD_CLEAR := 12.5   # metres from the centreline kept free of everything
 # Scanned models (Poly Haven, CC0) in data/props/<name>/<name>.gltf: [name, size in metres, sink].
@@ -23,6 +23,7 @@ var raster: TerrainRaster
 var sea_level := 0.0
 var meshes: Dictionary = {}
 var mask := PackedByteArray()   # 1 = road corridor or building, per near-terrain cell
+var beside := PackedByteArray() # 1 = within 40 m of the road (cut banks and the foot of them)
 
 var _noise := FastNoiseLite.new()
 var _groves := FastNoiseLite.new()
@@ -37,8 +38,16 @@ func setup(track: TrackData) -> void:
 	_groves.frequency = 0.004
 	mask.resize(raster.rows * raster.cols)
 	var reach := int(ceil(ROAD_CLEAR / raster.res))
+	beside.resize(raster.rows * raster.cols)
+	var wide := int(ceil(40.0 / raster.res))
 	for p in track.points:
 		block(p.x, p.z, reach)
+		var c0 := int((p.x - raster.x) / raster.res)
+		var r0 := int((p.z - raster.z) / raster.res)
+		for r in range(maxi(r0 - wide, 0), mini(r0 + wide + 1, raster.rows), 2):
+			for c in range(maxi(c0 - wide, 0), mini(c0 + wide + 1, raster.cols)):
+				beside[r * raster.cols + c] = 1
+				beside[mini(r + 1, raster.rows - 1) * raster.cols + c] = 1
 	if DisplayServer.get_name() != "headless":
 		for kind: String in KINDS:
 			meshes[kind] = _load_or_make(kind)
@@ -106,11 +115,24 @@ func build_chunk(key: Vector2i, origin: Vector3, size: float) -> Dictionary:
 					col = Color(0.8 + roll * 0.3, 0.85 + vary * 0.25, 0.8)
 				"rock":
 					var steep := ny < 0.84 and ny > 0.5
-					if not (steep or h < 5.0) or roll > (0.9 if h < 5.0 else 0.45):
-						continue
-					s = lerpf(0.4, 2.2, vary * vary)
-					squash = lerpf(0.75, 1.1, roll)
-					y -= 0.12 * s
+					var near_road := beside[clampi(int((z - raster.z) / raster.res), 0, raster.rows - 1) * raster.cols + clampi(int((x - raster.x) / raster.res), 0, raster.cols - 1)] != 0
+					if near_road and ny < 0.93 and ny > 0.45:
+						# Cut banks beside the road: outcrops breaking through, and loose stones.
+						if roll > 0.8:
+							continue
+						s = lerpf(0.3, 3.4, vary * vary * vary) if ny < 0.86 else lerpf(0.15, 0.7, vary)
+						squash = lerpf(0.6, 1.0, roll)
+						y -= 0.22 * s
+					elif near_road and roll < 0.08:
+						# Stones that have rolled to the foot of the slope.
+						s = lerpf(0.12, 0.45, vary)
+						y -= 0.1 * s
+					else:
+						if not (steep or h < 5.0) or roll > (0.19 if h < 5.0 else 0.097):
+							continue
+						s = lerpf(0.4, 2.2, vary * vary)
+						squash = lerpf(0.75, 1.1, roll)
+						y -= 0.12 * s
 					col = Color(0.85 + vary * 0.25, 0.85 + vary * 0.22, 0.85 + vary * 0.2)
 				"tuft":
 					# Tall grass grows in dense stands; elsewhere tufts are short and scattered.
@@ -143,6 +165,20 @@ func build_chunk(key: Vector2i, origin: Vector3, size: float) -> Dictionary:
 		for key_s: String in bufs:
 			out[key_s] = bufs[key_s]
 	return out
+
+
+## Where the tree groves are, as a texture over the near terrain (32 m a pixel), so the far hills
+## can be painted with tree cover in the same places the trees really grow.
+func grove_texture() -> ImageTexture:
+	var step := 32.0
+	var w := int(raster.cols * raster.res / step)
+	var h := int(raster.rows * raster.res / step)
+	var data := PackedByteArray()
+	data.resize(w * h)
+	for r in h:
+		for c in w:
+			data[r * w + c] = clampi(int((0.5 + _groves.get_noise_2d(raster.x + (c + 0.5) * step, raster.z + (r + 0.5) * step)) * 255.0), 0, 255)
+	return ImageTexture.create_from_image(Image.create_from_data(w, h, false, Image.FORMAT_R8, data))
 
 
 func _normal_y(x: float, z: float) -> float:
