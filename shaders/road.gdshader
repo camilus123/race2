@@ -67,6 +67,10 @@ void fragment() {
 	vec3 nm = mix(texture(gravel_n, m / 2.2).rgb, mix(texture(asphalt_n, uv).rgb, texture(asphalt_n, uv2).rgb, pick), on_road);
 	NORMAL_MAP = mix(nm, vec3(0.5, 0.5, 1.0), verge * (1.0 - on_road));
 	NORMAL_MAP_DEPTH = 0.8;
+	// The outer edge of the verge folds down under the terrain. Light it as level ground so it
+	// does not show as a darker stripe where the two meet.
+	float fold = smoothstep(0.55, 0.88, max(-UV.x, UV.x - 1.0));
+	NORMAL = normalize(mix(NORMAL, (VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz, fold));
 	ROUGHNESS = mix(mix(0.95, 0.92, verge), mix(0.6, 0.9, rough), on_road);
 	SPECULAR = mix(mix(0.35, 0.3, verge), 0.35, on_road);
 }

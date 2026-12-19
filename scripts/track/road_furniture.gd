@@ -100,7 +100,6 @@ static func _instance(root: Node3D, mesh: Mesh, range_m := 0.0) -> MeshInstance3
 	if range_m > 0.0:
 		mi.visibility_range_end = range_m
 		mi.visibility_range_end_margin = 20.0
-		mi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
 	root.add_child(mi)
 	return mi
 

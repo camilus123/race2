@@ -48,6 +48,10 @@ func setup(track_id: String, sync := false) -> bool:
 		Tex.bind(m, {"grass_d": "sparse_grass_diff", "grass_n": "sparse_grass_nor", "macro_d": "aerial_grass_rock_diff",
 			"rock_d": "rock_face_03_diff", "rock_n": "rock_face_03_nor", "sand_d": "coast_sand_01_diff", "sand_n": "coast_sand_01_nor"})
 
+	if DisplayServer.get_name() != "headless":
+		near_mat.set_shader_parameter("road_tex", _road_mask())
+		near_mat.set_shader_parameter("road_rect", Vector4(track.near.x, track.near.z, track.near.cols * track.near.res, track.near.rows * track.near.res))
+		near_mat.set_shader_parameter("has_road", true)
 	scatter = Scatter.new()
 	scatter.setup(track)
 	add_child(Roadside.build_rails(track))
@@ -82,6 +86,27 @@ func setup(track_id: String, sync := false) -> bool:
 		_gate(d, Color(0.95, 0.75, 0.1))
 	_end_wall()
 	return true
+
+
+## A map of how close each terrain cell is to the road: 1 within 15 m of the centreline, falling
+## to 0 at 30 m. The terrain keeps grass there, so cut banks and beaches never meet the verge
+## along a ruler-straight line.
+func _road_mask() -> ImageTexture:
+	var r := track.near
+	var data := PackedByteArray()
+	data.resize(r.rows * r.cols)
+	var reach := int(ceil(30.0 / r.res))
+	for p in track.points:
+		var c0 := int(round((p.x - r.x) / r.res))
+		var r0 := int(round((p.z - r.z) / r.res))
+		for row in range(maxi(r0 - reach, 0), mini(r0 + reach + 1, r.rows)):
+			for col in range(maxi(c0 - reach, 0), mini(c0 + reach + 1, r.cols)):
+				var d := Vector2(r.x + col * r.res - p.x, r.z + row * r.res - p.z).length()
+				var v := int(255.0 * (1.0 - smoothstep(15.0, 30.0, d)))
+				var k := row * r.cols + col
+				if v > data[k]:
+					data[k] = v
+	return ImageTexture.create_from_image(Image.create_from_data(r.cols, r.rows, false, Image.FORMAT_R8, data))
 
 
 ## Quality preset 0..3 (low, medium, high, ultra). Vegetation density applies to newly loaded terrain.

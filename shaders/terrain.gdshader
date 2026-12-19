@@ -7,6 +7,9 @@ uniform float swap_radius = 900.0;
 uniform bool is_far = false;
 uniform float sea_level = 0.0;
 global uniform vec3 view_origin;
+uniform sampler2D road_tex : filter_linear, repeat_disable;   // 1 beside the road, 0 away from it
+uniform vec4 road_rect = vec4(0.0, 0.0, 1.0, 1.0);
+uniform bool has_road = false;
 
 uniform sampler2D grass_d : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D grass_n : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
@@ -82,13 +85,26 @@ void fragment() {
 	vec3 n_sand = vec3(sn.x + N.x, abs(sn.z) * N.y, -sn.y + N.z);
 
 	float h = wpos.y - sea_level;
+	float ragged = mid;
+	float grain = noise(wpos.xz * 1.7) - 0.5;
 	// Near the sea the slopes are bare rock much sooner, so the coast reads as cliffs and bluffs.
 	float coastal = 1.0 - smoothstep(8.0, 34.0, h + (big - 0.5) * 16.0);
-	float rock_w = smoothstep(0.22 - 0.09 * coastal, 0.36 - 0.14 * coastal, slope + (mid - 0.5) * 0.16 + (noise(wpos.xz * 0.55) - 0.5) * 0.09);
+	// Noise at two sizes breaks the edge of the rock into ragged patches.
+	float rock_w = smoothstep(0.23 - 0.07 * coastal, 0.45 - 0.13 * coastal, slope + (mid - 0.5) * 0.14 + (ragged - 0.5) * 0.22 + grain * 0.12 * near_w);
+	rock_w = smoothstep(0.3, 0.8, rock_w);
 	rock = mix(rock, rock * vec3(0.72, 0.66, 0.60), coastal * 0.6);
-	float sand_w = 1.0 - smoothstep(2.5, 8.0, h + (mid - 0.5) * 4.0);
+	float sand_w = 1.0 - smoothstep(2.0, 5.5, h + (mid - 0.5) * 3.0 + (ragged - 0.5) * 2.5 * near_w);
+	sand_w = smoothstep(0.30, 0.70, sand_w + grain * 0.5 * near_w);
 	sand_w *= 1.0 - smoothstep(0.30, 0.55, slope);
 
+	// Beside the road the ground stays grassed like the verge it joins, giving way to rock or
+	// sand in ragged tongues a few metres further out.
+	if (has_road) {
+		float beside = texture(road_tex, (wpos.xz - road_rect.xy) / road_rect.zw + 0.5 / vec2(textureSize(road_tex, 0))).r;
+		beside = smoothstep(0.3, 0.7, beside + ((ragged - 0.5) * 2.4 + grain * 0.8) * beside * (1.0 - beside));
+		rock_w *= 1.0 - beside;
+		sand_w *= 1.0 - beside;
+	}
 	vec3 c = mix(grass, rock, rock_w);
 	vec3 n = mix(n_top, n_rock, rock_w);
 	c = mix(c, sand, sand_w);

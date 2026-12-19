@@ -118,3 +118,11 @@
 - Roadside: reflector posts, kilometre boards, bend warning signs, chevrons on sharp bends, speed signs, telephone poles with wires, timber fences, viewpoints with a gravel pull-out, bench and parked cars, and a car outside some houses.
 - Haze: far hills fade into the sky.
 - High preset benchmark: 192 fps average, 120 fps 1% low. Ultra: 151 / 98.
+
+## m4.7 (2026-12-19): fixes from m4.6 feedback
+
+- Ground borders: the noise behind the ground colours lost precision far from the map origin, so the road verge and the terrain could disagree and leave straight-edged patches. It now uses an exact whole-number hash.
+- The terrain stays grassed beside the road and gives way to rock or sand in ragged patches further out, so cut banks no longer meet the verge along a straight line. Dirt patches are smaller and darker.
+- Plants in front of the sea were cut off while fading in, because they were drawn see-through and the sea painted over them. They now stay solid and thin out with a dither pattern at the far end of their range.
+- The distance version of each tree and bush is now a thinned copy of the close-up one, so the swap between them no longer changes its shape.
+- High preset benchmark: 193 fps average, 126 fps 1% low.

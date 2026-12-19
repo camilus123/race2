@@ -1,7 +1,12 @@
 // Shared by the terrain and the road verge so the two match exactly where they meet.
 
+// Whole-number hash. (The usual sin() hash loses precision a few kilometres from the origin, and
+// then two shaders, or two neighbouring cells, can disagree about the same point, which shows as
+// straight-edged patches.)
 float hash(vec2 p) {
-	return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+	uvec2 q = uvec2(ivec2(floor(p))) * uvec2(1597334673u, 3812015801u);
+	uint n = (q.x ^ q.y) * 1597334673u;
+	return float(n >> 8u) * (1.0 / 16777216.0);
 }
 
 float noise(vec2 p) {
@@ -39,8 +44,10 @@ vec3 ground_grass(sampler2D grass_tex, sampler2D macro_tex, vec2 xz, float d, ou
 	float scrub = smoothstep(0.52, 0.66, fbm2(xz * 0.021 + 7.3));
 	grass = mix(grass, grass * vec3(0.42, 0.55, 0.36), scrub * (0.35 + 0.4 * (1.0 - near_w)));
 	// Bare dirt where the grass has worn thin.
-	float bare = smoothstep(0.60, 0.70, fbm2(xz * 0.034 + 11.7) + (noise(xz * 0.9) - 0.5) * 0.12 * near_w);
-	vec3 dirt = vec3(0.27, 0.20, 0.135) * (0.7 + 1.2 * dot(mix(texture(grass_tex, xz / 31.0).rgb, fine, near_w), vec3(0.33)));
+	float bare = smoothstep(0.65, 0.75, fbm2(xz * 0.034 + 11.7) + (noise(xz * 0.9) - 0.5) * 0.12 * near_w);
+	// Tufts of grass survive inside the bare patches.
+	bare *= mix(1.0, smoothstep(0.3, 0.7, noise(xz * 0.8)), 0.6);
+	vec3 dirt = vec3(0.19, 0.145, 0.10) * (0.7 + 1.2 * dot(mix(texture(grass_tex, xz / 31.0).rgb, fine, near_w), vec3(0.33)));
 	grass = mix(grass, dirt, bare * mix(0.3, 0.7, near_w));
 	// Wildflowers: drifts of orange, yellow and violet. Single blooms up close, a wash of colour far off.
 	float field = smoothstep(0.56, 0.68, fbm2(xz * 0.017 + 41.0)) * (1.0 - bare);

@@ -183,7 +183,8 @@ func _add_instances(parent: Node3D, kind: String, mesh: Mesh, buf: PackedFloat32
 	if from > 0.0:
 		mi.visibility_range_begin = from + slack
 		mi.visibility_range_begin_margin = 25.0
-	mi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+	# No cross-fade here: it would draw the plants as see-through, which the sea then paints over.
+	# The far end fades per pixel in the materials instead (see _fade_out).
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadows and (kind == "tree" or (kind == "rock" and from == 0.0)) \
 			else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	mi.position = centre
@@ -288,7 +289,7 @@ static func _prepare(src: Mesh, target: float, by_height: bool, sink: float, fal
 		light[Mesh.ARRAY_INDEX] = best
 		var fm := ArrayMesh.new()
 		fm.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, light)
-		fm.surface_set_material(0, mat)
+		fm.surface_set_material(0, _fade_out(mat.duplicate(), RANGE["rock"]) if mat is BaseMaterial3D else mat)
 		far = fm
 	if OS.get_cmdline_user_args().has("--list-props"):
 		print("PROP %s: %d triangles near, %d far, %.2f m tall" % [src.resource_name, near.surface_get_arrays(0)[Mesh.ARRAY_INDEX].size() / 3,
@@ -434,11 +435,21 @@ static func _foliage(st: SurfaceTool, xf: Transform3D, cards: int, card: float, 
 			st.add_vertex(p + side * (h * float(c[0])) + up * (h * float(c[1])))
 
 
-static func _commit_plant(leaves: SurfaceTool, core: SurfaceTool, wood: SurfaceTool) -> ArrayMesh:
+## Makes a material thin out with a dither pattern over the last 70 m before `at` metres, so
+## things do not pop in at the edge of their range. It stays solid, so nothing draws over it.
+static func _fade_out(m: BaseMaterial3D, at: float) -> BaseMaterial3D:
+	if at > 0.0:
+		m.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_DITHER
+		m.distance_fade_max_distance = at - 70.0
+		m.distance_fade_min_distance = at
+	return m
+
+
+static func _commit_plant(leaves: SurfaceTool, core: SurfaceTool, wood: SurfaceTool, fade_at := 0.0) -> ArrayMesh:
 	var mesh := leaves.commit()
-	mesh.surface_set_material(0, _foliage_material())
+	mesh.surface_set_material(0, _fade_out(_foliage_material(), fade_at))
 	core.commit(mesh)
-	mesh.surface_set_material(1, _leaf_material())   # dark mass inside, so you cannot see through
+	mesh.surface_set_material(1, _fade_out(_leaf_material(), fade_at))   # dark mass inside, so you cannot see through
 	if wood != null:
 		var bark := StandardMaterial3D.new()
 		bark.albedo_texture = Tex.get_tex("pine_bark_diff")
@@ -452,7 +463,7 @@ static func _commit_plant(leaves: SurfaceTool, core: SurfaceTool, wood: SurfaceT
 		bark.roughness = 0.95
 		wood.generate_normals()
 		wood.commit(mesh)
-		mesh.surface_set_material(2, bark)
+		mesh.surface_set_material(2, _fade_out(bark, fade_at))
 	return mesh
 
 
@@ -466,15 +477,17 @@ static func _bush_mesh(detail := 1.0) -> Mesh:
 	var core := SurfaceTool.new()
 	core.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var dark := Color(0.05, 0.07, 0.03)
-	var top := dark if detail > 0.5 else Color(0.17, 0.23, 0.09)
+	var top := dark if detail > 0.5 else Color(0.10, 0.14, 0.055)
+	var lobe_index := 0
 	for lobe: Array in [[Vector3(0, 0.5, 0), Vector3(1.0, 0.75, 0.95), 44], [Vector3(0.75, 0.38, 0.25), Vector3(0.7, 0.55, 0.7), 24], [Vector3(-0.5, 0.33, -0.55), Vector3(0.6, 0.48, 0.6), 18]]:
 		var xf := Transform3D(Basis.IDENTITY.scaled(lobe[1]), lobe[0])
-		if detail > 0.5:
-			_foliage(leaves, xf, lobe[2], 0.8, rng)
-		else:
-			_foliage(leaves, xf, int(lobe[2]) / 6, 1.25, rng)
-		_blob(core, Transform3D(xf.basis.scaled(Vector3.ONE * (0.7 if detail > 0.5 else 0.9)), xf.origin), top, dark, 0.25, 5)
-	return _commit_plant(leaves, core, null)
+		# The distance version is the first part of the same cards, so the swap between the two
+		# only thins the leaves instead of changing the bush's shape.
+		rng.seed = 77 + lobe_index
+		lobe_index += 1
+		_foliage(leaves, xf, int(lobe[2]) if detail > 0.5 else int(lobe[2]) / 4, 0.8 if detail > 0.5 else 1.05, rng)
+		_blob(core, Transform3D(xf.basis.scaled(Vector3.ONE * (0.7 if detail > 0.5 else 0.8)), xf.origin), top, dark, 0.25, 5)
+	return _commit_plant(leaves, core, null, 0.0 if detail > 0.5 else RANGE["bush"])
 
 
 # Tree species: trunk points, trunk radii, crown ellipsoids [centre, radii], leaf card size, leaf
@@ -529,16 +542,20 @@ static func _species_mesh(spec: Dictionary, detail: float, seed_value: int) -> M
 	_limb(wood, trunk, spec["r"][0], spec["r"][1], bark)
 	var tint: Color = spec["leaf"]
 	var dark := Color(0.085, 0.125, 0.05) * tint
-	var card: float = float(spec["card"]) * lerpf(1.75, 1.0, detail)
+	var card: float = float(spec["card"])
+	var crown_index := 0
 	for c: Array in spec["crowns"]:
 		var centre: Vector3 = c[0]
 		var radii: Vector3 = c[1]
 		var xf := Transform3D(Basis.IDENTITY.scaled(radii), centre)
 		var area := radii.x * radii.z + radii.y * (radii.x + radii.z)
-		_foliage(leaves, xf, maxi(int(11.0 * area * (1.0 if detail > 0.6 else 0.42) / (card * card)), 5), card, rng, tint)
-		# From far away the solid inner mass carries the shape, so it is fuller and lit on top.
-		var lit := dark if detail > 0.6 else Color(0.17, 0.24, 0.10) * tint
-		_blob(core, Transform3D(xf.basis.scaled(Vector3.ONE * (0.8 if detail > 0.6 else 0.94)), centre), lit, dark, 0.3, 40)
+		# The distance version is the first part of the same cards over a slightly fuller inner
+		# mass, so the swap between the two only thins the leaves.
+		rng.seed = seed_value * 31 + crown_index
+		crown_index += 1
+		_foliage(leaves, xf, maxi(int(11.0 * area * (1.0 if detail > 0.6 else 0.22) / (card * card)), 5), card * (1.0 if detail > 0.6 else 1.3), rng, tint)
+		var lit := dark if detail > 0.6 else Color(0.11, 0.16, 0.065) * tint
+		_blob(core, Transform3D(xf.basis.scaled(Vector3.ONE * (0.8 if detail > 0.6 else 0.87)), centre), lit, dark, 0.3, 40)
 		if detail > 0.6:
 			# A limb from the nearest part of the trunk into the crown.
 			var from: Vector3 = trunk[trunk.size() - 1]
@@ -547,7 +564,7 @@ static func _species_mesh(spec: Dictionary, detail: float, seed_value: int) -> M
 					from = (trunk[k - 1] as Vector3).lerp(trunk[k], 0.5)
 					break
 			_limb(wood, [from, from.lerp(centre, 0.55) + Vector3(0, 0.25, 0), centre - Vector3(0, 0.15, 0)], 0.13, 0.05, bark)
-	return _commit_plant(leaves, core, wood)
+	return _commit_plant(leaves, core, wood, 0.0 if detail > 0.6 else RANGE["tree"])
 
 
 static func _tree_mesh() -> Mesh:
@@ -622,6 +639,8 @@ static func _tuft_mesh() -> Mesh:
 			st.add_vertex(v[0])
 	var mesh := st.commit()
 	var m := _leaf_material()
+	_fade_out(m, RANGE["tuft"])
+	m.distance_fade_max_distance = RANGE["tuft"] - 40.0
 	m.cull_mode = BaseMaterial3D.CULL_DISABLED
 	mesh.surface_set_material(0, m)
 	return mesh
