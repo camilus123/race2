@@ -107,3 +107,14 @@
 ## m4.5 (2026-12-19): tree fix
 
 - Tree trunks and limbs no longer have a crack where their sections join, and crowns are fuller so the dark inside shows through less.
+
+
+## m4.6 (2026-12-19): scenery pass
+
+- Shoulder: the gravel beside the lanes is now a narrow ragged strip that blends into the grass (the drivable width is unchanged).
+- Ground: green hollows, bare dirt, drifts of orange, yellow and violet wildflowers, and stands of tall grass.
+- Trees: six kinds (two cypresses, pine, young pine, coast oak, gum tree) in varied sizes with lighter crowns. Each has a cheaper version for the distance, and so do bushes.
+- Coast: bare rock on low coastal slopes, wider beaches, and surf that rolls in lines towards the shore and washes against it, driven by a map of the distance to land.
+- Roadside: reflector posts, kilometre boards, bend warning signs, chevrons on sharp bends, speed signs, telephone poles with wires, timber fences, viewpoints with a gravel pull-out, bench and parked cars, and a car outside some houses.
+- Haze: far hills fade into the sky.
+- High preset benchmark: 192 fps average, 120 fps 1% low. Ultra: 151 / 98.

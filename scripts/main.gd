@@ -28,6 +28,7 @@ var menu_camera: Camera3D
 var race: RaceSession
 var ghost: GhostCar
 var hud: Hud
+var _args := {}
 var menu: GameMenu
 var blur: ColorRect
 var mode := Mode.FREE
@@ -42,7 +43,7 @@ var _fixed_time := -1.0
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
-	var args := {}
+	var args := _args
 	for arg in OS.get_cmdline_user_args():
 		var kv := arg.trim_prefix("--").split("=", true, 1)
 		args[kv[0]] = kv[1] if kv.size() > 1 else ""
@@ -412,6 +413,19 @@ func _screenshot(path: String, drive: bool) -> void:
 		controls.scripted = true
 		controls.throttle = 0.6
 	await get_tree().create_timer(3.0).timeout
+	if _args.has("view"):
+		# --view=<right>,<up>,<back>,<yaw degrees>: a fixed camera placed relative to the car.
+		var v: PackedStringArray = str(_args["view"]).split(",")
+		var cam := Camera3D.new()
+		cam.far = 30000.0
+		cam.fov = 60.0
+		add_child(cam)
+		var xf := car.global_transform
+		cam.global_position = xf.origin + xf.basis.x * float(v[0]) + Vector3.UP * float(v[1]) + xf.basis.z * float(v[2])
+		cam.global_rotation = Vector3(deg_to_rad(-12.0), xf.basis.get_euler().y + deg_to_rad(float(v[3])), 0)
+		cam.make_current()
+		hud.visible = false
+		await get_tree().create_timer(2.5).timeout
 	await RenderingServer.frame_post_draw
 	get_viewport().get_texture().get_image().save_png(path)
 	get_tree().quit()

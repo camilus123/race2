@@ -29,7 +29,7 @@ func setup(track_id: String, sync := false) -> bool:
 	track = TrackData.load_track(track_id)
 	if track == null:
 		return false
-	sky = SkyEnv.new(0.00012, 650.0)
+	sky = SkyEnv.new(0.00026, 650.0)
 	add_child(sky)
 	RoadBuilder.fit_terrain(track)
 	add_child(RoadBuilder.build(track))
@@ -52,6 +52,8 @@ func setup(track_id: String, sync := false) -> bool:
 	scatter.setup(track)
 	add_child(Roadside.build_rails(track))
 	add_child(Roadside.build_houses(track, scatter))
+	if not OS.get_cmdline_user_args().has("--no-furniture"):
+		add_child(RoadFurniture.build(track, scatter, Roadside.house_spots))
 	streamer = TerrainStreamer.new()
 	streamer.scatter = scatter
 	streamer.synchronous = sync
@@ -195,12 +197,77 @@ func _build_far() -> void:
 			indices[k] = a; indices[k + 1] = a + 1; indices[k + 2] = a + r.cols + 1
 			indices[k + 3] = a; indices[k + 4] = a + r.cols + 1; indices[k + 5] = a + r.cols
 			k += 6
+	var shore := _shore_distance(r, float(track.info.get("sea_level", 0.0)))
 	_far_mutex.lock()
-	_far_data = {"verts": verts, "normals": normals, "indices": indices}
+	_far_data = {"verts": verts, "normals": normals, "indices": indices, "shore": shore}
 	_far_mutex.unlock()
 
 
+## Distance in metres from every sea cell of the coarse terrain to the nearest land (0 on land,
+## capped at 400). The sea shader uses it to run surf towards the shore.
+static func _shore_distance(r: TerrainRaster, sea_y: float) -> PackedFloat32Array:
+	const FAR := 400.0
+	var w := r.cols
+	var n := r.rows * w
+	var dist := PackedFloat32Array()
+	dist.resize(n)
+	var hs := PackedFloat32Array()
+	hs.resize(n)
+	for row in r.rows:
+		for col in w:
+			hs[row * w + col] = r.h(row, col)
+	for i in n:
+		if hs[i] > sea_y:
+			continue
+		# A sea cell beside land starts with the distance to where the ground crosses sea level.
+		var best := FAR
+		for o: int in [-1, 1, -w, w]:
+			var j := i + o
+			if j >= 0 and j < n and hs[j] > sea_y and (absi(o) != 1 or j / w == i / w):
+				best = minf(best, r.res * clampf((sea_y - hs[i]) / (hs[j] - hs[i]), 0.05, 1.0))
+		dist[i] = best
+	var step := r.res
+	var diag := r.res * 1.4142
+	for row in r.rows:
+		for col in w:
+			var i := row * w + col
+			var d := dist[i]
+			if d == 0.0:
+				continue
+			if col > 0:
+				d = minf(d, dist[i - 1] + step)
+			if row > 0:
+				d = minf(d, dist[i - w] + step)
+				if col > 0:
+					d = minf(d, dist[i - w - 1] + diag)
+				if col < w - 1:
+					d = minf(d, dist[i - w + 1] + diag)
+			dist[i] = d
+	for row in range(r.rows - 1, -1, -1):
+		for col in range(w - 1, -1, -1):
+			var i := row * w + col
+			var d := dist[i]
+			if d == 0.0:
+				continue
+			if col < w - 1:
+				d = minf(d, dist[i + 1] + step)
+			if row < r.rows - 1:
+				d = minf(d, dist[i + w] + step)
+				if col < w - 1:
+					d = minf(d, dist[i + w + 1] + diag)
+				if col > 0:
+					d = minf(d, dist[i + w - 1] + diag)
+			dist[i] = d
+	return dist
+
+
 func _finish_far(d: Dictionary) -> void:
+	var r := track.far
+	var img := Image.create_from_data(r.cols, r.rows, false, Image.FORMAT_RF, (d["shore"] as PackedFloat32Array).to_byte_array())
+	var sea_mat := sea.material_override as ShaderMaterial
+	sea_mat.set_shader_parameter("shore_tex", ImageTexture.create_from_image(img))
+	sea_mat.set_shader_parameter("shore_rect", Vector4(r.x, r.z, r.cols * r.res, r.rows * r.res))
+	sea_mat.set_shader_parameter("has_shore", true)
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = d["verts"]

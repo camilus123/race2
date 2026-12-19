@@ -3,6 +3,8 @@ extends RefCounted
 ## Things beside the road: guard rails wherever the ground falls away, and a few simple houses on
 ## flat spots. Both are generated from the track and terrain, the same on every run.
 
+static var house_spots: Array = []   # [transform, size] of every house, for things placed around them
+
 const RAIL_INSET := 0.5   # metres in from the outer edge of the verge, so the whole verge stays drivable
 
 
@@ -127,6 +129,7 @@ static func _box(st: SurfaceTool, centre: Vector3, along: Vector3, across: Vecto
 static func build_houses(track: TrackData, scatter: Scatter) -> Node3D:
 	var root := Node3D.new()
 	root.name = "Houses"
+	house_spots = []
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 4242
 	var walls: Array[Color] = [Color(0.80, 0.78, 0.72), Color(0.62, 0.50, 0.38), Color(0.60, 0.66, 0.70), Color(0.74, 0.68, 0.55), Color(0.70, 0.74, 0.66), Color(0.76, 0.62, 0.52)]
@@ -170,7 +173,9 @@ static func build_houses(track: TrackData, scatter: Scatter) -> Node3D:
 			var wall_mat := StandardMaterial3D.new()
 			wall_mat.albedo_color = walls[rng.randi() % walls.size()]
 			wall_mat.roughness = 0.9
-			root.add_child(_house(Transform3D(Basis.looking_at(right, Vector3.UP), Vector3(centre.x, hi, centre.z)), size, wall_mat, roofs[rng.randi() % roofs.size()], rng))
+			var house_xf := Transform3D(Basis.looking_at(right, Vector3.UP), Vector3(centre.x, hi, centre.z))
+			root.add_child(_house(house_xf, size, wall_mat, roofs[rng.randi() % roofs.size()], rng))
+			house_spots.append([house_xf, size])
 			scatter.block(centre.x, centre.z, int(ceil(size.x * 0.8 / scatter.raster.res)))
 			placed = true
 			if OS.get_cmdline_user_args().has("--list-houses"):

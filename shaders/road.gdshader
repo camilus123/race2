@@ -14,20 +14,7 @@ global uniform vec3 view_origin;
 
 varying vec3 wpos;
 
-float hash(vec2 p) {
-	return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
-}
-
-float noise(vec2 p) {
-	vec2 i = floor(p);
-	vec2 f = fract(p);
-	f = f * f * (3.0 - 2.0 * f);
-	return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
-}
-
-float fbm(vec2 p) {
-	return noise(p) * 0.5 + noise(p * 2.03) * 0.25 + noise(p * 4.01) * 0.125 + noise(p * 8.07) * 0.125;
-}
+#include "res://shaders/ground.gdshaderinc"
 
 void vertex() {
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
@@ -51,22 +38,16 @@ void fragment() {
 	asphalt *= 1.0 - 0.14 * tracks;
 	float rough = mix(texture(asphalt_r, uv).g, texture(asphalt_r, uv2).g, pick);
 
-	vec3 gravel = texture(gravel_d, m / 2.2).rgb * vec3(0.62, 0.57, 0.5);
-	// The verge beyond the shoulder takes the grass of the terrain next to it.
-	// It is all grass over its outer 2.5 m, so the line where it meets the terrain does not show.
+	// A narrow strip of gravel and dirt beside the lanes, then the grass of the terrain next to it.
+	// The edge is ragged, with tongues of grass reaching towards the asphalt.
 	float out_m = max(-UV.x, UV.x - 1.0) * road_width;
-	float verge = smoothstep(2.6, 4.4, out_m + (noise(m * 0.6) - 0.5) * 1.2);
-	// Keep this in step with the grass in terrain.gdshader.
-	float vd = distance(wpos.xz, view_origin.xz);
-	float near_w = 1.0 - smoothstep(20.0, 120.0, vd);
-	float big = fbm(wpos.xz * 0.004);
-	float mid = fbm(wpos.xz * 0.05);
-	vec3 grass = mix(texture(grass_d, wpos.xz / 31.0 + vec2(0.37, 0.11)).rgb, texture(grass_d, wpos.xz / 3.3).rgb, near_w * 0.8);
-	grass *= mix(1.0, dot(texture(macro_d, wpos.xz / 190.0).rgb, vec3(0.33)) * 3.4, 0.5);
-	float dry = clamp(big * 1.5 - 0.25 + (mid - 0.5) * 0.6, 0.0, 1.0);
-	grass *= mix(vec3(0.95, 1.45, 0.62), vec3(1.75, 1.6, 0.95), dry);
-	float scrub = smoothstep(0.52, 0.66, fbm(wpos.xz * 0.021 + 7.3));
-	grass = mix(grass, grass * vec3(0.42, 0.55, 0.36), scrub * (0.35 + 0.4 * (1.0 - near_w)));
+	float ragged = (fbm(m * vec2(0.9, 0.22)) - 0.5) * 1.3 + (noise(m * 3.1) - 0.5) * 0.25;
+	float verge = smoothstep(0.55, 1.35, out_m + ragged);
+	vec3 gravel = texture(gravel_d, m / 2.2).rgb * vec3(0.50, 0.45, 0.38);
+	gravel *= 0.8 + 0.4 * noise(m * vec2(0.7, 0.13));
+	float g_big;
+	float g_mid;
+	vec3 grass = ground_grass(grass_d, macro_d, wpos.xz, distance(wpos.xz, view_origin.xz), g_big, g_mid);
 	gravel = mix(gravel, grass, verge);
 	float aa = fwidth(across) * 1.2;
 

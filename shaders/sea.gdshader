@@ -5,6 +5,9 @@ render_mode depth_draw_always;
 uniform sampler2D depth_tex : hint_depth_texture, filter_linear, repeat_disable;
 uniform sampler2D screen_tex : hint_screen_texture, filter_linear_mipmap, repeat_disable;
 uniform sampler2D noise_tex : filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D shore_tex : filter_linear, repeat_disable;   // metres to the nearest land
+uniform vec4 shore_rect = vec4(0.0, 0.0, 1.0, 1.0);        // world x, z, width, depth it covers
+uniform bool has_shore = false;
 uniform vec3 deep_color : source_color = vec3(0.010, 0.085, 0.14);
 uniform vec3 shallow_color : source_color = vec3(0.05, 0.36, 0.38);
 
@@ -39,7 +42,16 @@ void fragment() {
 	// a hill or rail): treat it as open water so no foam or see-through outlines it.
 	water = water < -0.05 ? 40.0 : max(water, 0.0);
 
-	float shallow = exp(-water * 0.22);
+	// Distance to the shore from the map, which unlike the depth behind the surface also works
+	// far away and at shallow viewing angles.
+	float sd = 400.0;
+	if (has_shore) {
+		vec2 suv = (p - shore_rect.xy) / shore_rect.zw + 0.5 / vec2(textureSize(shore_tex, 0));
+		if (suv.x > 0.0 && suv.x < 1.0 && suv.y > 0.0 && suv.y < 1.0) {
+			sd = texture(shore_tex, suv).r;
+		}
+	}
+	float shallow = max(exp(-water * 0.22), exp(-sd / 28.0) * 0.9);
 	vec3 col = mix(deep_color, shallow_color, shallow * 0.9 + h0 * 0.12);
 	// See the bottom through very shallow water.
 	vec3 behind = texture(screen_tex, SCREEN_UV + n.xz * 0.02 * clamp(water, 0.0, 1.0)).rgb;
@@ -50,6 +62,15 @@ void fragment() {
 	float surge = 0.5 + 0.5 * sin(TIME * 0.7 + h0 * 9.0);
 	float foam = smoothstep(1.6 + surge * 1.2, 0.15, water) * smoothstep(0.35, 0.62, foam_n + 0.25 * (1.0 - smoothstep(0.0, 0.6, water)));
 	foam += smoothstep(0.80, 0.90, h0) * 0.25 * flat_far;   // a few whitecaps
+	// Surf: lines of breaking waves that roll in, and white water washing against the shore.
+	float warp = (texture(noise_tex, p * 0.0043).r - 0.5) * 34.0;
+	float roll = sin((sd + warp) * 0.17 + TIME * 0.6);
+	float breakup = smoothstep(0.30, 0.58, foam_n + 0.12);
+	float lines = pow(max(roll, 0.0), 7.0) * (1.0 - smoothstep(20.0, 95.0, sd)) * smoothstep(1.0, 6.0, sd) * breakup;
+	// Where the map says land but water still shows (very shallow beach), keep it thin and lacy.
+	float open = smoothstep(0.0, 4.0, sd);
+	float wash = (1.0 - smoothstep(1.5, 9.0 + surge * 6.0, sd)) * smoothstep(0.22 + 0.36 * (1.0 - open), 0.5 + 0.28 * (1.0 - open), foam_n + 0.2) * mix(0.5, 1.0, open);
+	foam = max(foam, max(lines * 0.85, wash));
 	col = mix(col, vec3(0.92, 0.95, 0.95), clamp(foam, 0.0, 1.0) * 0.9);
 
 	ALBEDO = col;

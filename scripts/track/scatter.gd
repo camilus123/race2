@@ -6,14 +6,14 @@ extends RefCounted
 ## mods/props/<bush|tree|rock|tuft>.glb replaces the generated one.
 
 const KINDS := ["bush", "tree", "rock", "tuft"]
-const CANDIDATES := {"bush": 520, "tree": 70, "rock": 90, "tuft": 2600}
+const CANDIDATES := {"bush": 520, "tree": 82, "rock": 90, "tuft": 3200}
 const RANGE := {"bush": 520.0, "tree": 1100.0, "rock": 520.0, "tuft": 130.0}
 const ROAD_CLEAR := 12.5   # metres from the centreline kept free of everything
 # Scanned models (Poly Haven, CC0) in data/props/<name>/<name>.gltf: [name, size in metres, sink].
 # Sized by width. Every mesh in a file becomes its own variant.
 const MODELS := {"rock": [["rock_07", 2.2, 0.18], ["rock_09", 2.2, 0.18]]}
-const CELLS := 2            # each chunk is split CELLS x CELLS for the detailed models
-const DETAIL_RANGE := 85.0  # metres within which the full scanned model is drawn
+const CELLS := {"rock": 1, "tree": 1, "bush": 1}            # each chunk is split CELLS x CELLS for the detailed models
+const DETAIL_RANGE := {"rock": 40.0, "tree": 45.0, "bush": 35.0}  # metres within which the detailed model is drawn
 
 var variants: Dictionary = {}   # kind -> Array of {"near": Mesh, "far": Mesh}
 
@@ -72,7 +72,8 @@ func build_chunk(key: Vector2i, origin: Vector3, size: float) -> Dictionary:
 	for kind: String in KINDS:
 		var bufs: Dictionary = {}
 		var nvar: int = (variants[kind] as Array).size() if variants.has(kind) else 0
-		var cell := size / CELLS
+		var cells: int = CELLS.get(kind, 1)
+		var cell := size / cells
 		var n := int(CANDIDATES[kind] * density)
 		for i in n:
 			var x := origin.x + rng.randf() * size
@@ -101,7 +102,7 @@ func build_chunk(key: Vector2i, origin: Vector3, size: float) -> Dictionary:
 				"tree":
 					if ny < 0.80 or h < 10.0 or _groves.get_noise_2d(x, z) + roll * 0.25 < 0.22:
 						continue
-					s = lerpf(0.75, 1.5, vary)
+					s = lerpf(0.65, 1.55, vary)
 					col = Color(0.8 + roll * 0.3, 0.85 + vary * 0.25, 0.8)
 				"rock":
 					var steep := ny < 0.84 and ny > 0.5
@@ -112,9 +113,11 @@ func build_chunk(key: Vector2i, origin: Vector3, size: float) -> Dictionary:
 					y -= 0.12 * s
 					col = Color(0.85 + vary * 0.25, 0.85 + vary * 0.22, 0.85 + vary * 0.2)
 				"tuft":
-					if ny < 0.74 or h < 2.0 or patch * 0.5 + roll < 0.35:
+					# Tall grass grows in dense stands; elsewhere tufts are short and scattered.
+					var stand := _groves.get_noise_2d(x * 5.0 + 300.0, z * 5.0)
+					if ny < 0.74 or h < 2.0 or (patch * 0.5 + roll < 0.42 and stand < 0.18):
 						continue
-					s = lerpf(0.6, 1.5, vary)
+					s = lerpf(0.6, 1.5, vary) * (1.0 + 0.7 * smoothstep(0.18, 0.4, stand))
 					col = Color(0.8 + vary * 0.4, 0.8 + roll * 0.35, 0.7)
 			var b := Basis(Vector3.UP, yaw).scaled(Vector3(s, s * squash, s))
 			if kind == "rock":
@@ -128,7 +131,12 @@ func build_chunk(key: Vector2i, origin: Vector3, size: float) -> Dictionary:
 			# Scanned kinds are grouped by model variant and by cell; the rest by chunk.
 			var key_s := kind
 			if nvar > 0:
-				key_s = "%s:%d:%d:%d" % [kind, int(vary * 977.0) % nvar, mini(int(o.x / cell), CELLS - 1), mini(int(o.z / cell), CELLS - 1)]
+				var pick := int(vary * 977.0) % nvar
+				if nvar > 3:
+					# Each chunk grows only three of the kinds, as real stands do, which also keeps the
+					# number of batches down.
+					pick = (absi(hash(key)) + [0, 1, 3][int(vary * 977.0) % 3]) % nvar
+				key_s = "%s:%d:%d:%d" % [kind, pick, mini(int(o.x / cell), cells - 1), mini(int(o.z / cell), cells - 1)]
 			var buf: PackedFloat32Array = bufs.get(key_s, PackedFloat32Array())
 			buf.append_array([b.x.x, b.y.x, b.z.x, o.x, b.x.y, b.y.y, b.z.y, o.y, b.x.z, b.y.z, b.z.z, o.z, col.r, col.g, col.b, 1.0])
 			bufs[key_s] = buf
@@ -153,10 +161,10 @@ func finish_chunk(parent: Node3D, data: Dictionary, size: float) -> void:
 			_add_instances(parent, kind, meshes[kind], buf, Vector3(size * 0.5, 0, size * 0.5), size, 0.0, RANGE[kind])
 			continue
 		var pair: Dictionary = variants[kind][int(parts[1])]
-		var cell := size / CELLS
+		var cell := size / int(CELLS[kind])
 		var centre := Vector3((int(parts[2]) + 0.5) * cell, 0, (int(parts[3]) + 0.5) * cell)
-		_add_instances(parent, kind, pair["near"], buf.duplicate(), centre, cell, 0.0, DETAIL_RANGE)
-		_add_instances(parent, kind, pair["far"], buf, centre, cell, DETAIL_RANGE, RANGE[kind])
+		_add_instances(parent, kind, pair["near"], buf.duplicate(), centre, cell, 0.0, DETAIL_RANGE[kind])
+		_add_instances(parent, kind, pair["far"], buf, centre, cell, DETAIL_RANGE[kind], RANGE[kind])
 
 
 ## One instanced batch, shown between `from` and `to` metres from the camera.
@@ -193,6 +201,13 @@ func _add_instances(parent: Node3D, kind: String, mesh: Mesh, buf: PackedFloat32
 
 # ---------------------------------------------------------------- scanned models
 func _load_models() -> void:
+	if not FileAccess.file_exists(Data.resolve("props/tree.glb")):
+		var trees: Array = []
+		for k in SPECIES.size():
+			trees.append({"near": _species_mesh(SPECIES[k], 1.0, 91 + k), "far": _species_mesh(SPECIES[k], 0.3, 91 + k)})
+		variants["tree"] = trees
+	if not FileAccess.file_exists(Data.resolve("props/bush.glb")):
+		variants["bush"] = [{"near": _bush_mesh(1.0), "far": _bush_mesh(0.0)}]
 	for kind: String in MODELS:
 		if FileAccess.file_exists(Data.resolve("props/%s.glb" % kind)):
 			continue   # a mod replaces this kind with its own single model
@@ -362,7 +377,7 @@ static func _leaf_texture() -> ImageTexture:
 		var dir := Vector2.from_angle(a + rng.randf_range(-1.1, 1.1))
 		var half_l := rng.randf_range(15.0, 24.0)
 		var half_w := half_l * rng.randf_range(0.26, 0.36)
-		var shade := lerpf(0.4, 1.05, depth) * rng.randf_range(0.85, 1.1)
+		var shade := lerpf(0.6, 1.25, depth) * rng.randf_range(0.85, 1.1)
 		var col := Color(0.20, 0.31, 0.11).lerp(Color(0.33, 0.40, 0.15), rng.randf()) * shade
 		for y in range(maxi(int(c.y - half_l), 0), mini(int(c.y + half_l) + 1, N)):
 			for x in range(maxi(int(c.x - half_l), 0), mini(int(c.x + half_l) + 1, N)):
@@ -396,7 +411,7 @@ static func _foliage_material() -> StandardMaterial3D:
 
 ## Leaf cards spread over an ellipsoid. Normals point outwards from its middle so the whole mass
 ## shades like one rounded shape; colours darken towards the inside and underside.
-static func _foliage(st: SurfaceTool, xf: Transform3D, cards: int, card: float, rng: RandomNumberGenerator) -> void:
+static func _foliage(st: SurfaceTool, xf: Transform3D, cards: int, card: float, rng: RandomNumberGenerator, tint := Color.WHITE) -> void:
 	for i in cards:
 		var dir := Vector3(rng.randf_range(-1.0, 1.0), rng.randf_range(-0.35, 1.0), rng.randf_range(-1.0, 1.0)).normalized()
 		var depth := rng.randf_range(0.62, 1.0)
@@ -407,8 +422,8 @@ static func _foliage(st: SurfaceTool, xf: Transform3D, cards: int, card: float, 
 		var side := face.cross(Vector3.UP if absf(face.y) < 0.9 else Vector3.RIGHT).normalized().rotated(face, rng.randf() * TAU)
 		var up := face.cross(side)
 		var h := card * rng.randf_range(0.75, 1.25) * 0.5
-		var light := clampf(0.5 + 0.65 * depth * depth + 0.4 * dir.y, 0.3, 1.5)
-		var col := Color(light, light, light * 0.95)
+		var light := clampf(0.62 + 0.6 * depth * depth + 0.4 * dir.y, 0.45, 1.6)
+		var col := Color(light, light, light * 0.95) * tint
 		var shade_n := (n * 0.75 + Vector3.UP * 0.25).normalized()
 		var corners := [[-1.0, -1.0, 0.0, 1.0], [1.0, -1.0, 1.0, 1.0], [1.0, 1.0, 1.0, 0.0], [-1.0, 1.0, 0.0, 0.0]]
 		for k: int in [0, 1, 2, 0, 2, 3]:
@@ -433,6 +448,7 @@ static func _commit_plant(leaves: SurfaceTool, core: SurfaceTool, wood: SurfaceT
 		bark.uv1_triplanar = true
 		bark.uv1_scale = Vector3(0.45, 0.45, 0.45)
 		bark.vertex_color_use_as_albedo = true
+		bark.vertex_color_is_srgb = true
 		bark.roughness = 0.95
 		wood.generate_normals()
 		wood.commit(mesh)
@@ -441,7 +457,8 @@ static func _commit_plant(leaves: SurfaceTool, core: SurfaceTool, wood: SurfaceT
 
 
 ## A dense coastal scrub bush about 1.2 m tall: two or three rounded masses of leaves.
-static func _bush_mesh() -> Mesh:
+## detail 1 is the close-up bush; 0 is a few big cards over a green mass for the distance.
+static func _bush_mesh(detail := 1.0) -> Mesh:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 77
 	var leaves := SurfaceTool.new()
@@ -449,42 +466,97 @@ static func _bush_mesh() -> Mesh:
 	var core := SurfaceTool.new()
 	core.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var dark := Color(0.05, 0.07, 0.03)
+	var top := dark if detail > 0.5 else Color(0.17, 0.23, 0.09)
 	for lobe: Array in [[Vector3(0, 0.5, 0), Vector3(1.0, 0.75, 0.95), 44], [Vector3(0.75, 0.38, 0.25), Vector3(0.7, 0.55, 0.7), 24], [Vector3(-0.5, 0.33, -0.55), Vector3(0.6, 0.48, 0.6), 18]]:
 		var xf := Transform3D(Basis.IDENTITY.scaled(lobe[1]), lobe[0])
-		_foliage(leaves, xf, lobe[2], 0.8, rng)
-		_blob(core, Transform3D(xf.basis.scaled(Vector3.ONE * 0.7), xf.origin), dark, dark, 0.25, 5)
+		if detail > 0.5:
+			_foliage(leaves, xf, lobe[2], 0.8, rng)
+		else:
+			_foliage(leaves, xf, int(lobe[2]) / 6, 1.25, rng)
+		_blob(core, Transform3D(xf.basis.scaled(Vector3.ONE * (0.7 if detail > 0.5 else 0.9)), xf.origin), top, dark, 0.25, 5)
 	return _commit_plant(leaves, core, null)
 
 
-## A wind-shaped coastal pine: leaning trunk, a few limbs, flat layered crowns of foliage.
-static func _tree_mesh() -> Mesh:
+# Tree species: trunk points, trunk radii, crown ellipsoids [centre, radii], leaf card size, leaf
+# tint, bark tint. Crowns are joined to the trunk by limbs.
+const SPECIES := [
+	{   # wind-shaped coastal cypress with flat layered crowns
+		"trunk": [Vector3(0, -0.4, 0), Vector3(0.1, 2.2, 0.05), Vector3(0.5, 4.4, 0.1), Vector3(1.1, 6.4, 0.2)], "r": [0.36, 0.12],
+		"crowns": [[Vector3(1.2, 4.9, 0.3), Vector3(3.0, 1.0, 2.6)], [Vector3(2.0, 6.1, -0.4), Vector3(2.5, 0.9, 2.2)],
+			[Vector3(-0.2, 5.6, 1.5), Vector3(2.1, 0.85, 1.9)], [Vector3(1.5, 7.2, 0.4), Vector3(1.9, 0.9, 1.7)], [Vector3(-0.9, 4.5, -1.3), Vector3(1.6, 0.7, 1.5)]],
+		"card": 1.4, "leaf": Color(0.80, 0.95, 0.85), "bark": Color(0.75, 0.68, 0.62)},
+	{   # old cypress, broad and leaning hard
+		"trunk": [Vector3(0, -0.4, 0), Vector3(0.5, 1.8, 0.1), Vector3(1.6, 3.4, 0.3), Vector3(3.0, 4.6, 0.4)], "r": [0.5, 0.16],
+		"crowns": [[Vector3(3.2, 5.0, 0.4), Vector3(3.6, 1.0, 3.0)], [Vector3(0.6, 4.4, -1.6), Vector3(2.4, 0.8, 2.0)],
+			[Vector3(1.4, 5.6, 1.6), Vector3(2.6, 0.8, 2.2)], [Vector3(4.6, 5.8, -0.6), Vector3(2.2, 0.8, 1.9)], [Vector3(2.6, 6.4, 0.2), Vector3(2.0, 0.8, 1.8)]],
+		"card": 1.4, "leaf": Color(0.72, 0.90, 0.80), "bark": Color(0.80, 0.74, 0.68)},
+	{   # pine: straight trunk, tiers that narrow towards the top
+		"trunk": [Vector3(0, -0.4, 0), Vector3(0.05, 3.5, 0.0), Vector3(0.0, 7.5, 0.05), Vector3(0.05, 11.0, 0.0)], "r": [0.30, 0.05],
+		"crowns": [[Vector3(0.1, 4.2, 0.0), Vector3(2.7, 0.8, 2.7)], [Vector3(-0.1, 5.7, 0.1), Vector3(2.3, 0.8, 2.3)], [Vector3(0.1, 7.2, -0.1), Vector3(1.8, 0.8, 1.8)],
+			[Vector3(0.0, 8.6, 0.0), Vector3(1.35, 0.8, 1.35)], [Vector3(0.0, 9.9, 0.0), Vector3(0.9, 0.8, 0.9)], [Vector3(0.05, 11.1, 0.0), Vector3(0.5, 0.8, 0.5)]],
+		"card": 1.1, "leaf": Color(0.72, 0.92, 0.80), "bark": Color(0.72, 0.58, 0.50)},
+	{   # coast oak: short trunk, wide round crown
+		"trunk": [Vector3(0, -0.4, 0), Vector3(0.1, 1.2, 0.0), Vector3(-0.1, 2.4, 0.1)], "r": [0.48, 0.30],
+		"crowns": [[Vector3(0.0, 4.6, 0.0), Vector3(2.9, 2.0, 2.9)], [Vector3(2.6, 3.9, 0.6), Vector3(2.2, 1.5, 2.1)], [Vector3(-2.4, 3.8, -0.8), Vector3(2.2, 1.5, 2.1)],
+			[Vector3(0.4, 3.9, 2.6), Vector3(2.1, 1.4, 2.0)], [Vector3(-0.6, 4.0, -2.7), Vector3(2.0, 1.4, 2.0)]],
+		"card": 1.25, "leaf": Color(0.95, 1.0, 0.75), "bark": Color(0.62, 0.60, 0.58)},
+	{   # tall gum tree: pale trunk, small clumps of leaves high up
+		"trunk": [Vector3(0, -0.4, 0), Vector3(0.15, 4.0, 0.1), Vector3(-0.1, 8.5, -0.1), Vector3(0.3, 12.5, 0.1)], "r": [0.34, 0.07],
+		"crowns": [[Vector3(1.6, 9.2, 0.3), Vector3(1.7, 1.5, 1.6)], [Vector3(-1.5, 10.4, -0.5), Vector3(1.6, 1.5, 1.5)], [Vector3(0.4, 12.6, 0.3), Vector3(1.6, 1.7, 1.6)],
+			[Vector3(-0.4, 8.0, 1.7), Vector3(1.4, 1.2, 1.3)], [Vector3(0.6, 11.0, -1.6), Vector3(1.4, 1.3, 1.4)]],
+		"card": 1.2, "leaf": Color(0.85, 0.98, 0.95), "bark": Color(1.25, 1.2, 1.1)},
+	{   # young pine
+		"trunk": [Vector3(0, -0.3, 0), Vector3(0.0, 2.0, 0.0), Vector3(0.05, 5.2, 0.0)], "r": [0.16, 0.04],
+		"crowns": [[Vector3(0.0, 1.9, 0.0), Vector3(1.5, 0.7, 1.5)], [Vector3(0.0, 3.0, 0.0), Vector3(1.15, 0.7, 1.15)], [Vector3(0.0, 4.1, 0.0), Vector3(0.8, 0.7, 0.8)],
+			[Vector3(0.0, 5.1, 0.0), Vector3(0.45, 0.7, 0.45)]],
+		"card": 0.9, "leaf": Color(0.66, 0.92, 0.78), "bark": Color(0.72, 0.58, 0.50)},
+]
+
+
+## One tree of the given species. `detail` 1 is the close-up version; lower values use fewer,
+## larger leaf cards for the distance.
+static func _species_mesh(spec: Dictionary, detail: float, seed_value: int) -> Mesh:
 	var rng := RandomNumberGenerator.new()
-	rng.seed = 91
+	rng.seed = seed_value
 	var leaves := SurfaceTool.new()
 	leaves.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var core := SurfaceTool.new()
 	core.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var wood := SurfaceTool.new()
 	wood.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var trunk: Array[Vector3] = [Vector3(0, -0.4, 0), Vector3(0.1, 2.2, 0.05), Vector3(0.5, 4.4, 0.1), Vector3(1.1, 6.4, 0.2)]
-	_limb(wood, trunk, 0.36, 0.12)
-	var crowns := [[Vector3(1.2, 4.9, 0.3), Vector3(3.0, 1.0, 2.6)], [Vector3(2.0, 6.1, -0.4), Vector3(2.5, 0.9, 2.2)],
-		[Vector3(-0.2, 5.6, 1.5), Vector3(2.1, 0.85, 1.9)], [Vector3(1.5, 7.2, 0.4), Vector3(1.9, 0.9, 1.7)], [Vector3(-0.9, 4.5, -1.3), Vector3(1.6, 0.7, 1.5)]]
-	var dark := Color(0.07, 0.10, 0.04)
-	for c: Array in crowns:
+	var trunk: Array = spec["trunk"]
+	var bark: Color = spec["bark"]
+	_limb(wood, trunk, spec["r"][0], spec["r"][1], bark)
+	var tint: Color = spec["leaf"]
+	var dark := Color(0.085, 0.125, 0.05) * tint
+	var card: float = float(spec["card"]) * lerpf(1.75, 1.0, detail)
+	for c: Array in spec["crowns"]:
 		var centre: Vector3 = c[0]
-		var xf := Transform3D(Basis.IDENTITY.scaled(c[1]), centre)
-		_foliage(leaves, xf, int(60.0 * (c[1] as Vector3).x / 2.4), 1.4, rng)
-		_blob(core, Transform3D(xf.basis.scaled(Vector3.ONE * 0.8), centre), dark, dark, 0.3, 40)
-		# A limb from the trunk up into each crown.
-		var from := trunk[2].lerp(trunk[1], clampf((5.4 - centre.y) * 0.5, 0.0, 1.0))
-		_limb(wood, [from, from.lerp(centre, 0.55) + Vector3(0, 0.25, 0), centre - Vector3(0, 0.2, 0)], 0.13, 0.05)
+		var radii: Vector3 = c[1]
+		var xf := Transform3D(Basis.IDENTITY.scaled(radii), centre)
+		var area := radii.x * radii.z + radii.y * (radii.x + radii.z)
+		_foliage(leaves, xf, maxi(int(11.0 * area * (1.0 if detail > 0.6 else 0.42) / (card * card)), 5), card, rng, tint)
+		# From far away the solid inner mass carries the shape, so it is fuller and lit on top.
+		var lit := dark if detail > 0.6 else Color(0.17, 0.24, 0.10) * tint
+		_blob(core, Transform3D(xf.basis.scaled(Vector3.ONE * (0.8 if detail > 0.6 else 0.94)), centre), lit, dark, 0.3, 40)
+		if detail > 0.6:
+			# A limb from the nearest part of the trunk into the crown.
+			var from: Vector3 = trunk[trunk.size() - 1]
+			for k in range(1, trunk.size()):
+				if (trunk[k] as Vector3).y > centre.y - 1.6:
+					from = (trunk[k - 1] as Vector3).lerp(trunk[k], 0.5)
+					break
+			_limb(wood, [from, from.lerp(centre, 0.55) + Vector3(0, 0.25, 0), centre - Vector3(0, 0.15, 0)], 0.13, 0.05, bark)
 	return _commit_plant(leaves, core, wood)
+
+
+static func _tree_mesh() -> Mesh:
+	return _species_mesh(SPECIES[0], 1.0, 91)
 
 
 ## A tapering tube through the given points. Each point gets one ring that both neighbouring
 ## sections share, so there are no cracks at the joints.
-static func _limb(st: SurfaceTool, pts: Array, r0: float, r1: float) -> void:
+static func _limb(st: SurfaceTool, pts: Array, r0: float, r1: float, tint := Color.WHITE) -> void:
 	var sides := 7
 	var rings: Array = []
 	for r in pts.size():
@@ -506,7 +578,7 @@ static func _limb(st: SurfaceTool, pts: Array, r0: float, r1: float) -> void:
 		for s in sides:
 			var s1 := (s + 1) % sides
 			for q: Vector3 in [lo[s], lo[s1], hi[s1], lo[s], hi[s1], hi[s]]:
-				st.set_color(Color.WHITE)
+				st.set_color(tint)
 				st.add_vertex(q)
 
 

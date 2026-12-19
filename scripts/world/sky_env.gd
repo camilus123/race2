@@ -79,7 +79,7 @@ func _init(fog_density := 0.0006, shadow_distance := 300.0) -> void:
 	environment.fog_enabled = true
 	environment.fog_density = fog_density
 	environment.fog_sky_affect = 0.0
-	environment.fog_aerial_perspective = 0.35
+	environment.fog_aerial_perspective = 0.75
 	var we := WorldEnvironment.new()
 	we.environment = environment
 	add_child(we)
@@ -135,7 +135,7 @@ func _apply() -> void:
 	sky_material.set_shader_parameter("cloud_dark", _ramp(CLOUD_DARK, e))
 	sky_material.set_shader_parameter("cloud_offset", _cloud_offset)
 	sky_material.set_shader_parameter("stars", night)
-	environment.fog_light_color = horizon.lerp(zenith, 0.25)
+	environment.fog_light_color = horizon.lerp(zenith, 0.15)
 	environment.fog_density = base_fog * lerpf(1.0, 1.6, smoothstep(12.0, 0.0, e))
 	environment.ambient_light_energy = lerpf(1.0, 5.0, night)
 	environment.background_energy_multiplier = 1.0
