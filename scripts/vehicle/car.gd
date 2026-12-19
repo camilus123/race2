@@ -135,6 +135,7 @@ func _physics_process(dt: float) -> void:
 	if speed > 0.1:
 		apply_central_force(-v.normalized() * 0.5 * AIR_DENSITY * def.drag_cda * speed * speed)
 	apply_central_force(-up * 0.5 * AIR_DENSITY * def.downforce_cla * forward_speed * forward_speed)
+	visual.set_grounded(grounded_wheels > 0)
 	if grounded_wheels >= 2 and def.yaw_damping > 0.0:
 		apply_torque(-up * angular_velocity.dot(up) * def.yaw_damping)
 	# Arcade safety net: never let a knock turn into a wild tumble.

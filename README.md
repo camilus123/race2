@@ -51,6 +51,12 @@ The automatic driver runs a whole time trial and checks the countdown, clock, sp
 .\.tools\godot\Godot_v4.7.1-stable_win64_console.exe --headless --path . --fixed-fps 120 -- --drive-test
 ```
 
+Crashes into a parked car and an oncoming car are checked for sane results (both cars pushed, speed lost, nothing thrown into the air):
+
+```powershell
+.\.tools\godot\Godot_v4.7.1-stable_win64_console.exe --headless --path . --fixed-fps 120 -- --crash-test
+```
+
 ## Building tracks
 
 See [docs/TRACK_PIPELINE.md](docs/TRACK_PIPELINE.md).

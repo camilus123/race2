@@ -31,11 +31,16 @@ void fragment() {
 	// same crack never lines up down the road.
 	vec2 uv2 = mat2(vec2(0.819, 0.574), vec2(-0.574, 0.819)) * m / 4.3 + vec2(0.63, 0.21);
 	float pick = smoothstep(0.42, 0.58, fbm(m * vec2(0.23, 0.11) + 3.1));
-	vec3 asphalt = mix(texture(asphalt_d, uv).rgb, texture(asphalt_d, uv2).rgb, pick) * (0.7 + 0.6 * texture(asphalt_d, uv_big).g);
+	vec3 asphalt_raw = mix(texture(asphalt_d, uv).rgb, texture(asphalt_d, uv2).rgb, pick);
+	// Cracks and pits take less light than the stones around them.
+	float cavity = smoothstep(0.06, 0.30, dot(asphalt_raw, vec3(0.333)));
+	vec3 asphalt = asphalt_raw * (0.7 + 0.6 * texture(asphalt_d, uv_big).g);
 	asphalt *= 0.62 + 0.3 * noise(m * vec2(0.9, 0.05));
 	float lane = abs(abs(across - road_width * 0.5) - road_width * 0.25);
 	float tracks = 1.0 - smoothstep(0.25, 0.75, abs(lane - 0.75));
 	asphalt *= 1.0 - 0.14 * tracks;
+	// Dirt gathers along the edges of the asphalt.
+	asphalt *= 1.0 - 0.2 * (1.0 - smoothstep(0.0, 0.8, min(across, road_width - across) + (noise(m * vec2(1.3, 0.3)) - 0.5) * 0.5));
 	float rough = mix(texture(asphalt_r, uv).g, texture(asphalt_r, uv2).g, pick);
 
 	// A narrow strip of gravel and dirt beside the lanes, then the grass of the terrain next to it.
@@ -145,5 +150,7 @@ void fragment() {
 	NORMAL = normalize(mix(NORMAL, (VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz, fold));
 	ROUGHNESS = mix(mix(0.95, 0.92, verge), mix(mix(0.6, 0.9, rough), 0.45, metal), on_road);
 	METALLIC = metal * on_road * 0.8;
+	AO = mix(1.0, mix(0.42, 1.0, cavity), on_road);
+	AO_LIGHT_AFFECT = 0.7;
 	SPECULAR = mix(mix(0.35, 0.3, verge), 0.35, on_road);
 }

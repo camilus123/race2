@@ -136,8 +136,9 @@ static func build_houses(track: TrackData, scatter: Scatter) -> Node3D:
 	var roofs: Array[StandardMaterial3D] = []
 	for c: Color in [Color(0.20, 0.17, 0.16), Color(0.42, 0.18, 0.12), Color(0.30, 0.31, 0.33), Color(0.24, 0.28, 0.22)]:
 		var rm := StandardMaterial3D.new()
-		rm.albedo_color = c
-		rm.roughness = 0.8
+		rm.albedo_color = c * 1.5
+		rm.roughness = 0.85
+		_pattern(rm, "shingles", Vector3.ONE * 0.6, true)
 		roofs.append(rm)
 	var sea := float(track.info.get("sea_level", 0.0))
 	var d := 500.0
@@ -173,6 +174,11 @@ static func build_houses(track: TrackData, scatter: Scatter) -> Node3D:
 			var wall_mat := StandardMaterial3D.new()
 			wall_mat.albedo_color = walls[rng.randi() % walls.size()]
 			wall_mat.roughness = 0.9
+			wall_mat.vertex_color_use_as_albedo = true   # shading under the eaves and at the ground
+			if house_spots.size() % 5 < 3:
+				_pattern(wall_mat, "siding", Vector3.ONE * 0.8, true)
+			else:
+				_pattern(wall_mat, "stucco", Vector3.ONE * 0.45, true)
 			var house_xf := Transform3D(Basis.looking_at(right, Vector3.UP), Vector3(centre.x, hi, centre.z))
 			root.add_child(_house(house_xf, size, wall_mat, roofs[rng.randi() % roofs.size()], rng))
 			house_spots.append([house_xf, size])
@@ -194,13 +200,21 @@ static func _house(xf: Transform3D, size: Vector3, wall_mat: Material, roof_mat:
 	trim.albedo_color = Color(0.9, 0.89, 0.85)
 	trim.roughness = 0.7
 	var glass := StandardMaterial3D.new()
-	glass.albedo_color = Color(0.05, 0.07, 0.09)
-	glass.roughness = 0.08
-	glass.metallic = 0.4
+	glass.albedo_color = Color(1, 1, 1)
+	glass.roughness = 0.1
+	glass.metallic = 0.25
+	_pattern(glass, "window", Vector3(1.0 / 1.3, 1.0 / 1.1, 1.0), false)
+	glass.uv1_offset = Vector3(0.5, 0.5, 0.5)
 	var door := StandardMaterial3D.new()
 	var doors: Array[Color] = [Color(0.35, 0.12, 0.10), Color(0.12, 0.22, 0.32), Color(0.16, 0.28, 0.18), Color(0.30, 0.22, 0.14)]
 	door.albedo_color = doors[(rng.randi() if rng != null else 0) % doors.size()]
 	door.roughness = 0.5
+	_pattern(door, "door", Vector3(1.0 / 0.95, 1.0 / 2.05, 1.0), false)
+	door.uv1_offset = Vector3(0.5, 0.5, 0.5)
+	var garage := StandardMaterial3D.new()
+	garage.albedo_color = Color(0.86, 0.85, 0.82)
+	garage.roughness = 0.6
+	_pattern(garage, "garage", Vector3.ONE * 1.6, true)
 	var floor_y := 0.35
 	_volume(body, Vector3.ZERO, size, floor_y, wall_mat, roof_mat, base)
 	if rng != null and rng.randf() < 0.55:
@@ -208,7 +222,7 @@ static func _house(xf: Transform3D, size: Vector3, wall_mat: Material, roof_mat:
 		var wing := Vector3(size.x * rng.randf_range(0.4, 0.55), size.y * 0.85, size.z * 0.7)
 		var sx := -1.0 if rng.randf() < 0.5 else 1.0
 		_volume(body, Vector3(sx * (size.x + wing.x) * 0.5, 0, -size.z * 0.15), wing, floor_y, wall_mat, roof_mat, base)
-		_part(body, Vector3(wing.x * 0.7, wing.y * 0.72, 0.08), Vector3(sx * (size.x + wing.x) * 0.5, floor_y + wing.y * 0.36, -size.z * 0.15 + wing.z * 0.5 + 0.03), trim)
+		_part(body, Vector3(wing.x * 0.7, wing.y * 0.72, 0.08), Vector3(sx * (size.x + wing.x) * 0.5, floor_y + wing.y * 0.36, -size.z * 0.15 + wing.z * 0.5 + 0.03), garage)
 	# Front: door in the middle, windows either side. Back and ends: windows.
 	var front := size.z * 0.5
 	_part(body, Vector3(1.15, 2.2, 0.1), Vector3(0, floor_y + 1.1, front + 0.02), trim)
@@ -235,7 +249,7 @@ static func _house(xf: Transform3D, size: Vector3, wall_mat: Material, roof_mat:
 ## One rectangular block of a house with its base and roof.
 static func _volume(body: Node3D, at: Vector3, size: Vector3, floor_y: float, wall_mat: Material, roof_mat: Material, base: Material) -> void:
 	_part(body, Vector3(size.x + 0.2, 3.0 + floor_y, size.z + 0.2), at + Vector3(0, floor_y - (3.0 + floor_y) * 0.5, 0), base)
-	_part(body, size, at + Vector3(0, floor_y + size.y * 0.5, 0), wall_mat)
+	_walls(body, size, at + Vector3(0, floor_y, 0), wall_mat)
 	var rise := size.z * 0.3
 	var gable := PrismMesh.new()
 	gable.size = Vector3(size.z, rise, size.x)
@@ -279,3 +293,134 @@ static func _part(parent: Node3D, size: Vector3, at: Vector3, mat: Material) -> 
 	mi.material_override = mat
 	mi.position = at
 	parent.add_child(mi)
+
+## The four walls of a block, darker just under the eaves and along the ground line.
+static func _walls(parent: Node3D, size: Vector3, at: Vector3, mat: Material) -> void:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var hx := size.x * 0.5
+	var hz := size.z * 0.5
+	var corners := [Vector3(-hx, 0, hz), Vector3(hx, 0, hz), Vector3(hx, 0, -hz), Vector3(-hx, 0, -hz)]
+	var rows := [[0.0, 0.62], [0.3, 0.95], [size.y - 0.9, 1.0], [size.y - 0.25, 0.8], [size.y, 0.5]]
+	for k in 4:
+		var a: Vector3 = corners[k]
+		var b: Vector3 = corners[(k + 1) % 4]
+		var n := (b - a).cross(Vector3.UP).normalized()
+		for r in rows.size() - 1:
+			var y0: float = rows[r][0]
+			var y1: float = rows[r + 1][0]
+			var c0 := Color(rows[r][1], rows[r][1], rows[r][1])
+			var c1 := Color(rows[r + 1][1], rows[r + 1][1], rows[r + 1][1])
+			for v: Array in [[a, y0, c0], [a, y1, c1], [b, y1, c1], [a, y0, c0], [b, y1, c1], [b, y0, c0]]:
+				st.set_normal(n)
+				st.set_color(v[2])
+				st.add_vertex(v[0] + Vector3.UP * v[1])
+	var mi := MeshInstance3D.new()
+	mi.mesh = st.commit()
+	mi.material_override = mat
+	mi.position = at
+	parent.add_child(mi)
+
+
+static var _patterns: Dictionary = {}
+
+
+## Lays a generated pattern over a material. `relief` also gives it a matching bump.
+static func _pattern(m: StandardMaterial3D, kind: String, scale: Vector3, relief: bool) -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	if not _patterns.has(kind):
+		_patterns[kind] = _draw_pattern(kind)
+	var pair: Array = _patterns[kind]
+	m.albedo_texture = pair[0]
+	m.uv1_triplanar = true
+	m.uv1_scale = scale
+	if relief:
+		m.normal_enabled = true
+		m.normal_texture = pair[1]
+		m.normal_scale = 1.0
+
+
+## Returns [colour texture, bump texture] for one kind of surface, drawn in code.
+static func _draw_pattern(kind: String) -> Array:
+	var n := 256
+	var img := Image.create(n, n, false, Image.FORMAT_RGB8)
+	var height := Image.create(n, n, false, Image.FORMAT_RGB8)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(kind)
+	var noise := FastNoiseLite.new()
+	noise.seed = 5
+	noise.frequency = 0.09
+	var tone := PackedFloat32Array()
+	for k in 1024:
+		tone.append(rng.randf())
+	for y in n:
+		for x in n:
+			var c := Color.WHITE
+			var h := 0.5
+			var grain := noise.get_noise_2d(x, y) * 0.5 + 0.5
+			match kind:
+				"siding":     # horizontal boards that overlap, each a slightly different shade
+					var board := y / 32
+					var in_board := (y % 32) / 32.0
+					var shade := 0.86 + 0.14 * tone[board]
+					shade *= 0.9 + 0.1 * (noise.get_noise_2d(x * 0.15, y * 3.0) * 0.5 + 0.5)
+					if in_board < 0.1:
+						shade *= 0.45     # the shadow under the board above
+					if (x + board * 97) % 256 < 2:
+						shade *= 0.7      # butt joint
+					c = Color(shade, shade, shade)
+					h = 1.0 - in_board * 0.8 if in_board >= 0.1 else 0.0
+				"stucco":
+					var s := 0.84 + 0.16 * grain
+					s *= 0.95 + 0.05 * tone[(x * 7 + y * 13) % 1024]
+					c = Color(s, s, s)
+					h = grain * 0.6 + 0.4 * tone[(x * 7 + y * 13) % 1024]
+				"shingles":   # staggered rows, each shingle its own shade
+					var row := y / 32
+					var col := (x + (row % 2) * 16) / 32
+					var in_row := (y % 32) / 32.0
+					var in_col := ((x + (row % 2) * 16) % 32) / 32.0
+					var s2 := 0.55 + 0.4 * tone[(row * 31 + col * 7) % 1024]
+					s2 *= 0.88 + 0.12 * grain
+					if in_row < 0.12 or in_col < 0.06:
+						s2 *= 0.4
+					c = Color(s2, s2, s2)
+					h = (0.25 + in_row * 0.75) if (in_row >= 0.12 and in_col >= 0.06) else 0.0
+				"garage":     # sectional door: wide panels with a groove between them
+					var in_panel := (y % 64) / 64.0
+					var s3 := 0.96 if in_panel > 0.08 else 0.45
+					if in_panel > 0.2 and in_panel < 0.85 and (x % 128) > 10 and (x % 128) < 118:
+						s3 *= 0.93    # the pressed centre of each panel
+					c = Color(s3, s3, s3)
+					h = 1.0 if in_panel > 0.08 else 0.0
+				"door":       # six recessed panels and a handle
+					var u := x / float(n)
+					var v := y / float(n)
+					var s4 := 1.0
+					for px: float in [0.3, 0.7]:
+						for py: float in [0.2, 0.5, 0.8]:
+							var dx := absf(u - px)
+							var dy := absf(v - py)
+							if dx < 0.14 and dy < 0.115:
+								s4 = 0.72 if (dx > 0.115 or dy > 0.09) else 0.88
+					c = Color(s4, s4, s4)
+					if Vector2(u - 0.9, (v - 0.52) * 2.0).length() < 0.035:
+						c = Color(2.2, 1.9, 1.2)
+				"window":     # dark room behind, curtains at the sides, a blind at the top, sky on the glass
+					var u2 := x / float(n)
+					var v2 := y / float(n)
+					var room := Color(0.05, 0.06, 0.075).lerp(Color(0.16, 0.22, 0.3), clampf(1.0 - v2 * 1.6 + (u2 - 0.5) * 0.5, 0.0, 1.0))
+					c = room
+					var fold := 0.75 + 0.25 * sin(u2 * 110.0)
+					var drape := 0.17 + 0.05 * sin(v2 * 9.0)
+					if u2 < drape or u2 > 1.0 - drape:
+						c = Color(0.62, 0.6, 0.55) * fold * 0.8
+					if v2 < 0.16 or v2 > 0.84:
+						c = c.lerp(Color(0.6, 0.6, 0.56) * (0.8 + 0.2 * sin(v2 * 160.0)), 0.75 if v2 < 0.16 else 0.0)
+			img.set_pixel(x, y, Color(minf(c.r, 1.0), minf(c.g, 1.0), minf(c.b, 1.0)))
+			height.set_pixel(x, y, Color(h, h, h))
+	img.generate_mipmaps()
+	height.bump_map_to_normal_map(6.0)
+	height.generate_mipmaps()
+	return [ImageTexture.create_from_image(img), ImageTexture.create_from_image(height)]

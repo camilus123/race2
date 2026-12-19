@@ -96,17 +96,21 @@ func _build_boats(rng: RandomNumberGenerator) -> void:
 	var sail := _mat(Color(0.96, 0.95, 0.90), 0.8)
 	sail.cull_mode = BaseMaterial3D.CULL_DISABLED
 	var wood := _mat(Color(0.35, 0.24, 0.15), 0.8)
-	var step := int(1500.0 / track.spacing)
+	var step := int(420.0 / track.spacing)
 	var i := step / 2
+	var count := 0
 	while i < track.points.size() - 10:
-		var at := _offshore(i, rng.randf_range(380.0, 1100.0))
+		var at := _offshore(i, rng.randf_range(120.0, 620.0) if count % 3 != 2 else rng.randf_range(600.0, 1100.0))
 		i += step
 		if at == Vector3.INF:
 			continue
+		count += 1
+		if count % 9 == 4:
+			_ship(at, track.points[mini(i, track.points.size() - 1)], rng)
 		var boat := Node3D.new()
 		var sailing := rng.randf() < 0.55
 		var hull_mat: StandardMaterial3D = [hull_white, hull_blue, hull_red][rng.randi() % 3]
-		var length := rng.randf_range(7.0, 11.0) if sailing else rng.randf_range(9.0, 16.0)
+		var length := rng.randf_range(9.0, 15.0) if sailing else rng.randf_range(11.0, 22.0)
 		boat.add_child(_hull(length, length * 0.3, hull_mat))
 		if sailing:
 			boat.add_child(_box(Vector3(0.12, length * 1.15, 0.12), Vector3(0, length * 0.6, -length * 0.08), wood))
@@ -121,6 +125,30 @@ func _build_boats(rng: RandomNumberGenerator) -> void:
 		boat.rotation.y = yaw
 		add_child(boat)
 		_boats.append([boat, yaw, rng.randf_range(0.8, 2.6), rng.randf() * TAU])
+
+
+## A freighter further out, heading along the coast: dark hull, white bridge aft, rows of boxes.
+func _ship(inshore: Vector3, road_point: Vector3, rng: RandomNumberGenerator) -> void:
+	var out := Vector3(inshore.x - road_point.x, 0, inshore.z - road_point.z).normalized()
+	var ship := Node3D.new()
+	var length := rng.randf_range(110.0, 170.0)
+	var hull: StandardMaterial3D = [_mat(Color(0.07, 0.09, 0.13), 0.6), _mat(Color(0.35, 0.07, 0.05), 0.6), _mat(Color(0.05, 0.16, 0.2), 0.6)][rng.randi() % 3]
+	var h := _hull(length, length * 0.15, hull)
+	h.scale.y = 9.0
+	ship.add_child(h)
+	ship.add_child(_box(Vector3(length * 0.11, 14.0, length * 0.09), Vector3(0, 15.0, length * 0.38), _mat(Color(0.9, 0.9, 0.87), 0.6)))
+	ship.add_child(_box(Vector3(3.0, 7.0, 4.0), Vector3(0, 24.0, length * 0.40), hull))
+	var boxes := [_mat(Color(0.5, 0.2, 0.12), 0.8), _mat(Color(0.15, 0.3, 0.45), 0.8), _mat(Color(0.55, 0.5, 0.4), 0.8), _mat(Color(0.2, 0.35, 0.25), 0.8)]
+	for k in 7:
+		var tall := rng.randf_range(3.0, 8.5)
+		ship.add_child(_box(Vector3(length * 0.12, tall, length * 0.085), Vector3(0, 8.2 + tall * 0.5, -length * 0.36 + k * length * 0.098), boxes[rng.randi() % boxes.size()]))
+	for child in ship.get_children():
+		(child as GeometryInstance3D).visibility_range_end = 12000.0
+	ship.position = inshore + out * rng.randf_range(1500.0, 3200.0)
+	var yaw := atan2(-out.z, out.x) + (PI if rng.randf() < 0.5 else 0.0)
+	ship.rotation.y = yaw
+	add_child(ship)
+	_boats.append([ship, yaw, rng.randf_range(5.0, 8.0), -1000.0])
 
 
 static func _mat(color: Color, rough: float) -> StandardMaterial3D:
@@ -258,6 +286,9 @@ func _process(dt: float) -> void:
 		var boat: Node3D = b[0]
 		var forward := -Basis(Vector3.UP, b[1]).z
 		boat.position += forward * (float(b[2]) * dt)
+		if float(b[3]) < -100.0:
+			boat.position.y = sea_y    # a ship is too heavy to bob
+			continue
 		boat.position.y = sea_y + sin(_clock * 0.9 + float(b[3])) * 0.18
 		boat.rotation = Vector3(sin(_clock * 0.7 + float(b[3])) * 0.035, b[1], sin(_clock * 0.9 + float(b[3]) * 1.7) * 0.06)
 	var cam := get_viewport().get_camera_3d()

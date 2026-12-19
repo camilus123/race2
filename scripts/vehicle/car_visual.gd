@@ -20,9 +20,13 @@ var _hw := 0.86
 var _hl := 2.23
 var _warp_on := false
 static var _wheel_cache: Dictionary = {}
+static var _tex_cache: Dictionary = {}
+var _section_shade := PackedFloat32Array()
+var contact_shadow: MeshInstance3D
 
 
-func build(def: CarDefinition) -> void:
+## xtras adds the things only a solid car has: number plates and the dark patch on the road under it.
+func build(def: CarDefinition, extras := true) -> void:
 	paint_material.albedo_color = def.paint
 	paint_material.metallic = 0.15
 	paint_material.roughness = 0.32
@@ -30,6 +34,7 @@ func build(def: CarDefinition) -> void:
 	paint_material.clearcoat = 0.5
 	paint_material.clearcoat_roughness = 0.08
 	paint_material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	paint_material.vertex_color_use_as_albedo = true   # grime and shading baked into the shell
 	_mats["paint"] = paint_material
 	_mats["body"] = paint_material
 	var glass := _mat(Color(0.035, 0.055, 0.06, 0.8), 0.04, 0.0)
@@ -37,24 +42,27 @@ func build(def: CarDefinition) -> void:
 	glass.metallic_specular = 0.9
 	_mats["glass"] = glass
 	_mats["cabin"] = _mat(Color(0.045, 0.045, 0.05), 0.95, 0.0)
-	_mats["seat"] = _mat(Color(0.12, 0.12, 0.135), 0.95, 0.0)
+	_mats["seat"] = _lens(_mat(Color(0.16, 0.16, 0.18), 0.95, 0.0), "cloth", 9.0)
 	_mats["mirror"] = _mat(Color(0.55, 0.6, 0.65), 0.05, 1.0)
-	_mats["fog"] = _mat(Color(0.95, 0.85, 0.45), 0.12, 0.3)
-	_mats["clear"] = _mat(Color(0.82, 0.82, 0.8), 0.2, 0.2)
-	_mats["reflector"] = _mat(Color(0.30, 0.02, 0.02), 0.2, 0.0)
+	_mats["fog"] = _lens(_mat(Color(0.95, 0.85, 0.45), 0.12, 0.3), "ribs", 11.0)
+	_mats["clear"] = _lens(_mat(Color(0.82, 0.82, 0.8), 0.2, 0.2), "grid", 14.0)
+	_mats["reflector"] = _lens(_mat(Color(0.30, 0.02, 0.02), 0.2, 0.0), "grid", 22.0)
 	_mats["plate_f"] = _mat(Color(0.88, 0.88, 0.86), 0.4, 0.0)
 	_mats["plate_r"] = _mat(Color(0.88, 0.72, 0.12), 0.4, 0.0)
 	_mats["trim"] = _mat(Color(0.035, 0.035, 0.04), 0.65, 0.0)
 	_mats["chrome"] = _mat(Color(0.8, 0.8, 0.82), 0.25, 1.0)
-	_lamp = _mat(Color(0.9, 0.9, 0.86), 0.1, 0.3)
+	_mats["grille"] = _lens(_mat(Color(0.5, 0.5, 0.52), 0.6, 0.3), "mesh", 26.0)
+	_lamp = _lens(_mat(Color(0.9, 0.9, 0.86), 0.1, 0.3), "ribs", 11.0)
 	_lamp.emission_enabled = true
 	_lamp.emission = Color(1.0, 0.95, 0.82)
+	_lamp.emission_texture = _texture("ribs")
 	_mats["lamp"] = _lamp
-	_tail = _mat(Color(0.45, 0.02, 0.02), 0.25, 0.0)
+	_tail = _lens(_mat(Color(0.36, 0.012, 0.012), 0.3, 0.0), "grid", 14.0)
 	_tail.emission_enabled = true
 	_tail.emission = Color(1.0, 0.04, 0.02)
+	_tail.emission_texture = _texture("grid")
 	_mats["tail"] = _tail
-	_mats["amber"] = _mat(Color(0.9, 0.45, 0.05), 0.25, 0.0)
+	_mats["amber"] = _lens(_mat(Color(0.9, 0.45, 0.05), 0.25, 0.0), "grid", 14.0)
 
 	var custom: String = Data.resolve("cars/%s/body.glb" % def.id)
 	if FileAccess.file_exists(custom) and DisplayServer.get_name() != "headless":
@@ -66,6 +74,8 @@ func build(def: CarDefinition) -> void:
 		_build_body(def)
 	_build_wheels(def)
 	_build_beams(def)
+	if extras and DisplayServer.get_name() != "headless":
+		_build_extras(def)
 	set_lights(false)
 	set_braking(false)
 
@@ -154,6 +164,7 @@ func _build_body(def: CarDefinition) -> void:
 	var st := _tool("body")
 	var group := 0
 	var prev := PackedVector3Array()
+	var prev_cols := PackedFloat32Array()
 	for ring: Array in rings:
 		var rz_ring: float = ring[0]
 		var yb := 0.20
@@ -166,11 +177,13 @@ func _build_body(def: CarDefinition) -> void:
 			if dz < r:
 				yb = maxf(yb, axle + sqrt(r * r - dz * dz))
 		var pts := _section(rz_ring, minf(yb, ring[1]), ring[1], ring[2])
+		var cols := _section_shade.duplicate()
 		if not prev.is_empty():
 			st.set_smooth_group(group)
 			for k in pts.size() - 1:
-				_loft_tri(st, prev[k], prev[k + 1], pts[k + 1])
-				_loft_tri(st, prev[k], pts[k + 1], pts[k])
+				_loft_tri(st, prev[k], prev[k + 1], pts[k + 1], prev_cols[k], prev_cols[k + 1], cols[k + 1])
+				_loft_tri(st, prev[k], pts[k + 1], pts[k], prev_cols[k], cols[k + 1], cols[k])
+		prev_cols = cols
 		if ring[3]:
 			group += 1
 		prev = pts
@@ -244,8 +257,8 @@ func _build_body(def: CarDefinition) -> void:
 	_boxm(Vector3(0.52, 0.022, 0.02), Vector3(0, 0.655, front + 0.036), "trim")
 	_boxm(Vector3(0.52, 0.022, 0.02), Vector3(0, 0.615, front + 0.036), "trim")
 	_boxm(Vector3(w - 0.02, 0.03, 0.02), Vector3(0, 0.455, front - 0.003), "trim")
-	_boxm(Vector3(0.62, 0.075, 0.02), Vector3(0, 0.31, front - 0.003), "trim")
-	_boxm(Vector3(0.62, 0.03, 0.02), Vector3(0, 0.225, front - 0.003), "trim")
+	_boxm(Vector3(0.62, 0.075, 0.02), Vector3(0, 0.31, front - 0.003), "grille")
+	_boxm(Vector3(0.62, 0.03, 0.02), Vector3(0, 0.225, front - 0.003), "grille")
 	_boxm(Vector3(0.50, 0.11, 0.012), Vector3(0, 0.41, front - 0.01), "plate_f")
 	_boxm(Vector3(0.58, 0.15, 0.02), Vector3(0, 0.69, hl + 0.004), "reflector")
 	_boxm(Vector3(w - 0.02, 0.03, 0.02), Vector3(0, 0.47, hl + 0.038), "trim")
@@ -287,11 +300,20 @@ func _section(z: float, yb: float, yt: float, crown: float) -> PackedVector3Arra
 	for u: float in [1.0, 0.95, 0.84, 0.62, 0.35, 0.0]:
 		half.append(Vector2(hx * u, yt + crown * (1.0 - u * u)))
 	var pts := PackedVector3Array()
+	_section_shade.clear()
 	for p in half:
 		pts.append(_warp(Vector3(-p.x, p.y, z)))
+		_section_shade.append(_shade(p.y, yb))
 	for k in range(half.size() - 2, -1, -1):
 		pts.append(_warp(Vector3(half[k].x, half[k].y, z)))
+		_section_shade.append(_shade(half[k].y, yb))
 	return pts
+
+
+## How dark the paint is at a height: shaded just above the lower edge and inside the arches, and
+## dusty low down.
+static func _shade(y: float, yb: float) -> float:
+	return (1.0 - 0.5 * (1.0 - smoothstep(0.0, 0.14, y - yb))) * lerpf(0.84, 1.0, smoothstep(0.22, 0.6, y))
 
 
 ## Narrows the nose and tail in plan and rounds their corners.
@@ -308,11 +330,14 @@ func _warp(v: Vector3) -> Vector3:
 	return v
 
 
-func _loft_tri(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3) -> void:
+func _loft_tri(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, ca: float, cb: float, cc: float) -> void:
 	if (b - a).cross(c - a).length_squared() < 1e-12:
 		return
+	st.set_color(Color(ca, ca, ca))
 	st.add_vertex(a)
+	st.set_color(Color(cb, cb, cb))
 	st.add_vertex(b)
+	st.set_color(Color(cc, cc, cc))
 	st.add_vertex(c)
 
 
@@ -374,7 +399,9 @@ static func _wheel_mesh(def: CarDefinition, outer: float) -> ArrayMesh:
 		var a := TAU * k / 12.0
 		var xf := Transform3D(Basis(Vector3.RIGHT, a + 0.55 * outer), Vector3(outer * (hwid + 0.004), 0, 0) + Vector3(0, cos(a), sin(a)) * rr * 0.40)
 		(parts["dark"] as SurfaceTool).append_from(box, 0, xf)
-	var mats := {"tyre": _mat(Color(0.03, 0.03, 0.035), 0.9, 0.0), "rim": _mat(Color(0.74, 0.75, 0.77), 0.3, 0.9), "dark": _mat(Color(0.04, 0.04, 0.045), 0.7, 0.3)}
+	var tyre_mat := _mat(Color(0.075, 0.075, 0.08), 0.9, 0.0)
+	tyre_mat.albedo_texture = _texture("tyre")
+	var mats := {"tyre": tyre_mat, "rim": _mat(Color(0.74, 0.75, 0.77), 0.3, 0.9), "dark": _mat(Color(0.04, 0.04, 0.045), 0.7, 0.3)}
 	var mesh := ArrayMesh.new()
 	for key: String in parts:
 		(parts[key] as SurfaceTool).commit(mesh)
@@ -488,3 +515,114 @@ func _commit() -> void:
 	mi.mesh = mesh
 	add_child(mi)
 	_tools.clear()
+
+
+# ---------------------------------------------------------------- textures, plates, contact shadow
+## Lays a small generated pattern over a material without needing texture coordinates.
+static func _lens(m: StandardMaterial3D, kind: String, per_metre: float) -> StandardMaterial3D:
+	m.albedo_texture = _texture(kind)
+	m.uv1_triplanar = true
+	m.uv1_scale = Vector3.ONE * per_metre
+	return m
+
+
+## Patterns drawn in code and shared by every car: lamp lenses, grille mesh, seat cloth, tyres and
+## the soft dark patch under a car.
+static func _texture(kind: String) -> ImageTexture:
+	if _tex_cache.has(kind):
+		return _tex_cache[kind]
+	var n := 256 if kind == "tyre" else 64
+	var img := Image.create(n, n, false, Image.FORMAT_RGBA8)
+	for y in n:
+		for x in n:
+			var v := 1.0
+			var a := 1.0
+			match kind:
+				"ribs":     # vertical flutes of a headlamp lens, with a faint cross line
+					v = 0.72 + 0.28 * absf(sin(PI * x * 8.0 / n))
+					if y % 32 == 0:
+						v *= 0.8
+				"grid":     # the small squares of a tail-lamp lens
+					v = 1.0 if (x % 16 > 1 and y % 16 > 1) else 0.55
+					v *= 0.85 + 0.15 * sin(PI * (x % 16) / 16.0) * sin(PI * (y % 16) / 16.0)
+				"mesh":     # diagonal grille mesh, mostly dark holes
+					var d1 := absf(fposmod(float(x + y), 16.0) - 8.0)
+					var d2 := absf(fposmod(float(x - y), 16.0) - 8.0)
+					v = 0.9 if minf(d1, d2) < 1.3 else 0.07
+				"cloth":    # woven seat fabric with a stripe
+					v = 0.8 + 0.2 * (float((x / 2 + y / 2) % 2))
+					if x % 32 < 5:
+						v *= 1.5
+				"blob":     # soft rounded rectangle, darkest in the middle
+					var px := absf((x + 0.5) / n * 2.0 - 1.0)
+					var py := absf((y + 0.5) / n * 2.0 - 1.0)
+					var edge := pow(pow(px, 4.0) + pow(py, 4.0), 0.25)
+					v = 0.0
+					a = (1.0 - smoothstep(0.45, 1.0, edge)) * 0.62
+				"tyre":
+					if y < n / 2:
+						# Tread, wrapped round the tyre: four grooves and angled blocks at the shoulders.
+						var across := float(y) / (n * 0.5)
+						v = 0.95
+						for groove: float in [0.3, 0.44, 0.56, 0.7]:
+							if absf(across - groove) < 0.022:
+								v = 0.25
+						var shoulder := across < 0.24 or across > 0.76
+						if shoulder and (x + int(absf(across - 0.5) * 40.0)) % 16 < 3:
+							v = 0.3
+						if not shoulder and (x + y / 3) % 32 < 2:
+							v = 0.45
+					else:
+						# Sidewall, as rings round the centre of each cap.
+						var cx := n * 0.25 if x < n / 2 else n * 0.75
+						var offset := Vector2(x + 0.5 - cx, y + 0.5 - n * 0.75)
+						var rad := offset.length() / (n * 0.25)
+						v = 0.8
+						if absf(rad - 0.97) < 0.02 or absf(rad - 0.74) < 0.012:
+							v = 0.45
+						if rad > 0.82 and rad < 0.9 and int(offset.angle() * 18.0 / PI + 40.0) % 3 != 0 and absf(sin(offset.angle() * 2.0)) > 0.75:
+							v = 1.5    # raised lettering, as a broken band
+			img.set_pixel(x, y, Color(minf(v, 1.0), minf(v, 1.0), minf(v, 1.0), a))
+	img.generate_mipmaps()
+	var tex := ImageTexture.create_from_image(img)
+	_tex_cache[kind] = tex
+	return tex
+
+
+func _build_extras(def: CarDefinition) -> void:
+	var hl := def.collision_size.z * 0.5
+	# Number plates with made-up numbers: white at the front, yellow at the back.
+	var number := "%d %s%s %02d" % [randi_range(1000, 9999), char(65 + randi() % 26), char(65 + randi() % 26), randi_range(1, 95)]
+	for rear: bool in [false, true]:
+		var label := Label3D.new()
+		label.text = number
+		label.font_size = 96
+		label.pixel_size = 0.00082
+		label.outline_size = 0
+		label.modulate = Color(0.04, 0.04, 0.05)
+		label.alpha_cut = Label3D.ALPHA_CUT_DISCARD
+		label.position = Vector3(0, 0.40, hl + 0.054) if rear else Vector3(0, 0.41, -hl - 0.018)
+		label.rotation.y = 0.0 if rear else PI
+		label.visibility_range_end = 60.0
+		add_child(label)
+	# A soft dark patch on the road under the car, where the sky cannot reach.
+	var plane := PlaneMesh.new()
+	plane.size = Vector2(def.collision_size.x + 0.75, def.collision_size.z + 0.9)
+	var m := StandardMaterial3D.new()
+	m.albedo_color = Color(0, 0, 0)
+	m.albedo_texture = _texture("blob")
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.render_priority = -1
+	contact_shadow = MeshInstance3D.new()
+	contact_shadow.mesh = plane
+	contact_shadow.material_override = m
+	contact_shadow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	contact_shadow.position.y = def.mount_height - def.susp_travel * 0.55 - def.wheel_radius + 0.05
+	add_child(contact_shadow)
+
+
+## Hides the patch under the car while it is in the air.
+func set_grounded(on: bool) -> void:
+	if contact_shadow != null:
+		contact_shadow.visible = on

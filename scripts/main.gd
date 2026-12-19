@@ -51,8 +51,8 @@ func _ready() -> void:
 	var track_id: String = args.get("track", DEFAULT_TRACK)
 	if args.has("autotest"):
 		track_id = "test"
-	_testing = args.has("autotest") or args.has("drive-test") or args.has("rejoin-test") or args.has("ghost-test") or args.has("screenshot")
-	var sync_world := (args.has("drive-test") or args.has("rejoin-test") or args.has("ghost-test")) and not args.has("bench")
+	_testing = args.has("autotest") or args.has("drive-test") or args.has("rejoin-test") or args.has("crash-test") or args.has("ghost-test") or args.has("screenshot")
+	var sync_world := (args.has("drive-test") or args.has("rejoin-test") or args.has("crash-test") or args.has("ghost-test")) and not args.has("bench")
 	if _testing:
 		Save.use_test_dir()
 
@@ -137,10 +137,11 @@ func _ready() -> void:
 	menu.score_submitted.connect(_submit_score)
 	if track_world != null:
 		menu.set_context(track_world.track.id, CAR_ID, track_world.track.display_name, car.def.display_name)
-	if track_world != null and not (args.has("autotest") or args.has("drive-test") or args.has("rejoin-test") or args.has("ghost-test")):
+	if track_world != null and not (args.has("autotest") or args.has("drive-test") or args.has("rejoin-test") or args.has("crash-test") or args.has("ghost-test")):
 		traffic = Traffic.new()
 		world.add_child(traffic)
 		traffic.setup(track_world.track, car, track_world.sky)
+	KnockableCar.player = car
 	Save.apply_settings()
 	Save.settings_changed.connect(_apply_world_settings)
 	_fixed_time = float(args.get("time", -1.0))
@@ -149,7 +150,7 @@ func _ready() -> void:
 	_apply_world_settings()
 	_reset_clock()
 
-	var free := track_world == null or args.has("free") or args.has("at") or args.has("autotest") or args.has("rejoin-test")
+	var free := track_world == null or args.has("free") or args.has("at") or args.has("autotest") or args.has("rejoin-test") or args.has("crash-test")
 	if args.has("drive-test"):
 		_enter_free()
 		_add_test("res://tests/track_autotest.gd")
@@ -162,6 +163,8 @@ func _ready() -> void:
 			_add_test("res://tests/autotest.gd")
 		elif args.has("rejoin-test"):
 			_add_test("res://tests/rejoin_test.gd")
+		elif args.has("crash-test"):
+			_add_test("res://tests/crash_test.gd")
 	else:
 		_to_menu()
 		if args.has("menu"):
@@ -236,6 +239,7 @@ func start_race() -> void:
 	camera.snap()
 	var board := Save.board(t.id, CAR_ID)
 	race.begin(t, car, board[0] if not board.is_empty() else {})
+	KnockableCar.reset_all()
 	if traffic != null:
 		traffic.reset()
 	ghost.frames = Save.load_ghost(t.id, CAR_ID) if Save.settings["ghost"] else PackedFloat32Array()

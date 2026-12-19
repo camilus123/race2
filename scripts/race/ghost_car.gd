@@ -10,7 +10,7 @@ var _mat: StandardMaterial3D
 func setup(def: CarDefinition) -> void:
 	_visual = CarVisual.new()
 	add_child(_visual)
-	_visual.build(def)
+	_visual.build(def, false)
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = Color(0.6, 0.85, 1.0, 0.28)
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA

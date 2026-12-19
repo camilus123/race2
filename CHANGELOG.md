@@ -142,3 +142,12 @@
 - Road surface: repair patches, tar seams, skid marks, manhole covers and edge drains.
 - Screenshot helpers: `--parked` holds the car still, `--traffic-near` puts the oncoming cars close, `--no-life` hides birds and boats.
 - Frame rate on High at 3440x1440: 176 average, 110 in the worst 1% (the previous build measures 190 and 118 on the same day). Ultra: 134 and 84.
+
+## m4.10 (2026-12-19): textures, crashes that behave, more boats
+
+- Other cars are real bodies now. Parked cars and oncoming traffic are scenery until you come within 16 m, then they become rigid bodies with the car's own mass, so a hit pushes and spins them and takes speed off you instead of acting like a wall. Crashed traffic stays where it ended up until you have driven on; parked cars go back at the start of a run. New automated test: `--crash-test` (parked and oncoming, square on and glancing).
+- Car textures, all drawn in code: tyre tread and sidewall, fluted headlamp and gridded tail-lamp lenses, mesh in the air intakes, woven seats, number plates with made-up numbers (white front, yellow rear), and grime and shading baked into the lower edges of the shell and the wheel arches. A soft dark patch sits on the road under every car.
+- House textures, also drawn in code: overlapping siding or stucco with relief, shingle roofs, windows with curtains and a blind, panelled doors, sectional garage doors, and walls that darken under the eaves and along the ground.
+- Asphalt: cracks and pits take less light, and dirt gathers along the edges.
+- Sea: about three times as many boats, bigger and closer in, and container ships further out.
+- Frame rate on High at 3440x1440: 179 average, 114 in the worst 1%. Ultra: 135 and 86.

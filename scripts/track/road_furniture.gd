@@ -648,25 +648,9 @@ static func _parked_car(parent: Node3D, xf: Transform3D, rng: RandomNumberGenera
 		_car_def = CarDefinition.load_car("saloon_t4")
 	if _car_def == null:
 		return
-	var body := StaticBody3D.new()
+	var body := KnockableCar.create(_car_def, PAINTS[rng.randi() % PAINTS.size()], false)
 	body.transform = xf
-	var visual := CarVisual.new()
-	body.add_child(visual)
-	visual.build(_car_def)
-	# Set the wheels where the suspension rests, as the driving car's physics would.
-	var rest := _car_def.mount_height - _car_def.susp_travel * 0.55
-	visual.position.y = _car_def.wheel_radius - rest
-	for k in 4:
-		var x := -_car_def.half_track if k % 2 == 0 else _car_def.half_track
-		visual.wheel_nodes[k].position = Vector3(x, rest, _car_def.front_z if k < 2 else _car_def.rear_z)
-	visual.set_paint(PAINTS[rng.randi() % PAINTS.size()])
-	_limit_range(visual, 450.0)
-	var shape := BoxShape3D.new()
-	shape.size = Vector3(1.7, 1.4, 4.4)
-	var cs := CollisionShape3D.new()
-	cs.shape = shape
-	cs.position.y = 0.7
-	body.add_child(cs)
+	_limit_range(body.visual, 450.0)
 	parent.add_child(body)
 
 
