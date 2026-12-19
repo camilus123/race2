@@ -55,6 +55,7 @@ Crashes into a parked car and an oncoming car are checked for sane results (both
 
 ```powershell
 .\.tools\godot\Godot_v4.7.1-stable_win64_console.exe --headless --path . --fixed-fps 120 -- --crash-test
+.\.tools\godot\Godot_v4.7.1-stable_win64_console.exe --headless --path . --fixed-fps 120 -- --knock-test
 ```
 
 Traffic is checked for going round a car parked in its lane and for stopping at a fully blocked road, and the menus for working from a gamepad alone (this one opens a window):
