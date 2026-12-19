@@ -126,3 +126,7 @@
 - Plants in front of the sea were cut off while fading in, because they were drawn see-through and the sea painted over them. They now stay solid and thin out with a dither pattern at the far end of their range.
 - The distance version of each tree and bush is now a thinned copy of the close-up one, so the swap between them no longer changes its shape.
 - High preset benchmark: 193 fps average, 126 fps 1% low.
+
+## m4.8 (2026-12-19): tree crowns joined to trunks at a distance
+
+- The distance version of each tree left out the limbs between trunk and crowns, so crowns seemed to float. It now keeps them, slightly thicker.

@@ -556,14 +556,15 @@ static func _species_mesh(spec: Dictionary, detail: float, seed_value: int) -> M
 		_foliage(leaves, xf, maxi(int(11.0 * area * (1.0 if detail > 0.6 else 0.22) / (card * card)), 5), card * (1.0 if detail > 0.6 else 1.3), rng, tint)
 		var lit := dark if detail > 0.6 else Color(0.11, 0.16, 0.065) * tint
 		_blob(core, Transform3D(xf.basis.scaled(Vector3.ONE * (0.8 if detail > 0.6 else 0.87)), centre), lit, dark, 0.3, 40)
-		if detail > 0.6:
-			# A limb from the nearest part of the trunk into the crown.
-			var from: Vector3 = trunk[trunk.size() - 1]
-			for k in range(1, trunk.size()):
-				if (trunk[k] as Vector3).y > centre.y - 1.6:
-					from = (trunk[k - 1] as Vector3).lerp(trunk[k], 0.5)
-					break
-			_limb(wood, [from, from.lerp(centre, 0.55) + Vector3(0, 0.25, 0), centre - Vector3(0, 0.15, 0)], 0.13, 0.05, bark)
+		# A limb from the nearest part of the trunk into the crown. The distance version keeps it,
+		# thicker, or the crowns seem to hang in the air beside the trunk.
+		var from: Vector3 = trunk[trunk.size() - 1]
+		for k in range(1, trunk.size()):
+			if (trunk[k] as Vector3).y > centre.y - 1.6:
+				from = (trunk[k - 1] as Vector3).lerp(trunk[k], 0.5)
+				break
+		var thick := 1.0 if detail > 0.6 else 1.6
+		_limb(wood, [from, from.lerp(centre, 0.55) + Vector3(0, 0.25, 0), centre - Vector3(0, 0.15, 0)], 0.13 * thick, 0.05 * thick, bark)
 	return _commit_plant(leaves, core, wood, 0.0 if detail > 0.6 else RANGE["tree"])
 
 
