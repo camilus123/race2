@@ -151,3 +151,11 @@
 - Asphalt: cracks and pits take less light, and dirt gathers along the edges.
 - Sea: about three times as many boats, bigger and closer in, and container ships further out.
 - Frame rate on High at 3440x1440: 179 average, 114 in the worst 1%. Ultra: 135 and 86.
+
+## m4.11 (2026-12-19): drivers that avoid wrecks, gamepad menu fix
+
+- Oncoming drivers look ahead. They go round a crashed car, a knocked parked car or you through whichever of their lane, the other lane or the shoulder is clear, slow down while doing it, queue behind each other, and stop short if the whole road is blocked. Brake lights come on when they slow. Crashed traffic is cleared once you are 130 m away.
+- A driven car that is close to you is now carried just above the road instead of sliding on it, which could be mistaken for a crash and leave it stopped.
+- Traffic no longer loses track of where you are after a restart.
+- Menus: up and down are handled by the game itself, so a gamepad works from the very first press, also when nothing is focused, and one push of the stick moves one item. A with nothing focused picks the first item.
+- New automated tests: `--traffic-test --traffic-near` (headless) and `--menu-pad-test` (needs a window).

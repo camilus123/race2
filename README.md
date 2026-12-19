@@ -57,6 +57,16 @@ Crashes into a parked car and an oncoming car are checked for sane results (both
 .\.tools\godot\Godot_v4.7.1-stable_win64_console.exe --headless --path . --fixed-fps 120 -- --crash-test
 ```
 
+Traffic is checked for going round a car parked in its lane and for stopping at a fully blocked road, and the menus for working from a gamepad alone (this one opens a window):
+
+```powershell
+.\.tools\godot\Godot_v4.7.1-stable_win64_console.exe --headless --path . --fixed-fps 120 -- --traffic-test --traffic-near
+```
+
+```powershell
+.\.tools\godot\Godot_v4.7.1-stable_win64_console.exe --path . -- --menu-pad-test
+```
+
 ## Building tracks
 
 See [docs/TRACK_PIPELINE.md](docs/TRACK_PIPELINE.md).

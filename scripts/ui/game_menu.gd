@@ -22,6 +22,7 @@ var car_id := ""
 var _root: Control
 var _screens: Dictionary = {}
 var _first_focus: Dictionary = {}
+var _nav_held: Dictionary = {}
 var _settings_back := "main"
 var _boards: Array[GridContainer] = []
 var _subtitle: Label
@@ -140,25 +141,47 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 
-## Up on the first item jumps to the last one and down on the last jumps to the first.
+## Up and down are handled here rather than left to the engine, so that they always work: from
+## the very first press on a gamepad, when nothing is focused yet, and wrapping round at both ends.
 func _input(event: InputEvent) -> void:
-	if current == "" or not (event.is_action_pressed("ui_up", true) or event.is_action_pressed("ui_down", true)):
+	if current == "":
 		return
+	var dir := 0
+	for pair: Array in [["ui_up", -1], ["ui_down", 1]]:
+		var action: String = pair[0]
+		if not event.is_action(action):
+			continue
+		if event is InputEventKey:
+			if event.is_pressed():
+				dir = pair[1]
+		else:
+			# A stick sends a stream of values: act once when it is pushed, again only after it
+			# has come back.
+			var held: bool = event.get_action_strength(action) > 0.5
+			if held and not _nav_held.get(action, false):
+				dir = pair[1]
+			_nav_held[action] = held
+			get_viewport().set_input_as_handled()   # the engine must not also act on the held stick
 	var f := get_viewport().gui_get_focus_owner()
-	if f == null or not _screens[current].is_ancestor_of(f):
+	var inside: bool = f != null and (_screens[current] as Node).is_ancestor_of(f)
+	if dir == 0:
+		# A press of A with nothing focused picks the first item instead of doing nothing.
+		if not inside and event.is_action_pressed("ui_accept") and _first_focus.has(current):
+			(_first_focus[current] as Control).grab_focus()
+			get_viewport().set_input_as_handled()
 		return
-	if f is OptionButton and (f as OptionButton).get_popup().visible:
-		return
-	var up := event.is_action_pressed("ui_up", true)
-	if f.find_valid_focus_neighbor(SIDE_TOP if up else SIDE_BOTTOM) != null:
+	if inside and f is OptionButton and (f as OptionButton).get_popup().visible:
 		return
 	var items: Array[Control] = []
 	_focusables(_screens[current], items)
-	if items.size() < 2:
+	if items.is_empty():
 		return
-	(items[-1] if up else items[0]).grab_focus()
+	var at := items.find(f)
+	var next: Control = items[0] if at < 0 else items[posmod(at + dir, items.size())]
+	if at < 0 and _first_focus.has(current) and (_first_focus[current] as Control).is_visible_in_tree():
+		next = _first_focus[current]
+	next.grab_focus()
 	get_viewport().set_input_as_handled()
-
 
 func _focusables(node: Node, out: Array[Control]) -> void:
 	for child in node.get_children():
@@ -166,7 +189,7 @@ func _focusables(node: Node, out: Array[Control]) -> void:
 			var c := child as Control
 			if not c.visible:
 				continue
-			if c.focus_mode == Control.FOCUS_ALL:
+			if c.focus_mode == Control.FOCUS_ALL and not (c is BaseButton and (c as BaseButton).disabled):
 				out.append(c)
 		_focusables(child, out)
 

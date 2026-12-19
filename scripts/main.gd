@@ -51,8 +51,8 @@ func _ready() -> void:
 	var track_id: String = args.get("track", DEFAULT_TRACK)
 	if args.has("autotest"):
 		track_id = "test"
-	_testing = args.has("autotest") or args.has("drive-test") or args.has("rejoin-test") or args.has("crash-test") or args.has("ghost-test") or args.has("screenshot")
-	var sync_world := (args.has("drive-test") or args.has("rejoin-test") or args.has("crash-test") or args.has("ghost-test")) and not args.has("bench")
+	_testing = args.has("menu-pad-test") or args.has("traffic-test") or args.has("autotest") or args.has("drive-test") or args.has("rejoin-test") or args.has("crash-test") or args.has("ghost-test") or args.has("screenshot")
+	var sync_world := (args.has("traffic-test") or args.has("drive-test") or args.has("rejoin-test") or args.has("crash-test") or args.has("ghost-test")) and not args.has("bench")
 	if _testing:
 		Save.use_test_dir()
 
@@ -150,7 +150,7 @@ func _ready() -> void:
 	_apply_world_settings()
 	_reset_clock()
 
-	var free := track_world == null or args.has("free") or args.has("at") or args.has("autotest") or args.has("rejoin-test") or args.has("crash-test")
+	var free := track_world == null or args.has("traffic-test") or args.has("free") or args.has("at") or args.has("autotest") or args.has("rejoin-test") or args.has("crash-test")
 	if args.has("drive-test"):
 		_enter_free()
 		_add_test("res://tests/track_autotest.gd")
@@ -165,10 +165,14 @@ func _ready() -> void:
 			_add_test("res://tests/rejoin_test.gd")
 		elif args.has("crash-test"):
 			_add_test("res://tests/crash_test.gd")
+		elif args.has("traffic-test"):
+			_add_test("res://tests/traffic_test.gd")
 	else:
 		_to_menu()
 		if args.has("menu"):
 			_demo_menu(args["menu"])
+		if args.has("menu-pad-test"):
+			_add_test("res://tests/menu_pad_test.gd")
 	if args.has("bench"):
 		var bench: Node = load("res://tests/bench.gd").new()
 		bench.seconds = maxf(float(args["bench"]), 5.0)

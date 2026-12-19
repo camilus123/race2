@@ -17,6 +17,7 @@ var live := false               # true while it is a real rigid body
 var home := Transform3D.IDENTITY
 
 var _grip := PhysicsMaterial.new()
+var _held := Vector3.ZERO       # the velocity it was last told to hold
 
 
 static func create(def: CarDefinition, paint: Color, moving: bool) -> KnockableCar:
@@ -79,6 +80,7 @@ func restore(xf: Transform3D) -> void:
 	freeze = true
 	live = false
 	crashed = false
+	gravity_scale = 1.0
 	linear_velocity = Vector3.ZERO
 	angular_velocity = Vector3.ZERO
 	global_transform = xf
@@ -88,6 +90,7 @@ func restore(xf: Transform3D) -> void:
 func _on_hit(_body: Node) -> void:
 	if live and (_body is RigidBody3D):
 		crashed = true
+		gravity_scale = 1.0
 
 
 func _physics_process(_dt: float) -> void:
@@ -99,6 +102,8 @@ func _physics_process(_dt: float) -> void:
 			live = true
 			freeze = false
 			linear_velocity = cruise
+			_held = cruise
+			gravity_scale = 0.0 if cruise != Vector3.ZERO else 1.0   # a driven car is carried just above the road
 			angular_velocity = Vector3.ZERO
 			if cruise == Vector3.ZERO:
 				sleeping = true
@@ -111,12 +116,14 @@ func _physics_process(_dt: float) -> void:
 	if cruise != Vector3.ZERO:
 		# Still driving: hold its speed so the road's friction does not slow it. A hit shows up as
 		# a sudden change in speed that it did not ask for.
-		var flat := Vector3(linear_velocity.x, 0, linear_velocity.z)
-		if flat.distance_to(Vector3(cruise.x, 0, cruise.z)) > 1.5:
+		if linear_velocity.distance_to(_held) > 1.5:
 			crashed = true
+			gravity_scale = 1.0
 			return
-		linear_velocity = Vector3(cruise.x, linear_velocity.y, cruise.z)
+		linear_velocity = cruise
+		_held = cruise
 		angular_velocity = Vector3.ZERO
 	if d > WAKE_AT + 6.0:
 		freeze = true
 		live = false
+		gravity_scale = 1.0
