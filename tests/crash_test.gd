@@ -87,12 +87,26 @@ func _run() -> void:
 	var sxf := t.frame_at(2600.0, 0.0)
 	main.track_world.streamer.prime(sxf.origin)
 	car.reset_to(Transform3D(sxf.basis, sxf.origin + Vector3.UP * 0.5))
-	var before: int = main.tyre_fx.marks
-	for tick in 120 * 5:
+	# Ordinary driving, weaving gently from side to side, must not.
+	var weave_from := 0
+	var weave_marks := 0
+	var weave_speed := 0.0
+	var before := 0
+	for tick in 120 * 9:
 		await get_tree().physics_frame
-		c.throttle = 1.0 if tick < 360 else 0.0
-		c.handbrake = tick >= 360
-		c.steer = 0.0 if tick < 360 else 0.6
+		var sliding := tick >= 840
+		c.throttle = 0.0 if sliding else (1.0 if tick < 360 else 0.5)
+		c.handbrake = sliding
+		c.steer = 0.6 if sliding else (0.0 if tick < 360 else 0.22 * sin(tick * 0.03))
+		if tick == 360:
+			weave_from = main.tyre_fx.marks
+		if tick == 839:
+			weave_marks = main.tyre_fx.marks - weave_from
+			before = main.tyre_fx.marks
+			weave_speed = car.linear_velocity.length() * 3.6
+	if weave_marks > 0:
+		_failures += 1
+	print("  [%s] gentle weaving at %.0f km/h leaves no marks: %d pieces" % ["ok" if weave_marks == 0 else "FAIL", weave_speed, weave_marks])
 	c.handbrake = false
 	c.steer = 0.0
 	var laid: int = main.tyre_fx.marks - before

@@ -617,6 +617,9 @@ func _make_theme() -> Theme:
 	for state: String in ["normal", "pressed", "hover", "hover_pressed"]:
 		th.set_stylebox(state, "CheckButton", _flat(Color(1, 1, 1, 0.07), 8, 12))
 	th.set_color("font_focus_color", "CheckButton", Color.WHITE)
+	# A focused drop-down gets a ring, not a filled background, so its text stays white.
+	for state: String in ["font_focus_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color"]:
+		th.set_color(state, "OptionButton", Color.WHITE)
 	th.set_color("font_pressed_color", "CheckButton", Color.WHITE)
 	th.set_color("font_hover_pressed_color", "CheckButton", Color.WHITE)
 	for type: String in ["CheckButton", "OptionButton", "HSlider", "LineEdit"]:

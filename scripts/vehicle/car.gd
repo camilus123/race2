@@ -244,7 +244,7 @@ func _update_wheel(w: Wheel, dt: float, xf: Transform3D, up: Vector3, com_global
 		# Lateral: cancel side slip up to the grip limit, lose some grip when sliding.
 		var mu := def.grip_front if w.front else def.grip_rear
 		var limit := mu * n_force
-		var spinning := absf(fx) > limit * 1.02 and absf(v_long) > 2.0 and absf(v_long) < 30.0
+		var spinning := absf(fx) > limit * 1.3 and absf(v_long) > 2.0 and absf(v_long) < 18.0
 		fx = clampf(fx, -limit, limit)
 		var lat_limit := sqrt(maxf(limit * limit - pow(fx * def.combined_slip, 2.0), 0.0))
 		if handbrake:   # locked wheels still brake hard but give up most of their side grip
@@ -256,7 +256,9 @@ func _update_wheel(w: Wheel, dt: float, xf: Transform3D, up: Vector3, com_global
 			fy = signf(fy) * lat_limit * lerpf(1.0, def.slide_grip, slide)
 			w.slip = clampf(absf(v_lat) / 2.5, 0.0, 1.0)
 		w.contact = hit_pos
-		w.skid = maxf(w.slip, 1.0 if (handbrake and absf(v_long) > 2.0) else (0.6 if spinning else 0.0))
+		# Marks and smoke need a real slide: the tyre pointing well away from where it is going.
+		var angle := atan(absf(v_lat) / maxf(absf(v_long), 5.0)) if w.slip > 0.0 else 0.0
+		w.skid = maxf(clampf((angle - 0.10) / 0.15, 0.0, 1.0), 1.0 if (handbrake and absf(v_long) > 2.0) else (0.5 if spinning else 0.0))
 		apply_force(wf * fx + ws * fy, hit_pos + up * def.force_height - xf.origin)
 
 	# Visuals.

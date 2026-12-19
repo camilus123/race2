@@ -151,6 +151,10 @@ func _ready() -> void:
 	tyre_fx.setup(car)
 	if track_world != null:
 		tyre_fx.sky = track_world.sky
+	var first_use: Array[Material] = []
+	if tyre_fx.smoke_material != null:
+		first_use.append(tyre_fx.smoke_material)
+	crash_fx.warm_up.call_deferred(car.visual, first_use)
 	Save.apply_settings()
 	Save.settings_changed.connect(_apply_world_settings)
 	_fixed_time = float(args.get("time", -1.0))
@@ -373,6 +377,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			car.reset_to(track_world.transform_at(race.dist))   # the last spot reached on the road
 		else:
 			car.reset_to(track_world.road_transform_near(car.global_position))
+		car.visual.repair()
 		camera.snap()
 
 

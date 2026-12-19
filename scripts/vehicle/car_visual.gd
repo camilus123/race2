@@ -159,6 +159,8 @@ func dent(at: Vector3, dir: Vector3, depth: float) -> void:
 		if arrays[Mesh.ARRAY_COLOR] != null:
 			cols = arrays[Mesh.ARRAY_COLOR]
 		for i in v.size():
+			if absf(v[i].z - at.z) >= radius:
+				continue
 			var dist := v[i].distance_to(at)
 			if dist >= radius:
 				continue
@@ -183,6 +185,17 @@ func set_cracked(on: bool) -> void:
 	if _glass == null:
 		return
 	damaged = damaged or on
+	_crack(_glass, on)
+
+
+## A copy of the glass as it is when cracked, so that it can be drawn once ahead of time.
+func cracked_glass() -> StandardMaterial3D:
+	var m := _glass.duplicate() as StandardMaterial3D
+	_crack(m, true)
+	return m
+
+
+static func _crack(_glass: StandardMaterial3D, on: bool) -> void:
 	_glass.albedo_texture = _texture("crack") if on else null
 	_glass.uv1_triplanar = on
 	_glass.uv1_scale = Vector3.ONE * 0.55

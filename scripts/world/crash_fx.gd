@@ -94,6 +94,31 @@ func _multi(mesh: Mesh, count: int, colours: bool) -> MultiMesh:
 	return mm
 
 
+## Draws the things a crash shows for the first time (cracked glass, the smoke puff) once, small
+## and under the car, so that the graphics card prepares them now and not in the middle of a crash.
+func warm_up(visual: CarVisual, extra: Array[Material] = []) -> void:
+	if DisplayServer.get_name() == "headless" or visual == null:
+		return
+	var holder := Node3D.new()
+	add_child(holder)
+	holder.global_position = visual.global_position + Vector3(0, 0.3, 0)
+	var mats: Array[Material] = [visual.cracked_glass()]
+	mats.append_array(extra)
+	for m in mats:
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		for p: Vector3 in [Vector3(0, 0, 0), Vector3(0.01, 0, 0), Vector3(0, 0, 0.01)]:
+			st.set_normal(Vector3.UP)
+			st.add_vertex(p)
+		var mi := MeshInstance3D.new()
+		mi.mesh = st.commit()
+		mi.material_override = m
+		holder.add_child(mi)
+	for k in 6:
+		await get_tree().process_frame
+	holder.queue_free()
+
+
 ## A hard knock between two cars at a point. `knock` is the speed it took off or put on, in m/s.
 func hit(at: Vector3, knock: float, a: RigidBody3D, b: RigidBody3D) -> void:
 	hits += 1

@@ -19,7 +19,7 @@ var _mi := MeshInstance3D.new()
 var _last: Array = []           # per wheel: [has a previous point, left edge, right edge, strength]
 var _smoke: Array[CPUParticles3D] = []
 var _dirty := false
-var _smoke_mat: StandardMaterial3D
+var smoke_material: StandardMaterial3D
 var marks := 0                  # pieces of mark laid so far, for the tests
 
 
@@ -61,7 +61,7 @@ func setup(player: Car) -> void:
 	smoke_mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
 	smoke_mat.vertex_color_use_as_albedo = true
 	smoke_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	_smoke_mat = smoke_mat
+	smoke_material = smoke_mat
 	smoke_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	smoke_mat.proximity_fade_enabled = true
 	smoke_mat.proximity_fade_distance = 0.4
@@ -114,9 +114,9 @@ func clear() -> void:
 func _physics_process(_dt: float) -> void:
 	if car == null or car.def == null:
 		return
-	if _smoke_mat != null and sky != null:
+	if smoke_material != null and sky != null:
 		var day := clampf(0.1 + sky.sun_elevation / 22.0, 0.1, 0.8)
-		_smoke_mat.albedo_color = Color(day, day, day * 1.03)
+		smoke_material.albedo_color = Color(day, day, day * 1.03)
 	var half := car.def.wheel_width * 0.5
 	var speed := car.linear_velocity.length()
 	for k in car.wheels.size():

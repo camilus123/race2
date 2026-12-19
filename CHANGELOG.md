@@ -175,3 +175,10 @@
 - Crashes throw sparks, glass and bits of trim and paint that lie on the road for a while, make a crunch (generated in code), press dents into both cars and crack the glass. Your car is repaired at a restart. Scrapes throw a few sparks.
 - Your car leaves tyre marks and smoke when it slides, locks its wheels with the handbrake or spins them.
 - Tests: the crash test also checks the effects, the dents and the tyre marks; the traffic test also checks a knocked car driving off and the same-way traffic; the menu test checks the tabs and presets.
+
+## m4.14 (2026-12-19): fixes after m4.13
+
+- The selected drop-down in the settings keeps white text when it is reached with a gamepad or the keyboard (it turned black on a dark background).
+- The cracked glass and tyre smoke are drawn once, tiny and under the car, when the game starts, so the first crash no longer makes the game stop for a moment while they are prepared. Pressing a dent is also quicker.
+- Tyre marks and smoke now need a real slide (the tyre pointing more than about eight degrees away from where it is going), the handbrake, or clear wheelspin at low speed. Gentle steering leaves nothing; the crash test checks this.
+- Back to road (X on the pad, T on the keyboard) also repairs your car.
