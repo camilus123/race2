@@ -167,14 +167,14 @@ void fragment() {
 		}
 		water_n.xy += ring_sum * 0.14 * (1.0 - smoothstep(20.0, 35.0, length(VERTEX)));
 	}
-	NORMAL_MAP = mix(mix(nm, vec3(0.5, 0.5, 1.0), damp * 0.35 * on_road), water_n, puddle);
+	NORMAL_MAP = mix(mix(nm, vec3(0.5, 0.5, 1.0), (damp * 0.35 + pool * 0.4) * on_road), water_n, puddle);
 	NORMAL_MAP_DEPTH = 0.8;
 	// The outer edge of the verge folds down under the terrain. Light it as level ground so it
 	// does not show as a darker stripe where the two meet.
 	float fold = smoothstep(0.55, 0.88, max(-UV.x, UV.x - 1.0));
 	NORMAL = normalize(mix(NORMAL, (VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz, fold));
 	float road_rough = mix(mix(0.6, 0.9, rough), 0.45, metal);
-	road_rough = mix(road_rough, 0.22 + 0.30 * rough, damp);
+	road_rough = mix(road_rough, mix(0.22, 0.07, pool) + mix(0.30, 0.16, pool) * rough, damp);   // a film of water in heavy rain
 	road_rough = mix(road_rough, 0.03, puddle);
 	ROUGHNESS = mix(mix(0.95, 0.92, verge) - 0.3 * damp, road_rough, on_road);
 	METALLIC = metal * on_road * 0.8;

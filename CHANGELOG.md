@@ -204,3 +204,9 @@
 - Every kind of weather is an entry in `data/weather/weather.json`.
 - Tyre smoke moved to GPU particles: the CPU kind could draw a dark patch at each wheel.
 - New test `--weather-test`, and `--weather=<0-3>` to force the weather.
+
+## m4.18 (2026-12-19): reflections on wet roads
+
+- Puddles and the soaked road mirror what is above them: cars, their lamps, poles, rails and hills, on top of the sky they already showed. New option under Settings, Graphics: "Reflections on wet roads", on in High and Ultra. It only works, and only costs anything, while the road is wet.
+- In heavy rain the whole road carries a film of water, so it is smoother and mirrors more.
+- Cost measured in heavy rain on High: 161 fps average with reflections, 174 without (worst 1%: 111 and 122).

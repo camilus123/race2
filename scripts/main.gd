@@ -198,6 +198,8 @@ func _ready() -> void:
 	_fixed_time = float(args.get("time", -1.0))
 	if args.has("quality"):
 		Save.apply_preset(int(args["quality"]))
+	if args.has("no-reflect"):
+		Save.settings["gfx_reflect"] = false
 	if args.has("weather"):
 		Save.settings["weather"] = int(args["weather"])
 	_apply_world_settings()
@@ -278,6 +280,7 @@ func _apply_world_settings() -> void:
 	if traffic != null and weather != null:
 		traffic.pace = weather.traffic_pace
 	if track_world != null:
+		track_world.wet = weather.wetness if weather != null else 0.0
 		track_world.apply_graphics(Save.settings)
 	if traffic != null and traffic.enabled != bool(Save.settings.get("traffic", true)):
 		traffic.enabled = bool(Save.settings.get("traffic", true))

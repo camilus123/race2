@@ -193,6 +193,9 @@ func _road_mask_bytes() -> PackedByteArray:
 
 
 ## Applies the graphics options (see Save.PRESETS). Vegetation density applies to newly loaded terrain.
+var wet := 0.0      # how wet the weather has made the road, set before apply_graphics
+
+
 func apply_graphics(s: Dictionary) -> void:
 	var env := sky.environment
 	var ao := clampi(int(s["gfx_ao"]), 0, 2)
@@ -200,6 +203,12 @@ func apply_graphics(s: Dictionary) -> void:
 	if ao > 0:
 		RenderingServer.environment_set_ssao_quality(RenderingServer.ENV_SSAO_QUALITY_MEDIUM if ao == 1 else RenderingServer.ENV_SSAO_QUALITY_HIGH, ao == 1, 0.5, 2, 50.0, 300.0)
 	env.ssil_enabled = bool(s["gfx_ssil"])
+	# Reflections in the puddles and on the wet road. Only worth their cost when it is wet.
+	env.ssr_enabled = bool(s.get("gfx_reflect", false)) and wet > 0.3
+	env.ssr_max_steps = 96
+	env.ssr_fade_in = 0.1
+	env.ssr_fade_out = 3.0
+	env.ssr_depth_tolerance = 0.5
 	env.glow_enabled = bool(s["gfx_glow"])
 	var sh := clampi(int(s["gfx_shadows"]), 0, 4)
 	sky.sun.shadow_enabled = sh > 0
