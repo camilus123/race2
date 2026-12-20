@@ -132,6 +132,77 @@ func _car_report() -> String:
 	return "against the same run without it, the car's speed differed by at most %.2f m/s, sideways %.2f m/s, up or down %.2f m/s, turning %.3f rad/s, and it ended %.2f m to one side" % [_car_loss, _car_side, _car_hop, _car_turn, _car_off]
 
 
+## Splashes: a wheel in a puddle throws water, a wheel beside it on the wet road does not, and
+## nothing does on a dry day.
+func _splashes() -> void:
+	var w: Weather = main.weather
+	var storm := 3
+	var p: Puddles = main.puddles
+	var t: TrackData = main.track_world.track
+	var car: Car = main.car
+	main.weather.apply(storm)
+	await get_tree().physics_frame
+	# A stretch of wheel track under water for 25 m, and a spot of road with none.
+	var deep := -1.0
+	var deep_across := 0.0
+	var bare := Vector2(-1, -1)
+	for across: float in [t.road_width * 0.75 - 0.75, t.road_width * 0.75 + 0.75]:
+		var run := 0
+		for d in range(1500, 9000):
+			var here := Puddles.water(across, float(d), t.road_width, w.puddles)
+			run = run + 1 if here > 0.7 else 0
+			if run >= 25 and deep < 0.0:
+				deep = float(d - 24)
+				deep_across = across
+			if here == 0.0 and Puddles.water(t.road_width * 0.5, float(d), t.road_width, w.puddles) == 0.0 and bare.x < 0.0:
+				bare = Vector2(t.road_width * 0.5, float(d))
+	_say(deep > 0.0 and bare.x >= 0.0, "heavy rain: puddles are %.0f %% full; a wheel track is under water from %.0f m, the middle of the road at %.0f m is not" % [w.puddles * 100.0, deep, bare.y])
+	if deep < 0.0:
+		return
+	var spot := func(across: float, along: float) -> Vector3:
+		var f := t.frame_at(along, 0.0)
+		return f.origin + t.tangent(t.index_at(along)).cross(Vector3.UP).normalized() * (across - t.road_width * 0.5)
+	var in_it: float = p.water_at(spot.call(deep_across, deep + 12.0))[0]
+	var beside: float = p.water_at(spot.call(bare.x, bare.y))[0]
+	_say(in_it > 0.6 and p.splash(in_it, 25.0) > 0.3, "a wheel in that puddle at 90 km/h throws a splash (water %.2f, splash %.2f of the largest)" % [in_it, p.splash(in_it, 25.0)])
+	_say(beside == 0.0 and p.splash(beside, 25.0) == 0.0 and w.wetness > 0.9, "a wheel on the wet road beside the puddles throws none")
+	_say(p.splash(in_it, 1.0) == 0.0 and p.splash(in_it, 8.0) < p.splash(in_it, 25.0) and p.splash(in_it, 60.0) <= 1.0, "none at a crawl, more with speed (%.2f at 29 km/h, %.2f at 90, %.2f at 216)" % [p.splash(in_it, 8.0), p.splash(in_it, 25.0), p.splash(in_it, 60.0)])
+	# Driven: the right-hand wheels down that track for a second and a half.
+	var runs: Array = []
+	for kind: int in [storm, 0]:
+		main.weather.apply(kind)
+		for wait in 300:      # the rush of the last puddle dies away
+			await get_tree().physics_frame
+		var f := t.frame_at(deep - 5.0, 0.0)
+		var side := t.tangent(t.index_at(deep)).cross(Vector3.UP).normalized()
+		main.track_world.streamer.prime(f.origin)
+		await get_tree().physics_frame
+		car.reset_to(Transform3D(f.basis, f.origin + side * (deep_across - t.road_width * 0.5 - car.def.half_track) + Vector3.UP * 0.4))
+		main.controls.scripted = true
+		main.controls.throttle = 0.0
+		main.controls.steer = 0.0
+		var before := p.thrown
+		var most_tug := 0.0
+		var most_wet := 0.0
+		for tick in 180:
+			if tick < 20:
+				car.linear_velocity = -f.basis.z * 25.0 + Vector3.UP * car.linear_velocity.y
+			await get_tree().physics_frame
+			most_tug = maxf(most_tug, p.tug)
+			most_wet = maxf(most_wet, p.in_water)
+		runs.append([p.thrown - before, most_tug, most_wet])
+	_say(runs[0][0] > 50 and runs[0][2] > 0.3, "driven down it at 90 km/h in heavy rain: %d drops and sheets of water thrown up in 1.5 s" % runs[0][0])
+	_say(runs[0][1] > 0.0 and runs[0][1] <= p.drag + 1e-6 and p.drag <= 2.0, "the water holds the car back a little: %.2f m/s2 at most here, never more than %.1f" % [runs[0][1], p.drag])
+	_say(runs[1][0] == 0 and runs[1][1] == 0.0 and runs[1][2] < 0.001, "the same drive on a dry day: no splash, nothing holding the car back")
+	main.weather.apply(0)
+
+
+func _say(ok: bool, text: String) -> void:
+	if not ok:
+		_failures += 1
+	print("  [%s] %s" % ["ok" if ok else "FAIL", text])
+
+
 func _run() -> void:
 	var car: Car = main.car
 	var c: CarInput = main.controls
@@ -263,6 +334,9 @@ func _run() -> void:
 	var past := (car.global_position - best_tree).dot(best_dir)
 	_check("tree stops and dents the car", car.visual.damaged and car.linear_velocity.length() < 8.0 and past < 1.0,
 		"damaged=%s, speed after %.0f km/h, car's middle %.1f m short of the trunk" % [car.visual.damaged, car.linear_velocity.length() * 3.6, -past])
+
+	await _splashes()
+	car.visual.repair()
 
 	# No glass or cabin trim may stick out of a car's cabin, on any body shape, whole or dented.
 	var stray: Array = []

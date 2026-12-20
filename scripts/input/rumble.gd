@@ -4,6 +4,7 @@ extends Node
 
 var car: Car
 var wind_push := 0.0      # m/s2 the wind is shoving the car sideways: a gust is felt as a low shudder
+var splash := 0.0         # 0..1: the wheels are going through standing water
 var _t := 0.0
 
 
@@ -16,7 +17,7 @@ func _physics_process(dt: float) -> void:
 	if pads.is_empty():
 		return
 	var strength: float = InputSetup.settings.get("rumble_strength", 1.0)
-	var weak := clampf(car.slip_intensity * 2.0 + car.impact, 0.0, 1.0) * strength
+	var weak := clampf(car.slip_intensity * 2.0 + car.impact + splash * 0.3, 0.0, 1.0) * strength
 	var gust := smoothstep(0.4, 1.6, absf(wind_push)) * 0.35
 	var strong := clampf(car.slip_intensity * 0.9 + car.impact * 1.5 + gust, 0.0, 1.0) * strength
 	if weak > 0.04 or strong > 0.04:

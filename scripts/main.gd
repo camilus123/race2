@@ -45,6 +45,7 @@ var crash_fx: CrashFx
 var tyre_fx: TyreFx
 var weather: Weather
 var rumble: Rumble
+var puddles: Puddles
 var mirror: Mirror
 var breakables: Breakables
 var _testing := false
@@ -182,6 +183,11 @@ func _ready() -> void:
 	weather.seed_text = track_id
 	if track_world != null and track_world.track != null:
 		weather.wind.terrain = track_world.track.near
+	if track_world != null and track_world.track != null:
+		puddles = Puddles.new()
+		world.add_child(puddles)
+		puddles.rumble = rumble
+		puddles.setup(weather, car, track_world.track, weather.splash_settings)
 	weather.speed = maxf(float(args.get("weather-speed", 1.0)), 0.0)
 	weather.pinned = float(args.get("weather-at", -1.0))
 	weather.seed_extra = int(args.get("weather-seed", 0))
@@ -617,6 +623,20 @@ func _screenshot(path: String, drive: bool) -> void:
 		# --camera=<n>: which of the driving cameras takes the picture (0 chase close, 1 chase far, 2 bumper); --look-back looks behind.
 		camera.mode_index = clampi(int(_args["camera"]), 0, camera.modes.size() - 1)
 		camera.snap()
+	if _args.has("speed"):
+		# --speed=<km/h>: the car is held at that speed, straight ahead, for the picture.
+		controls.scripted = true
+		controls.throttle = 0.0
+		controls.handbrake = false
+		var held := float(_args["speed"]) / 3.6
+		get_tree().physics_frame.connect(func() -> void:
+			var way := -car.global_transform.basis.z
+			if track_world != null:
+				# Along the road, keeping to the line it was put on.
+				way = track_world.track.tangent(track_world.track.nearest_index(car.global_position))
+				var aim := car.global_transform.affine_inverse() * (car.global_position + way * 10.0)
+				controls.steer = clampf(atan2(aim.x, -aim.z) * 2.0, -1.0, 1.0)
+			car.linear_velocity = Vector3(way.x, 0.0, way.z).normalized() * held + Vector3.UP * car.linear_velocity.y)
 	await get_tree().create_timer(float(_args.get("shot-after", 3.0))).timeout
 	if _args.has("view"):
 		# --view=<right>,<up>,<back>,<yaw degrees>[,<pitch degrees>]: a fixed camera placed relative to the car.
@@ -630,7 +650,15 @@ func _screenshot(path: String, drive: bool) -> void:
 		cam.global_rotation = Vector3(deg_to_rad(float(v[4]) if v.size() > 4 else -12.0), xf.basis.get_euler().y + deg_to_rad(float(v[3])), 0)
 		cam.make_current()
 		hud.visible = false
+		if _args.has("ride"):
+			# --ride: the camera of --view travels with the car instead of standing where it was put.
+			cam.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+			var offset := car.global_transform.affine_inverse() * cam.global_transform
+			get_tree().process_frame.connect(func() -> void:
+				cam.global_transform = car.get_global_transform_interpolated() * offset)
 		await get_tree().create_timer(2.5).timeout
+	if puddles != null:
+		print("SPLASH wheels in water %.2f, thrown so far %d" % [puddles.in_water, puddles.thrown])
 	if _args.has("burst"):
 		# --burst=<n>: n frames one straight after the other, saved as <name>_0.png ..., to see how
 		# things move from frame to frame. Each line printed is one frame: seconds since the first, and

@@ -122,5 +122,27 @@ func _run() -> void:
 	if same < 2:
 		_failures += 1
 	print("  [%s] slower traffic in the player's lane: %d cars" % ["ok" if same >= 2 else "FAIL", same])
+	# Splashes: with the player standing by the road, passing cars throw up water from the puddles
+	# in heavy rain, and none on a dry day.
+	var p: Puddles = main.puddles
+	var thrown: Array = []
+	for kind: int in [3, 0]:
+		main.weather.apply(kind)
+		var xf := t.frame_at(2600.0, 0.0)
+		main.track_world.streamer.prime(xf.origin)
+		car.reset_to(Transform3D(xf.basis, xf.origin + xf.basis.x * 7.0 + Vector3.UP * 0.5))
+		traffic.reset()
+		for tick in 120 * 3:
+			await get_tree().physics_frame
+		var before := p.thrown
+		for tick in 120 * 25:
+			await get_tree().physics_frame
+		thrown.append(p.thrown - before)
+	var wet_ok: bool = thrown[0] > 20 and thrown[1] == 0
+	if not wet_ok:
+		_failures += 1
+	print("  [%s] passing cars in 25 s: %d drops and sheets of water thrown up in heavy rain, %d on a dry day" % ["ok" if wet_ok else "FAIL", thrown[0], thrown[1]])
+	main.weather.apply(0)
+
 	print("TRAFFIC TEST %s (%d failed)" % ["PASSED" if _failures == 0 else "FAILED", _failures])
 	get_tree().quit(0 if _failures == 0 else 1)

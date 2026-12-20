@@ -384,3 +384,18 @@ Changing weather:
 - None of that applies on the wheels: it comes in as the car goes past about 45 degrees of lean with fewer than three wheels on the ground, and goes as it comes back. The output of `--autotest` (acceleration, braking, cornering, jumps) is the same line for line before and after.
 - `--crash-test` has four new checks: thrown onto its side and onto its roof at 79 and 151 km/h, time and distance to rest. `--weather-test` has three: no wind and no push at 0 %, wind and push rising with the setting, the cap at 300 %.
 - Cost: Ultra heavy rain 121 fps at 100 % wind and 118 at 300 %, clear 127 (m4.33: 118 and 127). The drive test also passes in heavy rain at 300 % wind.
+
+## m4.35 (2026-12-20): splashes from the puddles
+
+- A wheel that runs through standing water now throws it up: a low fan of white spray to both sides with drops flying out of it, on top of the mist that every wet road already raised. It is small and low at town speeds (nothing at all below 7 km/h), and as big as it gets from 108 km/h in a deep puddle. It keeps most of the car's speed, so it stays beside the car and is gone in about half a second, before the chase camera can drive into it.
+- Where the water stands is worked out for each wheel with the very sums the road uses to draw its puddles (the wheel tracks and the hollows, filling and drying with the weather), so a splash comes exactly where a puddle is drawn, shrinks as the puddles dry and stops when they are gone. A wheel on wet tarmac beside a puddle throws none.
+- Traffic does it too, out to 130 m from the player, with fewer particles the further off.
+- The splash takes the day's light and is lit by headlights and lamps at night, and it is carried by the wind (so by the Wind setting too).
+- Sound: a rush of water while the wheels are in it, made in code, louder and higher with speed. It is one sound that swells and dies away, not one per puddle, so a long puddle does not rattle.
+- The pad shakes lightly (the small motor) while the wheels are in water.
+- Water holds the car back, a little: at most 0.5 m/s2 with all four wheels in deep water at 108 km/h or more, less when slower or shallower. With only the wheels of one side in it the car is tugged gently that way. It is the same on every run, nothing on a dry road, and set by `drag` under `splash` in `data/weather/weather.json` (0 turns it off). The automatic driver finishes the track in heavy rain and in changing weather with it on.
+- All of it is made when the track loads, so the first puddle of a run costs nothing extra.
+- New checks. `--knock-test`: a flooded wheel track is found; a wheel in it throws a splash and one on the wet road beside it none; none at a crawl and more with speed (0.22 of the largest at 29 km/h, 0.93 at 90); driven down it at 90 km/h 1224 particles of water go up in 1.5 s and the water holds the car back by 0.33 m/s2 at most; the same drive on a dry day gives no splash and no pull. `--traffic-test`: passing cars throw up water in heavy rain and none on a dry day.
+- For pictures: `--speed=<km/h>` holds the car at a speed along the road and `--ride` makes the `--view` camera travel with it.
+- Cost on Ultra in heavy rain with busy traffic, measured the same day: 118 fps (slowest 1 % of frames 108) before, 116 (104) after, with the car in puddles for most of the run. With the splash switched off in the same build it was 121 (110), so away from puddles it costs nothing that can be measured.
+- Not done: rings or a wake left on the puddle itself where a wheel went through.

@@ -15,6 +15,8 @@ var kind := 0
 var overcast := 0.0           # 0 fair .. 1 a closed grey sky
 var rain := 0.0               # 0..1, how hard it falls
 var wetness := 0.0            # of the road surface: 0 dry .. 1 soaked
+var spray_day := 0.0          # how bright spray is by the day's light just now
+var splash_settings := {}     # "splash" from the data file, for Puddles
 var puddles := 0.0            # 0..1, how much water stands in the hollows
 var traffic_pace := 1.0       # other drivers slow down in the wet
 var wind := Wind.new()        # how hard it blows and the gusts in it
@@ -64,6 +66,7 @@ func setup(sky_env: SkyEnv, player: Car) -> void:
 	_road = d.get("road", {})
 	_sequence = d.get("changing", {})
 	_boards = d.get("boards", {})
+	splash_settings = d.get("splash", {})
 	wind.configure(d.get("wind", {}))
 	lightning.configure(d.get("lightning", {}))
 	lightning.sky = sky
@@ -121,16 +124,7 @@ func setup(sky_env: SkyEnv, player: Car) -> void:
 	add_child(_drops)
 
 	# Spray: mist thrown up behind every wheel of the player's car, and behind other cars.
-	var puff := GradientTexture2D.new()
-	var pg := Gradient.new()
-	pg.set_color(0, Color(1, 1, 1, 0.5))
-	pg.set_color(1, Color(1, 1, 1, 0.0))
-	puff.gradient = pg
-	puff.fill = GradientTexture2D.FILL_RADIAL
-	puff.fill_from = Vector2(0.5, 0.5)
-	puff.fill_to = Vector2(0.5, 0.0)
-	puff.width = 64
-	puff.height = 64
+	var puff := soft_dot()
 	_spray_look = StandardMaterial3D.new()
 	_spray_look.albedo_texture = puff
 	_spray_look.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -516,6 +510,7 @@ func _process(dt: float) -> void:
 		ahead.y = 0.0
 		_drops.global_position = cam.global_position + ahead.normalized() * 9.0 - fall.normalized() * (speed * _drops.lifetime * 0.5)
 		_drop_look.albedo_color = Color(day * 1.3, day * 1.36, day * 1.45, (0.16 + 0.10 * rain) * smoothstep(0.0, 0.08, rain))
+	spray_day = day
 	_spray_look.albedo_color = Color(day * 1.25, day * 1.28, day * 1.33)
 	# Leaves take the light of the day: dull under rain cloud, dark at night.
 	var leaf_light := day / 0.6 * lerpf(1.0, 0.5, overcast)
@@ -580,6 +575,21 @@ func _physics_process(dt: float) -> void:
 		if not is_instance_valid(key):
 			(_others[key] as Node).queue_free()
 			_others.erase(key)
+
+
+## A soft round blob, for spray and splashes.
+static func soft_dot() -> GradientTexture2D:
+	var puff := GradientTexture2D.new()
+	var pg := Gradient.new()
+	pg.set_color(0, Color(1, 1, 1, 0.5))
+	pg.set_color(1, Color(1, 1, 1, 0.0))
+	puff.gradient = pg
+	puff.fill = GradientTexture2D.FILL_RADIAL
+	puff.fill_from = Vector2(0.5, 0.5)
+	puff.fill_to = Vector2(0.5, 0.0)
+	puff.width = 64
+	puff.height = 64
+	return puff
 
 
 ## The side of a car as the wind sees it, in square metres.

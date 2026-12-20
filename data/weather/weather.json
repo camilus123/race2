@@ -29,6 +29,15 @@
 		"bolt_share": 0.7,
 		"brightness": 1.0
 	},
+	"splash": {
+		"_about": "Water thrown up by wheels in puddles. from_depth: a puddle shallower than this (0..1) throws nothing. walking: metres a second below which there is no splash; full_at: metres a second at which it is as big as it gets. drag: metres a second squared the car loses with all four wheels in deep water at full_at and above (0 = puddles do not slow the car); one side in water tugs the car gently that way. reach: other cars further than this many metres from the player throw nothing. loud: 1 = as designed.",
+		"from_depth": 0.2,
+		"walking": 2.0,
+		"full_at": 30,
+		"drag": 0.5,
+		"reach": 130,
+		"loud": 1.0
+	},
 	"boards": { "dry": "Dry road", "wet": "Wet road", "changing": "Changing weather" },
 	"road": {
 		"_about": "How the road answers changing weather. wet_by_rain: [rain, wetness] the road ends up at in steady rain. wet_seconds / puddle_seconds: time for a dry road to soak and for puddles to fill in heavy rain (lighter rain takes longer). dry_seconds / puddle_dry_seconds: time for a soaked road to dry and for full puddles to go. grip, slide_grip, traffic_pace: [wetness, value] pairs.",
