@@ -187,8 +187,8 @@ func _apply() -> void:
 	environment.fog_light_color = horizon.lerp(zenith, 0.15)
 	environment.fog_density = base_fog * lerpf(1.0, 1.6, smoothstep(12.0, 0.0, e)) * (1.0 + overcast * 0.6 + murk * 5.0)
 	# Lightning: the lit clouds light the land through the sky's own light; a little more is added here.
-	environment.ambient_light_energy = lerpf(1.0, 5.0, night) * lerpf(1.0, 1.5, overcast) * (1.0 + flash * 0.7)
-	environment.fog_light_energy = 1.0 + flash * 0.7
+	environment.ambient_light_energy = lerpf(1.0, 5.0, night) * lerpf(1.0, 1.5, overcast) * (1.0 + flash * 1.8)
+	environment.fog_light_energy = 1.0 + flash * 1.6
 	environment.background_energy_multiplier = 1.0
 
 

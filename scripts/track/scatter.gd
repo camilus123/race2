@@ -60,9 +60,9 @@ func setup(track: TrackData) -> void:
 			meshes[kind] = _load_or_make(kind)
 		_load_models()
 		# Everything that grows moves in the wind.
-		_sway_mesh(meshes["tuft"], 0.75, 1.6, 0.25)
-		_sway_mesh(meshes["bush"], 1.3, 0.5, 0.7)
-		_sway_mesh(meshes["tree"], 8.0, 0.15, 1.0)
+		_sway_mesh(meshes["tuft"], 0.75, 2.2, 0.35)
+		_sway_mesh(meshes["bush"], 1.3, 0.75, 1.0)
+		_sway_mesh(meshes["tree"], 8.0, 0.26, 1.5)
 		for kind: String in ["bush", "tree"]:
 			for pair: Dictionary in variants.get(kind, []):
 				var tall: float = maxf((pair["near"] as Mesh).get_aabb().end.y, 0.5)
@@ -626,11 +626,13 @@ const SWAY_CODE := """
 		float across = dot(foot.xz, vec2(-wind.y, wind.x));
 		float gust = 0.5 + 0.25 * sin(s * 0.021 + 1.3 + sin(across * 0.013) * 1.7) + 0.15 * sin(s * 0.057 + 4.1 + across * 0.02) + 0.10 * sin(s * 0.13 + 0.7);
 		float blow = wind.z * (1.0 + wind_gust * (2.0 * gust - 1.0));
-		float force = blow * blow / 400.0;                         // 1 in a 20 m/s gale
-		float rock = 0.72 + 0.28 * sin(TIME * 1.9 + foot.x * 0.37 + foot.z * 0.23);
+		float force = pow(blow / 20.0, 1.5);                       // 1 in a 20 m/s gale, and a breeze still shows
+		// Each plant whips back and forth on its own in the gusts; a wave of bending also runs downwind
+		// through all of them, which is what shows on a slope of grass.
+		float rock = 0.62 + 0.26 * sin(TIME * 2.3 + foot.x * 0.37 + foot.z * 0.23) + 0.22 * sin(s * 0.45 + across * 0.11);
 		float lean = min(force, 1.6) * rock * up * up * sway_bend * sway_height;
 		float shake = sin(TIME * (4.0 + blow * 0.35) + VERTEX.x * 2.3 + VERTEX.z * 1.9 + VERTEX.y * 1.1 + foot.x)
-				* (0.012 + 0.006 * blow) * sway_flutter * smoothstep(0.15, 0.6, up);
+				* (0.014 + 0.010 * blow) * sway_flutter * smoothstep(0.15, 0.6, up);
 		vec3 moved = vec3(wind.x, 0.0, wind.y) * (lean + shake) + vec3(-wind.y, 0.0, wind.x) * shake * 0.6;
 		moved.y = -lean * up * 0.25;
 		VERTEX += inverse(mat3(MODEL_MATRIX)) * moved;

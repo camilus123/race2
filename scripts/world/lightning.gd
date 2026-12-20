@@ -12,11 +12,14 @@ const RATE := 22050
 var sky: SkyEnv
 var rain := 0.0                  # set by the weather
 var flashes := true              # the accessibility switch: off = no flashes and no bolts, thunder stays
-var from_rain := 0.8             # no lightning in lighter rain than this
+var from_rain := 0.8             # the storm proper: strikes near and far from this much rain
+var far_from_rain := 0.35        # lighter rain than the storm still has lightning, but only far off
+var far_beyond := 4000.0         # metres: in lighter rain only strikes further than this are seen
+var first_after := 4.0           # seconds after the storm proper begins until its first strike
 var every := Vector2(9.0, 26.0)  # seconds between strikes, shortest and longest
 var nearest := 700.0             # metres
 var farthest := 9000.0
-var bolt_share := 0.45           # how many strikes show a bolt
+var bolt_share := 0.7           # how many strikes show a bolt
 var brightness := 1.0
 
 var clock := 0.0
@@ -37,10 +40,14 @@ var _cracks: Array[AudioStreamWAV] = []
 var _rumbles: Array[AudioStreamWAV] = []
 var _task := -1
 var _held := false
+var _storming := false           # it rained hard enough for the storm proper at the last step
 
 
 func configure(d: Dictionary) -> void:
 	from_rain = float(d.get("from_rain", from_rain))
+	far_from_rain = float(d.get("far_from_rain", far_from_rain))
+	far_beyond = float(d.get("far_beyond", far_beyond))
+	first_after = float(d.get("first_after", first_after))
 	var span: Array = d.get("every", [every.x, every.y])
 	every = Vector2(maxf(float(span[0]), 0.5), maxf(float(span[-1]), float(span[0])))
 	nearest = float(d.get("nearest", nearest))
@@ -69,6 +76,7 @@ func restart(seed_value: int) -> void:
 	_waiting.clear()
 	_since = 99.0
 	flash = 0.0
+	_storming = false
 
 
 ## Moves the storm on. Strikes are drawn in every weather, so that the storm is the same however
@@ -76,13 +84,19 @@ func restart(seed_value: int) -> void:
 func advance(dt: float) -> void:
 	clock += dt
 	_since += dt
+	# The storm announces itself: its first strike comes a few seconds after the rain turns heavy,
+	# not whenever the next one happened to be due. The ones after it keep their own spacing.
+	var storming := rain >= from_rain
+	if storming and not _storming and next_at - clock > first_after:
+		next_at = clock + first_after
+	_storming = storming
 	while clock >= next_at:
 		var away := lerpf(nearest, farthest, pow(_rng.randf(), 1.6))
 		var bearing := _rng.randf() * 360.0
 		var bolt := _rng.randf() < bolt_share
 		var look := _rng.randf()
 		next_at += _rng.randf_range(every.x, every.y)
-		if rain >= from_rain:
+		if rain >= from_rain or (rain >= far_from_rain and away >= far_beyond):
 			_strike(away, bearing, bolt, look)
 	if forced >= 0.0 and clock >= forced:
 		forced = -1.0
@@ -115,8 +129,15 @@ func advance(dt: float) -> void:
 func _strike(away: float, bearing: float, bolt: bool, look: float) -> void:
 	var a := deg_to_rad(bearing)
 	_dir = Vector3(sin(a), 0.0, -cos(a))
+	if bolt:
+		# A bolt nobody sees is wasted: it comes down somewhere in the half of the sky the driver
+		# is looking at. (Which strikes there are, how far off and when stays the same on every run.)
+		var cam := get_viewport().get_camera_3d() if is_inside_tree() else null
+		if cam != null:
+			var ahead := -cam.global_transform.basis.z
+			_dir = Vector3(ahead.x, 0.0, ahead.z).normalized().rotated(Vector3.UP, deg_to_rad((bearing / 360.0 - 0.5) * 100.0))
 	_since = 0.0
-	_power = lerpf(1.0, 0.4, clampf((away - nearest) / (farthest - nearest), 0.0, 1.0))
+	_power = lerpf(1.0, 0.55, clampf((away - nearest) / (farthest - nearest), 0.0, 1.0))
 	# The bolt comes down from the cloud base: how high that looks depends on how far away it is.
 	var base := sky.clouds.base_h if sky != null and sky.clouds != null else 800.0
 	_bolt = Vector4(_dir.x, _dir.z, sin(atan2(base, away)), 0.1 + look * 0.8) if bolt else Vector4.ZERO
@@ -135,7 +156,7 @@ func _thunder(away: float) -> void:
 	for p in _players:
 		if not p.playing:
 			p.stream = set_[thunders % set_.size()]
-			p.volume_db = lerpf(-3.0, -16.0, clampf((away - nearest) / (farthest - nearest), 0.0, 1.0))
+			p.volume_db = lerpf(4.0, -7.0, clampf((away - nearest) / (farthest - nearest), 0.0, 1.0))
 			p.pitch_scale = lerpf(1.05, 0.85, clampf(away / farthest, 0.0, 1.0))
 			p.play()
 			return
@@ -163,7 +184,7 @@ func _process(_dt: float) -> void:
 func shown() -> float:
 	if not flashes:
 		return 0.0
-	return flash * brightness * (lerpf(0.45, 1.0, sky.daylight()) if sky != null else 1.0)
+	return flash * brightness * (lerpf(0.6, 1.0, sky.daylight()) if sky != null else 1.0)
 
 
 ## Thunder made from noise: a crack is a sharp burst with a few echoes and a rolling tail, a

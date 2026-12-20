@@ -43,6 +43,11 @@ var _drop_look: StandardMaterial3D
 var _spray: Array[GPUParticles3D] = []
 var _spray_look: StandardMaterial3D
 var _spray_mesh: QuadMesh
+var _leaves: GPUParticles3D       # leaves and dry grass on the wind
+var _leaf_mat: ParticleProcessMaterial
+var _leaf_look: StandardMaterial3D
+var _sheets: GPUParticles3D       # spray torn along the ground by a gale in the rain
+var _sheet_mat: ParticleProcessMaterial
 var _others := {}             # KnockableCar -> its spray emitter
 var _sound: AudioStreamPlayer
 var _hiss: AudioStreamPlayer
@@ -140,6 +145,62 @@ func setup(sky_env: SkyEnv, player: Car) -> void:
 	_spray_mesh.material = _spray_look
 	for k in 4:
 		_spray.append(_make_spray(26, 0.8))
+
+	# What the wind carries: leaves and bits of dry grass low across the road, more of them and
+	# faster in the gusts, and in hard rain sheets of spray torn along the ground.
+	var leaf_look := StandardMaterial3D.new()
+	_leaf_look = leaf_look
+	leaf_look.shading_mode = BaseMaterial3D.SHADING_MODE_PER_VERTEX
+	leaf_look.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	leaf_look.vertex_color_use_as_albedo = true
+	leaf_look.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var leaf := QuadMesh.new()
+	leaf.size = Vector2(0.09, 0.045)
+	leaf.material = leaf_look
+	var tints := Gradient.new()
+	tints.set_color(0, Color(0.42, 0.36, 0.16))
+	tints.add_point(0.5, Color(0.30, 0.34, 0.13))
+	tints.set_color(2, Color(0.55, 0.47, 0.25))
+	var tint_tex := GradientTexture1D.new()
+	tint_tex.gradient = tints
+	_leaf_mat = ParticleProcessMaterial.new()
+	_leaf_mat.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	_leaf_mat.emission_box_extents = Vector3(22.0, 1.2, 22.0)
+	_leaf_mat.spread = 14.0
+	_leaf_mat.gravity = Vector3(0, -1.2, 0)
+	_leaf_mat.angle_min = 0.0
+	_leaf_mat.angle_max = 360.0
+	_leaf_mat.angular_velocity_min = -500.0
+	_leaf_mat.angular_velocity_max = 500.0
+	_leaf_mat.scale_min = 0.6
+	_leaf_mat.scale_max = 1.25
+	_leaf_mat.color_initial_ramp = tint_tex
+	_leaf_mat.turbulence_enabled = true
+	_leaf_mat.turbulence_noise_strength = 1.5
+	_leaf_mat.turbulence_noise_scale = 3.0
+	_leaves = GPUParticles3D.new()
+	_leaves.process_material = _leaf_mat
+	_leaves.draw_pass_1 = leaf
+	_leaves.amount = 260
+	_leaves.lifetime = 2.6
+	_leaves.local_coords = false
+	_leaves.emitting = false
+	_leaves.visibility_aabb = AABB(Vector3(-90, -20, -90), Vector3(180, 40, 180))
+	_leaves.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_leaves.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	add_child(_leaves)
+	_sheets = _make_spray(70, 1.5)
+	_sheet_mat = _sheets.process_material as ParticleProcessMaterial
+	_sheet_mat.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	_sheet_mat.emission_box_extents = Vector3(24.0, 0.2, 24.0)
+	_sheet_mat.spread = 8.0
+	_sheet_mat.scale_min = 8.0
+	_sheet_mat.color = Color(1, 1, 1, 0.3)
+	_sheet_mat.scale_max = 15.0
+	_sheet_mat.damping_min = 0.0
+	_sheet_mat.damping_max = 0.0
+	_sheets.visibility_aabb = AABB(Vector3(-90, -20, -90), Vector3(180, 40, 180))
+	_sheets.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 
 	_sound = AudioStreamPlayer.new()
 	_sound.stream = _noise_loop(0.07, 0.55)
@@ -404,14 +465,37 @@ func _process(dt: float) -> void:
 	if (_heard > 1.5) != _gale.playing:
 		_gale.playing = _heard > 1.5
 		_whistle.playing = _heard > 1.5
-	_gale.volume_db = lerpf(-44.0, -7.0, pow(loud, 0.7))
+	_gale.volume_db = lerpf(-40.0, -1.0, pow(loud, 0.7))
 	_gale.pitch_scale = lerpf(0.75, 1.25, loud)
-	_whistle.volume_db = lerpf(-60.0, -15.0, smoothstep(0.3, 1.0, loud))
+	_whistle.volume_db = lerpf(-60.0, -8.0, smoothstep(0.3, 1.0, loud))
 	_whistle.pitch_scale = lerpf(0.8, 1.35, loud)
 	for p in _spray:
 		(p.process_material as ParticleProcessMaterial).gravity = Vector3(air.x * 0.7, -2.5, air.z * 0.7)
 	for e: GPUParticles3D in _others.values():
 		(e.process_material as ParticleProcessMaterial).gravity = Vector3(air.x * 0.7, -2.5, air.z * 0.7)
+	if cam != null:
+		# Leaves cross the road from upwind, low down: a few in a breeze, a stream in a gale.
+		var open := wind.exposure(here)
+		var carried := smoothstep(2.0, 24.0, blowing) * lerpf(0.5, 1.0, open)
+		var look := -cam.global_transform.basis.z
+		look.y = 0.0
+		var drift := Vector3(air.x, 0.0, air.z) * 0.8
+		_leaves.emitting = carried > 0.03
+		_leaves.amount_ratio = clampf(carried, 0.05, 1.0)
+		_leaf_mat.direction = (drift + Vector3.UP * 0.6).normalized() if drift.length() > 0.1 else Vector3.UP
+		_leaf_mat.initial_velocity_min = drift.length() * 0.6
+		_leaf_mat.initial_velocity_max = drift.length() * 1.1
+		_leaf_mat.gravity = Vector3(air.x * 0.25, -1.2, air.z * 0.25)
+		var ground := here.y - (cam.global_position.y - car.global_position.y if car != null else 2.0)
+		_leaves.global_position = Vector3(here.x, ground + 1.0, here.z) + look.normalized() * 16.0 - drift * (_leaves.lifetime * 0.45)
+		var torn := smoothstep(0.3, 0.8, rain) * smoothstep(15.0, 26.0, blowing) * open
+		_sheets.emitting = torn > 0.03
+		_sheets.amount_ratio = clampf(torn, 0.05, 1.0)
+		_sheet_mat.direction = (drift + Vector3.UP * 0.5).normalized() if drift.length() > 0.1 else Vector3.UP
+		_sheet_mat.initial_velocity_min = drift.length() * 0.7
+		_sheet_mat.initial_velocity_max = drift.length() * 1.0
+		_sheet_mat.gravity = Vector3(0, -0.6, 0)
+		_sheets.global_position = Vector3(here.x, ground + 0.3, here.z) + look.normalized() * 18.0 - drift * (_sheets.lifetime * 0.45)
 	var day := 0.6
 	if sky != null:
 		day = clampf(0.2 + sky.sun_elevation / 30.0, 0.2, 0.6)
@@ -428,6 +512,9 @@ func _process(dt: float) -> void:
 		_drops.global_position = cam.global_position + ahead.normalized() * 9.0 - fall.normalized() * (speed * _drops.lifetime * 0.5)
 		_drop_look.albedo_color = Color(day * 1.3, day * 1.36, day * 1.45, (0.16 + 0.10 * rain) * smoothstep(0.0, 0.08, rain))
 	_spray_look.albedo_color = Color(day * 1.25, day * 1.28, day * 1.33)
+	# Leaves take the light of the day: dull under rain cloud, dark at night.
+	var leaf_light := day / 0.6 * lerpf(1.0, 0.5, overcast)
+	_leaf_look.albedo_color = Color(leaf_light, leaf_light, leaf_light)
 
 
 func _physics_process(dt: float) -> void:

@@ -344,3 +344,20 @@ Changing weather:
 - The exhaust was a pale box hanging below the rear bumper. It is a dark pipe tucked under the bumper now.
 - `--knock-test` has 21 new checks: 18 for posts (height, time to the ground, not left on the car), a tree crash, solid trunks present, and no camera inside the car in any view, forward or looking back.
 - New for pictures: `--camera=<0-2>` and `--look-back`.
+
+## m4.32 (2026-12-20): wind and lightning you cannot miss
+
+- Wind shows more. Trees lean nearly twice as far in a gale and whip back and forth in the gusts, bushes and grass bend more and a wave of bending runs downwind across them; a light breeze now moves them visibly too.
+- Leaves and bits of dry grass blow low across the road from upwind: a few in a breeze, a stream in a gale. In heavy rain a gale also tears thin sheets of spray along the ground.
+- The wind is louder: the roar is 6 dB up and the whistle in the gusts 7 dB up.
+- The heavy-rain gale is 21 m/s (was 19) and pushes the car a little harder: up to 1.6 m/s2 in a gust (was 1.1). Left alone for 6 seconds the car is blown about 4 m off its line (was 2.3 m). Ordinary rain still hardly pushes (0.14 m/s2 at most). While a gust is pushing, the HUD shows WIND with arrows the way it shoves, and the pad shudders lightly.
+- Lightning is brighter: the clouds light up about twice as much, the land and haze more than twice, and at night a third more than before. Still a double flicker gone in under half a second, and the flash switch still takes all of it away.
+- Seven strikes in ten show a bolt (was under half), and a bolt now comes down in the half of the sky the driver is looking at instead of anywhere around.
+- The first strike comes 4 seconds after the rain turns heavy. Ordinary rain has far-off lightning now and then (beyond 4 km, about 9 in five minutes, thunder 12 seconds or more behind); drizzle and dry weather have none.
+- Thunder is 7 to 9 dB louder.
+- In Changing weather on Cormorant Coast the sky stays dry for the first 3 minutes 26 seconds of driving. Rain starts then, with far-off lightning soon after; the heavy rain with its gale and close lightning runs from about 4:45 to 5:25, and again at about 12:00. To see them at once, set Weather to Heavy rain.
+- New settings under `lightning` in `data/weather/weather.json`: `far_from_rain`, `far_beyond`, `first_after`.
+- `--weather-test` checks the far-off lightning in rain, none in drizzle, and the first strike of the storm.
+- The dark triangle sticking out at the front left corner of the roof, above the door mirror, on the player's car and every traffic car: one corner of the roof lining inside the cabin had been given the width of the car at the window sills instead of at the roof, so it poked 14 cm out past the roof. It is the roof's width now. (m4.31 blamed a knocked post lying on the car; that was a different, real fault, but not this one.)
+- `--knock-test` now also builds all four body shapes, whole and dented, and fails if any glass or cabin part lies outside the cabin or glass lacks its twin on the other side. With the old corner put back it fails; with the fix it passes.
+- Cost: none measured. Ultra heavy rain 119 fps by day and at night, clear 128; High 147, 147, 164.

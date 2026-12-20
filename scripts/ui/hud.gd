@@ -18,6 +18,7 @@ var notice := ""            # a few quiet words under the clock ("Rain starting"
 var notice_age := 99.0
 var board_name := ""        # which leaderboard the best time is from, when not the dry one
 var show_help := false
+var wind_push := 0.0       # how hard the wind is shoving the car, m/s2, + = to the right
 var ghost: GhostCar
 var corner := {}            # the next corner, as last worked out: {dist, right, radius}
 var _font: Font
@@ -128,6 +129,13 @@ func _draw() -> void:
 	if notice != "" and notice_age < 5.0:
 		var fade := clampf(minf(notice_age * 3.0, 5.0 - notice_age), 0.0, 1.0)
 		_text(Vector2(cx - 300, 158), notice, 24, Color(1, 1, 1, 0.8 * fade), HORIZONTAL_ALIGNMENT_CENTER, 600)
+
+	# --- Crosswind: chevrons pointing the way the gust is shoving the car, stronger = more of them.
+	if absf(wind_push) > 0.3:
+		var n := clampi(int(absf(wind_push) / 0.45) + 1, 1, 3)
+		var mark := ("\u203a" if wind_push > 0.0 else "\u2039").repeat(n)
+		var alpha_w := clampf((absf(wind_push) - 0.3) * 2.5, 0.0, 0.9)
+		_text(Vector2(cx - 300, view.y - 150), ("WIND " + mark) if wind_push > 0.0 else (mark + " WIND"), 26, Color(AMBER.r, AMBER.g, AMBER.b, alpha_w), HORIZONTAL_ALIGNMENT_CENTER, 600)
 
 	# --- Centre banner.
 	if banner != "" and banner_age < 1.6:

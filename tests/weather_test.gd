@@ -128,7 +128,12 @@ func _lightning(w: Weather) -> void:
 	var was := l.flashes
 	l.flashes = true
 	_check((_storm(l, 0.0, 5)[0] as Array).is_empty(), "no lightning in clear weather")
-	_check((_storm(l, 0.45, 5)[0] as Array).is_empty(), "none in ordinary rain")
+	var far_only: Array = _storm(l, 0.45, 5)[0]
+	var all_far := true
+	for h: Array in far_only:
+		all_far = all_far and float(h[1]) >= l.far_beyond
+	_check(not far_only.is_empty() and all_far, "ordinary rain: only far-off lightning (%d strikes in five minutes, all beyond %.0f km)" % [far_only.size(), l.far_beyond / 1000.0])
+	_check((_storm(l, 0.2, 5)[0] as Array).is_empty(), "none in a drizzle")
 	var storm := _storm(l, 1.0, 5)
 	var hits: Array = storm[0]
 	_check(hits.size() >= 300.0 / l.every.y - 1.0 and hits.size() <= 300.0 / l.every.x + 1.0,
@@ -143,6 +148,7 @@ func _lightning(w: Weather) -> void:
 		nearest = minf(nearest, float(h[1]))
 		farthest = maxf(farthest, float(h[1]))
 	_check(sane, "every strike is %.0f to %.0f m away and its thunder comes after distance / 343 s (%.1f to %.1f s here)" % [l.nearest, l.farthest, nearest / 343.0, farthest / 343.0])
+	_check(far_only.size() < hits.size() and float((hits[0] as Array)[0]) <= l.first_after + 0.1, "heavy rain has more of it than ordinary rain, and its first strike comes %.0f s after it begins" % float((hits[0] as Array)[0]))
 	_check(bolts > 0 and bolts < hits.size(), "some strikes show a bolt (%d of %d)" % [bolts, hits.size()])
 	_check(float(storm[1]) > 0.3 and float(storm[1]) <= 1.0, "the flash is seen and never over full brightness (%.2f)" % float(storm[1]))
 	l.rain = 0.0

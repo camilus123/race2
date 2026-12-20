@@ -44,6 +44,7 @@ var traffic: Traffic
 var crash_fx: CrashFx
 var tyre_fx: TyreFx
 var weather: Weather
+var rumble: Rumble
 var mirror: Mirror
 var breakables: Breakables
 var _testing := false
@@ -126,7 +127,7 @@ func _ready() -> void:
 	car.reset_to(spawn)
 
 	TrackWorld.lap("player car")
-	var rumble := Rumble.new()
+	rumble = Rumble.new()
 	rumble.car = car
 	world.add_child(rumble)
 
@@ -343,6 +344,9 @@ func _follow_weather() -> void:
 		tyre_fx.wet = weather.wetness
 		tyre_fx.wind = weather.wind.dir3() * weather.wind.speed
 	weather.lightning.flashes = bool(Save.settings.get("flashes", true))
+	hud.wind_push = weather.push
+	if rumble != null:
+		rumble.wind_push = weather.push
 	if traffic != null:
 		traffic.pace = weather.traffic_pace
 		traffic.wind = weather.wind

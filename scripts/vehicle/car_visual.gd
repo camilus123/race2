@@ -33,6 +33,8 @@ var _blink_r := false
 var _glass: StandardMaterial3D
 var _body_mi: MeshInstance3D
 var _arrays: Array = []         # the body's surfaces as built, kept so that dents can be pressed in
+var _array_keys: Array = []     # which part each of those surfaces is ("glass", "paint", ...)
+var _cabin_shape: Array = []    # half width at the belt line and at the roof, height of the belt line and of the roof
 var _pristine: Array = []       # the same before any damage, while there is damage
 
 
@@ -160,6 +162,37 @@ func _update_blink() -> void:
 	var on := Time.get_ticks_msec() % 760 < 400
 	_amber[0].emission_energy_multiplier = 6.0 if _blink_l and on else 0.0
 	_amber[1].emission_energy_multiplier = 6.0 if _blink_r and on else 0.0
+
+
+## Glass and cabin trim that pokes out of the cabin: every point of them must lie within the
+## outline of the cabin (which narrows from the belt line to the roof) and have a twin on the
+## other side of the car. Returns a description of each point that does not; empty when all is well.
+func stray_points() -> Array:
+	var out: Array = []
+	if _cabin_shape.is_empty():
+		return out
+	var bw: float = _cabin_shape[0]
+	var tw: float = _cabin_shape[1]
+	var belt: float = _cabin_shape[2]
+	var top: float = _cabin_shape[3]
+	for k in _arrays.size():
+		var key := String(_array_keys[k])
+		if key != "glass" and key != "cabin":
+			continue
+		var verts: PackedVector3Array = _arrays[k][Mesh.ARRAY_VERTEX]
+		for v in verts:
+			var wide := lerpf(bw, tw, clampf((v.y - belt) / (top - belt), 0.0, 1.0)) + 0.02
+			if absf(v.x) > wide or v.y > top + 0.02:
+				out.append("%s at (%.2f, %.2f, %.2f) is outside the cabin, which is %.2f m to a side there" % [key, v.x, v.y, v.z, wide])
+			elif key == "glass" and not damaged:
+				var twin := false
+				for u in verts:
+					if u.distance_squared_to(Vector3(-v.x, v.y, v.z)) < 1e-6:
+						twin = true
+						break
+				if not twin:
+					out.append("glass at (%.2f, %.2f, %.2f) has no twin on the other side" % [v.x, v.y, v.z])
+	return out
 
 
 ## Presses a dent into the body around a point (in the car's own space), pushing along dir.
@@ -356,12 +389,15 @@ func _build_body(def: CarDefinition) -> void:
 	var bw := hw - 0.045    # half width at the belt line
 	var tw := hw - tuck     # half width at the roof
 	var belt_f := 0.868; var belt_r := 0.90
+	_cabin_shape = [bw, tw, belt_f, top_y]
 	for side: float in [-1.0, 1.0]:
 		_quad("glass", Vector3(side * bw, belt_f, a_z), Vector3(side * tw, top_y, b_z), Vector3(side * tw, top_y, c_z), Vector3(side * bw, belt_r, d_z))
 	_quad("glass", Vector3(-bw, belt_f, a_z), Vector3(bw, belt_f, a_z), Vector3(tw, top_y, b_z), Vector3(-tw, top_y, b_z))
 	_quad("glass", Vector3(-bw, belt_r, d_z), Vector3(bw, belt_r, d_z), Vector3(tw, top_y, c_z), Vector3(-tw, top_y, c_z))
 	_slab("paint", Vector3(0, top_y + 0.012, (b_z + c_z) * 0.5), Vector3(tw * 2.0 + 0.03, 0.03, c_z - b_z + 0.03))
-	_quad("cabin", Vector3(-bw + 0.01, top_y - 0.004, b_z), Vector3(bw - 0.01 - (bw - tw), top_y - 0.004, b_z),
+	# The headlining. (Its front left corner was once given the width of the belt line instead of
+	# the roof, and stuck out past the roof above the door mirror as a dark triangle.)
+	_quad("cabin", Vector3(-tw + 0.01, top_y - 0.004, b_z), Vector3(tw - 0.01, top_y - 0.004, b_z),
 		Vector3(tw - 0.01, top_y - 0.004, c_z), Vector3(-tw + 0.01, top_y - 0.004, c_z))
 	for side: float in [-1.0, 1.0]:
 		var o := side * 0.008
@@ -684,6 +720,7 @@ func _commit() -> void:
 		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 		mesh.surface_set_material(mesh.get_surface_count() - 1, _mats[key])
 		_arrays.append(arrays)
+		_array_keys.append(key)
 	var mi := MeshInstance3D.new()
 	mi.mesh = mesh
 	add_child(mi)

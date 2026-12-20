@@ -4,7 +4,7 @@
 		{ "id": "clear", "name": "Clear", "overcast": 0.0, "rain": 0.0, "wetness": 0.0, "grip": 1.0, "slide_grip": 1.0, "traffic_pace": 1.0, "wind": 3, "board": "dry" },
 		{ "id": "overcast", "name": "Overcast", "overcast": 0.85, "rain": 0.0, "wetness": 0.0, "grip": 1.0, "slide_grip": 1.0, "traffic_pace": 1.0, "wind": 7, "board": "dry" },
 		{ "id": "rain", "name": "Rain", "overcast": 1.0, "rain": 0.45, "wetness": 0.7, "grip": 0.84, "slide_grip": 0.92, "traffic_pace": 0.9, "wind": 12, "board": "wet" },
-		{ "id": "downpour", "name": "Heavy rain", "overcast": 1.0, "rain": 1.0, "wetness": 1.0, "grip": 0.74, "slide_grip": 0.86, "traffic_pace": 0.8, "wind": 19, "board": "wet" },
+		{ "id": "downpour", "name": "Heavy rain", "overcast": 1.0, "rain": 1.0, "wetness": 1.0, "grip": 0.74, "slide_grip": 0.86, "traffic_pace": 0.8, "wind": 21, "board": "wet" },
 		{ "id": "changing", "name": "Changing", "changing": true, "board": "changing" }
 	],
 	"wind": {
@@ -13,17 +13,20 @@
 		"gust": 0.45,
 		"push_from": 14,
 		"push_full": 21,
-		"push": 0.6,
-		"push_limit": 1.4,
+		"push": 0.7,
+		"push_limit": 1.6,
 		"push_ahead": 0.45
 	},
 	"lightning": {
-		"_about": "Lightning comes only when rain is at least from_rain. every: [shortest, longest] seconds between strikes. nearest / farthest: metres away a strike can fall (thunder arrives after distance / 343 seconds; under about 2 km it is a crack, further a rumble). bolt_share: the share of strikes that show a bolt. brightness: 1 = as designed, lower for dimmer flashes.",
+		"_about": "The storm proper, with strikes near and far, comes when rain is at least from_rain, and its first strike first_after seconds after that. Lighter rain, down to far_from_rain, has only the strikes further away than far_beyond metres. every: [shortest, longest] seconds between strikes. nearest / farthest: metres away a strike can fall (thunder arrives after distance / 343 seconds; under about 2 km it is a crack, further a rumble). bolt_share: the share of strikes that show a bolt. brightness: 1 = as designed, lower for dimmer flashes.",
 		"from_rain": 0.8,
+		"far_from_rain": 0.35,
+		"far_beyond": 4000,
+		"first_after": 4,
 		"every": [9, 26],
 		"nearest": 700,
 		"farthest": 9000,
-		"bolt_share": 0.45,
+		"bolt_share": 0.7,
 		"brightness": 1.0
 	},
 	"boards": { "dry": "Dry road", "wet": "Wet road", "changing": "Changing weather" },
@@ -46,7 +49,7 @@
 			"clear": { "say": "Sky clearing", "overcast": 0.0, "rain": 0.0, "wind": 3, "turn": 30, "seconds": [45, 70], "next": { "clouds": 1 } },
 			"clouds": { "say": "Clouds gathering", "overcast": 0.9, "rain": 0.0, "wind": 7, "turn": 30, "seconds": [35, 50], "next": { "rain": 5, "clear": 1 } },
 			"rain": { "say": "Rain starting", "overcast": 1.0, "rain": 0.45, "wind": 12, "turn": 20, "seconds": [45, 70], "next": { "downpour": 2, "easing": 1 } },
-			"downpour": { "say": "Rain getting heavier", "overcast": 1.0, "rain": 1.0, "wind": 19, "turn": 20, "seconds": [45, 70], "next": { "easing": 1 } },
+			"downpour": { "say": "Rain getting heavier", "overcast": 1.0, "rain": 1.0, "wind": 21, "turn": 20, "seconds": [45, 70], "next": { "easing": 1 } },
 			"easing": { "say": "Rain easing", "overcast": 1.0, "rain": 0.2, "wind": 13, "turn": 20, "seconds": [30, 45], "next": { "stopped": 3, "downpour": 1 } },
 			"stopped": { "say": "Rain stopping", "overcast": 0.75, "rain": 0.0, "wind": 8, "turn": 20, "seconds": [45, 70], "next": { "clear": 3, "rain": 1 } }
 		}

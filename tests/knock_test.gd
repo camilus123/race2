@@ -198,6 +198,23 @@ func _run() -> void:
 	_check("tree stops and dents the car", car.visual.damaged and car.linear_velocity.length() < 8.0 and past < 1.0,
 		"damaged=%s, speed after %.0f km/h, car's middle %.1f m short of the trunk" % [car.visual.damaged, car.linear_velocity.length() * 3.6, -past])
 
+	# No glass or cabin trim may stick out of a car's cabin, on any body shape, whole or dented.
+	var stray: Array = []
+	for shape: String in ["saloon", "estate", "hatch", "van"]:
+		var look := CarVisual.new()
+		look.style = shape
+		main.add_child(look)
+		look.build(car.def, false)
+		for line: String in look.stray_points():
+			stray.append("%s: %s" % [shape, line])
+		look.dent(Vector3(-0.6, 1.3, -0.4), Vector3(1, -0.3, 0).normalized(), 0.12)
+		for line: String in look.stray_points():
+			stray.append("%s, dented: %s" % [shape, line])
+		look.queue_free()
+	for line: String in car.visual.stray_points():
+		stray.append("player's car: %s" % line)
+	_check("no glass sticks out of any car", stray.is_empty(), "4 body shapes, whole and dented, and the player's car%s" % ("" if stray.is_empty() else ": " + "; ".join(stray.slice(0, 4))))
+
 	# No camera may sit inside the car's body, looking forward or back.
 	var inside := ""
 	var nearest := INF
