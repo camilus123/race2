@@ -10,6 +10,14 @@ var _blocked := 0
 var _ticks := 0
 var _shots := ""          # --shots=<path>: pictures of a sign and a post being knocked down
 var _shot_name := ""
+var _car_loss := 0.0       # what striking the thing did to the car: metres a second lost beyond its ordinary coasting,
+var _car_side := 0.0       # sideways speed gained, metres a second
+var _car_hop := 0.0        # up or down speed gained, metres a second
+var _car_turn := 0.0       # turning gained, radians a second
+var _car_off := 0.0        # metres off its line at the end
+var _log: Array = []       # the last run, tick by tick
+var _struck := -1          # the tick at which the thing was struck in it
+var _end_off := 0.0
 var _watch := {}          # the post being followed through the air
 var _peak := 0.0          # the highest it got above its foot, metres
 var _hit_tick := -1
@@ -50,7 +58,14 @@ func _charge(target: Vector3, dir: Vector3, back: float, speed: float, seconds: 
 		side_cam.look_at(target + dir * 5.0 + Vector3.UP * 1.2, Vector3.UP)
 		side_cam.fov = 60.0
 		side_cam.make_current()
+	var log: Array = []       # each tick: speed along the line, sideways speed, vertical speed, rate of turn
+	var struck := -1
+	var broken_before: int = main.breakables.broken
+	var across_line: Vector3 = dir.cross(Vector3.UP)
 	for tick in int(seconds * 120.0):
+		log.append([car.linear_velocity.dot(dir), car.linear_velocity.dot(across_line), car.linear_velocity.y, car.angular_velocity.y])
+		if struck < 0 and main.breakables.broken > broken_before:
+			struck = tick
 		if tick < 30:
 			car.linear_velocity = dir * speed + Vector3.UP * car.linear_velocity.y
 		await get_tree().physics_frame
@@ -83,6 +98,38 @@ func _charge(target: Vector3, dir: Vector3, back: float, speed: float, seconds: 
 		var g := space.intersect_ray(PhysicsRayQueryParameters3D.create(cam + Vector3.UP * 1.0, cam + Vector3.DOWN * 60.0, Breakables.GROUND))
 		if not g.is_empty():
 			_least_clear = minf(_least_clear, cam.y - float(g.position.y))
+	_log = log
+	_struck = struck
+	_end_off = (car.global_position - target).dot(across_line)
+
+
+## What striking the thing did to the car: this run against the same run with the thing not there,
+## over the two seconds from the blow.
+func _compare(clear_log: Array, clear_off: float) -> void:
+	_car_loss = 99.0
+	_car_side = 99.0
+	_car_hop = 99.0
+	_car_turn = 99.0
+	_car_off = absf(_end_off - clear_off)
+	if _struck < 0:
+		return
+	var most := [0.0, 0.0, 0.0, 0.0]
+	for k in range(_struck, mini(_struck + 240, mini(_log.size(), clear_log.size()))):
+		for m in 4:
+			most[m] = maxf(most[m], absf(float(_log[k][m]) - float(clear_log[k][m])))
+	_car_loss = most[0]
+	_car_side = most[1]
+	_car_hop = most[2]
+	_car_turn = most[3]
+
+
+## True when striking the thing left the car as good as undisturbed.
+func _car_untroubled() -> bool:
+	return _car_loss < 0.3 and _car_side < 0.15 and _car_hop < 0.15 and _car_turn < 0.03 and _car_off < 0.3
+
+
+func _car_report() -> String:
+	return "against the same run without it, the car's speed differed by at most %.2f m/s, sideways %.2f m/s, up or down %.2f m/s, turning %.3f rad/s, and it ended %.2f m to one side" % [_car_loss, _car_side, _car_hop, _car_turn, _car_off]
 
 
 func _run() -> void:
@@ -111,8 +158,17 @@ func _run() -> void:
 		var at: Vector3 = (it["xf"] as Transform3D).origin
 		var along := t.tangent(t.nearest_index(at))
 		var before := b.broken
+		# First the same run with the thing left out, to compare the car's path with.
+		it["down"] = true
+		main.weather.wind.restart(0.0)
+		await _charge(at, along, 14.0, 22.0, 3.0)
+		var clear_log := _log
+		var clear_off := _end_off
+		it["down"] = false
+		main.weather.wind.restart(0.0)
 		_shot_name = String(case[0]).replace(" ", "_")
 		await _charge(at, along, 14.0, 22.0, 3.0)
+		_compare(clear_log, clear_off)
 		_shot_name = ""
 		var moved := 0.0
 		var node: Node3D = it.get("fly_node")
@@ -120,6 +176,7 @@ func _run() -> void:
 			moved = node.global_position.distance_to(at)
 		_check("%s breaks" % case[0], b.broken > before and it["down"] and not car.visual.damaged and car.linear_velocity.length() > 12.0 and moved > 1.0,
 			"down=%s, car damaged=%s, speed after %.0f km/h, thrown %.1f m" % [it["down"], car.visual.damaged, car.linear_velocity.length() * 3.6, moved])
+		_check("%s does not upset the car at 79 km/h" % case[0], _car_untroubled(), _car_report())
 	if _shots != "":
 		get_tree().quit(0)
 		return
@@ -134,11 +191,18 @@ func _run() -> void:
 	for gale: bool in [false, true]:
 		main.weather.apply(3 if gale else 0)
 		for speed: float in [8.0, 22.0, 45.0]:
-			for side: float in [-0.6, 0.0, 0.6]:
+			for side: float in [-0.78, 0.0, 0.78]:
 				var it: Dictionary = posts[n * 7]
 				n += 1
 				var at: Vector3 = (it["xf"] as Transform3D).origin
 				var along := t.tangent(t.nearest_index(at))
+				it["down"] = true
+				main.weather.wind.restart(0.0)
+				await _charge(at + along.cross(Vector3.UP) * side, along, maxf(speed * 0.6, 8.0), speed, 3.2)
+				var clear_log := _log
+				var clear_off := _end_off
+				it["down"] = false
+				main.weather.wind.restart(0.0)
 				_watch = it
 				_peak = 0.0
 				_hit_tick = -1
@@ -146,9 +210,11 @@ func _run() -> void:
 				_on_car = false
 				await _charge(at + along.cross(Vector3.UP) * side, along, maxf(speed * 0.6, 8.0), speed, 3.2)
 				var took := (_rest_tick - _hit_tick) / 120.0 if _rest_tick >= 0 else 99.0
-				_check("post at %.0f km/h, %s, struck %s" % [speed * 3.6, "gale" if gale else "calm", "square on" if side == 0.0 else ("left of centre" if side < 0.0 else "right of centre")],
+				_check("post at %.0f km/h, %s, struck %s" % [speed * 3.6, "gale" if gale else "calm", "square on" if side == 0.0 else ("with the left corner" if side > 0.0 else "with the right corner")],
 					it["down"] and _peak < 1.2 and took < 1.3 and _end_speed < 3.0 and not _on_car,
 					"highest %.2f m, down on the ground after %.2f s, speed 3 s later %.1f m/s, on the car at the end: %s" % [_peak, took, _end_speed, _on_car])
+				_compare(clear_log, clear_off)
+				_check("  and the car is not upset", _car_untroubled(), _car_report())
 				_watch = {}
 	main.weather.apply(0)
 	b.restore()

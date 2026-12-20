@@ -123,6 +123,12 @@ func _ready() -> void:
 	var spawn: Transform3D = level.spawn_transform()
 	if track_world != null and args.has("at"):
 		spawn = track_world.transform_at(float(args["at"]))
+		if args.has("shift"):
+			# --shift=<right>,<back>[,<turn degrees>]: put the car down off the road, on the ground there.
+			var sh: PackedStringArray = str(args["shift"]).split(",")
+			spawn.origin += spawn.basis.x * float(sh[0]) + spawn.basis.z * float(sh[1])
+			spawn.origin.y = track_world.track.near.height_at(spawn.origin.x, spawn.origin.z) + 0.3
+			spawn.basis = Basis(Vector3.UP, spawn.basis.get_euler().y + deg_to_rad(float(sh[2]) if sh.size() > 2 else 0.0))
 		track_world.streamer.prime(spawn.origin)
 	car.reset_to(spawn)
 
@@ -621,6 +627,22 @@ func _screenshot(path: String, drive: bool) -> void:
 		cam.make_current()
 		hud.visible = false
 		await get_tree().create_timer(2.5).timeout
+	if _args.has("burst"):
+		# --burst=<n>: n frames one straight after the other, saved as <name>_0.png ..., to see how
+		# things move from frame to frame. Each line printed is one frame: seconds since the first, and
+		# what the wind's clock read.
+		var frames: Array = []
+		var notes: Array = []
+		var t0 := Time.get_ticks_usec()
+		for i in clampi(int(_args["burst"]), 2, 24):
+			await RenderingServer.frame_post_draw
+			frames.append(get_viewport().get_texture().get_image())
+			notes.append("BURST %d  %.4f s  wind travel %.4f m  speed %.2f" % [i, (Time.get_ticks_usec() - t0) / 1e6, weather.wind.travel, weather.wind.speed])
+		for i in frames.size():
+			(frames[i] as Image).save_png("%s_%d.png" % [path.get_basename(), i])
+			print(notes[i])
+		get_tree().quit()
+		return
 	await RenderingServer.frame_post_draw
 	get_viewport().get_texture().get_image().save_png(path)
 	get_tree().quit()

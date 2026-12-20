@@ -82,7 +82,7 @@ Frame-rate benchmark, in a window: the automatic driver runs for the given numbe
 
 `--quality=<0-3>` forces a preset (3 is Ultra), `--time=<hours>` the time of day, `--no-mirror` and `--no-reflect` switch the puddle mirror and the wet-road reflections off, `--clouds=<0-1>` picks flat or volumetric clouds, `--scale=<0.5-1>` sets the render scale.
 
-Pictures: `--screenshot=<png>` saves a frame after 3 s and quits; `--shot-after=<seconds>` waits longer, `--parked` keeps the car standing, `--camera=<0-2>` takes it through the chase close, chase far or bumper camera and `--look-back` looks behind, `--view=<right>,<up>,<back>,<yaw>[,<pitch>]` places the camera (pitch in degrees, positive looks up).
+Pictures: `--screenshot=<png>` saves a frame after 3 s and quits; `--shot-after=<seconds>` waits longer, `--parked` keeps the car standing, `--camera=<0-2>` takes it through the chase close, chase far or bumper camera and `--look-back` looks behind, `--view=<right>,<up>,<back>,<yaw>[,<pitch>]` places the camera (pitch in degrees, positive looks up). `--burst=<n>` saves n frames one straight after the other as `<name>_0.png` and so on, to see how things move from frame to frame, and `--shift=<right>,<back>[,<turn degrees>]` (with `--at`) puts the car down off the road, on the ground there.
 
 ## Building tracks
 

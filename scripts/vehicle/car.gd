@@ -227,6 +227,7 @@ func _update_wheel(w: Wheel, dt: float, xf: Transform3D, up: Vector3, com_global
 	var from := xf * w.origin
 	var query := PhysicsRayQueryParameters3D.create(from, from - up * (max_len + r))
 	query.exclude = [get_rid()]
+	query.collision_mask = 0xFFFFFFFF & ~Breakables.LOOSE   # a wheel does not ride up on a knocked-off post or sign
 	var hit := space.intersect_ray(query)
 
 	var handbrake := controls.handbrake and not w.front

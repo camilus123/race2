@@ -16,7 +16,6 @@ uniform vec3 shallow_color : source_color = vec3(0.05, 0.36, 0.38);
 global uniform vec4 wind;          // xy: the way it blows, z: metres a second, w: metres the gusts have travelled
 global uniform float rain;
 
-varying vec3 wpos;
 
 // Three sizes of ripple, each carried downwind at its own pace and a little off the wind's line,
 // so they cross. `wind.w` is the distance the wind has carried things, so a change of wind speeds
@@ -31,13 +30,17 @@ float wave(vec2 p) {
 		+ texture(noise_tex, (p - wr * (wind.w * 0.2 + t * 0.3)) * 0.047).r * 0.15;
 }
 
-void vertex() {
-	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-}
-
 void fragment() {
-	vec2 p = wpos.xz;
-	float dist = length(wpos - CAMERA_POSITION_WORLD);
+	// Where on the sea this pixel is, worked out from the line of sight and the level of the water.
+	// (Taking it from the corners of the sea's few, many kilometres wide triangles was only good to
+	// a metre or so when seen from low down by the shore, and the error changed with every small
+	// move of the camera: the waves and the surf jumped about from one frame to the next.)
+	vec4 sight = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, 0.5, 1.0);
+	vec3 ray = normalize(sight.xyz / sight.w);
+	vec3 ray_world = mat3(INV_VIEW_MATRIX) * ray;
+	float dist = (MODEL_MATRIX[3].y - CAMERA_POSITION_WORLD.y) / (abs(ray_world.y) < 1e-5 ? -1e-5 : ray_world.y);
+	dist = dist > 0.0 ? dist : length(VERTEX);
+	vec2 p = CAMERA_POSITION_WORLD.xz + ray_world.xz * dist;
 	float e = 0.7;
 	float h0 = wave(p);
 	// 0 in a light breeze .. 1 in a gale; `grey` is how far the weather has taken the colour out of the water.
@@ -64,7 +67,7 @@ void fragment() {
 	float depth = texture(depth_tex, SCREEN_UV).r;
 	vec4 view = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, depth, 1.0);
 	float scene_z = -view.z / view.w;
-	float water = scene_z + VERTEX.z;
+	float water = scene_z + ray.z * dist;
 	// Negative means the depth sample belongs to something in front of the sea (the smoothed edge of
 	// a hill or rail): treat it as open water so no foam or see-through outlines it.
 	water = water < -0.05 ? 40.0 : max(water, 0.0);

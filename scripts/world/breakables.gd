@@ -94,10 +94,11 @@ func _physics_process(_dt: float) -> void:
 
 
 ## A marker post is a light, bendy thing: the bumper takes it at the knees, it goes down and
-## tumbles along the ground ahead or to the side. Left to the physics engine alone, the wedge of a
-## car's nose can flip a 4 kg post many metres into the air or lay it on the roof. So while it is
-## fresh off its foot it is kept low and no faster than the car, and after a moment it no longer
-## touches cars at all, so it cannot come to rest on one.
+## tumbles along the ground ahead or to the side. A 4 kg post cannot push a car of 1.3 tonnes
+## about, and the physics engine makes a poor job of the two meeting: it flipped posts many metres
+## into the air, laid them on the roof, and, once they were held low, had them shove the car off
+## the road. So a post never touches a car or a wheel at all: the car's blow is worked out here
+## (see _knock_down), and the post is then only kept low and no faster than the car while it tumbles.
 func _settle_posts(dt: float) -> void:
 	var k := 0
 	while k < _flying.size():
@@ -109,14 +110,13 @@ func _settle_posts(dt: float) -> void:
 		f[1] = float(f[1]) + dt
 		var v := body.linear_velocity
 		var flat := Vector2(v.x, v.z)
-		var most := float(f[2]) * 0.8 + 1.0
+		var most := float(f[2]) * 1.1 + 1.0
 		if flat.length() > most:
 			flat = flat.normalized() * most
 		body.linear_velocity = Vector3(flat.x, minf(v.y, LOW), flat.y)
 		if body.angular_velocity.length() > 14.0:
 			body.angular_velocity = body.angular_velocity.normalized() * 14.0
 		if float(f[1]) >= CLEAR_AFTER:
-			body.collision_mask = GROUND | LOOSE
 			body.linear_damp = 1.6      # it drags and catches on the ground: it does not slide for a hundred metres
 		if float(f[1]) > 1.5:
 			_flying.remove_at(k)
@@ -194,6 +194,14 @@ func _knock_down(i: int) -> void:
 	var post := _make_loose(it, Transform3D(xf.basis.orthonormalized(), xf.origin), false)
 	post.linear_damp = 0.35
 	post.gravity_scale = 1.6      # it is pushed down by the bumper as much as it falls
+	# The blow: sent on ahead a little faster than the car, off to the side it was caught on, tipping
+	# forward over its foot. The car itself is left alone: what a 4 kg post would take from it is a third of one percent of its speed.
+	var ahead := flat.normalized()
+	var speed := flat.length()
+	var off := (car.global_transform.affine_inverse() * xf.origin).x / maxf(car.def.collision_size.x * 0.5, 0.1)
+	var aside := car.global_transform.basis.x * clampf(off, -1.0, 1.0) * (0.10 + 0.22 * absf(off)) * speed
+	post.linear_velocity = ahead * (speed * 1.05 + 0.5) + aside + Vector3.UP * 0.6
+	post.angular_velocity = Vector3.UP.cross(ahead) * minf(speed * 1.2, 11.0) + Vector3.UP * off * 3.0
 	_flying.append([post, 0.0, flat.length()])
 
 
@@ -202,8 +210,8 @@ func _make_loose(it: Dictionary, at: Transform3D, sign: bool) -> RigidBody3D:
 	var h: float = it["h"]
 	var loose := RigidBody3D.new()
 	loose.collision_layer = LOOSE
-	# A fallen sign lies under the car, which passes over it. A post is hit by the car.
-	loose.collision_mask = (GROUND | LOOSE) if sign else (1 | GROUND | LOOSE)
+	# Neither touches a car: a fallen sign lies under it, and a post is sent off by _knock_down.
+	loose.collision_mask = GROUND | LOOSE
 	loose.mass = 30.0 if sign else 4.0
 	loose.continuous_cd = true
 	loose.angular_damp = 1.5 if sign else 0.4
