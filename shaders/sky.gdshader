@@ -14,9 +14,27 @@ uniform vec2 cloud_offset = vec2(0.0);
 uniform float stars = 0.0;
 uniform float overcast = 0.0;    // 0 = broken cloud, 1 = one grey sheet
 uniform sampler2D noise_tex : filter_linear_mipmap, repeat_enable;
+// Clouds with depth: two pictures of the whole sky drawn by cloud_map.gdshader, see cloud_map.gd.
+uniform bool volumetric = false;
+uniform sampler2D map_a : filter_linear, repeat_disable;
+uniform sampler2D map_b : filter_linear, repeat_disable;
+uniform float map_blend = 0.0;
+uniform vec4 shift_a = vec4(0.0, 0.0, 0.0, 1500.0);   // xyz: metres the clouds moved since the picture was drawn, w: their height above the eye
+uniform vec4 shift_b = vec4(0.0, 0.0, 0.0, 1500.0);
+uniform float gloom = 0.0;       // 0..1, rain darkens the cloud base
+uniform float flash = 0.0;       // lightning lights the clouds from inside
+uniform vec3 flash_dir = vec3(1.0, 0.2, 0.0);
 
 float hash3(vec3 p) {
 	return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453);
+}
+
+vec4 cloud_picture(sampler2D map, vec4 shift, vec3 d) {
+	// The cloud seen this way now was, when the picture was drawn, in a slightly different direction.
+	vec3 p = d * (shift.w / max(d.y, 0.03)) - shift.xyz;
+	vec3 was = normalize(p);
+	float r = 1.0 - pow(max(was.y, 0.0), 0.75);
+	return texture(map, 0.5 + 0.49 * r * normalize(was.xz + vec2(1e-6, 0.0)));
 }
 
 void sky() {
@@ -36,7 +54,24 @@ void sky() {
 	}
 
 	float disc = smoothstep(0.99955, 0.9998, sd) * sun_power;
-	if (d.y > 0.0) {
+	if (d.y > 0.0 && volumetric) {
+		vec4 m = mix(cloud_picture(map_a, shift_a, d), cloud_picture(map_b, shift_b, d), map_blend);
+		// The picture is coarse: a little fine grain breaks up its edges.
+		vec2 uv = d.xz / (d.y + 0.11);
+		float grain = texture(noise_tex, uv * 0.9 + cloud_offset * 9.0).r;
+		float a = clamp(m.a + (grain - 0.5) * 0.5 * m.a * (1.0 - m.a) * 4.0, 0.0, 1.0);
+		m *= a / max(m.a, 1e-4);
+		float far = m.b / max(a, 1e-4);
+		// Sunlit parts take the colour of the sunlight, the rest that of the sky around; rain clouds are dark underneath.
+		vec3 cl = cloud_lit * m.r * mix(1.25, 0.5, overcast) + cloud_dark * m.g * mix(0.9, 0.55, gloom);
+		cl *= mix(1.0, 0.7, overcast);
+		cl += sun_color * sun_power * pow(sd, 12.0) * m.r * 0.6 * (1.0 - overcast);   // bright rims towards the sun
+		cl += vec3(0.75, 0.8, 1.0) * flash * a * (0.25 + 1.5 * pow(max(dot(d, flash_dir), 0.0), 6.0));
+		float haze = max(smoothstep(0.25, 1.0, far), 1.0 - smoothstep(0.0, 0.12, d.y)) * 0.9;
+		cl = mix(cl, horizon_color * a, haze);
+		c = c * (1.0 - a) + cl;
+		disc *= pow(1.0 - a, 3.0);
+	} else if (d.y > 0.0) {
 		// Two cloud layers on a flat plane high above.
 		vec2 uv = d.xz / (d.y + 0.11);
 		float n = texture(noise_tex, uv * 0.035 + cloud_offset).r * 0.62

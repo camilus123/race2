@@ -334,6 +334,7 @@ func _build_settings() -> void:
 	_gfx_options(gfx, "Shadows", "gfx_shadows", ["Off", "Low", "Medium", "High", "Ultra"])
 	_gfx_options(gfx, "Ambient occlusion", "gfx_ao", ["Off", "Medium", "High"])
 	_gfx_options(gfx, "Anti-aliasing", "gfx_msaa", ["Off", "2x", "4x"])
+	_gfx_options(gfx, "Clouds", "gfx_clouds", ["Flat", "Volumetric"])
 	_gfx_options(gfx, "Plant density", "gfx_plants", ["Low", "Medium", "High", "Ultra"])
 	_gfx_toggle(gfx, "Glow", "gfx_glow")
 	_gfx_toggle(gfx, "Bounced light", "gfx_ssil")

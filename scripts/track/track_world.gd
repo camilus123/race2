@@ -228,6 +228,7 @@ func apply_graphics(s: Dictionary) -> void:
 	env.ssr_fade_out = 3.0
 	env.ssr_depth_tolerance = 0.5
 	env.glow_enabled = bool(s["gfx_glow"])
+	sky.clouds.enabled = int(s.get("gfx_clouds", 0)) > 0
 	var sh := clampi(int(s["gfx_shadows"]), 0, 4)
 	sky.sun.shadow_enabled = sh > 0
 	var q := maxi(sh - 1, 0)

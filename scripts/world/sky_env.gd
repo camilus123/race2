@@ -30,6 +30,11 @@ var sun_elevation := 30.0     # degrees, read by headlights and the HUD
 var base_fog := 0.0006
 var overcast := 0.0           # 0 = fair weather, 1 = a closed grey sky
 var murk := 0.0               # 0..1, how much rain thickens the air
+var wind := Vector2(4.0, 1.5) # metres a second over the ground (x east, y south), set by the weather
+var clouds: CloudMap
+var cloud_drift := Vector2.ZERO
+var flash := 0.0              # lightning, 0..1
+var flash_dir := Vector3(1, 0.2, 0)
 
 var _cloud_offset := Vector2.ZERO
 
@@ -91,6 +96,9 @@ func _init(fog_density := 0.0006, shadow_distance := 300.0) -> void:
 	var we := WorldEnvironment.new()
 	we.environment = environment
 	add_child(we)
+	clouds = CloudMap.new()
+	add_child(clouds)
+	clouds.setup(sky_material, tex)
 	set_time(time_hours)
 
 
@@ -104,7 +112,9 @@ func clock_text() -> String:
 
 
 func _process(dt: float) -> void:
-	_cloud_offset += Vector2(0.0030, 0.0011) * dt
+	# Clouds travel with the wind, faster than the air at the ground.
+	cloud_drift += wind * 1.6 * dt
+	_cloud_offset = -cloud_drift * 0.0003
 	if time_speed != 0.0:
 		time_hours = fposmod(time_hours + time_speed * dt, 24.0)
 	_apply()
@@ -152,6 +162,21 @@ func _apply() -> void:
 	sky_material.set_shader_parameter("cloud_cover", lerpf(0.36, 0.8, overcast))
 	sky_material.set_shader_parameter("cloud_offset", _cloud_offset)
 	sky_material.set_shader_parameter("stars", night)
+	sky_material.set_shader_parameter("gloom", murk)
+	sky_material.set_shader_parameter("flash", flash)
+	sky_material.set_shader_parameter("flash_dir", flash_dir)
+	if clouds != null:
+		var cam := get_viewport().get_camera_3d() if is_inside_tree() else null
+		clouds.origin = cam.global_position if cam != null else Vector3.ZERO
+		clouds.drift = cloud_drift
+		clouds.churn = cloud_drift.length()
+		clouds.light_dir = to_sun if sun_e > 0.001 else Vector3(0.35, 0.8, 0.45).normalized()
+		# From heaps of fair-weather cloud, through a broken layer, to a low thick rain sky.
+		clouds.cover = lerpf(0.40, 1.0, pow(overcast, 0.8))
+		clouds.base_h = lerpf(1500.0, 750.0, overcast) - 250.0 * murk
+		clouds.thick = lerpf(1000.0, 1900.0, overcast)
+		clouds.dense = lerpf(1.0, 1.5, overcast)
+		clouds.sheet = smoothstep(0.5, 1.0, overcast)
 	environment.fog_light_color = horizon.lerp(zenith, 0.15)
 	environment.fog_density = base_fog * lerpf(1.0, 1.6, smoothstep(12.0, 0.0, e)) * (1.0 + overcast * 0.6 + murk * 5.0)
 	environment.ambient_light_energy = lerpf(1.0, 5.0, night) * lerpf(1.0, 1.5, overcast)

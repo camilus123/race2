@@ -80,9 +80,9 @@ Frame-rate benchmark, in a window: the automatic driver runs for the given numbe
 .\.tools\godot\Godot_v4.7.1-stable_win64_console.exe --path . -- --drive-test --bench=30 --quality=3 --weather=3 --time=23 --with-traffic --traffic-amount=2
 ```
 
-`--quality=<0-3>` forces a preset (3 is Ultra), `--time=<hours>` the time of day, `--no-mirror` and `--no-reflect` switch the puddle mirror and the wet-road reflections off, `--scale=<0.5-1>` sets the render scale.
+`--quality=<0-3>` forces a preset (3 is Ultra), `--time=<hours>` the time of day, `--no-mirror` and `--no-reflect` switch the puddle mirror and the wet-road reflections off, `--clouds=<0-1>` picks flat or volumetric clouds, `--scale=<0.5-1>` sets the render scale.
 
-Pictures: `--screenshot=<png>` saves a frame after 3 s and quits; `--shot-after=<seconds>` waits longer, `--parked` keeps the car standing, `--view=<right>,<up>,<back>,<yaw>` places the camera.
+Pictures: `--screenshot=<png>` saves a frame after 3 s and quits; `--shot-after=<seconds>` waits longer, `--parked` keeps the car standing, `--view=<right>,<up>,<back>,<yaw>[,<pitch>]` places the camera (pitch in degrees, positive looks up).
 
 ## Building tracks
 

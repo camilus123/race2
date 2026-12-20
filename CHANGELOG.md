@@ -291,3 +291,12 @@ Changing weather:
 
 - Headlight beams are back as they were before m4.25: in daytime rain the player's car and the traffic light the road, posts and rails ahead of them, not only at dusk and night.
 - This gives back about 3 fps of the m4.25 gain by day. Ultra in heavy rain by day with busy traffic at 3440x1440 is now 123 fps average, 114 for the worst 1% (m4.25: 126 / 117, before that: 107 / 100). At night it is unchanged at 122 / 113. It stays above 120, so nothing else was cut to pay for it.
+
+## m4.27 (2026-12-20): clouds with real depth
+
+- New graphics setting "Clouds": Flat or Volumetric. High and Ultra use Volumetric, Low and Medium keep the flat clouds. `--clouds=<0-1>` forces it from the command line.
+- Volumetric clouds are real shapes in a layer 750 to 3400 m up: separate heaps with flat bases in fair weather, lit by the sun on one side and grey underneath, standing behind each other to the horizon. As the sky closes they join into one layer with a hanging, uneven underside, brighter where it is thin, darker and lower in rain. At dusk they take the colour of the low sun; at night they are dark shapes that hide the stars.
+- They drift with the wind, and the heaps slowly change shape. In changing weather the cover grows and shrinks smoothly with the sky.
+- How it stays cheap: the walk through the cloud layer is not done for every pixel of the screen. It is done into a picture of the whole sky, one of 512 small tiles per frame, and the sky only looks that picture up, shifted by how far the wind and the car have moved since. Three such pictures take turns so that a new one fades in over the old.
+- Cost, Ultra at 3440x1440 with busy traffic: heavy rain by day 120 fps average, 112 for the worst 1% (flat clouds: 122 / 113); heavy rain at night 120 / 112; clear day 128 / 118 (was 131 / 121); changing weather at 8x speed 123 / 103, no hitches.
+- `--view` takes a fifth number, the pitch of the camera, for pictures of the sky.

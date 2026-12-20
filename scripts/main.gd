@@ -9,6 +9,7 @@ extends Node3D
 ##   --rejoin-test      checks the car can drive back onto the road, then exit
 ##   --bench=<seconds>  with --drive-test in a window: print frame rates, then exit
 ##   --quality=<0-3>    force a quality preset, --time=<hours> force a fixed time of day
+##   --clouds=<0-1>     flat or volumetric clouds
 ##   --weather=<0-4>    clear, overcast, rain, heavy rain, changing (or the id from weather.json)
 ##   --weather-speed=<x> changing weather runs x times as fast, --weather-at=<seconds> holds it at
 ##                      that moment of its sequence, --weather-seed=<n> gives another sequence
@@ -223,6 +224,8 @@ func _ready() -> void:
 		Save.settings["traffic_amount"] = int(args["traffic-amount"])
 	if args.has("no-reflect"):
 		Save.settings["gfx_reflect"] = false
+	if args.has("clouds"):
+		Save.settings["gfx_clouds"] = int(args["clouds"])
 	if args.has("no-mirror"):
 		Save.settings["gfx_mirror"] = false
 	if args.has("weather"):
@@ -588,7 +591,7 @@ func _screenshot(path: String, drive: bool) -> void:
 		controls.throttle = 0.6
 	await get_tree().create_timer(float(_args.get("shot-after", 3.0))).timeout
 	if _args.has("view"):
-		# --view=<right>,<up>,<back>,<yaw degrees>: a fixed camera placed relative to the car.
+		# --view=<right>,<up>,<back>,<yaw degrees>[,<pitch degrees>]: a fixed camera placed relative to the car.
 		var v: PackedStringArray = str(_args["view"]).split(",")
 		var cam := Camera3D.new()
 		cam.far = 30000.0
@@ -596,7 +599,7 @@ func _screenshot(path: String, drive: bool) -> void:
 		add_child(cam)
 		var xf := car.global_transform
 		cam.global_position = xf.origin + xf.basis.x * float(v[0]) + Vector3.UP * float(v[1]) + xf.basis.z * float(v[2])
-		cam.global_rotation = Vector3(deg_to_rad(-12.0), xf.basis.get_euler().y + deg_to_rad(float(v[3])), 0)
+		cam.global_rotation = Vector3(deg_to_rad(float(v[4]) if v.size() > 4 else -12.0), xf.basis.get_euler().y + deg_to_rad(float(v[3])), 0)
 		cam.make_current()
 		hud.visible = false
 		await get_tree().create_timer(2.5).timeout
