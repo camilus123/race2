@@ -15,7 +15,7 @@
     },
     {
       "name": "Bumper", "type": "fixed",
-      "offset": [0.0, 0.62, -2.05], "offset_back": [0.0, 0.95, 2.3],
+      "offset": [0.0, 0.62, -2.45], "offset_back": [0.0, 0.95, 2.45],
       "fov": 74.0, "fov_kick": 10.0, "speed_ref": 60.0
     }
   ]

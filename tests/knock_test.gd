@@ -10,6 +10,12 @@ var _blocked := 0
 var _ticks := 0
 var _shots := ""          # --shots=<path>: pictures of a sign and a post being knocked down
 var _shot_name := ""
+var _watch := {}          # the post being followed through the air
+var _peak := 0.0          # the highest it got above its foot, metres
+var _hit_tick := -1
+var _rest_tick := -1
+var _end_speed := 0.0
+var _on_car := false      # it was lying on the car at the end
 
 
 func _ready() -> void:
@@ -51,6 +57,24 @@ func _charge(target: Vector3, dir: Vector3, back: float, speed: float, seconds: 
 		if _shots != "" and _shot_name != "" and tick in [70, 78, 86, 96, 110, 135, 185]:
 			await RenderingServer.frame_post_draw
 			get_viewport().get_texture().get_image().save_png("%s_%s_%d.png" % [_shots, _shot_name, tick])
+		if not _watch.is_empty() and _watch["down"] and is_instance_valid(_watch.get("loose")):
+			var body: RigidBody3D = _watch["loose"]
+			var foot: Vector3 = (_watch["xf"] as Transform3D).origin
+			# The middle of the post, which is `h` long: lying on the ground it is a few centimetres up.
+			var mid := body.global_transform * Vector3(0, float(_watch["h"]) * 0.5, 0)
+			var under := space.intersect_ray(PhysicsRayQueryParameters3D.create(mid + Vector3.UP * 30.0, mid + Vector3.DOWN * 30.0, Breakables.GROUND))
+			var up := mid.y - (float(under.position.y) if not under.is_empty() else foot.y)
+			if _hit_tick < 0:
+				_hit_tick = tick
+			_peak = maxf(_peak, up)
+			var still := up < 0.35
+			_end_speed = body.linear_velocity.length()
+			if still and _rest_tick < 0:
+				_rest_tick = tick
+			elif not still:
+				_rest_tick = -1
+			var local := car.global_transform.affine_inverse() * mid
+			_on_car = absf(local.x) < 1.0 and absf(local.z) < 2.4 and up > 0.35
 		var cam: Vector3 = main.camera.global_position
 		# The camera must see the car with no ground in between, and not sit on the ground.
 		_ticks += 1
@@ -99,6 +123,34 @@ func _run() -> void:
 	if _shots != "":
 		get_tree().quit(0)
 		return
+	# A post must go down low and fast: never up over the car, on the ground within about a second,
+	# and not left lying on the car. Slow and fast, in still air and in the heavy-rain gale.
+	var posts: Array = []
+	for it: Dictionary in RoadFurniture.breakable:
+		var d := t.nearest_index((it["xf"] as Transform3D).origin) * t.spacing
+		if it.has("mm") and d > 1600.0 and not it["down"] and it != post:
+			posts.append(it)
+	var n := 0
+	for gale: bool in [false, true]:
+		main.weather.apply(3 if gale else 0)
+		for speed: float in [8.0, 22.0, 45.0]:
+			for side: float in [-0.6, 0.0, 0.6]:
+				var it: Dictionary = posts[n * 7]
+				n += 1
+				var at: Vector3 = (it["xf"] as Transform3D).origin
+				var along := t.tangent(t.nearest_index(at))
+				_watch = it
+				_peak = 0.0
+				_hit_tick = -1
+				_rest_tick = -1
+				_on_car = false
+				await _charge(at + along.cross(Vector3.UP) * side, along, maxf(speed * 0.6, 8.0), speed, 3.2)
+				var took := (_rest_tick - _hit_tick) / 120.0 if _rest_tick >= 0 else 99.0
+				_check("post at %.0f km/h, %s, struck %s" % [speed * 3.6, "gale" if gale else "calm", "square on" if side == 0.0 else ("left of centre" if side < 0.0 else "right of centre")],
+					it["down"] and _peak < 1.2 and took < 1.3 and _end_speed < 3.0 and not _on_car,
+					"highest %.2f m, down on the ground after %.2f s, speed 3 s later %.1f m/s, on the car at the end: %s" % [_peak, took, _end_speed, _on_car])
+				_watch = {}
+	main.weather.apply(0)
 	b.restore()
 	_check("everything stands again at a restart", b.broken == 0 and not post["down"] and (sign["node"] as Node3D).global_transform.is_equal_approx(sign["xf"]), "broken=%d" % b.broken)
 
@@ -115,6 +167,58 @@ func _run() -> void:
 	var reach := maxf((spot[1] as Vector3).x, (spot[1] as Vector3).z) * 0.5
 	await _charge(house, house - road, reach + 12.0, 16.0, 2.5)
 	_check("house dents the car", car.visual.damaged and car.linear_velocity.length() < 8.0, "damaged=%s, speed after %.0f km/h" % [car.visual.damaged, car.linear_velocity.length() * 3.6])
+
+	# A tree: the trunk is solid. One with level ground to run up over.
+	var sc: Scatter = main.track_world.scatter
+	var best_tree := Vector3.ZERO
+	var best_dir := Vector3.FORWARD
+	var best_rise := INF
+	var raster: TerrainRaster = main.track_world.streamer.raster
+	for trunk in sc.trunks:
+		for k in 8:
+			var dir := Vector3.FORWARD.rotated(Vector3.UP, k * TAU / 8.0)
+			var rise := 0.0
+			for m: float in [4.0, 8.0, 12.0, 16.0]:
+				var q := trunk - dir * m
+				rise = maxf(rise, absf(raster.height_at(q.x, q.z) - trunk.y))
+				if sc.blocked(q.x, q.z):
+					rise = INF
+			for other in sc.trunks:
+				var rel := other - trunk
+				if other != trunk and absf(rel.cross(dir).y) < 2.5 and rel.dot(dir) < 3.0 and rel.dot(dir) > -20.0:
+					rise = INF
+					break
+			if rise < best_rise:
+				best_rise = rise
+				best_tree = trunk
+				best_dir = dir
+	_check("trees have solid trunks", sc.solid_count > 0 and best_rise < 1.5, "%d trunks and big rocks made solid, run-up to the chosen tree rises %.2f m" % [sc.solid_count, best_rise])
+	await _charge(best_tree, best_dir, 14.0, 16.0, 2.5)
+	var past := (car.global_position - best_tree).dot(best_dir)
+	_check("tree stops and dents the car", car.visual.damaged and car.linear_velocity.length() < 8.0 and past < 1.0,
+		"damaged=%s, speed after %.0f km/h, car's middle %.1f m short of the trunk" % [car.visual.damaged, car.linear_velocity.length() * 3.6, -past])
+
+	# No camera may sit inside the car's body, looking forward or back.
+	var inside := ""
+	var nearest := INF
+	var keep: int = main.camera.mode_index
+	for m in main.camera.modes.size():
+		for back: bool in [false, true]:
+			main.camera.mode_index = m
+			main.camera.look_back = back
+			main.camera.snap()
+			var cam_at: Vector3 = main.camera.global_position
+			var lc: Vector3 = car.global_transform.affine_inverse() * cam_at - car.def.collision_center
+			var half: Vector3 = car.def.collision_size * 0.5
+			# How far outside the body's box, counting the picture's near edge (0.1 m ahead of the camera, and wide).
+			var out := maxf(absf(lc.x) - half.x, maxf(absf(lc.z) - half.z, absf(lc.y) - half.y - 0.45))
+			nearest = minf(nearest, out)
+			if out < 0.15:
+				inside += " %s%s (%.2f m)" % [main.camera.modes[m].get("name", "?"), " looking back" if back else "", out]
+	main.camera.mode_index = keep
+	main.camera.look_back = false
+	main.camera.snap()
+	_check("no camera is inside the car", inside == "", "closest to the body: %.2f m%s" % [nearest, ("; inside:" + inside) if inside != "" else ""])
 
 	# The rail of a bridge, at an angle.
 	if not t.bridges.is_empty():

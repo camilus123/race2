@@ -25,6 +25,10 @@ var _items: Array = []
 var _grid := {}               # Vector2i -> indices into _items
 var _rng := RandomNumberGenerator.new()
 var _folding: Array = []      # signs being bent over right now
+var _flying: Array = []       # posts just knocked off: [body, seconds since, speed of the car that hit it]
+
+const LOW := 1.2              # metres a second: the most a struck post may rise at
+const CLEAR_AFTER := 0.35     # seconds after which a struck post no longer touches cars
 
 const BUMPER := 0.5           # height at which a car strikes a post
 
@@ -73,6 +77,7 @@ func restore() -> void:
 			loose.queue_free()
 		it.erase("loose")
 	_folding.clear()
+	_flying.clear()
 	broken = 0
 
 
@@ -83,6 +88,38 @@ func _physics_process(_dt: float) -> void:
 	while k < _folding.size():
 		if _fold(_items[_folding[k]]):
 			_folding.remove_at(k)
+		else:
+			k += 1
+	_settle_posts(_dt)
+
+
+## A marker post is a light, bendy thing: the bumper takes it at the knees, it goes down and
+## tumbles along the ground ahead or to the side. Left to the physics engine alone, the wedge of a
+## car's nose can flip a 4 kg post many metres into the air or lay it on the roof. So while it is
+## fresh off its foot it is kept low and no faster than the car, and after a moment it no longer
+## touches cars at all, so it cannot come to rest on one.
+func _settle_posts(dt: float) -> void:
+	var k := 0
+	while k < _flying.size():
+		var f: Array = _flying[k]
+		var body: RigidBody3D = f[0]
+		if not is_instance_valid(body):
+			_flying.remove_at(k)
+			continue
+		f[1] = float(f[1]) + dt
+		var v := body.linear_velocity
+		var flat := Vector2(v.x, v.z)
+		var most := float(f[2]) * 0.8 + 1.0
+		if flat.length() > most:
+			flat = flat.normalized() * most
+		body.linear_velocity = Vector3(flat.x, minf(v.y, LOW), flat.y)
+		if body.angular_velocity.length() > 14.0:
+			body.angular_velocity = body.angular_velocity.normalized() * 14.0
+		if float(f[1]) >= CLEAR_AFTER:
+			body.collision_mask = GROUND | LOOSE
+			body.linear_damp = 1.6      # it drags and catches on the ground: it does not slide for a hundred metres
+		if float(f[1]) > 1.5:
+			_flying.remove_at(k)
 		else:
 			k += 1
 
@@ -154,7 +191,10 @@ func _knock_down(i: int) -> void:
 		return
 	# A marker post is light plastic: it snaps off at once and the car strikes it as a loose thing.
 	(it["mm"] as MultiMesh).set_instance_transform(it["index"], Transform3D(Basis.IDENTITY.scaled(Vector3.ZERO), (it["local"] as Transform3D).origin))
-	_make_loose(it, Transform3D(xf.basis.orthonormalized(), xf.origin), false)
+	var post := _make_loose(it, Transform3D(xf.basis.orthonormalized(), xf.origin), false)
+	post.linear_damp = 0.35
+	post.gravity_scale = 1.6      # it is pushed down by the bumper as much as it falls
+	_flying.append([post, 0.0, flat.length()])
 
 
 ## A loose body the shape of the thing: a thin post, and for a sign its plate on top.
@@ -169,7 +209,7 @@ func _make_loose(it: Dictionary, at: Transform3D, sign: bool) -> RigidBody3D:
 	loose.angular_damp = 1.5 if sign else 0.4
 	var pm := PhysicsMaterial.new()
 	pm.friction = 0.8
-	pm.bounce = 0.0 if sign else 0.25
+	pm.bounce = 0.0 if sign else 0.1
 	loose.physics_material_override = pm
 	var post := BoxShape3D.new()
 	post.size = Vector3(0.12, h - 0.06, 0.10)

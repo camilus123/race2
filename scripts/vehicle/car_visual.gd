@@ -434,8 +434,9 @@ func _build_body(def: CarDefinition) -> void:
 	elif style == "van":
 		var half := lerpf(belt_r, top_y, 0.5)
 		_quad("paint", Vector3(-bw, belt_r, d_z + 0.006), Vector3(bw, belt_r, d_z + 0.006), Vector3(lerpf(bw, tw, 0.5), half, lerpf(d_z, c_z, 0.5) + 0.006), Vector3(-lerpf(bw, tw, 0.5), half, lerpf(d_z, c_z, 0.5) + 0.006))
-	_boxm(Vector3(0.075, 0.06, 0.16), Vector3(-0.47, 0.245, hl), "chrome")
-	_boxm(Vector3(0.055, 0.04, 0.02), Vector3(-0.47, 0.245, hl + 0.076), "trim")
+	# Exhaust: a dark pipe tucked up under the bumper, its end just showing.
+	_boxm(Vector3(0.06, 0.05, 0.16), Vector3(-0.47, 0.262, hl - 0.062), "trim")
+	_boxm(Vector3(0.04, 0.03, 0.006), Vector3(-0.47, 0.262, hl + 0.019), "grille")
 	# Wipers, cabin floor at the belt line, dashboard, steering wheel, rear seat.
 	_boxm(Vector3(0.50, 0.012, 0.02), Vector3(-0.32, belt_f + 0.03, a_z + 0.035), "trim")
 	_boxm(Vector3(0.50, 0.012, 0.02), Vector3(0.30, belt_f + 0.03, a_z + 0.035), "trim")

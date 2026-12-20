@@ -334,3 +334,13 @@ Changing weather:
 - Everything blends with the weather's own wind and rain, so changing weather moves the sea through all of it smoothly.
 - Cost: none that can be measured. Ultra with busy traffic: heavy rain 119 fps by day and at night, clear 128, changing weather 122 (m4.29: 119, 119, 128).
 - No new settings or flags. Not good yet: at dusk in heavy rain the low sun still glitters on the water more than it would under such cloud.
+
+## m4.31 (2026-12-20): bugs found while playing
+
+- Knocked marker posts no longer fly. A post is 4 kg and the nose of a 1.3 tonne car could flip it 10 m into the air, where it hung for seconds, or lay it on the roof or the rear window, where it stayed (the dark lump sticking out beside the roof). Now a struck post is kept low and no faster than the car, drags to a stop on the ground, and after a third of a second no longer touches cars, so it cannot rest on one. Measured at 29, 79 and 162 km/h, in still air and in the gale: never higher than 0.65 m (its own middle when standing is 0.55 m), flat on the ground within 0.5 to 1.2 s. The wind was not involved: it only ever pushed cars.
+- The bumper camera was inside the car: it sat 2.05 m ahead of the middle of a car whose nose is 2.23 m ahead. It is now 0.22 m in front of the nose (and the look-back one as far behind the tail), and whatever a camera file says, a camera fixed to the car is kept at least 0.2 m clear of nose or tail.
+- Far hills in rain no longer glow pale against the dark cloud. The haze that distant land fades into was a quarter lighter than the cloud base in every grey weather; in rain it is now the same murk as the cloud above the horizon, so hills and the sea's horizon fade into it. Under a dry overcast sky it stays a little lighter than the cloud.
+- Trees have solid trunks, and so have rocks from about 2 m across: hitting one stops and dents the car with the same sparks and sound as a wall. Bushes, grass and small stones are still driven through. Before, nothing that grows or lies beside the road was solid. The shapes are made as the terrain arrives, without a node for each (about 7,000 on the whole track).
+- The exhaust was a pale box hanging below the rear bumper. It is a dark pipe tucked under the bumper now.
+- `--knock-test` has 21 new checks: 18 for posts (height, time to the ground, not left on the car), a tree crash, solid trunks present, and no camera inside the car in any view, forward or looking back.
+- New for pictures: `--camera=<0-2>` and `--look-back`.

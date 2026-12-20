@@ -529,7 +529,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _process(dt: float) -> void:
 	_follow_weather()
-	camera.look_back = Input.is_action_pressed("look_back") and mode != Mode.MENU and menu.current == ""
+	camera.look_back = (Input.is_action_pressed("look_back") or _args.has("look-back")) and mode != Mode.MENU and menu.current == ""
 	hud.camera_name = camera.mode_name()
 	if track_world != null:
 		car.visual.set_lights(track_world.sky.lamps_needed())
@@ -599,6 +599,10 @@ func _screenshot(path: String, drive: bool) -> void:
 	elif drive:
 		controls.scripted = true
 		controls.throttle = 0.6
+	if _args.has("camera"):
+		# --camera=<n>: which of the driving cameras takes the picture (0 chase close, 1 chase far, 2 bumper); --look-back looks behind.
+		camera.mode_index = clampi(int(_args["camera"]), 0, camera.modes.size() - 1)
+		camera.snap()
 	await get_tree().create_timer(float(_args.get("shot-after", 3.0))).timeout
 	if _args.has("view"):
 		# --view=<right>,<up>,<back>,<yaw degrees>[,<pitch degrees>]: a fixed camera placed relative to the car.

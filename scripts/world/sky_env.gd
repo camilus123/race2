@@ -151,7 +151,10 @@ func _apply() -> void:
 		# Under cloud the whole sky takes the grey of the cloud base.
 		var grey := cloud_dark.lerp(Color(cloud_dark.v, cloud_dark.v, cloud_dark.v * 1.06), 0.7)
 		zenith = zenith.lerp(grey * 0.9, overcast)
-		horizon = horizon.lerp(grey * 1.25, overcast)
+		# The haze at the horizon is what distant land fades into. Under a dry grey sky it is a little
+		# lighter than the cloud; in rain it is the same murk as the cloud base, never lighter, or far
+		# hills stand out pale against a dark sky like snow.
+		horizon = horizon.lerp(grey * lerpf(1.12, 0.62, murk), overcast)
 		cloud_dark = cloud_dark.lerp(grey, overcast)
 	sky_material.set_shader_parameter("zenith_color", zenith)
 	sky_material.set_shader_parameter("horizon_color", horizon)

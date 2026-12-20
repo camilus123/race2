@@ -8,6 +8,7 @@ extends RefCounted
 const KINDS := ["bush", "tree", "rock", "tuft"]
 const CANDIDATES := {"bush": 520, "tree": 82, "rock": 420, "tuft": 3200}
 const RANGE := {"bush": 520.0, "tree": 1100.0, "rock": 520.0, "tuft": 130.0}
+const SOLID := "#solid"     # key under which a chunk's tree trunks and big rocks are handed over
 const ROAD_CLEAR := 12.5   # metres from the centreline kept free of everything
 # Scanned models (Poly Haven, CC0) in data/props/<name>/<name>.gltf: [name, size in metres, sink].
 # Sized by width. Every mesh in a file becomes its own variant.
@@ -18,6 +19,10 @@ const DETAIL_RANGE := {"rock": 40.0, "tree": 45.0, "bush": 35.0}  # metres withi
 var variants: Dictionary = {}   # kind -> Array of {"near": Mesh, "far": Mesh}
 
 var density := 1.0
+var solid_count := 0           # trunks and rocks given a solid shape so far, for the tests
+var trunks := PackedVector3Array()   # where the first few thousand solid trunks stand, for the tests
+var _solid_shapes := {}
+var _own_trees := true          # the trees are the generated species, not a model from a mod
 var shadows := true
 var raster: TerrainRaster
 var sea_level := 0.0
@@ -49,6 +54,7 @@ func setup(track: TrackData) -> void:
 	if _mask_job < 0:
 		begin(track)
 	WorkerThreadPool.wait_for_task_completion(_mask_job)
+	_own_trees = not FileAccess.file_exists(Data.resolve("props/tree.glb"))
 	if DisplayServer.get_name() != "headless":
 		for kind: String in KINDS:
 			meshes[kind] = _load_or_make(kind)
@@ -97,13 +103,17 @@ func blocked(wx: float, wz: float) -> bool:
 # ---------------------------------------------------------------- per chunk (worker thread)
 func build_chunk(key: Vector2i, origin: Vector3, size: float) -> Dictionary:
 	var out := {}
-	if meshes.is_empty():
-		return out
+	# Without a screen there are no plants to draw, but the trunks and rocks a car can hit must be
+	# the same as with one, so the places are worked out all the same.
+	var unseen := meshes.is_empty()
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(key) + 977
+	var solid := PackedFloat32Array()     # trunks and big rocks a car cannot pass: x, y, z, radius, height (0: a ball)
 	for kind: String in KINDS:
 		var bufs: Dictionary = {}
 		var nvar: int = (variants[kind] as Array).size() if variants.has(kind) else 0
+		if kind == "tree" and _own_trees:
+			nvar = SPECIES.size()
 		var cells: int = CELLS.get(kind, 1)
 		var cell := size / cells
 		var n := int(CANDIDATES[kind] * density)
@@ -182,11 +192,31 @@ func build_chunk(key: Vector2i, origin: Vector3, size: float) -> Dictionary:
 					# number of batches down.
 					pick = (absi(hash(key)) + [0, 1, 3][int(vary * 977.0) % 3]) % nvar
 				key_s = "%s:%d:%d:%d" % [kind, pick, mini(int(o.x / cell), cells - 1), mini(int(o.z / cell), cells - 1)]
+			if kind == "tree":
+				# The trunk where a car would meet it, half a metre up (trunks lean).
+				var r0 := 0.3
+				var lean := Vector3.ZERO
+				if nvar > 0 and nvar == SPECIES.size():
+					var spec: Dictionary = SPECIES[int(key_s.get_slice(":", 1))]
+					var foot: Vector3 = spec["trunk"][0]
+					var knee: Vector3 = spec["trunk"][1]
+					lean = foot.lerp(knee, clampf((0.5 / s - foot.y) / (knee.y - foot.y), 0.0, 1.0))
+					lean.y = 0.0
+					r0 = float(spec["r"][0])
+				var at := o + b * lean
+				solid.append_array([at.x, at.y + 1.1, at.z, maxf(r0 * s * 0.85, 0.12), 3.0])
+			elif kind == "rock" and s >= 0.9:
+				var up_r := b.y.normalized()
+				var at_r := o + up_r * 0.35 * s * squash
+				solid.append_array([at_r.x, at_r.y, at_r.z, 0.55 * s * minf(squash, 1.0), 0.0])
 			var buf: PackedFloat32Array = bufs.get(key_s, PackedFloat32Array())
 			buf.append_array([b.x.x, b.y.x, b.z.x, o.x, b.x.y, b.y.y, b.z.y, o.y, b.x.z, b.y.z, b.z.z, o.z, col.r, col.g, col.b, 1.0])
 			bufs[key_s] = buf
-		for key_s: String in bufs:
-			out[key_s] = bufs[key_s]
+		if not unseen:
+			for key_s: String in bufs:
+				out[key_s] = bufs[key_s]
+	if not solid.is_empty():
+		out[SOLID] = solid
 	return out
 
 
@@ -222,6 +252,9 @@ var total_batches := 0
 func finish_chunk(parent: Node3D, data: Dictionary, size: float) -> void:
 	# What shows from furthest away goes in first.
 	var keys: Array = data.keys()
+	if data.has(SOLID):
+		keys.erase(SOLID)
+		_jobs.append([parent, SOLID, data[SOLID], size])
 	keys.sort_custom(func(a: String, b: String) -> bool: return float(RANGE[a.get_slice(":", 0)]) > float(RANGE[b.get_slice(":", 0)]))
 	for key_s: String in keys:
 		_jobs.append([parent, key_s, data[key_s], size])
@@ -251,6 +284,9 @@ func waiting() -> int:
 
 
 func _add_batch(parent: Node3D, key_s: String, buf: PackedFloat32Array, size: float) -> void:
+	if key_s == SOLID:
+		_add_solid(parent, buf)
+		return
 	if true:
 		var parts := key_s.split(":")
 		var kind := parts[0]
@@ -262,6 +298,39 @@ func _add_batch(parent: Node3D, key_s: String, buf: PackedFloat32Array, size: fl
 		var centre := Vector3((int(parts[2]) + 0.5) * cell, 0, (int(parts[3]) + 0.5) * cell)
 		_add_instances(parent, kind, pair["near"], buf.duplicate(), centre, cell, 0.0, DETAIL_RANGE[kind])
 		_add_instances(parent, kind, pair["far"], buf, centre, cell, DETAIL_RANGE[kind], RANGE[kind])
+
+
+## Tree trunks and big rocks stop a car. One body for the whole piece of terrain, with its shapes
+## handed straight to the physics engine: no node for each, so a new piece of terrain costs nothing
+## that can be felt. Shapes are shared between trunks of the same thickness.
+func _add_solid(parent: Node3D, buf: PackedFloat32Array) -> void:
+	var body := StaticBody3D.new()
+	body.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	body.collision_layer = 1        # cars only: the camera and things that look for the ground pass them by
+	body.collision_mask = 0
+	body.set_meta("solid", true)
+	parent.add_child(body)
+	var rid := body.get_rid()
+	for i in buf.size() / 5:
+		var r := snappedf(buf[i * 5 + 3], 0.05)
+		var h := buf[i * 5 + 4]
+		var key := Vector2(r, h)
+		if not _solid_shapes.has(key):
+			if h > 0.0:
+				var cyl := CylinderShape3D.new()
+				cyl.radius = r
+				cyl.height = h
+				_solid_shapes[key] = cyl
+			else:
+				var ball := SphereShape3D.new()
+				ball.radius = r
+				_solid_shapes[key] = ball
+		PhysicsServer3D.body_add_shape(rid, (_solid_shapes[key] as Shape3D).get_rid(), Transform3D(Basis.IDENTITY, Vector3(buf[i * 5], buf[i * 5 + 1], buf[i * 5 + 2])))
+	solid_count += buf.size() / 5
+	if trunks.size() < 4000:
+		for i in buf.size() / 5:
+			if buf[i * 5 + 4] > 0.0:
+				trunks.append(parent.global_position + Vector3(buf[i * 5], buf[i * 5 + 1] - 1.1, buf[i * 5 + 2]))
 
 
 ## One instanced batch, shown between `from` and `to` metres from the camera.

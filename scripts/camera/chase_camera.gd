@@ -10,6 +10,7 @@ var look_back := false
 var _dir := Vector3.FORWARD
 var _lift := 0.0            # how far it has been raised to stay above the ground
 
+const CLEAR_OF_BODY := 0.2 # metres a camera fixed to the car keeps in front of its nose or behind its tail
 const CLEARANCE := 0.55    # metres kept between the camera and the ground
 
 
@@ -63,6 +64,9 @@ func _update(dt: float) -> void:
 		if look_back:
 			b = b.rotated(b.y, PI)
 			off = Data.vec3(m.get("offset_back"), Vector3(0, 0.95, 2.3))
+		# Never inside the car, whatever its length: at least a hand's breadth clear of nose or tail.
+		var clear := target.def.collision_size.z * 0.5 + absf(target.def.collision_center.z) + CLEAR_OF_BODY
+		off.z = maxf(off.z, clear) if off.z > 0.0 else minf(off.z, -clear)
 		global_transform = Transform3D(b, xf * off)
 		return
 
