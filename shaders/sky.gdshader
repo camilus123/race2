@@ -24,6 +24,8 @@ uniform vec4 shift_b = vec4(0.0, 0.0, 0.0, 1500.0);
 uniform float gloom = 0.0;       // 0..1, rain darkens the cloud base
 uniform float flash = 0.0;       // lightning lights the clouds from inside
 uniform vec3 flash_dir = vec3(1.0, 0.2, 0.0);
+uniform vec4 bolt = vec4(0.0);   // a stroke of lightning: xy bearing, z sine of the height it comes down from, w picks its shape
+uniform float bolt_power = 0.0;
 
 float hash3(vec3 p) {
 	return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453);
@@ -66,9 +68,10 @@ void sky() {
 		vec3 cl = cloud_lit * m.r * mix(1.25, 0.5, overcast) + cloud_dark * m.g * mix(0.9, 0.55, gloom);
 		cl *= mix(1.0, 0.7, overcast);
 		cl += sun_color * sun_power * pow(sd, 12.0) * m.r * 0.6 * (1.0 - overcast);   // bright rims towards the sun
-		cl += vec3(0.75, 0.8, 1.0) * flash * a * (0.25 + 1.5 * pow(max(dot(d, flash_dir), 0.0), 6.0));
 		float haze = max(smoothstep(0.25, 1.0, far), 1.0 - smoothstep(0.0, 0.12, d.y)) * 0.9;
 		cl = mix(cl, horizon_color * a, haze);
+		// Lightning lights the cloud from inside, brightest around the stroke; thick parts stay darker.
+		cl += vec3(0.75, 0.8, 1.0) * flash * (0.35 * a + 0.65 * m.g) * (0.12 + 0.75 * pow(max(dot(d, flash_dir), 0.0), 4.0));
 		c = c * (1.0 - a) + cl;
 		disc *= pow(1.0 - a, 3.0);
 	} else if (d.y > 0.0) {
@@ -85,11 +88,26 @@ void sky() {
 		vec3 sheet = mix(cloud_dark * 1.25, cloud_dark * 0.7, smoothstep(0.3, 0.75, n)) * (1.0 + 0.5 * pow(sd, 3.0));
 		cl = mix(cl, sheet, overcast);
 		cl += sun_color * sun_power * pow(sd, 10.0) * 0.5 * (1.0 - shade) * (1.0 - overcast);   // silver lining towards the sun
+		cl += vec3(0.75, 0.8, 1.0) * flash * (0.12 + 0.75 * pow(max(dot(d, flash_dir), 0.0), 4.0));
 		cl = mix(cl, horizon_color, (1.0 - smoothstep(0.0, 0.3, d.y)) * 0.75);   // haze at distance
 		c = mix(c, cl, cov * mix(0.92, 1.0, overcast));
 		disc *= 1.0 - cov;
 	} else {
 		c = mix(horizon_color, horizon_color * 0.35, smoothstep(0.0, 0.4, -d.y));
+	}
+	// The haze along the horizon is lit by lightning too.
+	c += vec3(0.75, 0.8, 1.0) * flash * 0.5 * (1.0 - smoothstep(0.0, 0.05, abs(d.y))) * (0.12 + 0.75 * pow(max(dot(d, flash_dir), 0.0), 4.0));
+	if (bolt_power > 0.001 && d.y > -0.01 && d.y < bolt.z) {
+		// The stroke: a thin jagged line down from the cloud base, with a glow around it.
+		vec2 flat_d = normalize(d.xz);
+		if (dot(flat_d, bolt.xy) > 0.9) {
+			float side = flat_d.x * bolt.y - flat_d.y * bolt.x;
+			float down = 1.0 - d.y / bolt.z;
+			float wander = (texture(noise_tex, vec2(down * 0.21 + bolt.w, bolt.w * 3.7)).r - 0.5) * 0.16 * down
+				+ (texture(noise_tex, vec2(down * 1.7 + bolt.w, 0.37)).r - 0.5) * 0.02;
+			float off = abs(side - wander);
+			c += vec3(0.8, 0.86, 1.0) * bolt_power * (smoothstep(0.0013, 0.0004, off) * 7.0 + exp(-off * 70.0) * 0.35);
+		}
 	}
 	c += sun_color * disc * 28.0;
 	COLOR = c;

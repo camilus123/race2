@@ -97,6 +97,7 @@ func _run() -> void:
 	_check(main._board_id() == main.CAR_ID and is_equal_approx(main.car.surface_grip, 1.0), "clear weather restores the grip and the dry leaderboard")
 
 	await _wind(w, wettest)
+	_lightning(w)
 
 	# ---- Weather that changes during a run.
 	_check(moving >= 0, "there is a changing kind of weather")
@@ -105,6 +106,59 @@ func _run() -> void:
 	Save.set_setting("weather", 0)
 	print("WEATHER TEST %s (%d failed)" % ["PASSED" if _fails == 0 else "FAILED", _fails])
 	get_tree().quit(_fails)
+
+
+## A storm of five minutes on its own, without the clock: [the strikes, brightest flash, brightest flash as drawn].
+func _storm(l: Lightning, rain: float, seed_value: int) -> Array:
+	l.restart(seed_value)
+	l.rain = rain
+	var top := 0.0
+	var drawn := 0.0
+	for i in 300 * 20:
+		l.advance(0.05)
+		top = maxf(top, l.flash)
+		drawn = maxf(drawn, l.shown())
+	return [l.strikes.duplicate(true), top, drawn]
+
+
+## Lightning: only in heavy rain, the same storm every run, thunder late by the distance, and a
+## switch that takes the flashes away but leaves the thunder.
+func _lightning(w: Weather) -> void:
+	var l := w.lightning
+	var was := l.flashes
+	l.flashes = true
+	_check((_storm(l, 0.0, 5)[0] as Array).is_empty(), "no lightning in clear weather")
+	_check((_storm(l, 0.45, 5)[0] as Array).is_empty(), "none in ordinary rain")
+	var storm := _storm(l, 1.0, 5)
+	var hits: Array = storm[0]
+	_check(hits.size() >= 300.0 / l.every.y - 1.0 and hits.size() <= 300.0 / l.every.x + 1.0,
+			"heavy rain: %d strikes in five minutes (one every %.0f to %.0f s)" % [hits.size(), l.every.x, l.every.y])
+	var sane := true
+	var bolts := 0
+	var nearest := INF
+	var farthest := 0.0
+	for h: Array in hits:
+		sane = sane and float(h[1]) >= l.nearest and float(h[1]) <= l.farthest and absf(float(h[4]) - float(h[1]) / 343.0) < 0.001
+		bolts += 1 if bool(h[3]) else 0
+		nearest = minf(nearest, float(h[1]))
+		farthest = maxf(farthest, float(h[1]))
+	_check(sane, "every strike is %.0f to %.0f m away and its thunder comes after distance / 343 s (%.1f to %.1f s here)" % [l.nearest, l.farthest, nearest / 343.0, farthest / 343.0])
+	_check(bolts > 0 and bolts < hits.size(), "some strikes show a bolt (%d of %d)" % [bolts, hits.size()])
+	_check(float(storm[1]) > 0.3 and float(storm[1]) <= 1.0, "the flash is seen and never over full brightness (%.2f)" % float(storm[1]))
+	l.rain = 0.0
+	for i in 40 * 20:
+		l.advance(0.05)
+	_check(l.thunders == hits.size() and l.flash == 0.0, "every strike is heard once (%d) and the sky is dark again afterwards" % l.thunders)
+	_check(_storm(l, 1.0, 5)[0] == hits, "the same storm on every run")
+	_check(_storm(l, 1.0, 6)[0] != hits, "another seed gives another storm")
+	l.flashes = false
+	var quiet := _storm(l, 1.0, 5)
+	l.rain = 0.0
+	for i in 40 * 20:
+		l.advance(0.05)
+	_check(float(quiet[2]) == 0.0 and quiet[0] == hits and l.thunders == hits.size(), "flashes switched off: nothing is lit, the thunder is all still there")
+	l.flashes = was
+	w.restart()
 
 
 ## The push of the wind on a car crossing it at 40 m/s for two minutes: [largest, smallest] in m/s2.

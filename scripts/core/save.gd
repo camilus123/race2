@@ -26,6 +26,7 @@ const DEFAULTS := {
 	"traffic": true,
 	"traffic_amount": 1,
 	"minimap": true,
+	"flashes": true,
 	"gfx_shadows": 3,
 	"gfx_ao": 1,
 	"gfx_msaa": 1,

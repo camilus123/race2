@@ -19,6 +19,7 @@ var puddles := 0.0            # 0..1, how much water stands in the hollows
 var traffic_pace := 1.0       # other drivers slow down in the wet
 var wind := Wind.new()        # how hard it blows and the gusts in it
 var push := 0.0               # sideways push of the wind on the player's car just now, m/s2
+var lightning := Lightning.new()
 
 # Weather that changes during a run (the kind with "changing": true).
 var changing := false
@@ -59,6 +60,9 @@ func setup(sky_env: SkyEnv, player: Car) -> void:
 	_sequence = d.get("changing", {})
 	_boards = d.get("boards", {})
 	wind.configure(d.get("wind", {}))
+	lightning.configure(d.get("lightning", {}))
+	lightning.sky = sky
+	add_child(lightning)
 	if kinds.is_empty():
 		kinds = [{"id": "clear", "name": "Clear"}]
 	if DisplayServer.get_name() == "headless":
@@ -199,6 +203,7 @@ func restart() -> void:
 	_rng.seed = hash("%s|%d|%d" % [seed_text, int(_sequence.get("seed", 1)), seed_extra])
 	# The gusts start from the same place in their pattern on every run, so no run is luckier.
 	wind.restart(float(_rng.seed % 4000))
+	lightning.restart(_rng.seed + 17)
 	push = 0.0
 	if not changing:
 		return
@@ -326,6 +331,7 @@ func _show() -> void:
 		sky.overcast = overcast
 		sky.murk = rain
 		sky.wind = wind.dir() * wind.speed
+	lightning.rain = rain
 	RenderingServer.global_shader_parameter_set("wetness", wetness)
 	RenderingServer.global_shader_parameter_set("puddles", puddles)
 	RenderingServer.global_shader_parameter_set("rain", rain)

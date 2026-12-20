@@ -63,6 +63,8 @@ These are planned and will be documented here when they work:
 
 `wind` sets the wind. Every kind of weather, and every stage of changing weather, has its own `wind`: the steady speed in metres a second (3 is a light breeze, 12 a strong wind, 19 a gale). In the `wind` block: `from_deg` is the compass bearing it blows from (250 is off the sea), `gust` how far gusts go above and lulls below the steady speed (0.45 = 45 %), `push_from` and `push_full` the wind speeds between which cars begin to feel it and feel all of it, `push` the strength of the sideways force (1 = the full force on a flat plate the size of the car's side), `push_limit` the hardest shove allowed in m/s² and `push_ahead` how far in front of the car's middle it acts (more turns the nose downwind more). Set `push` to 0 for wind that moves only plants, rain and sea.
 
+`lightning`: strikes come only while `rain` is at least `from_rain`, one every `every` [shortest, longest] seconds, between `nearest` and `farthest` metres away (the thunder arrives after distance / 343 seconds), `bolt_share` of them with a visible bolt. `brightness` below 1 dims the flashes.
+
 `road` says how the road answers weather that changes: `wet_by_rain` (how wet steady rain of each strength leaves it), `wet_seconds` and `puddle_seconds` (how long a dry road takes to soak and puddles to fill in heavy rain), `dry_seconds` and `puddle_dry_seconds` (how long a soaked road and full puddles take to dry), and `grip`, `slide_grip` and `traffic_pace` as lists of `[wetness, value]`.
 
 `changing` is the sequence for the changing kind:

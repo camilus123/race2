@@ -66,13 +66,13 @@ Traffic is checked for going round a car parked in its lane and for stopping at 
 
 ```powershell
 .\.tools\godot\Godot_v4.7.1-stable_win64_console.exe --path . -- --menu-pad-test
-# braking and cornering in every kind of weather; wind: no push in a breeze, a limited one in a gale, the same gusts every run; changing weather: no jumps in grip, same weather on a restart, its own leaderboard and ghost
+# braking and cornering in every kind of weather; wind: no push in a breeze, a limited one in a gale, the same gusts every run; lightning: only in heavy rain, the same storm every run, thunder late by the distance, flashes can be switched off; changing weather: no jumps in grip, same weather on a restart, its own leaderboard and ghost
 .\.tools\godot\Godot_v4.7.1-stable_win64_console.exe --headless --path . --fixed-fps 120 -- --weather-test
 # how long each start-up step takes (add --no-cache to rebuild the cached ground)
 .\.tools\godot\Godot_v4.7.1-stable_win64_console.exe --path . --quit-after 4 -- --timing
 ```
 
-Weather from the command line (after `--`): `--weather=<0-4>` picks clear, overcast, rain, heavy rain or changing (the ids from `data/weather/weather.json` work too, as in `--weather=changing`). For changing weather, `--weather-speed=<x>` runs its clock x times as fast, `--weather-at=<seconds>` holds it at that moment of its sequence and `--weather-seed=<n>` gives a different sequence.
+Weather from the command line (after `--`): `--weather=<0-4>` picks clear, overcast, rain, heavy rain or changing (the ids from `data/weather/weather.json` work too, as in `--weather=changing`). For changing weather, `--weather-speed=<x>` runs its clock x times as fast, `--weather-at=<seconds>` holds it at that moment of its sequence and `--weather-seed=<n>` gives a different sequence. `--no-flash` switches the lightning flashes off (thunder stays), `--strike=<seconds>` holds a stroke of lightning lit ahead of the camera for pictures.
 
 Frame-rate benchmark, in a window: the automatic driver runs for the given number of seconds and the average, the worst 1 % of frames, the graphics card's time per frame, the cost of the puddle mirror and any hitches are printed.
 

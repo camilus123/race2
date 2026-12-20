@@ -10,6 +10,8 @@ extends Node3D
 ##   --bench=<seconds>  with --drive-test in a window: print frame rates, then exit
 ##   --quality=<0-3>    force a quality preset, --time=<hours> force a fixed time of day
 ##   --clouds=<0-1>     flat or volumetric clouds
+##   --no-flash         lightning without the flashes (the setting under Settings)
+##   --strike=<s>       a close stroke of lightning this many seconds in, held lit, for pictures
 ##   --weather=<0-4>    clear, overcast, rain, heavy rain, changing (or the id from weather.json)
 ##   --weather-speed=<x> changing weather runs x times as fast, --weather-at=<seconds> holds it at
 ##                      that moment of its sequence, --weather-seed=<n> gives another sequence
@@ -228,6 +230,9 @@ func _ready() -> void:
 		Save.settings["gfx_reflect"] = false
 	if args.has("clouds"):
 		Save.settings["gfx_clouds"] = int(args["clouds"])
+	if args.has("no-flash"):
+		Save.settings["flashes"] = false
+	weather.lightning.forced = float(args.get("strike", -1.0))
 	if args.has("no-mirror"):
 		Save.settings["gfx_mirror"] = false
 	if args.has("weather"):
@@ -337,6 +342,7 @@ func _follow_weather() -> void:
 	if tyre_fx != null:
 		tyre_fx.wet = weather.wetness
 		tyre_fx.wind = weather.wind.dir3() * weather.wind.speed
+	weather.lightning.flashes = bool(Save.settings.get("flashes", true))
 	if traffic != null:
 		traffic.pace = weather.traffic_pace
 		traffic.wind = weather.wind

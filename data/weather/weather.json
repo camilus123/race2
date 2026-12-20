@@ -17,6 +17,15 @@
 		"push_limit": 1.4,
 		"push_ahead": 0.45
 	},
+	"lightning": {
+		"_about": "Lightning comes only when rain is at least from_rain. every: [shortest, longest] seconds between strikes. nearest / farthest: metres away a strike can fall (thunder arrives after distance / 343 seconds; under about 2 km it is a crack, further a rumble). bolt_share: the share of strikes that show a bolt. brightness: 1 = as designed, lower for dimmer flashes.",
+		"from_rain": 0.8,
+		"every": [9, 26],
+		"nearest": 700,
+		"farthest": 9000,
+		"bolt_share": 0.45,
+		"brightness": 1.0
+	},
 	"boards": { "dry": "Dry road", "wet": "Wet road", "changing": "Changing weather" },
 	"road": {
 		"_about": "How the road answers changing weather. wet_by_rain: [rain, wetness] the road ends up at in steady rain. wet_seconds / puddle_seconds: time for a dry road to soak and for puddles to fill in heavy rain (lighter rain takes longer). dry_seconds / puddle_dry_seconds: time for a soaked road to dry and for full puddles to go. grip, slide_grip, traffic_pace: [wetness, value] pairs.",

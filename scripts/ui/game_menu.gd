@@ -371,6 +371,7 @@ func _build_settings() -> void:
 	_toggle(game, "Speed in mph", "units_mph")
 	_toggle(game, "Show best-time ghost", "ghost")
 	_toggle(game, "Minimap and corner warnings", "minimap")
+	_toggle(game, "Lightning flashes (thunder stays)", "flashes")
 	_toggle(game, "Traffic", "traffic")
 	_options(game, "Traffic amount", ["Light", "Normal", "Busy"], int(Save.settings["traffic_amount"]),
 		func(i: int) -> void: Save.set_setting("traffic_amount", i))

@@ -35,6 +35,8 @@ var clouds: CloudMap
 var cloud_drift := Vector2.ZERO
 var flash := 0.0              # lightning, 0..1
 var flash_dir := Vector3(1, 0.2, 0)
+var bolt := Vector4.ZERO      # a visible stroke of lightning: xy its bearing on the map, z how high it reaches (sine), w its shape
+var bolt_power := 0.0
 
 var _cloud_offset := Vector2.ZERO
 
@@ -165,6 +167,8 @@ func _apply() -> void:
 	sky_material.set_shader_parameter("gloom", murk)
 	sky_material.set_shader_parameter("flash", flash)
 	sky_material.set_shader_parameter("flash_dir", flash_dir)
+	sky_material.set_shader_parameter("bolt", bolt)
+	sky_material.set_shader_parameter("bolt_power", bolt_power)
 	if clouds != null:
 		var cam := get_viewport().get_camera_3d() if is_inside_tree() else null
 		clouds.origin = cam.global_position if cam != null else Vector3.ZERO
@@ -179,7 +183,9 @@ func _apply() -> void:
 		clouds.sheet = smoothstep(0.5, 1.0, overcast)
 	environment.fog_light_color = horizon.lerp(zenith, 0.15)
 	environment.fog_density = base_fog * lerpf(1.0, 1.6, smoothstep(12.0, 0.0, e)) * (1.0 + overcast * 0.6 + murk * 5.0)
-	environment.ambient_light_energy = lerpf(1.0, 5.0, night) * lerpf(1.0, 1.5, overcast)
+	# Lightning: the lit clouds light the land through the sky's own light; a little more is added here.
+	environment.ambient_light_energy = lerpf(1.0, 5.0, night) * lerpf(1.0, 1.5, overcast) * (1.0 + flash * 0.7)
+	environment.fog_light_energy = 1.0 + flash * 0.7
 	environment.background_energy_multiplier = 1.0
 
 

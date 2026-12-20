@@ -311,3 +311,15 @@ Changing weather:
 - The gusts start from the same place on every run and travel the same way, so every run on a track meets the same gust at the same spot and time.
 - `--weather-test` has 14 new checks: no push in clear, overcast and ordinary rain, a push in the gale that stays under the limit, comes and goes, is the same on every run, and a driven check of how far the car is blown.
 - Frame rate, Ultra at 3440x1440 with busy traffic: heavy rain by day 120 fps average, 110 to 111 for the worst 1%; at night 119 / 110; clear day 128 / 117. That is within a frame a second of m4.27.
+
+## m4.29 (2026-12-20): lightning and thunder
+
+- In heavy rain there is now lightning, one strike every 9 to 26 seconds, between 700 m and 9 km away. In rain, overcast and clear weather there is none. In changing weather it comes with the heavy rain and goes when it eases.
+- A strike lights the clouds from inside, brightest around the strike, and the land and the horizon haze with them, in a first flash, a dip and a weaker second one, gone in under half a second. It is kept gentle: a pale wash, not a white screen, and at night it is less than half as strong as by day.
+- Nearly half of the strikes show a bolt: a thin jagged line down from the cloud base. It is drawn in the sky, so it is only seen over the sea or behind the hills.
+- Thunder follows after the time sound takes to arrive (2 to 26 seconds): a sharp crack with echoes when it was within about 2 km, a long rumble when further. The sounds are made in code from noise.
+- The storm is drawn from the weather's seed: every run on a track gets the same strikes at the same times.
+- Settings, Game: "Lightning flashes (thunder stays)". Switched off, nothing flashes and no bolt is drawn; the thunder is unchanged. `--no-flash` does the same from the command line. `--strike=<seconds>` holds a stroke lit ahead of the camera for pictures.
+- Strength and timing are under `lightning` in `data/weather/weather.json`.
+- `--weather-test` has 10 new checks for it.
+- Cost: none that can be measured. Ultra heavy rain is 119 fps average by day and at night in this run (m4.28: 120 and 119), which is the run-to-run spread.
