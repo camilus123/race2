@@ -171,6 +171,8 @@ func _ready() -> void:
 	world.add_child(weather)
 	weather.setup(track_world.sky if track_world != null else null, car)
 	weather.seed_text = track_id
+	if track_world != null and track_world.track != null:
+		weather.wind.terrain = track_world.track.near
 	weather.speed = maxf(float(args.get("weather-speed", 1.0)), 0.0)
 	weather.pinned = float(args.get("weather-at", -1.0))
 	weather.seed_extra = int(args.get("weather-seed", 0))
@@ -334,8 +336,10 @@ func _follow_weather() -> void:
 	weather.running = mode == Mode.FREE or (mode == Mode.RACE and race.state == RaceSession.State.RACING)
 	if tyre_fx != null:
 		tyre_fx.wet = weather.wetness
+		tyre_fx.wind = weather.wind.dir3() * weather.wind.speed
 	if traffic != null:
 		traffic.pace = weather.traffic_pace
+		traffic.wind = weather.wind
 	if track_world != null:
 		track_world.wet = weather.wetness
 	if mirror != null:

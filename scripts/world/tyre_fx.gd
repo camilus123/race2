@@ -20,6 +20,8 @@ var _last: Array = []           # per wheel: [has a previous point, left edge, r
 var _smoke: Array[GPUParticles3D] = []
 var _dirty := false
 var smoke_material: StandardMaterial3D
+var wind := Vector3.ZERO     # metres a second, set from the weather
+var _drift: ParticleProcessMaterial
 var wet := 0.0                  # on a wet road there is spray instead of smoke, and little rubber is left
 var marks := 0                  # pieces of mark laid so far, for the tests
 
@@ -86,6 +88,7 @@ func setup(player: Car) -> void:
 	m.initial_velocity_min = 0.3
 	m.initial_velocity_max = 1.1
 	m.gravity = Vector3(0, 0.5, 0)
+	_drift = m
 	m.damping_min = 0.4
 	m.damping_max = 0.8
 	m.scale_min = 1.4
@@ -123,6 +126,8 @@ func clear() -> void:
 func _physics_process(_dt: float) -> void:
 	if car == null or car.def == null:
 		return
+	if _drift != null:
+		_drift.gravity = Vector3(wind.x * 0.6, 0.5, wind.z * 0.6)    # smoke is carried off by the wind
 	if smoke_material != null and sky != null:
 		var day := clampf(0.1 + sky.sun_elevation / 22.0, 0.1, 0.8)
 		smoke_material.albedo_color = Color(day, day, day * 1.03)

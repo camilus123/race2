@@ -31,6 +31,7 @@ class Driver:
 	var caution := 0.5          # 0..1: the cautious switch their lamps on at the first drops, others later
 	var recover := 0.0          # seconds left of straightening up after a crash
 	var askew := 0.0            # how far it still is from facing down the road, in radians
+	var blown := 0.0            # metres the wind has pushed it off its line just now
 
 
 var track: TrackData
@@ -41,6 +42,7 @@ var amount := 1: set = set_amount
 var drivers: Array[Driver] = []
 var pace := 1.0                # the weather slows everyone down
 var beams := true               # whether their headlights light the road
+var wind: Wind                  # a gale pushes them about in their lane as it does the player
 
 var _hint := -1
 var _rng := RandomNumberGenerator.new()
@@ -317,7 +319,11 @@ func _physics_process(dt: float) -> void:
 		for w in car.visual.wheel_spinners:
 			w.rotate_x(-spin)
 		var p := track.points[i].lerp(track.points[i + 1], frac)
-		var pos := p + right * lat + Vector3.UP * (lat * tan(bank))
+		if wind != null:
+			# Held against the gust by the driver, a little late: up to about half a metre off line.
+			var shove := wind.side_push(car.global_position, right, Weather.side_area(car.def), car.def.mass, speed)
+			dr.blown = lerpf(dr.blown, shove * 0.42, 1.0 - exp(-1.4 * dt))
+		var pos := p + right * (lat + dr.blown) + Vector3.UP * (lat * tan(bank))
 		if car.live:
 			# Physics is moving it and it holds the velocity set here, which also keeps it just
 			# clear of the road surface.

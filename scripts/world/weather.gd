@@ -17,6 +17,8 @@ var rain := 0.0               # 0..1, how hard it falls
 var wetness := 0.0            # of the road surface: 0 dry .. 1 soaked
 var puddles := 0.0            # 0..1, how much water stands in the hollows
 var traffic_pace := 1.0       # other drivers slow down in the wet
+var wind := Wind.new()        # how hard it blows and the gusts in it
+var push := 0.0               # sideways push of the wind on the player's car just now, m/s2
 
 # Weather that changes during a run (the kind with "changing": true).
 var changing := false
@@ -43,6 +45,9 @@ var _spray_mesh: QuadMesh
 var _others := {}             # KnockableCar -> its spray emitter
 var _sound: AudioStreamPlayer
 var _hiss: AudioStreamPlayer
+var _gale: AudioStreamPlayer
+var _whistle: AudioStreamPlayer
+var _heard := 0.0             # the wind as the ear has it: follows the gusts a little late
 
 
 func setup(sky_env: SkyEnv, player: Car) -> void:
@@ -53,6 +58,7 @@ func setup(sky_env: SkyEnv, player: Car) -> void:
 	_road = d.get("road", {})
 	_sequence = d.get("changing", {})
 	_boards = d.get("boards", {})
+	wind.configure(d.get("wind", {}))
 	if kinds.is_empty():
 		kinds = [{"id": "clear", "name": "Clear"}]
 	if DisplayServer.get_name() == "headless":
@@ -64,8 +70,7 @@ func setup(sky_env: SkyEnv, player: Car) -> void:
 	_drop_look.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	_drop_look.albedo_color = Color(0.8, 0.84, 0.9, 0.3)
 	_drop_look.cull_mode = BaseMaterial3D.CULL_DISABLED
-	_drop_look.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
-	_drop_look.billboard_keep_scale = true
+	# No billboard here: the particles turn themselves to face the camera with their length along their fall.
 	_drop_look.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_ALPHA    # none right in front of the lens
 	_drop_look.distance_fade_min_distance = 2.0
 	_drop_look.distance_fade_max_distance = 6.0
@@ -99,7 +104,7 @@ func setup(sky_env: SkyEnv, player: Car) -> void:
 	_drops.lifetime = 0.9
 	_drops.preprocess = 0.9
 	_drops.local_coords = true
-	_drops.transform_align = GPUParticles3D.TRANSFORM_ALIGN_Y_TO_VELOCITY
+	_drops.transform_align = GPUParticles3D.TRANSFORM_ALIGN_Z_BILLBOARD_Y_TO_VELOCITY
 	_drops.visibility_aabb = AABB(Vector3(-40, -40, -40), Vector3(80, 80, 80))
 	_drops.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_drops.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
@@ -140,6 +145,15 @@ func setup(sky_env: SkyEnv, player: Car) -> void:
 	_hiss.stream = _noise_loop(0.35, 0.9)
 	_hiss.volume_db = -60.0
 	add_child(_hiss)
+	# Wind: a low roar and a thinner whistle over it that comes up in the gusts.
+	_gale = AudioStreamPlayer.new()
+	_gale.stream = _noise_loop(0.018, 0.9)
+	_gale.volume_db = -60.0
+	add_child(_gale)
+	_whistle = AudioStreamPlayer.new()
+	_whistle.stream = _noise_loop(0.16, 0.7)
+	_whistle.volume_db = -60.0
+	add_child(_whistle)
 
 
 func names() -> Array:
@@ -163,9 +177,10 @@ func apply(index: int) -> void:
 	kind = clampi(index, 0, kinds.size() - 1)
 	var k: Dictionary = kinds[kind]
 	changing = bool(k.get("changing", false)) and not (_sequence.get("stages", {}) as Dictionary).is_empty()
+	restart()
 	if changing:
-		restart()
 		return
+	wind.speed = maxf(float(k.get("wind", 3.0)), 0.0)
 	overcast = clampf(float(k.get("overcast", 0.0)), 0.0, 1.0)
 	rain = clampf(float(k.get("rain", 0.0)), 0.0, 1.0)
 	wetness = clampf(float(k.get("wetness", 0.0)), 0.0, 1.0)
@@ -181,9 +196,12 @@ func apply(index: int) -> void:
 ## Puts changing weather back to the start of its sequence. The same seed always gives the same
 ## weather, so every run on a track meets the same sky at the same time.
 func restart() -> void:
+	_rng.seed = hash("%s|%d|%d" % [seed_text, int(_sequence.get("seed", 1)), seed_extra])
+	# The gusts start from the same place in their pattern on every run, so no run is luckier.
+	wind.restart(float(_rng.seed % 4000))
+	push = 0.0
 	if not changing:
 		return
-	_rng.seed = hash("%s|%d|%d" % [seed_text, int(_sequence.get("seed", 1)), seed_extra])
 	plan.clear()
 	clock = 0.0
 	_stage = 0
@@ -193,6 +211,7 @@ func restart() -> void:
 	var now := _sky_at(0.0)
 	overcast = now.x
 	rain = now.y
+	wind.speed = now.z
 	wetness = _wet_for(rain)
 	puddles = smoothstep(0.45, 1.0, wetness)
 	if pinned > 0.0:
@@ -232,20 +251,20 @@ func _add_stage(id: String) -> void:
 	plan.append({"at": at, "len": length, "id": id, "stage": st, "turn": turn})
 
 
-## Sky (x: overcast, y: rain) at a moment of the sequence. Each stage first turns smoothly from
-## what the stage before it had reached, then holds.
-func _sky_at(t: float) -> Vector2:
+## Sky (x: overcast, y: rain, z: wind) at a moment of the sequence. Each stage first turns smoothly
+## from what the stage before it had reached, then holds.
+func _sky_at(t: float) -> Vector3:
 	while float(plan[-1]["at"]) + float(plan[-1]["len"]) <= t:
 		_add_stage(_pick((plan[-1]["stage"] as Dictionary).get("next", {})))
 	var i := plan.size() - 1
 	while i > 0 and float(plan[i]["at"]) > t:
 		i -= 1
 	var st: Dictionary = plan[i]["stage"]
-	var to := Vector2(float(st.get("overcast", 0.0)), float(st.get("rain", 0.0)))
+	var to := Vector3(float(st.get("overcast", 0.0)), float(st.get("rain", 0.0)), float(st.get("wind", 3.0)))
 	if i == 0:
 		return to
 	var before: Dictionary = plan[i - 1]["stage"]
-	var from := Vector2(float(before.get("overcast", 0.0)), float(before.get("rain", 0.0)))
+	var from := Vector3(float(before.get("overcast", 0.0)), float(before.get("rain", 0.0)), float(before.get("wind", 3.0)))
 	return from.lerp(to, smoothstep(0.0, 1.0, (t - float(plan[i]["at"])) / float(plan[i]["turn"])))
 
 
@@ -269,6 +288,7 @@ func _step(dt: float, tell := true) -> void:
 	var now := _sky_at(clock)
 	overcast = now.x
 	rain = now.y
+	wind.speed = now.z
 	var i := stage_at(clock)
 	if i != _stage:
 		_stage = i
@@ -305,9 +325,13 @@ func _show() -> void:
 	if sky != null:
 		sky.overcast = overcast
 		sky.murk = rain
+		sky.wind = wind.dir() * wind.speed
 	RenderingServer.global_shader_parameter_set("wetness", wetness)
 	RenderingServer.global_shader_parameter_set("puddles", puddles)
 	RenderingServer.global_shader_parameter_set("rain", rain)
+	var blows := wind.dir()
+	RenderingServer.global_shader_parameter_set("wind", Vector4(blows.x, blows.y, wind.speed, wind.travel))
+	RenderingServer.global_shader_parameter_set("wind_gust", wind.gustiness)
 	var falling := rain > 0.004
 	var fall := smoothstep(0.0, 0.15, rain)    # the first drops are few and quiet
 	if _drops != null:
@@ -360,19 +384,35 @@ func _make_spray(amount: int, life: float) -> GPUParticles3D:
 	add_child(p)
 	return p
 
-func _process(_dt: float) -> void:
-	if changing:
-		_show()
+func _process(dt: float) -> void:
+	_show()
 	if _drops == null:
 		return
 	var cam := get_viewport().get_camera_3d()
+	# What the wind is doing where the camera is: it slants the rain and is what the driver hears.
+	var here := cam.global_position if cam != null else Vector3.ZERO
+	var blowing := wind.speed_at(here)
+	var air := wind.dir3() * blowing
+	_heard = lerpf(_heard, blowing * lerpf(0.6, 1.0, wind.exposure(here)), 1.0 - exp(-dt * 2.5))
+	var loud := clampf(_heard / 27.0, 0.0, 1.0)
+	if (_heard > 1.5) != _gale.playing:
+		_gale.playing = _heard > 1.5
+		_whistle.playing = _heard > 1.5
+	_gale.volume_db = lerpf(-44.0, -7.0, pow(loud, 0.7))
+	_gale.pitch_scale = lerpf(0.75, 1.25, loud)
+	_whistle.volume_db = lerpf(-60.0, -15.0, smoothstep(0.3, 1.0, loud))
+	_whistle.pitch_scale = lerpf(0.8, 1.35, loud)
+	for p in _spray:
+		(p.process_material as ParticleProcessMaterial).gravity = Vector3(air.x * 0.7, -2.5, air.z * 0.7)
+	for e: GPUParticles3D in _others.values():
+		(e.process_material as ParticleProcessMaterial).gravity = Vector3(air.x * 0.7, -2.5, air.z * 0.7)
 	var day := 0.6
 	if sky != null:
 		day = clampf(0.2 + sky.sun_elevation / 30.0, 0.2, 0.6)
 	if rain > 0.01 and cam != null:
 		# The streaks lean back with the speed of the car, and the box sits ahead of the camera.
 		var vel := car.linear_velocity if car != null else Vector3.ZERO
-		var fall := Vector3(-3.0, -17.0, 1.0) - vel * 0.55
+		var fall := Vector3(air.x * 0.75, -17.0, air.z * 0.75) - vel * 0.55
 		_drop_mat.direction = fall.normalized()
 		var speed := fall.length()
 		_drop_mat.initial_velocity_min = speed * 0.9
@@ -385,6 +425,14 @@ func _process(_dt: float) -> void:
 
 
 func _physics_process(dt: float) -> void:
+	wind.advance(dt)
+	if car != null and car.def != null:
+		# A gale shoves the car sideways; ordinary wind does not.
+		var right := car.global_transform.basis.x
+		push = wind.side_push(car.global_position, right, side_area(car.def), car.mass, car.linear_velocity.length())
+		if push != 0.0:
+			# It catches the body ahead of the middle, so the nose is turned downwind as well.
+			car.apply_force(right * push * car.mass, -car.global_transform.basis.z * wind.push_ahead)
 	if changing and running and pinned < 0.0:
 		_owed += dt * speed
 		while _owed >= STEP:
@@ -434,6 +482,11 @@ func _physics_process(dt: float) -> void:
 		if not is_instance_valid(key):
 			(_others[key] as Node).queue_free()
 			_others.erase(key)
+
+
+## The side of a car as the wind sees it, in square metres.
+static func side_area(def: CarDefinition) -> float:
+	return def.collision_size.z * (def.collision_size.y + 0.35)
 
 
 ## A seamless loop of filtered noise: low `bright` is a dull patter, high is a hiss.

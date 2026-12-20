@@ -96,6 +96,8 @@ func _run() -> void:
 	await _wait(0.2)
 	_check(main._board_id() == main.CAR_ID and is_equal_approx(main.car.surface_grip, 1.0), "clear weather restores the grip and the dry leaderboard")
 
+	await _wind(w, wettest)
+
 	# ---- Weather that changes during a run.
 	_check(moving >= 0, "there is a changing kind of weather")
 	if moving >= 0:
@@ -103,6 +105,81 @@ func _run() -> void:
 	Save.set_setting("weather", 0)
 	print("WEATHER TEST %s (%d failed)" % ["PASSED" if _fails == 0 else "FAILED", _fails])
 	get_tree().quit(_fails)
+
+
+## The push of the wind on a car crossing it at 40 m/s for two minutes: [largest, smallest] in m/s2.
+func _gusts(w: Weather) -> Array:
+	var wind := w.wind
+	var across := wind.dir3().cross(Vector3.UP)
+	var area := Weather.side_area(main.car.def)
+	var pushes: Array = []
+	wind.restart(123.0)
+	for i in 120 * 20:
+		wind.advance(0.05)
+		pushes.append(wind.side_push(across * (40.0 * 0.05 * i), wind.dir3(), area, main.car.mass, 40.0))
+	return pushes
+
+
+## Wind: nothing on the cars in a calm, a firm but limited push in a gale, the same every run.
+func _wind(w: Weather, storm: int) -> void:
+	var wind := w.wind
+	var area := Weather.side_area(main.car.def)
+	Save.set_setting("weather", 0)
+	await _wait(0.2)
+	var calm := _gusts(w)
+	_check(wind.speed < wind.push_from and absf(float(calm.max())) < 1e-6 and absf(float(calm.min())) < 1e-6,
+			"clear weather: a breeze of %.0f m/s does not push the car at all" % wind.speed)
+	for k in w.kinds.size():
+		var id := String((w.kinds[k] as Dictionary).get("id", ""))
+		if id == "overcast" or id == "rain":
+			Save.set_setting("weather", k)
+			await _wait(0.2)
+			_check(float(_gusts(w).max()) < 0.25, "%s: wind of %.0f m/s is hardly felt (strongest push %.2f m/s2)" % [id, wind.speed, float(_gusts(w).max())])
+	Save.set_setting("weather", storm)
+	await _wait(0.2)
+	var gale := _gusts(w)
+	var top := float(gale.max())
+	_check(top > 0.5, "heavy rain: a gale of %.0f m/s pushes the car sideways in the gusts (up to %.2f m/s2)" % [wind.speed, top])
+	_check(top <= wind.push_limit + 1e-6 and top < 2.0, "the push never exceeds the limit of %.1f m/s2 (a sixth of the wet grip)" % wind.push_limit)
+	_check(float(gale.min()) >= 0.0 and float(gale.min()) < top * 0.5, "it comes and goes with the gusts (weakest %.2f m/s2)" % float(gale.min()))
+	_check(_gusts(w) == gale, "the gusts are the same on every run")
+	_check(absf(wind.side_push(Vector3.ZERO, wind.dir3(), area, main.car.mass, 0.0)) < 1e-6, "a standing car is not pushed")
+	_check(absf(wind.side_push(Vector3.ZERO, wind.dir3().cross(Vector3.UP), area, main.car.mass, 40.0)) < 1e-6, "a car heading straight into the wind is not pushed sideways")
+	var heavy := wind.side_push(Vector3(50, 0, 0), wind.dir3(), area, main.car.mass * 2.0, 40.0)
+	var big := wind.side_push(Vector3(50, 0, 0), wind.dir3(), area * 1.5, main.car.mass, 40.0)
+	var plain := wind.side_push(Vector3(50, 0, 0), wind.dir3(), area, main.car.mass, 40.0)
+	_check(plain <= 0.0 or (heavy < plain and big >= plain), "a heavier car is pushed less, one with a bigger side more")
+
+	# Driven: hands off at 100 km/h across the gale for six seconds.
+	var car: Car = main.car
+	var c: CarInput = main.controls
+	var across := wind.dir3().cross(Vector3.UP)
+	car.reset_to(Transform3D(Basis.looking_at(-across, Vector3.UP), Vector3(300, 0.3, 1900)))    # northwards, like the braking runs
+	w.restart()
+	c.steer = 0.0
+	c.brake = 0.0
+	c.throttle = 1.0
+	while car.speed_kmh() < 100.0:
+		await get_tree().physics_frame
+	c.throttle = 0.4
+	var from := car.global_position
+	var felt := 0.0
+	for i in 6 * Engine.physics_ticks_per_second:
+		await get_tree().physics_frame
+		felt = maxf(felt, absf(w.push))
+	var off := (car.global_position - from).dot(wind.dir3())
+	var upright := car.global_transform.basis.y.y
+	c.throttle = 0.0
+	c.brake = 1.0
+	while car.linear_velocity.length() > 0.5:
+		await get_tree().physics_frame
+	c.brake = 0.0
+	_check(felt > 0.2, "driving across the gale the car feels the gusts (up to %.2f m/s2)" % felt)
+	_check(off > 0.05 and off < 8.0, "left alone for 6 s it is blown %.1f m off its line, downwind" % off)
+	_check(upright > 0.95, "and stays on its wheels (%.2f)" % upright)
+	Save.set_setting("weather", 0)
+	await _wait(0.2)
+	_check(absf(w.push) < 1e-6, "back in clear weather the push is gone")
 
 
 ## Runs the sequence on its own, without the clock: [time, overcast, rain, wetness, puddles, grip] every quarter second.

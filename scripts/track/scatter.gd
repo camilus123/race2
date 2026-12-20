@@ -53,6 +53,15 @@ func setup(track: TrackData) -> void:
 		for kind: String in KINDS:
 			meshes[kind] = _load_or_make(kind)
 		_load_models()
+		# Everything that grows moves in the wind.
+		_sway_mesh(meshes["tuft"], 0.75, 1.6, 0.25)
+		_sway_mesh(meshes["bush"], 1.3, 0.5, 0.7)
+		_sway_mesh(meshes["tree"], 8.0, 0.15, 1.0)
+		for kind: String in ["bush", "tree"]:
+			for pair: Dictionary in variants.get(kind, []):
+				var tall: float = maxf((pair["near"] as Mesh).get_aabb().end.y, 0.5)
+				for which: String in ["near", "far"]:
+					_sway_mesh(pair[which], tall, 0.5 if kind == "bush" else 0.15, 0.7 if kind == "bush" else 1.0)
 
 
 func _mark_road(points: PackedVector3Array) -> void:
@@ -524,6 +533,140 @@ static func _foliage(st: SurfaceTool, xf: Transform3D, cards: int, card: float, 
 			st.set_normal(shade_n)
 			st.set_uv(Vector2(c[2], c[3]))
 			st.add_vertex(p + side * (h * float(c[0])) + up * (h * float(c[1])))
+
+
+# ---------------------------------------------------------------- wind
+static var _swaying := {}     # material and settings -> its swaying twin
+static var _sway_shaders := {} # shader text -> Shader, so equal materials share one
+
+const SWAY_UNIFORMS := """
+global uniform vec4 wind;          // xy: the way it blows (x east, y south), z: metres a second, w: metres the gusts have travelled
+global uniform float wind_gust;
+uniform float sway_height = 1.0;   // metres from the foot of the plant to its top
+uniform float sway_bend = 0.3;     // how far the top leans in a gale, as a share of the height
+uniform float sway_flutter = 1.0;  // how much the leaves shake on their own
+"""
+
+const SWAY_CODE := """
+	{
+		// Wind: the whole plant leans with the gusts, most at the top and not at all at the foot;
+		// leaves shake on top of that. The gust pattern is the one in scripts/world/wind.gd.
+		vec3 foot = MODEL_MATRIX[3].xyz;
+		float up = clamp(VERTEX.y / sway_height, 0.0, 1.3);
+		float s = wind.w - dot(foot.xz, wind.xy);
+		float across = dot(foot.xz, vec2(-wind.y, wind.x));
+		float gust = 0.5 + 0.25 * sin(s * 0.021 + 1.3 + sin(across * 0.013) * 1.7) + 0.15 * sin(s * 0.057 + 4.1 + across * 0.02) + 0.10 * sin(s * 0.13 + 0.7);
+		float blow = wind.z * (1.0 + wind_gust * (2.0 * gust - 1.0));
+		float force = blow * blow / 400.0;                         // 1 in a 20 m/s gale
+		float rock = 0.72 + 0.28 * sin(TIME * 1.9 + foot.x * 0.37 + foot.z * 0.23);
+		float lean = min(force, 1.6) * rock * up * up * sway_bend * sway_height;
+		float shake = sin(TIME * (4.0 + blow * 0.35) + VERTEX.x * 2.3 + VERTEX.z * 1.9 + VERTEX.y * 1.1 + foot.x)
+				* (0.012 + 0.006 * blow) * sway_flutter * smoothstep(0.15, 0.6, up);
+		vec3 moved = vec3(wind.x, 0.0, wind.y) * (lean + shake) + vec3(-wind.y, 0.0, wind.x) * shake * 0.6;
+		moved.y = -lean * up * 0.25;
+		VERTEX += inverse(mat3(MODEL_MATRIX)) * moved;
+	}
+"""
+
+
+## Replaces every material of a plant's mesh by one that also moves in the wind.
+static func _sway_mesh(mesh: Mesh, height: float, bend: float, flutter: float) -> void:
+	if mesh == null:
+		return
+	for s in mesh.get_surface_count():
+		var mat := mesh.surface_get_material(s)
+		if mat is BaseMaterial3D:
+			var wood := (mat as BaseMaterial3D).normal_enabled      # bark: trunks and limbs do not flutter
+			mesh.surface_set_material(s, _sway(mat, height, bend, 0.0 if wood else flutter))
+
+
+## A material that looks like the given standard one and also moves in the wind. The engine's own
+## materials cannot move their vertices, so the few features the plants use are written out here.
+static func _sway(src: BaseMaterial3D, height: float, bend: float, flutter: float) -> Material:
+	var key := [src, height, bend, flutter]
+	if _swaying.has(key):
+		return _swaying[key]
+	var scissor := src.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+	var textured := src.albedo_texture != null
+	var triplanar := src.uv1_triplanar
+	var bumpy := src.normal_enabled and src.normal_texture != null
+	var fades := src.distance_fade_mode == BaseMaterial3D.DISTANCE_FADE_PIXEL_DITHER
+	var modes := "blend_mix, depth_draw_opaque, diffuse_burley"
+	modes += ", cull_disabled" if src.cull_mode == BaseMaterial3D.CULL_DISABLED else ", cull_back"
+	modes += ", specular_disabled" if src.specular_mode == BaseMaterial3D.SPECULAR_DISABLED else ", specular_schlick_ggx"
+	var code := "shader_type spatial;\nrender_mode %s;\n" % modes
+	code += """uniform vec4 albedo : source_color = vec4(1.0);
+uniform sampler2D texture_albedo : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D texture_normal : hint_roughness_normal, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform float roughness = 1.0;
+uniform float normal_scale = 1.0;
+uniform vec3 uv1_scale = vec3(1.0);
+uniform vec4 backlight : source_color = vec4(0.0);
+uniform float alpha_scissor = 0.3;
+uniform float fade_from = 0.0;     // metres: solid up to here
+uniform float fade_to = 1.0;       // gone from here
+varying vec3 tri_pos;
+varying vec3 tri_w;
+""" + SWAY_UNIFORMS + """
+vec4 three_sides(sampler2D t, vec3 w, vec3 p) {
+	return texture(t, p.xy) * w.z + texture(t, p.xz) * w.y + texture(t, p.zy * vec2(-1.0, 1.0)) * w.x;
+}
+
+void vertex() {
+"""
+	if src.vertex_color_is_srgb:
+		code += "	COLOR.rgb = mix(pow((COLOR.rgb + vec3(0.055)) * (1.0 / 1.055), vec3(2.4)), COLOR.rgb * (1.0 / 12.92), lessThan(COLOR.rgb, vec3(0.04045)));\n"
+	if triplanar:
+		code += """	TANGENT = normalize(vec3(0.0, 0.0, -1.0) * abs(NORMAL.x) + vec3(1.0, 0.0, 0.0) * abs(NORMAL.y) + vec3(1.0, 0.0, 0.0) * abs(NORMAL.z));
+	BINORMAL = normalize(vec3(0.0, 1.0, 0.0) * abs(NORMAL.x) + vec3(0.0, 0.0, -1.0) * abs(NORMAL.y) + vec3(0.0, 1.0, 0.0) * abs(NORMAL.z));
+	tri_w = abs(NORMAL);
+	tri_w /= dot(tri_w, vec3(1.0));
+	tri_pos = VERTEX * uv1_scale * vec3(1.0, -1.0, 1.0);
+"""
+	code += SWAY_CODE + "}\n\nvoid fragment() {\n	vec4 a = albedo;\n"
+	if textured:
+		code += "	a *= three_sides(texture_albedo, tri_w, tri_pos);\n" if triplanar else "	a *= texture(texture_albedo, UV);\n"
+	if src.vertex_color_use_as_albedo:
+		code += "	a *= COLOR;\n"
+	code += "	ALBEDO = a.rgb;\n	ROUGHNESS = roughness;\n	METALLIC = 0.0;\n	SPECULAR = 0.5;\n"
+	if bumpy:
+		code += ("	NORMAL_MAP = three_sides(texture_normal, tri_w, tri_pos).rgb;\n" if triplanar else "	NORMAL_MAP = texture(texture_normal, UV).rgb;\n") + "	NORMAL_MAP_DEPTH = normal_scale;\n"
+	if scissor:
+		code += "	ALPHA = a.a;\n	ALPHA_SCISSOR_THRESHOLD = alpha_scissor;\n"
+	if src.backlight_enabled:
+		code += "	BACKLIGHT = backlight.rgb;\n"
+	if fades:
+		code += """	{
+		// Thins out with a dither pattern towards the end of its range.
+		float keep = clamp((fade_to - length(VERTEX)) / (fade_to - fade_from), 0.0, 1.0);
+		if (keep < 0.001 || keep < fract(52.9829189 * fract(dot(FRAGCOORD.xy, vec2(0.06711056, 0.00583715))))) {
+			discard;
+		}
+	}
+"""
+	code += "}\n"
+	var shader: Shader = _sway_shaders.get(code)
+	if shader == null:
+		shader = Shader.new()
+		shader.code = code
+		_sway_shaders[code] = shader
+	var mat := ShaderMaterial.new()
+	mat.shader = shader
+	mat.set_shader_parameter("albedo", src.albedo_color)
+	mat.set_shader_parameter("texture_albedo", src.albedo_texture)
+	mat.set_shader_parameter("texture_normal", src.normal_texture)
+	mat.set_shader_parameter("roughness", src.roughness)
+	mat.set_shader_parameter("normal_scale", src.normal_scale)
+	mat.set_shader_parameter("uv1_scale", src.uv1_scale)
+	mat.set_shader_parameter("backlight", src.backlight)
+	mat.set_shader_parameter("alpha_scissor", src.alpha_scissor_threshold)
+	mat.set_shader_parameter("fade_from", src.distance_fade_max_distance)
+	mat.set_shader_parameter("fade_to", src.distance_fade_min_distance)
+	mat.set_shader_parameter("sway_height", height)
+	mat.set_shader_parameter("sway_bend", bend)
+	mat.set_shader_parameter("sway_flutter", flutter)
+	_swaying[key] = mat
+	return mat
 
 
 ## Makes a material thin out with a dither pattern over the last 70 m before `at` metres, so
