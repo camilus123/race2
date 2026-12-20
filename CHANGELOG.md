@@ -323,3 +323,14 @@ Changing weather:
 - Strength and timing are under `lightning` in `data/weather/weather.json`.
 - `--weather-test` has 10 new checks for it.
 - Cost: none that can be measured. Ultra heavy rain is 119 fps average by day and at night in this run (m4.28: 120 and 119), which is the run-to-run spread.
+
+## m4.30 (2026-12-20): the sea follows the weather
+
+- The sea now takes its waves from the wind: ripples and swell travel the way the wind blows (from the west-south-west, in off the sea) and speed up or slow down with it without a jump.
+- Clear weather (wind 3 m/s): calm blue water, small swell, a few whitecaps, the same surf as before.
+- As the wind rises the swell gets up to three times as heavy and the small waves more than twice as steep; whitecaps spread over the open water and are drawn out into streaks down the wind; the surf starts twice as far out (190 m instead of 95 m), with broader lines and more white water against the shore and the rocks.
+- Under rain and wind the blue goes out of the water: grey-green in the open, murky in the shallows, with half the shine and a much duller glitter. The rain haze that was already there hides the horizon.
+- Close by (within 90 m) rain makes the surface restless and dull.
+- Everything blends with the weather's own wind and rain, so changing weather moves the sea through all of it smoothly.
+- Cost: none that can be measured. Ultra with busy traffic: heavy rain 119 fps by day and at night, clear 128, changing weather 122 (m4.29: 119, 119, 128).
+- No new settings or flags. Not good yet: at dusk in heavy rain the low sun still glitters on the water more than it would under such cloud.

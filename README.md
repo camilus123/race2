@@ -2,7 +2,7 @@
 
 An original PC arcade time-trial racer on a real-data coastal road. Built with Godot 4.7 (Forward+ renderer, Jolt physics). Windows 11, gamepad first, ultrawide friendly.
 
-Status: **Milestone 4** (graphics pass: textured terrain and road, day and night sky, new sea, plants, guard rails, new car model, quality presets and speed blur, on top of the milestone 3 time trial). See [CHANGELOG.md](CHANGELOG.md).
+Status: **Milestone 4** (graphics pass, with weather, wind, lightning and a sea that follows them: textured terrain and road, day and night sky, new sea, plants, guard rails, new car model, quality presets and speed blur, on top of the milestone 3 time trial). See [CHANGELOG.md](CHANGELOG.md).
 
 ## Run
 
