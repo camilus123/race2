@@ -8,7 +8,7 @@ Every data file has a path relative to `data/`, for example `cars/saloon_t4/car.
 If a file with the same relative path exists in the `mods` folder, the game loads that one instead.
 
 - Running from the project: `mods/` in the project folder.
-- Packaged build: `mods/` next to the game's `.exe`.
+- Packaged build: `mods/` next to the game's `.exe`. The game's own files lie in `data/` beside it, as plain files to copy from.
 
 Example: to retune the car, copy `data/cars/saloon_t4/car.json` to `mods/cars/saloon_t4/car.json`, edit it and restart the game.
 
@@ -33,6 +33,14 @@ These are loaded from plain files when the game starts, so dropping a file in is
 | `mods/props/rock_07/`, `mods/props/rock_09/` | A folder with `<name>.gltf`, its `.bin` and textures replaces that scanned rock |
 | `mods/props/bush.glb`, `tree.glb`, `rock.glb`, `tuft.glb` | The scattered plant or rock. The first mesh in the file is used, origin at ground level, Y up, in metres |
 | `mods/cars/<id>/body.glb` | The car body. Forward is -Z, origin on the ground under the centre. Any material whose name starts with `paint` takes the colour picked in the menu. Wheels are still generated from `car.json` |
+
+## Sounds
+
+Every sound is a WAV file in `data/sounds/` (16-bit, 44.1 kHz; the weather and the surroundings in stereo, the car in mono). Put a file of the same name in `mods/sounds/` to replace one. Sounds that loop (the engine, tyres, rain, wind, sea, crickets) loop over the whole file, so a replacement must run on without a click from its end to its start. The engine is sixteen loops: `engine_on_<rpm>.wav` under load and `engine_off_<rpm>.wav` coasting, recorded at 900, 1300, 1800, 2500, 3400, 4500, 5800 and 7000 rpm; the game crossfades the two nearest and tunes them to the engine speed. `tools/soundbuilder/build_sounds.py` makes them all and is the place to change how they are made.
+
+## Buttons and keys
+
+Players change these in the game (Settings, Controls, Buttons and keys); their choices are kept in `settings.json` under `bindings`. `input/default_bindings.json` holds what Back to the defaults returns to, and a mod can replace it. `gear_up` and `gear_down` are used by the manual gearbox.
 
 ## Traffic vehicles
 

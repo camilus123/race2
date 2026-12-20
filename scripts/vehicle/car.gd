@@ -35,6 +35,10 @@ var impact := 0.0
 var grounded_wheels := 0
 var surface_grip := 1.0       # the weather's share: 1 on a dry road, less in the wet
 var surface_slide := 1.0      # how much more grip is lost once sliding on a wet road
+var manual := false           # the driver changes gear (the Gearbox setting)
+var throttle_now := 0.0       # how far the engine's throttle is open, whichever pedal that is
+var shifting := false         # between gears: the drive is cut for a moment
+var refused := 0.0            # seconds since a change was refused because it would over-rev the engine
 
 var _shift_timer := 0.0
 var _hit_wait := 0.0
@@ -137,6 +141,7 @@ func reset_to(xf: Transform3D) -> void:
 	gear = 1
 	steer_angle = 0.0
 	_shift_timer = 0.0
+	shifting = false
 	for w in wheels:
 		w.grounded = false
 		w.prev_compression = 0.0
@@ -158,12 +163,20 @@ func _physics_process(dt: float) -> void:
 	# In reverse the brake input drives and the throttle input brakes.
 	var raw_t := controls.throttle
 	var raw_b := controls.brake
-	if gear >= 1 and raw_b > 0.1 and raw_t < 0.1 and forward_speed < 0.5:
+	refused += dt
+	if manual:
+		# The driver's own gearbox: up and down through the gears, and reverse below first when
+		# all but standing still. The pedals stay what they are.
+		var ask := controls.take_shift()
+		if ask != 0 and _shift_timer <= 0.0:
+			_manual_shift(ask)
+	elif gear >= 1 and raw_b > 0.1 and raw_t < 0.1 and forward_speed < 0.5:
 		gear = -1
 	elif gear == -1 and raw_t > 0.1 and forward_speed > -0.5:
 		gear = 1
-	var throttle := raw_t if gear >= 1 else raw_b
-	var brake := raw_b if gear >= 1 else raw_t
+	var throttle := raw_t if gear >= 1 or manual else raw_b
+	var brake := raw_b if gear >= 1 or manual else raw_t
+	throttle_now = throttle
 
 	_update_gearbox(dt, throttle)
 	var drive := _drive_force(dt, throttle)
@@ -210,11 +223,37 @@ func _physics_process(dt: float) -> void:
 		angular_velocity = angular_velocity.normalized() * most_spin
 
 
+## A change asked for by the driver: +1 up, -1 down. Refused if it would spin the engine past its limit.
+func _manual_shift(way: int) -> void:
+	var to := gear + way
+	if gear == 1 and way < 0:
+		to = -1
+	elif gear == -1 and way > 0:
+		to = 1
+	elif gear == -1:
+		return
+	if to > def.gear_ratios.size():
+		return
+	if to == -1 and forward_speed > 1.5:
+		refused = 0.0
+		return
+	if to >= 1 and gear == -1 and forward_speed < -1.5:
+		refused = 0.0
+		return
+	var wheel_rpm := absf(forward_speed) / (TAU * def.wheel_radius) * 60.0
+	if way < 0 and to >= 1 and wheel_rpm * def.ratio(to) > def.redline_rpm * 1.04:
+		refused = 0.0
+		return
+	gear = to
+	_shift_timer = def.shift_time
+
+
 func _update_gearbox(dt: float, throttle: float) -> void:
+	shifting = _shift_timer > 0.0
 	if _shift_timer > 0.0:
 		_shift_timer -= dt
 		return
-	if gear < 1 or grounded_wheels < 2:
+	if manual or gear < 1 or grounded_wheels < 2:
 		return
 	var wheel_rpm := forward_speed / (TAU * def.wheel_radius) * 60.0
 	var now := wheel_rpm * def.ratio(gear)

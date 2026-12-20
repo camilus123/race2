@@ -34,4 +34,8 @@ Rock models in `data/props/` are from Poly Haven, <https://polyhaven.com>, CC0 1
 - `rock_07` (Rock 07)
 - `rock_09` (Rock 09)
 
-All other models (car, plants, rails, houses, bridges, signs, poles, fences), the leaf texture, the sign faces and all shaders are generated in code. Road signs are generic shapes, not copies of any agency's artwork. No third-party audio is included yet.
+All other models (car, plants, rails, houses, bridges, signs, poles, fences), the leaf texture, the sign faces and all shaders are generated in code. Road signs are generic shapes, not copies of any agency's artwork. 
+
+## Sound
+
+Every sound in `data/sounds/` is made from nothing by `tools/soundbuilder/build_sounds.py` (shaped noise, sums of sine waves and simple physical models, with numpy and scipy). No recordings and no third-party audio are used.

@@ -1,11 +1,10 @@
 class_name CrashFx
 extends Node3D
 ## What a crash throws off: sparks, bits of trim, paint and glass that bounce and lie on the road for
-## a while, a crunch (made in code, no sound files), dents pressed into both cars and cracked glass.
+## a while, a crunch, dents pressed into both cars and cracked glass.
 
 const DEBRIS := 180
 const SPARKS := 140
-const RATE := 22050
 
 static var instance: CrashFx
 
@@ -24,8 +23,9 @@ var _s_vel := PackedVector3Array()
 var _s_life := PackedFloat32Array()
 var _s_next := 0
 var _players: Array[AudioStreamPlayer3D] = []
-var _crunch: AudioStreamWAV
-var _glass: AudioStreamWAV
+var _scraper: AudioStreamPlayer3D
+var _scraping := 0.0           # seconds the scrape goes on sounding after the last report of one
+var scrapes := 0              # for the tests
 var _rng := RandomNumberGenerator.new()
 var _busy := false
 var hits := 0                 # how many crashes it has shown, for the tests
@@ -66,14 +66,19 @@ func _ready() -> void:
 	_s_pos.resize(SPARKS)
 	_s_vel.resize(SPARKS)
 	_s_life.resize(SPARKS)
-	_crunch = _make_crunch()
-	_glass = _make_glass()
-	for k in 4:
+	for k in 5:
 		var p := AudioStreamPlayer3D.new()
 		p.unit_size = 14.0
 		p.max_distance = 300.0
+		p.bus = "Effects"
 		add_child(p)
 		_players.append(p)
+	_scraper = AudioStreamPlayer3D.new()
+	_scraper.stream = Sounds.stream("scrape", true)
+	_scraper.unit_size = 10.0
+	_scraper.max_distance = 200.0
+	_scraper.bus = "Effects"
+	add_child(_scraper)
 	set_process(false)
 
 
@@ -165,20 +170,30 @@ func hit(at: Vector3, knock: float, a: RigidBody3D, b: RigidBody3D) -> void:
 		_d_floor[i] = floor_y + _d_size[i].y * 0.5
 		_debris.set_instance_color(i, Color(0.5, 0.6, 0.6) if glass else colours[_rng.randi() % colours.size()])
 	_burst(at, mean, clampi(int(knock * 6.0), 10, 60), 3.0 + knock)
-	_play(_crunch, at, clampf(-14.0 + knock * 2.2, -12.0, 5.0), _rng.randf_range(0.85, 1.15))
+	_play(Sounds.stream("crash_%d" % (1 + hits % 3)), at, clampf(-16.0 + knock * 2.2, -14.0, 3.0), _rng.randf_range(0.88, 1.12))
 	if knock > 3.0:
-		_play(_glass, at, clampf(-16.0 + knock * 1.6, -14.0, 0.0), _rng.randf_range(0.9, 1.2))
+		_play(Sounds.stream("glass"), at, clampf(-16.0 + knock * 1.6, -14.0, 0.0), _rng.randf_range(0.9, 1.2))
 	set_process(true)
 
 
 ## A sign or post snapping off: a short knock, no sparks and no damage.
 func clatter(at: Vector3, speed: float) -> void:
-	_play(_crunch, at, clampf(-20.0 + speed * 0.25, -20.0, -8.0), _rng.randf_range(1.5, 1.9))
+	_play(Sounds.stream("crash_1"), at, clampf(-22.0 + speed * 0.25, -22.0, -10.0), _rng.randf_range(1.5, 1.9))
 
 
 ## Metal dragging on metal: a few sparks, nothing else.
 func scrape(at: Vector3, velocity: Vector3) -> void:
 	_burst(at, velocity * 0.5, 3, 2.5)
+	scrapes += 1
+	# One grinding sound for as long as the reports keep coming, louder and higher with speed.
+	var speed := velocity.length()
+	if _scraper.stream != null and speed > 1.5:
+		_scraping = 0.14
+		_scraper.global_position = at
+		_scraper.volume_db = lerpf(-22.0, -6.0, clampf(speed / 30.0, 0.0, 1.0))
+		_scraper.pitch_scale = lerpf(0.75, 1.2, clampf(speed / 40.0, 0.0, 1.0))
+		if not _scraper.playing:
+			_scraper.play(_rng.randf() * _scraper.stream.get_length())
 	set_process(true)
 
 
@@ -192,6 +207,8 @@ func _burst(at: Vector3, carry: Vector3, count: int, speed: float) -> void:
 
 
 func _play(stream: AudioStream, at: Vector3, db: float, pitch: float) -> void:
+	if stream == null:
+		return
 	for p in _players:
 		if not p.playing:
 			p.stream = stream
@@ -214,6 +231,11 @@ func clear() -> void:
 
 func _process(dt: float) -> void:
 	var active := false
+	if _scraping > 0.0:
+		_scraping -= dt
+		active = true
+		if _scraping <= 0.0:
+			_scraper.stop()
 	for i in DEBRIS:
 		if _d_life[i] <= 0.0:
 			continue
@@ -256,55 +278,3 @@ func _process(dt: float) -> void:
 		_sparks.set_instance_transform(i, Transform3D(basis, _s_pos[i]))
 	if not active:
 		set_process(false)
-
-
-# ---------------------------------------------------------------- sounds made in code
-static func _wav(samples: PackedFloat32Array) -> AudioStreamWAV:
-	var bytes := PackedByteArray()
-	bytes.resize(samples.size() * 2)
-	for i in samples.size():
-		bytes.encode_s16(i * 2, int(clampf(samples[i], -1.0, 1.0) * 32000.0))
-	var wav := AudioStreamWAV.new()
-	wav.format = AudioStreamWAV.FORMAT_16_BITS
-	wav.mix_rate = RATE
-	wav.stereo = false
-	wav.data = bytes
-	return wav
-
-
-## A dull thump, a burst of crumpling noise and a couple of metallic rings.
-func _make_crunch() -> AudioStreamWAV:
-	var n := int(RATE * 0.7)
-	var out := PackedFloat32Array()
-	out.resize(n)
-	var low := 0.0
-	var band := 0.0
-	for i in n:
-		var t := float(i) / RATE
-		var noise := _rng.randf_range(-1.0, 1.0)
-		low += (noise - low) * 0.12
-		band += (noise - band) * 0.5
-		var crumple := (band - low) * exp(-t * 7.0) * (0.6 + 0.4 * sin(t * 90.0) * sin(t * 37.0))
-		var thump := sin(TAU * (95.0 - 60.0 * t) * t) * exp(-t * 16.0)
-		var ring := (sin(TAU * 410.0 * t) * 0.5 + sin(TAU * 1130.0 * t) * 0.3 + sin(TAU * 2270.0 * t) * 0.2) * exp(-t * 11.0)
-		out[i] = (low * 2.2 * exp(-t * 10.0) + crumple * 1.1 + thump * 0.9 + ring * 0.22) * minf(t * 400.0, 1.0) * 0.8
-	return _wav(out)
-
-
-## Glass breaking: many short high rings starting one after another.
-func _make_glass() -> AudioStreamWAV:
-	var n := int(RATE * 0.9)
-	var out := PackedFloat32Array()
-	out.resize(n)
-	for k in 26:
-		var start := int(_rng.randf() * _rng.randf() * RATE * 0.5)
-		var freq := _rng.randf_range(2400.0, 7200.0)
-		var decay := _rng.randf_range(22.0, 60.0)
-		var gain := _rng.randf_range(0.05, 0.16)
-		for i in range(start, mini(start + int(RATE * 0.25), n)):
-			var t := float(i - start) / RATE
-			out[i] += sin(TAU * freq * t) * exp(-t * decay) * gain
-	for i in n:
-		var t := float(i) / RATE
-		out[i] += _rng.randf_range(-1.0, 1.0) * 0.12 * exp(-t * 9.0)
-	return _wav(out)

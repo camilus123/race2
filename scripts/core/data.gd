@@ -1,6 +1,7 @@
 extends Node
 ## Data access with mod override.
-## A file at <game folder>/mods/<relative path> wins over res://data/<relative path>.
+## A file at <game folder>/mods/<relative path> wins over the game's own data/<relative path>.
+## In the packaged game the data folder lies next to the program, as plain files anyone can read.
 
 
 func mods_dir() -> String:
@@ -9,11 +10,19 @@ func mods_dir() -> String:
 	return OS.get_executable_path().get_base_dir().path_join("mods")
 
 
+func data_dir() -> String:
+	if not OS.has_feature("editor"):
+		var beside := OS.get_executable_path().get_base_dir().path_join("data")
+		if DirAccess.dir_exists_absolute(beside):
+			return beside
+	return "res://data"
+
+
 func resolve(rel: String) -> String:
 	var modded := mods_dir().path_join(rel)
 	if FileAccess.file_exists(modded):
 		return modded
-	return "res://data".path_join(rel)
+	return data_dir().path_join(rel)
 
 
 func load_json(rel: String) -> Dictionary:

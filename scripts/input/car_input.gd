@@ -9,6 +9,7 @@ var brake := 0.0
 var handbrake := false
 var scripted := false
 var locked := false     # hold the car still (menus, countdown, after the finish)
+var shift := 0          # a gear change asked for and not yet taken: +1 up, -1 down (manual gearbox)
 
 var _keyboard_steering := false
 var _kb_steer := 0.0
@@ -26,8 +27,25 @@ func _input(event: InputEvent) -> void:
 		_keyboard_steering = false
 
 
+## The gear change the driver has asked for since the last call, if any.
+func take_shift() -> int:
+	var s := shift
+	shift = 0
+	return s
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if scripted or locked:
+		return
+	if InputMap.has_action("gear_up") and event.is_action_pressed("gear_up"):
+		shift = 1
+	elif InputMap.has_action("gear_down") and event.is_action_pressed("gear_down"):
+		shift = -1
+
+
 func _physics_process(dt: float) -> void:
 	if locked:
+		shift = 0
 		steer = 0.0
 		throttle = 0.0
 		brake = 0.0

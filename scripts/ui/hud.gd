@@ -148,8 +148,8 @@ func _draw() -> void:
 		_text(Vector2(cx - 600, view.y * 0.24 + 44), "Drive back to the road, or press X on the pad or T to return", 22, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, 1200)
 
 	if show_help:
-		_text(Vector2(left + 36, view.y - 62), "Pad: stick steer, RT throttle, LT brake/reverse, A handbrake, B look back, Y camera, X back to road, Start pause, Back restart", 16, Color(1, 1, 1, 0.75))
-		_text(Vector2(left + 36, view.y - 38), "Keys: W/S/A/D, Space handbrake, B look back, C camera, T back to road, R restart, Esc pause, F11 window, F12 screenshot", 16, Color(1, 1, 1, 0.75))
+		_text(Vector2(left + 36, view.y - 62), InputSetup.help_line(true), 16, Color(1, 1, 1, 0.75))
+		_text(Vector2(left + 36, view.y - 38), InputSetup.help_line(false) + ", F11 window, F12 screenshot", 16, Color(1, 1, 1, 0.75))
 
 
 

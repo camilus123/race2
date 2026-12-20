@@ -399,3 +399,42 @@ Changing weather:
 - For pictures: `--speed=<km/h>` holds the car at a speed along the road and `--ride` makes the `--view` camera travel with it.
 - Cost on Ultra in heavy rain with busy traffic, measured the same day: 118 fps (slowest 1 % of frames 108) before, 116 (104) after, with the car in puddles for most of the run. With the splash switched off in the same build it was 121 (110), so away from puddles it costs nothing that can be measured.
 - Not done: rings or a wake left on the puddle itself where a wheel went through.
+
+
+## m5 (2026-12-20): sound and polish
+
+Sound. Everything is made from nothing by `tools/soundbuilder/build_sounds.py` (75 files in `data/sounds/`, no recordings), and was judged by measuring it (spectra, loudness over time, loop seams), not by ear, so it wants listening to.
+
+- Engine: sixteen loops, under load and coasting at eight engine speeds, crossfaded and tuned to the revs, with a stutter at the limiter. Turbo whine that lags the throttle, a sigh of air on lifting off with now and then a crackle from the exhaust, a clunk at each gear change.
+- Tyres: rolling, a hiss on a wet road, singing when sliding on dry tarmac (hardly at all on a soaked road, never on grass), a scrub when locked, gravel and grass off the road. Rushing air at speed, a thump on landing.
+- Crashes: three crunches picked by how hard the hit is, breaking glass, and a scrape that lasts as long as metal drags.
+- Traffic: each of the four nearest cars is heard where it is and changes pitch as it passes. A driver coming the other way sounds the horn if you are in their lane.
+- Rain was one dull rumble. It is now single drops in a drizzle, a hiss that grows with the rain, and in heavy rain close drops and drumming, in stereo.
+- Thunder was five seconds of filtered noise. It is now worked out from a jagged stroke of lightning: a crack and a boom when close, a roll further off, a long low rumble from far away, three of each, up to twenty seconds long.
+- Wind has a body and, in a gale, a howl whose note wanders. Puddles: the rush of water was kept and a slap added as the wheels go in.
+- The place: surf when near the sea, gulls and small birds by day in fair weather, crickets on a still dry night.
+- Menus tick and click; the countdown beeps; a checkpoint sounds higher when you are ahead of your best and lower when behind; the finish has a tune, a longer one for a record.
+- Settings, Audio: a volume for the whole game and one each for engine, effects, weather and surroundings, and menu. A limiter keeps the loudest moments from crackling.
+- No music.
+
+Controls.
+
+- Settings, Controls, Buttons and keys: every action can be put on another key and another pad button, stick direction or trigger. Taking one that is in use swaps the two. Back to the defaults undoes it all. The help lines in the game show what is set.
+- Gearbox: Automatic or Manual. In manual the car holds its gear, changes with RB / LB or E / Q, refuses a change down that would over-rev the engine, and reverse is one below first at a standstill.
+- An on-screen keyboard for typing a name from the pad, next to every name field.
+
+Looks.
+
+- A moon. At night clouds are lit by it instead of being black holes in the stars.
+- Fair-weather clouds are lumpier, with frayed edges and shaded sides, instead of smooth white blobs.
+- A wet road at night is less black away from the headlamps (the wet tarmac is a little lighter and a rain sky at night gives more light), and spray and splashes behind the car are brighter at night.
+
+Packaged game.
+
+- `python tools/package/package_windows.py` makes `build/race2/` and a zip of it: the program, and beside it the whole `data/` folder as plain files and an empty `mods/`. The packaged game passes the sound test.
+
+Checks and cost.
+
+- New `--sound-test` with 32 checks (sounds, mixer, manual gearbox, changing buttons and keys through the screen itself, the on-screen keyboard). `--knock-test` also checks the slap of water. All ten suites pass.
+- Ultra in heavy rain at night with busy traffic: 117 fps, slowest 1 % of frames 104 (m4.35: 116 and 104). Sounds are read at start-up on another processor core, because reading thunder when it first played held a frame up.
+- Not done: music, sound for the ghost car, an echo under bridges and along cliffs, rings left on puddles.

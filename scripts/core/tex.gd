@@ -15,7 +15,7 @@ static func preload_all() -> void:
 	if DisplayServer.get_name() == "headless" or not _jobs.is_empty():
 		return
 	var names := {}
-	for dir: String in ["res://data/textures", Data.mods_dir().path_join("textures")]:
+	for dir: String in [Data.data_dir().path_join("textures"), Data.mods_dir().path_join("textures")]:
 		if not DirAccess.dir_exists_absolute(dir):
 			continue
 		for file in DirAccess.get_files_at(dir):

@@ -26,6 +26,9 @@ var _drops: GPUParticles3D
 var _sheet_look: StandardMaterial3D
 var _drop_look: StandardMaterial3D
 var _sound: AudioStreamPlayer
+var hits := 0                 # times the car has struck a puddle with a slap, for the tests
+var _dry_for := 9.0           # seconds the wheels have been out of water
+var _slap_wait := 0.0
 var _rng := RandomNumberGenerator.new()
 var _hint := -1
 var _tick := 0
@@ -43,6 +46,7 @@ func setup(weather_node: Weather, player: Car, track_data: TrackData, settings: 
 	reach = float(settings.get("reach", reach))
 	loud = float(settings.get("loud", loud))
 	_rng.seed = 77
+	_sound = Sounds.looper(self, "splash_rush", "Effects")
 	if DisplayServer.get_name() == "headless":
 		return
 	# A blob with no edge to it: thick in the middle, thinning away to nothing.
@@ -56,11 +60,6 @@ func setup(weather_node: Weather, player: Car, track_data: TrackData, settings: 
 	# streaks lying along the way they fly.
 	_sheets = _emitter(1200, 0.5, _sheet_look, Vector2(1.2, 1.2), 0.7, 1.3, false)
 	_drops = _emitter(2200, 0.6, _drop_look, Vector2(0.06, 0.36), 0.7, 1.4, true)
-	_sound = AudioStreamPlayer.new()
-	_sound.stream = Weather._noise_loop(0.22, 0.9)
-	_sound.volume_db = -60.0
-	_sound.bus = "Master"
-	add_child(_sound)
 
 
 func _look(tex: Texture2D, alpha: float, puffs: bool) -> StandardMaterial3D:
@@ -239,6 +238,16 @@ func _physics_process(dt: float) -> void:
 				held += hold
 				car.apply_force(-v / speed * hold * car.mass, w.contact - mid)
 	tug = held
+	# Striking a puddle after dry road is a slap and a sheet of water; staying in one is a rush.
+	_slap_wait -= dt
+	if deepest > 0.12:
+		if _dry_for > 0.25 and _slap_wait <= 0.0 and car != null:
+			_slap_wait = 0.45
+			hits += 1
+			Sounds.play("splash_hit_%d" % (1 + hits % 3), lerpf(-20.0, -5.0, deepest) + linear_to_db(maxf(loud, 0.01)), _rng.randf_range(0.9, 1.12))
+		_dry_for = 0.0
+	else:
+		_dry_for += dt
 	in_water = lerpf(in_water, deepest, 1.0 - exp(-dt * (30.0 if deepest > in_water else 4.0)))
 	if rumble != null:
 		rumble.splash = in_water
@@ -300,6 +309,11 @@ func _throw(at: Vector3, v: Vector3, out: Vector3, size: float, share: float) ->
 
 
 func _process(_dt: float) -> void:
+	# The rush of water under the car: there while the wheels are in it, gone a moment after, so a
+	# long puddle is one sound and not a string of them.
+	var pace := car.linear_velocity.length() if car != null else 0.0
+	Sounds.drive(_sound, (lerpf(-40.0, -9.0, pow(in_water, 0.6) * clampf(pace / full_at, 0.15, 1.0)) + linear_to_db(maxf(loud, 0.01))) if in_water > 0.02 else -80.0,
+			lerpf(0.7, 1.1, clampf(pace / 50.0, 0.0, 1.0)))
 	if _sheets == null or weather == null:
 		return
 	# The two clouds of particles stay around the player, so that they are never out of sight of
@@ -314,11 +328,3 @@ func _process(_dt: float) -> void:
 	_drop_look.emission_energy_multiplier = weather.spray_day * 0.7
 	(_sheets.process_material as ParticleProcessMaterial).gravity = Vector3(air.x * 0.5, -7.0, air.z * 0.5)
 	(_drops.process_material as ParticleProcessMaterial).gravity = Vector3(air.x * 0.25, -9.8, air.z * 0.25)
-	# The rush of water under the car: there while the wheels are in it, gone a moment after, so a
-	# long puddle is one sound and not a string of them.
-	var speed := car.linear_velocity.length() if car != null else 0.0
-	var on := in_water > 0.02
-	if on != _sound.playing:
-		_sound.playing = on
-	_sound.volume_db = lerpf(-40.0, -7.0, pow(in_water, 0.6) * clampf(speed / full_at, 0.15, 1.0)) + linear_to_db(maxf(loud, 0.01))
-	_sound.pitch_scale = lerpf(0.55, 0.95, clampf(speed / 50.0, 0.0, 1.0))

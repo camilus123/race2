@@ -7,6 +7,8 @@ extends Node3D
 ## Each is a KnockableCar: scenery while it drives, a real rigid body when the player is close. A car
 ## is recycled to a spot further up the road once the player has left it behind.
 
+signal honked(car: KnockableCar)
+
 const LANE := 2.25              # metres from the centreline to the middle of a lane
 const AMOUNTS := [[3, 1], [4, 2], [6, 3]]     # [oncoming, same way] for light, normal, busy
 const PAINTS := [Color(0.75, 0.75, 0.73), Color(0.12, 0.2, 0.42), Color(0.5, 0.08, 0.07), Color(0.1, 0.1, 0.11),
@@ -32,6 +34,7 @@ class Driver:
 	var recover := 0.0          # seconds left of straightening up after a crash
 	var askew := 0.0            # how far it still is from facing down the road, in radians
 	var blown := 0.0            # metres the wind has pushed it off its line just now
+	var honk_wait := 0.0        # seconds until it may sound its horn again
 
 
 var track: TrackData
@@ -45,6 +48,7 @@ var beams := true               # whether their headlights light the road
 var wind: Wind                  # a gale pushes them about in their lane as it does the player
 
 var _hint := -1
+var honks := 0                 # horns sounded so far, for the tests
 var _rng := RandomNumberGenerator.new()
 var _near_first := OS.get_cmdline_user_args().has("--traffic-near")
 
@@ -255,10 +259,16 @@ func _physics_process(dt: float) -> void:
 					continue
 				if absf(float(h[1]) - choice) < 2.15:
 					blocked = true
+					# The player coming at it in its own lane: it leans on the horn.
+					if h[2] == target and choice == home and dr.dir < 0 and dr.honk_wait <= 0.0 and ahead < 70.0 and float(h[4]) * s < -8.0:
+						dr.honk_wait = 7.0
+						honks += 1
+						honked.emit(car)
 			if not blocked:
 				want_lat = choice
 				found = true
 				break
+		dr.honk_wait -= dt
 		var want_speed := dr.cruise * pace
 		if not found:
 			want_lat = lat

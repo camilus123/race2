@@ -52,7 +52,7 @@ float cloud(vec3 p, bool fine) {
 	vec3 q0 = vec3(w.x, p.y * 1.6, w.y) / 5200.0 + vec3(0.0, churn * 0.00002, 0.0);
 	float lump = textureLod(detail_tex, q0, 0.0).r;
 	float lump2 = textureLod(detail_tex, q0 * 2.7 + 0.43, 0.0).r;
-	float n = big * 0.56 + mid * 0.32 + (0.5 - lump) * 0.34 + (0.5 - lump2) * mix(0.16, 0.10, sheet);
+	float n = big * 0.56 + mid * 0.32 + (0.5 - lump) * 0.34 + (0.5 - lump2) * mix(0.26, 0.10, sheet);
 	// Cover: where the noise is above a level there is cloud; the level sinks as the sky closes.
 	float d = smoothstep(level - 0.04, level + 0.16, n);
 	// Heaps are flat underneath and tallest in their middle; a layer fills its whole height.
@@ -66,12 +66,13 @@ float cloud(vec3 p, bool fine) {
 		return 0.0;
 	}
 	if (fine) {
-		vec3 q = vec3(w.x, p.y * 1.3, w.y) / 1700.0 + vec3(0.0, churn * 0.00006, 0.0);
-		float e = textureLod(detail_tex, q, 0.0).r * 0.5 + textureLod(detail_tex, q * 2.9 + 0.31, 0.0).r * 0.3
-			+ textureLod(detail_tex, q * 7.3 + 0.67, 0.0).r * 0.2;
-		float eat = e * mix(0.9, 0.62, sheet);
+		vec3 q = vec3(w.x, p.y * 1.3, w.y) / mix(1250.0, 1700.0, sheet) + vec3(0.0, churn * 0.00006, 0.0);
+		float e = textureLod(detail_tex, q, 0.0).r * 0.42 + textureLod(detail_tex, q * 2.9 + 0.31, 0.0).r * 0.33
+			+ textureLod(detail_tex, q * 7.3 + 0.67, 0.0).r * 0.25;
+		// Fair-weather heaps are ragged: their tops boil and their edges fray, more so higher up.
+		float eat = min(e * mix(mix(1.0, 1.4, hf), 0.62, sheet), 0.97);
 		// Heaps have firm edges: once inside one it is solid cloud within a few tens of metres.
-		d = clamp((d - eat) / (1.0 - eat) * mix(3.5, 1.8, sheet), 0.0, 1.0);
+		d = clamp((d - eat) / (1.0 - eat) * mix(2.0, 1.8, sheet), 0.0, 1.0);
 	}
 	return d * dense;
 }
@@ -109,7 +110,7 @@ void fragment() {
 					}
 					float lit = max(exp(-od * 0.011), exp(-od * 0.0028) * 0.55);
 					float hf = clamp((p.y - base_h) / thick, 0.0, 1.0);
-					lit *= mix(0.55, 1.0, smoothstep(0.0, 0.5, c / dense + hf));   // dimmer deep in the folds
+					lit *= mix(0.34, 1.0, smoothstep(0.0, 0.7, c / dense + hf));   // dimmer deep in the folds
 					float step_through = exp(-c * dt * 0.012);
 					float add = through * (1.0 - step_through);
 					sun += add * lit * phase;

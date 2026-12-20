@@ -182,6 +182,7 @@ func _splashes() -> void:
 		main.controls.throttle = 0.0
 		main.controls.steer = 0.0
 		var before := p.thrown
+		var slaps := p.hits
 		var most_tug := 0.0
 		var most_wet := 0.0
 		for tick in 180:
@@ -190,9 +191,10 @@ func _splashes() -> void:
 			await get_tree().physics_frame
 			most_tug = maxf(most_tug, p.tug)
 			most_wet = maxf(most_wet, p.in_water)
-		runs.append([p.thrown - before, most_tug, most_wet])
+		runs.append([p.thrown - before, most_tug, most_wet, p.hits - slaps])
 	_say(runs[0][0] > 50 and runs[0][2] > 0.3, "driven down it at 90 km/h in heavy rain: %d drops and sheets of water thrown up in 1.5 s" % runs[0][0])
 	_say(runs[0][1] > 0.0 and runs[0][1] <= p.drag + 1e-6 and p.drag <= 2.0, "the water holds the car back a little: %.2f m/s2 at most here, never more than %.1f" % [runs[0][1], p.drag])
+	_say(runs[0][3] >= 1 and runs[1][3] == 0, "and it is heard: %d slap of water as the wheels go in, none on the dry day" % runs[0][3])
 	_say(runs[1][0] == 0 and runs[1][1] == 0.0 and runs[1][2] < 0.001, "the same drive on a dry day: no splash, nothing holding the car back")
 	main.weather.apply(0)
 

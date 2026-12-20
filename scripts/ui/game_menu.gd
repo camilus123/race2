@@ -1,7 +1,8 @@
 class_name GameMenu
 extends CanvasLayer
 ## All menu screens, built in code and fully usable with a gamepad (d-pad / stick, A accept, B back):
-## main, car colour, settings, pause and results with name entry and leaderboard.
+## main, car colour, settings (with the buttons and keys), pause and results with name entry (typed, or
+## picked from an on-screen keyboard with the pad) and leaderboard.
 
 signal start_requested
 signal resume_requested
@@ -42,6 +43,16 @@ var _name_row: HBoxContainer
 var _name_edit: LineEdit
 var _highlight_rank := 0
 var _updating := false
+var _quiet_until := 0            # no focus sound before this moment (a screen has just opened)
+var _pad_mode := false           # the last thing touched was a gamepad
+var _capture := {}               # the binding being changed: {action, pad, button, armed, left}
+var _bind_buttons: Array = []    # [action, pad, button] for every cell of the bindings screen
+var _bind_hint: Label
+var _kb_text: Label
+var _kb_value := ""
+var _kb_back := "main"
+var _kb_done := Callable()
+var _save_button: Button
 
 
 func _ready() -> void:
@@ -57,12 +68,19 @@ func _ready() -> void:
 	_build_settings()
 	_build_pause()
 	_build_results()
+	_build_bindings()
+	_build_keyboard()
 	show_screen("")
+	get_viewport().gui_focus_changed.connect(func(_c: Control) -> void:
+		if current != "" and Time.get_ticks_msec() >= _quiet_until:
+			Sounds.ui("ui_move"))
 
 
 # ---------------------------------------------------------------- public
 func show_screen(screen: String) -> void:
 	current = screen
+	_quiet_until = Time.get_ticks_msec() + 120
+	_end_capture()
 	for key: String in _screens:
 		_screens[key].visible = key == screen
 	if screen != "" and _first_focus.has(screen):
@@ -117,7 +135,9 @@ func show_results(time: float, rank: int, splits: Array, ref_splits: Array, ref_
 	_name_row.visible = rank > 0
 	_name_edit.text = String(Save.settings["player_name"])
 	show_screen("results")
-	if rank > 0:
+	if rank > 0 and _pad_mode:
+		_save_button.grab_focus.call_deferred()     # A saves under the name shown; the keyboard is one step away
+	elif rank > 0:
 		_name_edit.grab_focus.call_deferred()
 		_name_edit.select_all.call_deferred()
 
@@ -144,19 +164,60 @@ func open_settings(back_to: String) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event.is_action_pressed("ui_cancel") and current in ["colour", "settings"]:
-		show_screen(_settings_back if current == "settings" else "main")
+	if event.is_action_pressed("ui_cancel") and current in ["colour", "settings", "bindings", "keyboard"]:
+		Sounds.ui("ui_back")
+		show_screen({"settings": _settings_back, "bindings": "settings", "keyboard": _kb_back}.get(current, "main"))
 		get_viewport().set_input_as_handled()
 	elif event.is_action_pressed("ui_cancel") and current == "pause":
+		Sounds.ui("ui_back")
 		resume_requested.emit()
 		get_viewport().set_input_as_handled()
+
+
+func _process(dt: float) -> void:
+	if not _capture.is_empty():
+		_capture["armed"] = true
+		_capture["left"] = float(_capture["left"]) - dt
+		if float(_capture["left"]) <= 0.0:
+			_end_capture()
 
 
 ## Up and down are handled here rather than left to the engine, so that they always work: from
 ## the very first press on a gamepad, when nothing is focused yet, and wrapping round at both ends.
 func _input(event: InputEvent) -> void:
+	if event is InputEventJoypadButton or (event is InputEventJoypadMotion and absf(event.axis_value) > 0.5):
+		_pad_mode = true
+	elif event is InputEventKey or event is InputEventMouseButton:
+		_pad_mode = false
 	if current == "":
 		return
+	if not _capture.is_empty():
+		# Waiting for the key or button an action is to be put on.
+		if event is InputEventMouseButton or (event is InputEventKey and event.pressed and event.physical_keycode == KEY_ESCAPE):
+			_end_capture()
+		elif bool(_capture["armed"]) and ((event is InputEventKey) != bool(_capture["pad"])) and not event is InputEventMouseMotion:
+			var to := InputSetup.describe(event)
+			if not to.is_empty():
+				Save.settings["bindings"] = InputSetup.rebind(String(_capture["action"]), to).duplicate(true)
+				Save.save_settings()
+				Sounds.ui("ui_accept")
+				_end_capture()
+		if not event is InputEventMouseMotion:
+			get_viewport().set_input_as_handled()
+		return
+	if current == "keyboard" and event is InputEventJoypadButton and event.pressed:
+		if event.button_index == JOY_BUTTON_X:
+			_kb_type("<")
+			get_viewport().set_input_as_handled()
+			return
+		if event.button_index == JOY_BUTTON_Y:
+			_kb_type(" ")
+			get_viewport().set_input_as_handled()
+			return
+		if event.button_index == JOY_BUTTON_START:
+			_kb_finish()
+			get_viewport().set_input_as_handled()
+			return
 	var dir := 0
 	for pair: Array in [["ui_up", -1], ["ui_down", 1]]:
 		var action: String = pair[0]
@@ -202,6 +263,19 @@ func _input(event: InputEvent) -> void:
 		return
 	var at := items.find(f)
 	var next: Control = items[0] if at < 0 else items[posmod(at + dir, items.size())]
+	# In a grid (colour swatches, the bindings, the on-screen keyboard) up and down stay in the
+	# column, and leave the grid from its first and last rows.
+	if at >= 0 and f.get_parent() is GridContainer:
+		var grid := f.get_parent() as GridContainer
+		var to := f.get_index() + dir * grid.columns
+		var cell: Node = grid.get_child(to) if to >= 0 and to < grid.get_child_count() else null
+		if cell is Control and (cell as Control).focus_mode == Control.FOCUS_ALL and (cell as Control).visible:
+			next = cell
+		else:
+			var k := at
+			while k >= 0 and k < items.size() and items[k].get_parent() == grid:
+				k += dir
+			next = items[posmod(k, items.size())]
 	if at < 0 and _first_focus.has(current) and (_first_focus[current] as Control).is_visible_in_tree():
 		next = _first_focus[current]
 	next.grab_focus()
@@ -367,6 +441,13 @@ func _build_settings() -> void:
 		Save.settings["player_name"] = t.strip_edges() if t.strip_edges() != "" else "PLAYER"
 		Save.save_settings())
 	name_line.add_child(name_edit)
+	var name_pad := _button("Keyboard", func() -> void:
+		open_keyboard(name_edit.text, "settings", func(v: String) -> void:
+			name_edit.text = v
+			Save.settings["player_name"] = v if v != "" else "PLAYER"
+			Save.save_settings()))
+	name_pad.custom_minimum_size = Vector2(130, 44)
+	name_line.add_child(name_pad)
 	game.add_child(name_line)
 	_toggle(game, "Speed in mph", "units_mph")
 	_toggle(game, "Show best-time ghost", "ghost")
@@ -385,11 +466,21 @@ func _build_settings() -> void:
 		func(i: int) -> void: Save.set_setting("time_flow", i))
 
 	_slider(_pages[3], "Master volume", "master_volume", 0.0, 1.0, 0.05, true)
+	_slider(_pages[3], "Engine", "engine_volume", 0.0, 1.5, 0.05, true)
+	_slider(_pages[3], "Tyres, crashes and traffic", "effects_volume", 0.0, 1.5, 0.05, true)
+	_slider(_pages[3], "Weather, sea and birds", "weather_volume", 0.0, 1.5, 0.05, true)
+	_slider(_pages[3], "Menus, countdown and splits", "menu_volume", 0.0, 1.5, 0.05, true)
 
 	var ctl := _pages[4]
+	_options(ctl, "Gearbox", ["Automatic", "Manual"], 1 if Save.settings["manual_gears"] else 0,
+		func(i: int) -> void: Save.set_setting("manual_gears", i == 1))
 	_slider(ctl, "Stick deadzone", "stick_deadzone", 0.0, 0.4, 0.01, true)
 	_slider(ctl, "Steering sensitivity", "steer_sensitivity", 0.5, 2.0, 0.05, true)
 	_slider(ctl, "Rumble strength", "rumble_strength", 0.0, 2.0, 0.1, true)
+	ctl.add_child(_spacer(6))
+	ctl.add_child(_button("Buttons and keys...", func() -> void:
+		_refresh_bindings()
+		show_screen("bindings")))
 
 	box.add_child(_label("LB / RB or Page Up / Page Down change tab", 18, Color(1, 1, 1, 0.55)))
 	box.add_child(_button("Back", func() -> void: show_screen(_settings_back)))
@@ -450,7 +541,9 @@ func _gfx_toggle(parent: Control, text: String, key: String) -> void:
 	var c := CheckButton.new()
 	c.text = text
 	c.button_pressed = bool(Save.settings[key])
-	c.toggled.connect(func(on: bool) -> void: _gfx_set(key, on))
+	c.toggled.connect(func(on: bool) -> void:
+		Sounds.ui("ui_accept")
+		_gfx_set(key, on))
 	parent.add_child(c)
 	_gfx[key] = c
 
@@ -464,7 +557,9 @@ func _options(parent: Control, text: String, items: Array, selected: int, on_pic
 		ob.add_item(item)
 	ob.selected = clampi(selected, 0, items.size() - 1)
 	ob.custom_minimum_size.x = 200
-	ob.item_selected.connect(on_pick)
+	ob.item_selected.connect(func(i: int) -> void:
+		Sounds.ui("ui_accept")
+		on_pick.call(i))
 	line.add_child(ob)
 	parent.add_child(line)
 	return ob
@@ -497,7 +592,15 @@ func _build_results() -> void:
 	_name_edit.custom_minimum_size.x = 280
 	_name_edit.text_submitted.connect(func(_t: String) -> void: score_submitted.emit(pending_name()))
 	_name_row.add_child(_name_edit)
-	_name_row.add_child(_button("Save", func() -> void: score_submitted.emit(pending_name())))
+	_save_button = _button("Save", func() -> void: score_submitted.emit(pending_name()))
+	_save_button.custom_minimum_size = Vector2(120, 52)
+	_name_row.add_child(_save_button)
+	var kb := _button("Keyboard", func() -> void:
+		open_keyboard(_name_edit.text, "results", func(v: String) -> void:
+			_name_edit.text = v
+			_save_button.grab_focus.call_deferred()))
+	kb.custom_minimum_size = Vector2(150, 52)
+	_name_row.add_child(kb)
 	left.add_child(_name_row)
 	_res_splits = _label("", 20, Color(1, 1, 1, 0.85))
 	left.add_child(_res_splits)
@@ -512,6 +615,144 @@ func _build_results() -> void:
 	right.add_child(_board(true))
 	row.add_child(right)
 	_add_screen("results", row, retry, Control.PRESET_CENTER)
+
+
+# ---------------------------------------------------------------- buttons and keys
+func _build_bindings() -> void:
+	var box := _vbox(6)
+	box.add_child(_label("Buttons and keys", 36, AMBER))
+	_bind_hint = _label("", 18, Color(1, 1, 1, 0.6))
+	box.add_child(_bind_hint)
+	var grid := GridContainer.new()
+	grid.columns = 3
+	grid.add_theme_constant_override("h_separation", 14)
+	grid.add_theme_constant_override("v_separation", 3)
+	for head: String in ["", "Keyboard", "Gamepad"]:
+		grid.add_child(_label(head, 20, Color(1, 1, 1, 0.6)))
+	var first: Button = null
+	for pair: Array in InputSetup.ACTIONS:
+		var action: String = pair[0]
+		if not InputSetup.defaults.has(action):
+			continue
+		var l := _label(String(pair[1]), 20)
+		l.custom_minimum_size.x = 250
+		grid.add_child(l)
+		for pad: bool in [false, true]:
+			var b := Button.new()
+			b.custom_minimum_size = Vector2(250, 34)
+			b.add_theme_font_size_override("font_size", 20)
+			for state: String in ["normal", "hover", "pressed", "focus"]:
+				var box_style := (_root.theme.get_stylebox(state, "Button") as StyleBoxFlat).duplicate() as StyleBoxFlat
+				box_style.set_content_margin_all(4)
+				b.add_theme_stylebox_override(state, box_style)
+			b.pressed.connect(func() -> void: _begin_capture(action, pad, b))
+			grid.add_child(b)
+			_bind_buttons.append([action, pad, b])
+			if first == null:
+				first = b
+	box.add_child(grid)
+	box.add_child(_spacer(4))
+	var foot := HBoxContainer.new()
+	foot.add_theme_constant_override("separation", 10)
+	foot.add_child(_button("Back", func() -> void: show_screen("settings")))
+	foot.add_child(_button("Back to the defaults", func() -> void:
+		Save.settings["bindings"] = InputSetup.reset_bindings().duplicate(true)
+		Save.save_settings()
+		_refresh_bindings()))
+	box.add_child(foot)
+	_add_screen("bindings", box, first, Control.PRESET_CENTER)
+	_refresh_bindings()
+
+
+func _refresh_bindings() -> void:
+	for cell: Array in _bind_buttons:
+		(cell[2] as Button).text = InputSetup.pad_text(cell[0]) if cell[1] else InputSetup.key_text(cell[0])
+	if _bind_hint != null:
+		_bind_hint.text = "Pick one, press A or Enter, then the new key or button. Taking one that is in use swaps the two."
+
+
+func _begin_capture(action: String, pad: bool, button: Button) -> void:
+	Sounds.ui("ui_accept")
+	_capture = {"action": action, "pad": pad, "button": button, "armed": false, "left": 6.0}
+	button.text = "Press a button, stick or trigger..." if pad else "Press a key..."
+	_bind_hint.text = "Waiting for the gamepad. It gives up by itself after a few seconds." if pad else "Waiting for a key. Esc leaves it as it was."
+
+
+func _end_capture() -> void:
+	if _capture.is_empty():
+		return
+	_capture = {}
+	_refresh_bindings()
+
+
+# ---------------------------------------------------------------- on-screen keyboard
+func _build_keyboard() -> void:
+	var box := _vbox(12)
+	box.add_child(_label("Your name", 40, AMBER))
+	_kb_text = _label("", 56)
+	_kb_text.custom_minimum_size = Vector2(0, 76)
+	box.add_child(_kb_text)
+	var grid := GridContainer.new()
+	grid.columns = 10
+	grid.add_theme_constant_override("h_separation", 6)
+	grid.add_theme_constant_override("v_separation", 6)
+	var first: Button = null
+	for ch: String in "1234567890QWERTYUIOPASDFGHJKL-ZXCVBNM_.!".split(""):
+		var b := Button.new()
+		b.text = ch
+		b.custom_minimum_size = Vector2(62, 56)
+		b.pressed.connect(func() -> void: _kb_type(ch))
+		grid.add_child(b)
+		if ch == "Q":
+			first = b
+	box.add_child(grid)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 6)
+	for item: Array in [["Space  (Y)", " ", 200], ["Delete  (X)", "<", 200], ["Done  (Start)", "", 262]]:
+		var b := Button.new()
+		b.text = item[0]
+		b.custom_minimum_size = Vector2(item[2], 56)
+		var what: String = item[1]
+		b.pressed.connect(func() -> void:
+			if what == "":
+				_kb_finish()
+			else:
+				_kb_type(what))
+		row.add_child(b)
+	box.add_child(row)
+	_add_screen("keyboard", box, first, Control.PRESET_CENTER)
+
+
+## Opens the on-screen keyboard on `text`; `done` gets the result when the player is finished and
+## the menu goes back to the screen `back_to`.
+func open_keyboard(text: String, back_to: String, done: Callable) -> void:
+	_kb_value = text.strip_edges().left(12)
+	_kb_back = back_to
+	_kb_done = done
+	_kb_show()
+	show_screen("keyboard")
+
+
+func _kb_show() -> void:
+	_kb_text.text = _kb_value + "_"
+
+
+func _kb_type(ch: String) -> void:
+	if ch == "<":
+		_kb_value = _kb_value.left(maxi(_kb_value.length() - 1, 0))
+		Sounds.ui("ui_back")
+	elif _kb_value.length() < 12:
+		_kb_value += ch
+		Sounds.ui("ui_accept")
+	_kb_show()
+
+
+func _kb_finish() -> void:
+	Sounds.ui("ui_accept")
+	var done := _kb_done
+	show_screen(_kb_back)
+	if done.is_valid():
+		done.call(_kb_value.strip_edges())
 
 
 # ---------------------------------------------------------------- helpers
@@ -546,7 +787,9 @@ func _toggle(parent: Control, text: String, key: String) -> CheckButton:
 	var c := CheckButton.new()
 	c.text = text
 	c.button_pressed = bool(Save.settings[key])
-	c.toggled.connect(func(on: bool) -> void: Save.set_setting(key, on))
+	c.toggled.connect(func(on: bool) -> void:
+		Sounds.ui("ui_accept")
+		Save.set_setting(key, on))
 	parent.add_child(c)
 	return c
 
@@ -571,7 +814,8 @@ func _slider(parent: Control, text: String, key: String, lo: float, hi: float, s
 	value.text = fmt.call(s.value)
 	s.value_changed.connect(func(v: float) -> void:
 		value.text = fmt.call(v)
-		Save.set_setting(key, v))
+		Save.set_setting(key, v)
+		Sounds.ui("ui_tick"))
 	line.add_child(s)
 	line.add_child(value)
 	parent.add_child(line)
@@ -602,7 +846,9 @@ func _button(text: String, action: Callable) -> Button:
 	b.text = text
 	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	b.custom_minimum_size = Vector2(320, 52)
-	b.pressed.connect(action)
+	b.pressed.connect(func() -> void:
+		Sounds.ui("ui_accept")
+		action.call())
 	return b
 
 

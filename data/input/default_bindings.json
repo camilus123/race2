@@ -14,6 +14,8 @@
     "throttle":    { "analog": true, "keys": ["W", "Up"],    "joy_axes": [["rt", 1]] },
     "brake":       { "analog": true, "keys": ["S", "Down"],  "joy_axes": [["lt", 1]] },
     "handbrake":   { "keys": ["Space"],  "joy_buttons": ["a"] },
+    "gear_up":     { "keys": ["E"],      "joy_buttons": ["rb"] },
+    "gear_down":   { "keys": ["Q"],      "joy_buttons": ["lb"] },
     "look_back":   { "keys": ["B"],      "joy_buttons": ["b"] },
     "camera_next": { "keys": ["C"],      "joy_buttons": ["y"] },
     "pause":       { "keys": ["Escape"], "joy_buttons": ["start"] },

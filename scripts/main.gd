@@ -5,6 +5,7 @@ extends Node3D
 ##   --free             skip the menu and drive freely
 ##   --at=<metres>      free drive starting this far along the track
 ##   --autotest         scripted physics checks on the test plane, then exit
+##   --sound-test       checks the sounds, the manual gearbox, rebinding and the on-screen keyboard, then exit
 ##   --drive-test       an automatic driver completes a full time trial, then exit
 ##   --rejoin-test      checks the car can drive back onto the road, then exit
 ##   --bench=<seconds>  with --drive-test in a window: print frame rates, then exit
@@ -48,6 +49,9 @@ var rumble: Rumble
 var puddles: Puddles
 var mirror: Mirror
 var breakables: Breakables
+var car_audio: CarAudio
+var traffic_audio: TrafficAudio
+var ambience: Ambience
 var _testing := false
 var _orbit := 0.6
 var _result_rank := 0
@@ -65,9 +69,9 @@ func _ready() -> void:
 		var kv := arg.trim_prefix("--").split("=", true, 1)
 		args[kv[0]] = kv[1] if kv.size() > 1 else ""
 	var track_id: String = args.get("track", DEFAULT_TRACK)
-	if args.has("autotest") or args.has("weather-test"):
+	if args.has("autotest") or args.has("weather-test") or args.has("sound-test"):
 		track_id = "test"
-	_testing = args.has("weather-test") or args.has("menu-pad-test") or args.has("traffic-test") or args.has("autotest") or args.has("drive-test") or args.has("rejoin-test") or args.has("crash-test") or args.has("knock-test") or args.has("ghost-test") or args.has("screenshot")
+	_testing = args.has("sound-test") or args.has("weather-test") or args.has("menu-pad-test") or args.has("traffic-test") or args.has("autotest") or args.has("drive-test") or args.has("rejoin-test") or args.has("crash-test") or args.has("knock-test") or args.has("ghost-test") or args.has("screenshot")
 	var sync_world := (args.has("traffic-test") or args.has("drive-test") or args.has("rejoin-test") or args.has("crash-test") or args.has("knock-test") or args.has("ghost-test")) and not args.has("bench")
 	if _testing:
 		Save.use_test_dir()
@@ -133,6 +137,11 @@ func _ready() -> void:
 		track_world.streamer.prime(spawn.origin)
 	car.reset_to(spawn)
 
+	car_audio = CarAudio.new()
+	world.add_child(car_audio)
+	car_audio.setup(car)
+	if track_world != null:
+		car_audio.track = track_world.track
 	TrackWorld.lap("player car")
 	rumble = Rumble.new()
 	rumble.car = car
@@ -152,7 +161,8 @@ func _ready() -> void:
 	race = RaceSession.new()
 	world.add_child(race)
 	race.countdown_tick.connect(_on_countdown)
-	race.checkpoint_passed.connect(func(_i: int, _t: float, _d: float) -> void: pass)
+	race.checkpoint_passed.connect(func(_i: int, _t: float, d: float) -> void:
+		Sounds.ui("split_plain" if is_nan(d) else ("split_ahead" if d <= 0.0 else "split_behind")))
 	race.finished.connect(_on_finished)
 	ghost = GhostCar.new()
 	world.add_child(ghost)
@@ -213,6 +223,14 @@ func _ready() -> void:
 		traffic = Traffic.new()
 		world.add_child(traffic)
 		traffic.setup(track_world.track, car, track_world.sky)
+		traffic_audio = TrafficAudio.new()
+		world.add_child(traffic_audio)
+		traffic_audio.setup(car)
+		traffic.honked.connect(traffic_audio.honk)
+	ambience = Ambience.new()
+	world.add_child(ambience)
+	ambience.setup(track_world.sky if track_world != null else null, weather, car,
+			float(track_world.track.info.get("sea_level", 0.0)) if track_world != null else 0.0, track_world != null)
 	TrackWorld.lap("menu and traffic")
 	KnockableCar.player = car
 	crash_fx = CrashFx.new()
@@ -269,7 +287,7 @@ func _ready() -> void:
 		set_process_input(true)
 		set_process_unhandled_input(true)
 
-	var free := track_world == null or args.has("traffic-test") or args.has("free") or args.has("at") or args.has("autotest") or args.has("rejoin-test") or args.has("crash-test") or args.has("knock-test")
+	var free := track_world == null or args.has("sound-test") or args.has("traffic-test") or args.has("free") or args.has("at") or args.has("autotest") or args.has("rejoin-test") or args.has("crash-test") or args.has("knock-test")
 	if args.has("drive-test"):
 		_enter_free()
 		_add_test("res://tests/track_autotest.gd")
@@ -282,6 +300,8 @@ func _ready() -> void:
 			_add_test("res://tests/autotest.gd")
 		elif args.has("weather-test"):
 			_add_test("res://tests/weather_test.gd")
+		elif args.has("sound-test"):
+			_add_test("res://tests/sound_test.gd")
 		elif args.has("rejoin-test"):
 			_add_test("res://tests/rejoin_test.gd")
 		elif args.has("crash-test"):
@@ -356,6 +376,10 @@ func _follow_weather() -> void:
 	if weather == null:
 		return
 	weather.running = mode == Mode.FREE or (mode == Mode.RACE and race.state == RaceSession.State.RACING)
+	if car_audio != null:
+		car_audio.wet = weather.wetness
+		car_audio.active = mode != Mode.MENU
+	car.manual = bool(Save.settings.get("manual_gears", false))
 	if tyre_fx != null:
 		tyre_fx.wet = weather.wetness
 		tyre_fx.wind = weather.wind.dir3() * weather.wind.speed
@@ -451,6 +475,7 @@ func _restart() -> void:
 
 func _on_countdown(n: int) -> void:
 	hud.set_banner(str(n) if n > 0 else "GO!")
+	Sounds.ui("count_beep" if n > 0 else "count_go")
 	if n == 0:
 		controls.locked = false
 
@@ -461,6 +486,7 @@ func _on_finished(time: float) -> void:
 	hud.set_banner("FINISH")
 	_result_rank = Save.rank_for(t.id, _board_id(), time)
 	_result_saved = _result_rank == 0
+	Sounds.ui("record" if _result_rank == 1 else "finish")
 	if _testing:
 		return
 	await get_tree().create_timer(1.8, false).timeout

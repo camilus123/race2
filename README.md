@@ -2,7 +2,7 @@
 
 An original PC arcade time-trial racer on a real-data coastal road. Built with Godot 4.7 (Forward+ renderer, Jolt physics). Windows 11, gamepad first, ultrawide friendly.
 
-Status: **Milestone 4** (graphics pass, with weather, wind, lightning and a sea that follows them: textured terrain and road, day and night sky, new sea, plants, guard rails, new car model, quality presets and speed blur, on top of the milestone 3 time trial). See [CHANGELOG.md](CHANGELOG.md).
+Status: **Milestone 5** (sound and polish: engine, turbo, tyres, crashes, traffic, rain, wind, thunder, sea and birds, menu and race sounds; buttons and keys that can be changed in the game; a manual gearbox; an on-screen keyboard for the pad; a moon; a packaged Windows build; on top of the milestone 4 graphics and weather). See [CHANGELOG.md](CHANGELOG.md).
 
 ## Run
 
@@ -16,7 +16,7 @@ Status: **Milestone 4** (graphics pass, with weather, wind, lightning and a sea 
 
 To open the project in the editor, add `--editor`. The game opens on the main menu. Add `-- --free` to drive the track without a race, `-- --free --at=13000` to start 13 km along the road, or `-- --track=test` for the flat test plane.
 
-The terrain files are stored with Git LFS, so run `git lfs install` once before cloning.
+The terrain, texture and sound files are stored with Git LFS, so run `git lfs install` once before cloning.
 
 ## Controls
 
@@ -26,6 +26,7 @@ The terrain files are stored with Git LFS, so run `git lfs install` once before 
 | Throttle | RT | W |
 | Brake / reverse | LT | S |
 | Handbrake | A | Space |
+| Gear up / down (manual gearbox) | RB / LB | E / Q |
 | Look back | B | B |
 | Change camera | Y | C |
 | Pause | Start | Esc |
@@ -33,9 +34,23 @@ The terrain files are stored with Git LFS, so run `git lfs install` once before 
 | Back to road | X | T |
 | Toggle fullscreen | | F11 |
 
+Every one of these can be put on another button or key under Settings, Controls, Buttons and keys. Press the button or key you want; if something else had it, the two swap. The gearbox is automatic unless Settings, Controls, Gearbox is set to Manual: then the car holds its gear until you change, refuses a change down that would over-rev the engine, and reverse is one below first at a standstill.
+
 Menus work with the stick or D-pad, A to confirm and B to go back, or with the arrow keys, Enter and Esc. F12 saves a screenshot to `screenshots\`.
 
+A name can be typed from the pad: the Keyboard button next to a name field opens an on-screen keyboard (A types, X deletes, Y is a space, Start is Done).
+
+Sound has a volume for the whole game and one each for the engine, effects (tyres, crashes, traffic, splashes), weather and surroundings, and the menu and race sounds, under Settings, Audio. There is no music.
+
 Settings, best times and ghosts are saved in `%APPDATA%\Godot\app_userdata\Race2` (`settings.json`, `scores.json`, `ghosts\`). Best times are kept as a top ten per track and car, with separate boards and ghosts for a dry road, a wet road and changing weather.
+
+## Packaged game
+
+```powershell
+python tools\package\package_windows.py
+```
+
+makes `build\race2\` (and `build\race2-windows.zip`): `race2.exe` and `race2.pck` with the program, and next to them the whole `data\` folder as plain files (json, heightmaps, textures, sounds) and an empty `mods\`. It needs Godot's export templates for Windows; if those of the editor's exact version are not installed it uses another installed 4.7 patch release.
 
 ## Test
 
@@ -50,6 +65,14 @@ The automatic driver runs a whole time trial and checks the countdown, clock, sp
 ```powershell
 .\.tools\godot\Godot_v4.7.1-stable_win64_console.exe --headless --path . --fixed-fps 120 -- --drive-test
 ```
+
+Sound, the manual gearbox, changing buttons and keys and the on-screen keyboard: every sound file is there and loops if it should, the engine layers keep one loudness across the revs, the turbo spins up and lets go once on lifting off, tyres sing on a dry road and hardly on a soaked one, rain and wind sounds grow with the weather, thunder is a crack close by and a rumble far off, the volume settings each move their own part, and so on:
+
+```powershell
+.\.tools\godot\Godot_v4.7.1-stable_win64_console.exe --headless --path . --fixed-fps 120 -- --sound-test
+```
+
+No test can say whether a sound is pleasant. That is for ears.
 
 Crashes into a parked car and an oncoming car are checked for sane results (both cars pushed, speed lost, nothing thrown into the air):
 
@@ -98,9 +121,12 @@ See [docs/TRACK_PIPELINE.md](docs/TRACK_PIPELINE.md).
 | `data/tracks/<id>/` | One track per folder, built by `tools/trackbuilder` |
 | `data/cameras/default.json` | Camera modes |
 | `data/input/default_bindings.json` | Bindings, deadzones, steering sensitivity |
+| `data/sounds/` | Every sound, as 16-bit WAV, made by `tools/soundbuilder/build_sounds.py` |
 | `mods/` | Drop-in overrides, see [MODDING.md](MODDING.md) |
 | `scripts/` | Game code (GDScript) |
-| `tests/` | Automated smoke test |
+| `tests/` | Automated tests |
+| `tools/soundbuilder/` | Makes the sounds (Python with numpy and scipy): `python tools/soundbuilder/build_sounds.py [car rain wind thunder splash place ui]` |
+| `tools/package/` | Makes the packaged Windows game |
 
 ## License
 

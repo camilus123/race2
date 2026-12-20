@@ -15,6 +15,12 @@ const DEFAULTS := {
 	"units_mph": false,
 	"ghost": true,
 	"master_volume": 0.8,
+	"engine_volume": 1.0,
+	"effects_volume": 1.0,
+	"weather_volume": 1.0,
+	"menu_volume": 1.0,
+	"manual_gears": false,
+	"bindings": {},              # the player's own buttons and keys, laid over data/input/default_bindings.json
 	"stick_deadzone": 0.12,
 	"steer_sensitivity": 1.0,
 	"rumble_strength": 1.0,
@@ -47,13 +53,14 @@ const PRESETS := [
 	{"gfx_shadows": 4, "gfx_ao": 2, "gfx_msaa": 2, "gfx_plants": 3, "gfx_glow": true, "gfx_ssil": true, "gfx_car_lights": true, "gfx_reflect": true, "gfx_mirror": true, "gfx_clouds": 1},
 ]
 
-var settings: Dictionary = DEFAULTS.duplicate()
+var settings: Dictionary = DEFAULTS.duplicate(true)
 var scores: Dictionary = {}      # "track|car" -> Array of {name, time, splits, date}
 var dir := "user://"
 
 
 func _ready() -> void:
 	load_all()
+	InputSetup.set_overrides(settings["bindings"])
 
 
 ## Tests call this so they never touch the player's real files.
@@ -63,7 +70,8 @@ func use_test_dir() -> void:
 	for f in ["settings.json", "scores.json"]:
 		if FileAccess.file_exists(dir + f):
 			DirAccess.remove_absolute(ProjectSettings.globalize_path(dir + f))
-	settings = DEFAULTS.duplicate()
+	settings = DEFAULTS.duplicate(true)
+	InputSetup.set_overrides({})
 	scores = {}
 	var gd := DirAccess.open(dir + "ghosts")
 	if gd != null:
@@ -136,7 +144,9 @@ func apply_settings() -> void:
 	var vp := get_viewport()
 	vp.scaling_3d_scale = scale
 	vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR2 if scale < 0.99 else Viewport.SCALING_3D_MODE_BILINEAR
-	AudioServer.set_bus_volume_db(0, linear_to_db(maxf(float(settings["master_volume"]), 0.0001)))
+	var mixer := get_node_or_null("/root/Sounds")
+	if mixer != null:
+		mixer.apply_volumes()
 	InputSetup.settings["stick_deadzone"] = settings["stick_deadzone"]
 	InputSetup.settings["steer_sensitivity"] = settings["steer_sensitivity"]
 	InputSetup.settings["rumble_strength"] = settings["rumble_strength"]

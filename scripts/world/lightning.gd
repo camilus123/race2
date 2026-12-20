@@ -3,11 +3,13 @@ extends Node
 ## Lightning and thunder in heavy rain. When and where each strike falls is drawn from the
 ## weather's seed, so every run meets the same storm. A strike lights the clouds and the land for
 ## a moment in a double flicker, some show a bolt over the sea or behind the hills, and the
-## thunder follows after the time sound takes to arrive: a crack if it was close, a rumble if not.
+## thunder follows after the time sound takes to arrive: a crack and a long roll if it was close, a
+## heavy roll further off, a rumble from far away.
 ## Everything is set under "lightning" in data/weather/weather.json.
 
 const SOUND := 343.0             # metres a second
-const RATE := 22050
+const NEAR := 1800.0             # metres: closer than this thunder is a crack and a long roll,
+const MID := 4500.0              # closer than this a heavy roll, and beyond it a far-off rumble
 
 var sky: SkyEnv
 var rain := 0.0                  # set by the weather
@@ -36,9 +38,8 @@ var _dir := Vector3.FORWARD
 var _bolt := Vector4.ZERO
 var _waiting: Array = []         # thunder on its way: [seconds left, metres]
 var _players: Array[AudioStreamPlayer] = []
-var _cracks: Array[AudioStreamWAV] = []
-var _rumbles: Array[AudioStreamWAV] = []
-var _task := -1
+var last_thunder := ""           # the sound of the latest thunder and how loud, for the tests
+var last_thunder_db := -80.0
 var _held := false
 var _storming := false           # it rained hard enough for the storm proper at the last step
 
@@ -57,11 +58,9 @@ func configure(d: Dictionary) -> void:
 
 
 func _ready() -> void:
-	if DisplayServer.get_name() == "headless":
-		return
-	_task = WorkerThreadPool.add_task(_make_sounds)
-	for i in 3:
+	for i in 4:
 		var p := AudioStreamPlayer.new()
+		p.bus = "Weather"
 		add_child(p)
 		_players.append(p)
 
@@ -147,19 +146,35 @@ func _strike(away: float, bearing: float, bolt: bool, look: float) -> void:
 	_waiting.sort_custom(func(x: Array, y: Array) -> bool: return float(x[0]) < float(y[0]))
 
 
+## Which thunder a strike `away` metres off is heard as, and how loud: [sound, dB, pitch].
+## The sounds are worked out for a stroke 0.9, 2.8 and 6.5 km off (tools/soundbuilder); in between,
+## loudness falls with the distance.
+func thunder_for(away: float, n: int) -> Array:
+	var pick := 1 + posmod(n, 3)
+	if away < NEAR:
+		return ["thunder_near_%d" % pick, lerpf(0.0, -5.0, clampf((away - nearest) / (NEAR - nearest), 0.0, 1.0)), 1.0]
+	if away < MID:
+		return ["thunder_mid_%d" % pick, lerpf(-4.0, -8.0, (away - NEAR) / (MID - NEAR)), 1.0]
+	return ["thunder_far_%d" % pick, lerpf(-7.0, -13.0, clampf((away - MID) / maxf(farthest - MID, 1.0), 0.0, 1.0)), lerpf(1.0, 0.9, clampf((away - MID) / maxf(farthest - MID, 1.0), 0.0, 1.0))]
+
+
 func _thunder(away: float) -> void:
 	thunders += 1
-	if _players.is_empty() or _cracks.is_empty():
+	var t := thunder_for(away, thunders)
+	last_thunder = String(t[0])
+	last_thunder_db = float(t[1])
+	var s := Sounds.stream(last_thunder)
+	if s == null or _players.is_empty():
 		return
-	var close := away < 2200.0
-	var set_: Array[AudioStreamWAV] = _cracks if close else _rumbles
+	var free := _players[0]
 	for p in _players:
 		if not p.playing:
-			p.stream = set_[thunders % set_.size()]
-			p.volume_db = lerpf(4.0, -7.0, clampf((away - nearest) / (farthest - nearest), 0.0, 1.0))
-			p.pitch_scale = lerpf(1.05, 0.85, clampf(away / farthest, 0.0, 1.0))
-			p.play()
-			return
+			free = p
+			break
+	free.stream = s
+	free.volume_db = last_thunder_db
+	free.pitch_scale = float(t[2])
+	free.play()
 
 
 func _physics_process(dt: float) -> void:
@@ -167,9 +182,6 @@ func _physics_process(dt: float) -> void:
 
 
 func _process(_dt: float) -> void:
-	if _task >= 0 and WorkerThreadPool.is_task_completed(_task):
-		WorkerThreadPool.wait_for_task_completion(_task)
-		_task = -1
 	if sky == null:
 		return
 	var lit := shown()
@@ -185,58 +197,3 @@ func shown() -> float:
 	if not flashes:
 		return 0.0
 	return flash * brightness * (lerpf(0.6, 1.0, sky.daylight()) if sky != null else 1.0)
-
-
-## Thunder made from noise: a crack is a sharp burst with a few echoes and a rolling tail, a
-## rumble is the tail alone, duller and longer. Made once on another processor core.
-func _make_sounds() -> void:
-	var cracks: Array[AudioStreamWAV] = []
-	var rumbles: Array[AudioStreamWAV] = []
-	for k in 2:
-		cracks.append(_make_one(700 + k, true))
-		rumbles.append(_make_one(800 + k, false))
-	_rumbles = rumbles
-	_cracks = cracks
-
-
-static func _make_one(seed_value: int, crack: bool) -> AudioStreamWAV:
-	var rng := RandomNumberGenerator.new()
-	rng.seed = seed_value
-	var seconds := 4.0 if crack else 5.5
-	var n := int(RATE * seconds)
-	var data := PackedByteArray()
-	data.resize(n * 2)
-	# Moments at which the sound swells again: the same thunder arriving from further along the bolt.
-	var swells: Array = []
-	for i in (5 if crack else 7):
-		swells.append([rng.randf_range(0.05, seconds * 0.6), rng.randf_range(0.3, 1.0), rng.randf_range(0.25, 0.9)])
-	var snaps: Array = [0.0]
-	if crack:
-		for i in 3:
-			snaps.append(rng.randf_range(0.04, 0.35))
-	var low := 0.0
-	var lower := 0.0
-	var dull := 0.03 if crack else 0.012
-	for i in n:
-		var t := float(i) / RATE
-		var white := rng.randf_range(-1.0, 1.0)
-		low = lerpf(low, white, dull)
-		lower = lerpf(lower, low, 0.02)
-		var roll := 0.0
-		for s: Array in swells:
-			var dt: float = t - float(s[0])
-			if dt > 0.0:
-				roll += float(s[1]) * minf(dt / 0.08, 1.0) * exp(-dt / float(s[2]))
-		var v := (low * 5.0 + lower * 22.0) * roll * (0.8 if crack else 1.0)
-		if crack:
-			for at: float in snaps:
-				var dt2 := t - at
-				if dt2 > 0.0 and dt2 < 0.5:
-					v += white * exp(-dt2 / 0.035) * (1.0 if at == 0.0 else 0.5)
-		v *= minf((seconds - t) / 0.8, 1.0)      # fade at the very end
-		data.encode_s16(i * 2, clampi(int(v * 15000.0), -32767, 32767))
-	var wav := AudioStreamWAV.new()
-	wav.format = AudioStreamWAV.FORMAT_16_BITS
-	wav.mix_rate = RATE
-	wav.data = data
-	return wav

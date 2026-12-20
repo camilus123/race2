@@ -153,7 +153,7 @@ void fragment() {
 	float pool = puddles;
 	float hollow = fbm(m * vec2(0.30, 0.07) + 11.3) + tracks * 0.10 - 0.25 * (1.0 - smoothstep(0.0, 0.5, min(across, road_width - across)));
 	float puddle = smoothstep(0.80 - 0.24 * pool, 0.88 - 0.24 * pool, hollow) * pool * on_road;
-	c *= mix(1.0, mix(0.60, 0.66, verge * (1.0 - on_road)), damp);
+	c *= mix(1.0, mix(0.68, 0.70, verge * (1.0 - on_road)), damp);
 	// The asphalt around a puddle is soaked darker, and the water is clear enough to see the bottom.
 	float rim = smoothstep(0.68 - 0.24 * pool, 0.86 - 0.24 * pool, hollow) * pool * on_road;
 	c *= 1.0 - 0.22 * rim * (1.0 - puddle);

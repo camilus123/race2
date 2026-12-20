@@ -15,10 +15,13 @@ const HORIZON := [[-12.0, Color(0.03, 0.04, 0.075)], [-5.0, Color(0.20, 0.13, 0.
 const SUN_COLOR := [[-2.0, Color(1.0, 0.30, 0.10)], [2.0, Color(1.0, 0.60, 0.36)], [8.0, Color(1.0, 0.74, 0.50)],
 	[20.0, Color(1.0, 0.90, 0.78)], [45.0, Color(1.0, 0.96, 0.90)]]
 const SUN_ENERGY := [[-1.5, 0.0], [1.0, 0.7], [6.0, 1.5], [20.0, 2.1], [45.0, 2.4]]
-const CLOUD_LIT := [[-10.0, Color(0.03, 0.035, 0.05)], [-3.0, Color(0.45, 0.22, 0.22)], [2.0, Color(1.0, 0.62, 0.40)],
+# At night the moon lights them: without it they were black holes in the stars.
+const CLOUD_LIT := [[-10.0, Color(0.105, 0.125, 0.18)], [-3.0, Color(0.45, 0.22, 0.22)], [2.0, Color(1.0, 0.62, 0.40)],
 	[10.0, Color(1.0, 0.88, 0.76)], [30.0, Color(1.0, 1.0, 1.0)]]
-const CLOUD_DARK := [[-10.0, Color(0.012, 0.014, 0.022)], [-3.0, Color(0.10, 0.09, 0.14)], [2.0, Color(0.32, 0.26, 0.32)],
+const CLOUD_DARK := [[-10.0, Color(0.03, 0.035, 0.052)], [-3.0, Color(0.10, 0.09, 0.14)], [2.0, Color(0.32, 0.26, 0.32)],
 	[10.0, Color(0.46, 0.46, 0.52)], [30.0, Color(0.56, 0.60, 0.68)]]
+
+const MOON := Vector3(0.3757, 0.6441, 0.6661)    # where the moon stands: 40 degrees up, ahead and to the right of north-east
 
 var sun: DirectionalLight3D
 var environment: Environment
@@ -141,7 +144,7 @@ func _apply() -> void:
 		sun.light_energy = sun_e * lerpf(1.0, 0.16, overcast)
 	else:
 		# Moonlight from a fixed high angle once the sun is gone.
-		sun.basis = Basis.looking_at(-Vector3(0.35, 0.8, 0.45).normalized(), Vector3.UP)
+		sun.basis = Basis.looking_at(-MOON, Vector3.UP)
 		sun.light_color = Color(0.55, 0.66, 1.0)
 		sun.light_energy = 0.5 * night * lerpf(1.0, 0.6, overcast)
 	var zenith: Color = _ramp(ZENITH, e)
@@ -167,6 +170,8 @@ func _apply() -> void:
 	sky_material.set_shader_parameter("cloud_cover", lerpf(0.36, 0.8, overcast))
 	sky_material.set_shader_parameter("cloud_offset", _cloud_offset)
 	sky_material.set_shader_parameter("stars", night)
+	sky_material.set_shader_parameter("moon_dir", MOON)
+	sky_material.set_shader_parameter("moon_power", night * (1.0 - overcast * 0.9) if sun_e <= 0.001 else 0.0)
 	sky_material.set_shader_parameter("gloom", murk)
 	sky_material.set_shader_parameter("flash", flash)
 	sky_material.set_shader_parameter("flash_dir", flash_dir)
@@ -177,7 +182,7 @@ func _apply() -> void:
 		clouds.origin = cam.global_position if cam != null else Vector3.ZERO
 		clouds.drift = cloud_drift
 		clouds.churn = cloud_drift.length()
-		clouds.light_dir = to_sun if sun_e > 0.001 else Vector3(0.35, 0.8, 0.45).normalized()
+		clouds.light_dir = to_sun if sun_e > 0.001 else MOON
 		# From heaps of fair-weather cloud, through a broken layer, to a low thick rain sky.
 		clouds.cover = lerpf(0.40, 1.0, pow(overcast, 0.8))
 		clouds.base_h = lerpf(1500.0, 750.0, overcast) - 250.0 * murk
@@ -187,7 +192,7 @@ func _apply() -> void:
 	environment.fog_light_color = horizon.lerp(zenith, 0.15)
 	environment.fog_density = base_fog * lerpf(1.0, 1.6, smoothstep(12.0, 0.0, e)) * (1.0 + overcast * 0.6 + murk * 5.0)
 	# Lightning: the lit clouds light the land through the sky's own light; a little more is added here.
-	environment.ambient_light_energy = lerpf(1.0, 5.0, night) * lerpf(1.0, 1.5, overcast) * (1.0 + flash * 1.8)
+	environment.ambient_light_energy = lerpf(1.0, 5.0, night) * lerpf(1.0, lerpf(1.5, 2.2, night), overcast) * (1.0 + flash * 1.8)
 	environment.fog_light_energy = 1.0 + flash * 1.6
 	environment.background_energy_multiplier = 1.0
 

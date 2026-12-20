@@ -51,11 +51,14 @@ var _leaf_look: StandardMaterial3D
 var _sheets: GPUParticles3D       # spray torn along the ground by a gale in the rain
 var _sheet_mat: ParticleProcessMaterial
 var _others := {}             # KnockableCar -> its spray emitter
-var _sound: AudioStreamPlayer
-var _hiss: AudioStreamPlayer
+var _bed: AudioStreamPlayer        # the rain as a whole
+var _drum: AudioStreamPlayer       # heavy rain drumming on everything
+var _taps: AudioStreamPlayer       # single drops close by, in light rain
+var _patter: AudioStreamPlayer     # and many of them
 var _gale: AudioStreamPlayer
-var _whistle: AudioStreamPlayer
+var _howl: AudioStreamPlayer
 var _heard := 0.0             # the wind as the ear has it: follows the gusts a little late
+var sound_levels := {}        # what each weather sound is playing at, in dB, for the tests
 
 
 func setup(sky_env: SkyEnv, player: Car) -> void:
@@ -73,6 +76,13 @@ func setup(sky_env: SkyEnv, player: Car) -> void:
 	add_child(lightning)
 	if kinds.is_empty():
 		kinds = [{"id": "clear", "name": "Clear"}]
+	_bed = Sounds.looper(self, "rain_bed", "Weather")
+	_drum = Sounds.looper(self, "rain_drum", "Weather")
+	_taps = Sounds.looper(self, "rain_drops_light", "Weather")
+	_patter = Sounds.looper(self, "rain_drops_heavy", "Weather")
+	# Wind: the body of it, and the howl a gale adds.
+	_gale = Sounds.looper(self, "wind_low", "Weather")
+	_howl = Sounds.looper(self, "wind_howl", "Weather")
 	if DisplayServer.get_name() == "headless":
 		return
 
@@ -196,23 +206,6 @@ func setup(sky_env: SkyEnv, player: Car) -> void:
 	_sheets.visibility_aabb = AABB(Vector3(-90, -20, -90), Vector3(180, 40, 180))
 	_sheets.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 
-	_sound = AudioStreamPlayer.new()
-	_sound.stream = _noise_loop(0.07, 0.55)
-	_sound.volume_db = -60.0
-	add_child(_sound)
-	_hiss = AudioStreamPlayer.new()
-	_hiss.stream = _noise_loop(0.35, 0.9)
-	_hiss.volume_db = -60.0
-	add_child(_hiss)
-	# Wind: a low roar and a thinner whistle over it that comes up in the gusts.
-	_gale = AudioStreamPlayer.new()
-	_gale.stream = _noise_loop(0.018, 0.9)
-	_gale.volume_db = -60.0
-	add_child(_gale)
-	_whistle = AudioStreamPlayer.new()
-	_whistle.stream = _noise_loop(0.16, 0.7)
-	_whistle.volume_db = -60.0
-	add_child(_whistle)
 
 
 func names() -> Array:
@@ -402,14 +395,6 @@ func _show() -> void:
 		_drops.emitting = falling
 		_drops.visible = falling
 		_drops.amount_ratio = lerpf(0.25, 1.0, rain) * fall
-	if _sound != null:
-		if falling != _sound.playing:
-			_sound.playing = falling
-		_sound.volume_db = lerpf(-22.0, -9.0, rain) + linear_to_db(maxf(fall, 0.001))
-	if _hiss != null:
-		var damp := wetness > 0.02
-		if damp != _hiss.playing:
-			_hiss.playing = damp
 
 
 func _make_spray(amount: int, life: float) -> GPUParticles3D:
@@ -448,26 +433,43 @@ func _make_spray(amount: int, life: float) -> GPUParticles3D:
 	add_child(p)
 	return p
 
-func _process(dt: float) -> void:
-	_show()
-	if _drops == null:
-		return
-	var cam := get_viewport().get_camera_3d()
-	# What the wind is doing where the camera is: it slants the rain and is what the driver hears.
-	var here := cam.global_position if cam != null else Vector3.ZERO
+## What the weather sounds like just now. Rain is four layers: single drops landing close by (all
+## there is in a drizzle), the hiss of the rain as a whole, and in heavy rain the many drops close
+## by and the drumming on everything. Wind is its body and, from a strong wind up, its howl.
+func _sounds(dt: float, here: Vector3) -> void:
+	var fall := smoothstep(0.0, 0.15, rain)    # the first drops are few and quiet
+	var fall_db := linear_to_db(maxf(fall, 0.0001))
+	sound_levels = {
+		"taps": lerpf(-13.0, -22.0, smoothstep(0.3, 1.0, rain)) + fall_db if rain > 0.004 else -80.0,
+		"bed": lerpf(-30.0, -11.0, pow(rain, 0.6)) + fall_db if rain > 0.004 else -80.0,
+		"patter": lerpf(-46.0, -10.0, smoothstep(0.25, 1.0, rain)) if rain > 0.25 else -80.0,
+		"drum": lerpf(-48.0, -12.0, smoothstep(0.4, 1.0, rain)) if rain > 0.4 else -80.0,
+	}
+	Sounds.drive(_taps, sound_levels["taps"])
+	Sounds.drive(_bed, sound_levels["bed"], lerpf(0.92, 1.04, rain))
+	Sounds.drive(_patter, sound_levels["patter"])
+	Sounds.drive(_drum, sound_levels["drum"])
 	var blowing := wind.speed_at(here)
-	var air := wind.dir3() * blowing
 	_heard = lerpf(_heard, blowing * lerpf(0.6, 1.0, wind.exposure(here)), 1.0 - exp(-dt * 2.5))
 	var loud := clampf(_heard / 27.0, 0.0, 1.0)
-	if (_heard > 1.5) != _gale.playing:
-		_gale.playing = _heard > 1.5
-		_whistle.playing = _heard > 1.5
 	# Beyond an ordinary gale (the Wind setting above 100 %) it grows louder and higher still.
 	var wild := smoothstep(27.0, 60.0, _heard)
-	_gale.volume_db = lerpf(-40.0, -1.0, pow(loud, 0.7)) + 5.0 * wild
-	_gale.pitch_scale = lerpf(0.75, 1.25, loud) + 0.2 * wild
-	_whistle.volume_db = lerpf(-60.0, -8.0, smoothstep(0.3, 1.0, loud)) + 6.0 * wild
-	_whistle.pitch_scale = lerpf(0.8, 1.35, loud) + 0.25 * wild
+	sound_levels["wind"] = lerpf(-40.0, -5.0, pow(loud, 0.7)) + 5.0 * wild if _heard > 1.5 else -80.0
+	sound_levels["howl"] = lerpf(-60.0, -11.0, smoothstep(0.3, 1.0, loud)) + 6.0 * wild if _heard > 1.5 else -80.0
+	Sounds.drive(_gale, sound_levels["wind"], lerpf(0.8, 1.2, loud) + 0.2 * wild)
+	Sounds.drive(_howl, sound_levels["howl"], lerpf(0.8, 1.25, loud) + 0.25 * wild)
+
+
+func _process(dt: float) -> void:
+	_show()
+	var cam := get_viewport().get_camera_3d()
+	# What the wind is doing where the camera is: it slants the rain and is what the driver hears.
+	var here := cam.global_position if cam != null else (car.global_position if car != null else Vector3.ZERO)
+	_sounds(dt, here)
+	if _drops == null:
+		return
+	var blowing := wind.speed_at(here)
+	var air := wind.dir3() * blowing
 	for p in _spray:
 		(p.process_material as ParticleProcessMaterial).gravity = Vector3(air.x * 0.7, -2.5, air.z * 0.7)
 	for e: GPUParticles3D in _others.values():
@@ -510,8 +512,9 @@ func _process(dt: float) -> void:
 		ahead.y = 0.0
 		_drops.global_position = cam.global_position + ahead.normalized() * 9.0 - fall.normalized() * (speed * _drops.lifetime * 0.5)
 		_drop_look.albedo_color = Color(day * 1.3, day * 1.36, day * 1.45, (0.16 + 0.10 * rain) * smoothstep(0.0, 0.08, rain))
-	spray_day = day
-	_spray_look.albedo_color = Color(day * 1.25, day * 1.28, day * 1.33)
+	# Spray is seen at night too: by the tail lamps, the moon and what the wet road throws back.
+	spray_day = maxf(day, 0.36)
+	_spray_look.albedo_color = Color(spray_day * 1.25, spray_day * 1.28, spray_day * 1.33)
 	# Leaves take the light of the day: dull under rain cloud, dark at night.
 	var leaf_light := day / 0.6 * lerpf(1.0, 0.5, overcast)
 	_leaf_look.albedo_color = Color(leaf_light, leaf_light, leaf_light)
@@ -550,11 +553,6 @@ func _physics_process(dt: float) -> void:
 			m.initial_velocity_max = 1.2 + speed_now * 0.12
 			m.scale_max = clampf(0.8 + speed_now * 0.06, 1.0, 3.2)
 			m.scale_min = m.scale_max * 0.5
-		if _hiss != null and _hiss.playing:
-			# Tyres on a wet road: a hiss that rises with speed.
-			var on_road := 1.0 if car.grounded_wheels > 0 else 0.0
-			_hiss.volume_db = lerpf(-50.0, -14.0, clampf(speed_now / 45.0, 0.0, 1.0) * on_road * smoothstep(0.02, 0.6, wetness))
-			_hiss.pitch_scale = lerpf(0.7, 1.25, clampf(speed_now / 55.0, 0.0, 1.0))
 
 	# Other moving cars trail one cloud each.
 	for other in KnockableCar.all:
@@ -595,34 +593,3 @@ static func soft_dot() -> GradientTexture2D:
 ## The side of a car as the wind sees it, in square metres.
 static func side_area(def: CarDefinition) -> float:
 	return def.collision_size.z * (def.collision_size.y + 0.35)
-
-
-## A seamless loop of filtered noise: low `bright` is a dull patter, high is a hiss.
-static func _noise_loop(bright: float, level: float) -> AudioStreamWAV:
-	var rate := 22050
-	var n := rate * 3
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 4242 + int(bright * 100.0)
-	var raw := PackedFloat32Array()
-	raw.resize(n)
-	var low := 0.0
-	for i in n:
-		low = lerpf(low, rng.randf_range(-1.0, 1.0), bright)
-		raw[i] = low
-	# Cross-fade the end into the start so the loop has no click.
-	var fade := rate / 4
-	var data := PackedByteArray()
-	data.resize((n - fade) * 2)
-	for i in n - fade:
-		var s := raw[i]
-		if i < fade:
-			var t := float(i) / fade
-			s = s * t + raw[n - fade + i] * (1.0 - t)
-		data.encode_s16(i * 2, clampi(int(s * level * 9000.0 / maxf(sqrt(bright), 0.2)), -32767, 32767))
-	var wav := AudioStreamWAV.new()
-	wav.format = AudioStreamWAV.FORMAT_16_BITS
-	wav.mix_rate = rate
-	wav.loop_mode = AudioStreamWAV.LOOP_FORWARD
-	wav.loop_end = n - fade
-	wav.data = data
-	return wav
