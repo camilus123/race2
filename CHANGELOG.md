@@ -286,3 +286,8 @@ Changing weather:
 - After rain, wet grass no longer turns pale in the sun.
 - New flags: `--weather=4` or `--weather=changing`, `--weather-speed=<x>`, `--weather-at=<seconds>`, `--weather-seed=<n>`, and for pictures `--shot-after=<seconds>`.
 - `--weather-test` now also checks that sky, wetness and grip never jump, that the road wets faster than it dries, that a restart plays the same weather, and that the changing board and ghost are separate. `--drive-test` checks the leaderboard of whatever weather it is run in.
+
+## m4.26 (2026-12-20): headlights light the road in daytime rain again
+
+- Headlight beams are back as they were before m4.25: in daytime rain the player's car and the traffic light the road, posts and rails ahead of them, not only at dusk and night.
+- This gives back about 3 fps of the m4.25 gain by day. Ultra in heavy rain by day with busy traffic at 3440x1440 is now 123 fps average, 114 for the worst 1% (m4.25: 126 / 117, before that: 107 / 100). At night it is unchanged at 122 / 113. It stays above 120, so nothing else was cut to pay for it.

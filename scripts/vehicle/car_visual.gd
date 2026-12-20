@@ -25,9 +25,6 @@ var _section_shade := PackedFloat32Array()
 var contact_shadow: MeshInstance3D
 var style := "saloon"           # body shape: saloon, estate, hatch or van. Set before build().
 var damaged := false
-static var daylight := 0.0      # 0 night .. 1 full day: by day the lamps glow but their beams add nothing worth drawing
-var _beam_base := 20.0
-var _beam_level := -1.0
 var beams_allowed := true       # false: the lamps glow but throw no light (a graphics option)
 
 var _amber: Array[StandardMaterial3D] = []    # left and right indicators
@@ -109,16 +106,12 @@ func set_paint(color: Color) -> void:
 
 
 func set_lights(on: bool) -> void:
-	var level := snappedf(1.0 - daylight, 0.02)
-	var lit := on and beams_allowed and level > 0.0
-	if on == _lights_on and (_beams.is_empty() or (_beams[0].visible == lit and (not lit or level == _beam_level))) and _lit_once:
+	if on == _lights_on and (_beams.is_empty() or _beams[0].visible == (on and beams_allowed)) and _lit_once:
 		return
 	_lit_once = true
 	_lights_on = on
-	_beam_level = level
 	for beam in _beams:
-		beam.visible = lit
-		beam.light_energy = _beam_base * level
+		beam.visible = on and beams_allowed
 	_lamp.emission_energy_multiplier = 4.0 if on else 0.25
 	_update_tail()
 
@@ -135,8 +128,6 @@ func single_beam() -> void:
 	beam.rotation_degrees = Vector3(-5.0, 0, 0)
 	beam.spot_range = 60.0
 	beam.spot_angle = 44.0
-	_beam_base = 16.0
-	_beam_level = -1.0
 	beam.light_energy = 16.0
 	beam.light_specular = 0.3
 	beam.distance_fade_enabled = true
