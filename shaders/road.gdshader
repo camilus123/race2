@@ -12,9 +12,12 @@ uniform sampler2D grass_d : source_color, filter_linear_mipmap_anisotropic, repe
 uniform sampler2D macro_d : source_color, filter_linear_mipmap, repeat_enable;
 uniform sampler2D mirror_tex : filter_linear, repeat_disable;   // the world as a mirror on the road shows it
 uniform float mirror_on = 0.0;
+uniform float mirror_lamp_from = 0.9;   // brightness above which something in the mirror counts as a lamp
+uniform float mirror_lamp_gain = 0.9;
 uniform vec4 mirror_plane = vec4(0.0, 1.0, 0.0, 0.0);
 global uniform vec3 view_origin;
-global uniform float wetness;   // 0 dry, 1 soaked with standing water
+global uniform float wetness;   // of the surface: 0 dry, 1 soaked
+global uniform float puddles;   // 0..1, how much water stands in the hollows
 global uniform float rain;      // 0..1, how hard it is raining now
 
 varying vec3 wpos;
@@ -147,7 +150,7 @@ void fragment() {
 	c = mix(gravel, c, on_road);
 	// --- Rain. A wet road is darker and shiny; water gathers in the wheel tracks and in hollows.
 	float damp = smoothstep(0.0, 0.5, wetness);
-	float pool = smoothstep(0.45, 1.0, wetness);
+	float pool = puddles;
 	float hollow = fbm(m * vec2(0.30, 0.07) + 11.3) + tracks * 0.10 - 0.25 * (1.0 - smoothstep(0.0, 0.5, min(across, road_width - across)));
 	float puddle = smoothstep(0.80 - 0.24 * pool, 0.88 - 0.24 * pool, hollow) * pool * on_road;
 	c *= mix(1.0, mix(0.60, 0.66, verge * (1.0 - on_road)), damp);
@@ -189,17 +192,29 @@ void fragment() {
 	AO_LIGHT_AFFECT = 0.7;
 	SPECULAR = mix(mix(0.35, 0.3, verge), mix(0.35, 0.6, max(damp * 0.6, puddle)), on_road);
 	// --- True mirror images of cars and roadside things, laid into the standing water.
-	if (mirror_on > 0.5 && damp > 0.0) {
+	if (mirror_on > 0.5 && pool > 0.0) {
 		float off_plane = abs(dot(wpos, mirror_plane.xyz) - mirror_plane.w);
 		float near = (1.0 - smoothstep(0.2, 0.5, off_plane)) * (1.0 - smoothstep(90.0, 130.0, length(VERTEX)));
 		float amount = puddle * near * on_road;   // only the standing water is a mirror
 		if (amount > 0.005) {
 			vec2 wobble = ring_sum * 0.012;
-			vec4 seen = texture(mirror_tex, vec2(1.0 - SCREEN_UV.x, SCREEN_UV.y) + wobble);
+			vec2 at = vec2(1.0 - SCREEN_UV.x, SCREEN_UV.y) + wobble;
+			vec4 seen = texture(mirror_tex, at);
 			float ndv = clamp(dot(normalize(NORMAL), VIEW), 0.0, 1.0);
 			float fresnel = 0.02 + 0.98 * pow(1.0 - ndv, 5.0);
 			float cover = seen.a * amount;
-			EMISSION = seen.rgb * cover * mix(fresnel, 1.0, 0.25);
+			// Lamps: far brighter than anything else, so water shows them clearly from any angle,
+			// drawn out up and down the picture by the ripples.
+			vec3 lamps = seen.rgb * smoothstep(mirror_lamp_from, mirror_lamp_from * 2.0, max(seen.r, max(seen.g, seen.b)));
+			vec3 streak = vec3(0.0);
+			float jitter = 0.5 + hash(FRAGCOORD.xy);   // breaks the copies up into one smear
+			for (int k = 0; k < 4; k++) {
+				float dy = (k < 2 ? 0.010 : 0.026) * (k % 2 == 0 ? 1.0 : -1.0) * jitter;
+				vec3 tap = texture(mirror_tex, at + vec2(0.0, dy)).rgb;
+				streak += tap * smoothstep(mirror_lamp_from, mirror_lamp_from * 2.0, max(tap.r, max(tap.g, tap.b))) * (k < 2 ? 0.5 : 0.22);
+			}
+			// The picture fades to nothing at its edges, so its colour already carries its cover.
+			EMISSION = (seen.rgb * mix(fresnel, 1.0, 0.25) + (lamps + streak) * mirror_lamp_gain) * amount;
 			// What the mirror shows stands in front of the sky, so the sky's reflection gives way.
 			SPECULAR *= 1.0 - cover;
 			ROUGHNESS = mix(ROUGHNESS, 1.0, cover * 0.7);

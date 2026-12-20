@@ -67,26 +67,179 @@ func _run() -> void:
 	var w: Weather = main.weather
 	main.controls.scripted = true
 	_check(w.kinds.size() >= 3, "weather kinds loaded from the data file (%d)" % w.kinds.size())
-	var stops: Array[float] = []
-	var grips: Array[float] = []
+	var stops := {}
+	var grips := {}
+	var dry := 0
+	var wettest := 0
+	var moving := -1
 	for k in w.kinds.size():
+		if bool((w.kinds[k] as Dictionary).get("changing", false)):
+			moving = k
+			continue
 		Save.set_setting("weather", k)
 		await _wait(0.2)
 		_check(w.kind == k, "weather changes to %s" % w.names()[k])
-		stops.append(await _stop_distance())
-		grips.append(await _corner_grip())
+		stops[k] = await _stop_distance()
+		grips[k] = await _corner_grip()
+		if w.wetness > float((w.kinds[wettest] as Dictionary).get("wetness", 0.0)):
+			wettest = k
 		print("    %-10s  stop from 100 km/h in %.1f m, cornering %.2f g, board '%s'" % [w.names()[k], stops[k], grips[k], w.board()])
-	var dry := 0
-	var wettest := w.kinds.size() - 1
 	_check(absf(stops[1] - stops[dry]) < 1.0, "an overcast sky does not change the grip")
 	_check(stops[wettest] > stops[dry] * 1.15, "braking takes longer in heavy rain (%.1f m against %.1f m)" % [stops[wettest], stops[dry]])
 	_check(stops[wettest] < stops[dry] * 1.8, "but the car still stops in reasonable distance")
 	_check(grips[wettest] < grips[dry] * 0.9, "less cornering grip in heavy rain (%.2f g against %.2f g)" % [grips[wettest], grips[dry]])
-	if w.kinds.size() >= 4:
+	if stops.size() >= 4:
 		_check(stops[2] > stops[dry] * 1.05 and stops[2] < stops[3], "rain sits between dry and heavy rain")
-	_check(main._board_id() != main.CAR_ID, "wet runs go on their own leaderboard (%s)" % main._board_id())
+	var wet_board: String = main._board_id()
+	_check(wet_board != main.CAR_ID, "wet runs go on their own leaderboard (%s)" % wet_board)
 	Save.set_setting("weather", 0)
 	await _wait(0.2)
 	_check(main._board_id() == main.CAR_ID and is_equal_approx(main.car.surface_grip, 1.0), "clear weather restores the grip and the dry leaderboard")
+
+	# ---- Weather that changes during a run.
+	_check(moving >= 0, "there is a changing kind of weather")
+	if moving >= 0:
+		await _changing(w, moving, wet_board, stops[dry], stops[wettest])
+	Save.set_setting("weather", 0)
 	print("WEATHER TEST %s (%d failed)" % ["PASSED" if _fails == 0 else "FAILED", _fails])
 	get_tree().quit(_fails)
+
+
+## Runs the sequence on its own, without the clock: [time, overcast, rain, wetness, puddles, grip] every quarter second.
+func _play(w: Weather, seconds: float) -> Array:
+	w.restart()
+	var rows: Array = []
+	while w.clock < seconds:
+		w._step(Weather.STEP, false)
+		w._road_effects()
+		rows.append([w.clock, w.overcast, w.rain, w.wetness, w.puddles, main.car.surface_grip])
+	return rows
+
+
+func _changing(w: Weather, k: int, wet_board: String, dry_stop: float, wet_stop: float) -> void:
+	w.speed = 0.0      # the test moves the weather itself
+	Save.set_setting("weather", k)
+	await _wait(0.2)
+	_check(w.changing and w.kind == k, "weather changes to %s" % w.names()[k])
+	var board: String = main._board_id()
+	_check(board != main.CAR_ID and board != wet_board, "changing weather has its own leaderboard (%s), apart from dry and wet" % board)
+	Save.add_score("weather_test", board, "TEST", 100.0, [])
+	_check(Save.board("weather_test", board).size() == 1 and Save.board("weather_test", main.CAR_ID).is_empty() and Save.board("weather_test", wet_board).is_empty(),
+			"a time set in changing weather shows on that board only")
+	Save.save_ghost("weather_test", board, PackedFloat32Array([1.0, 2.0]))
+	_check(Save.load_ghost("weather_test", board).size() == 2 and Save.load_ghost("weather_test", main.CAR_ID).is_empty() and Save.load_ghost("weather_test", wet_board).is_empty(),
+			"and its ghost is kept apart too")
+	_check(w.board_name() != "" and w.board_name() != w.board(), "the board has a name to show (%s)" % w.board_name())
+
+	var span := 900.0
+	var rows := _play(w, span)
+	var order := ""
+	for st: Dictionary in w.plan:
+		if float(st["at"]) < span:
+			order += "%s %d s, " % [st["id"], roundi(float(st["len"]))]
+	print("    sequence: %s..." % order)
+	if OS.has_environment("R2_SEEDS"):
+		var keep: String = w.seed_text
+		var keep_seed: int = w._sequence.get("seed", 1)
+		w.seed_text = main.DEFAULT_TRACK
+		for sd in 24:
+			w._sequence["seed"] = sd
+			w.restart()
+			w._sky_at(600.0)
+			var line := "seed %d: " % sd
+			for st: Dictionary in w.plan:
+				line += "%s %d, " % [st["id"], roundi(float(st["at"]))]
+			print(line)
+		w.seed_text = keep
+		w._sequence["seed"] = keep_seed
+	var jump_grip := 0.0
+	var jump_sky := 0.0
+	var jump_road := 0.0
+	var rise := 0.0
+	var fall := 0.0
+	var grip_low := 1.0
+	var grip_high := 0.0
+	var first_rain := -1.0
+	var first_turn := -1.0
+	var wet_without_rain := false
+	var puddles_stay := true
+	var t_wettest := 0.0
+	var t_half := -1.0
+	for i in range(1, rows.size()):
+		var a: Array = rows[i - 1]
+		var b: Array = rows[i]
+		jump_grip = maxf(jump_grip, absf(b[5] - a[5]))
+		jump_sky = maxf(jump_sky, maxf(absf(b[1] - a[1]), absf(b[2] - a[2])))
+		jump_road = maxf(jump_road, maxf(absf(b[3] - a[3]), absf(b[4] - a[4])))
+		rise = maxf(rise, b[3] - a[3])
+		fall = maxf(fall, a[3] - b[3])
+		if b[5] < grip_low:
+			grip_low = b[5]
+			t_wettest = b[0]
+		grip_high = maxf(grip_high, b[5])
+		if first_rain < 0.0 and b[2] > 0.3:
+			first_rain = b[0]
+		if first_turn < 0.0 and (absf(b[1] - rows[0][1]) > 0.3 or absf(b[2] - rows[0][2]) > 0.3):
+			first_turn = b[0]
+		if b[2] <= 0.0 and b[5] < 0.95:
+			wet_without_rain = true
+		if b[2] <= 0.0 and b[4] > 0.0 and b[3] > 0.0 and (a[4] - b[4]) > (a[3] - b[3]) + 1e-6:
+			puddles_stay = false
+	for row: Array in rows:
+		if t_half < 0.0 and row[0] < t_wettest and absf(row[5] - (1.0 + grip_low) * 0.5) < 0.01:
+			t_half = row[0]
+	var per_s := 1.0 / Weather.STEP
+	_check(jump_sky < 0.03, "sky and rain never jump (largest step %.3f in %.2f s)" % [jump_sky, Weather.STEP])
+	_check(jump_road < 0.012, "road wetness and puddles never jump (largest step %.4f)" % jump_road)
+	_check(jump_grip < 0.005, "grip never jumps (largest step %.4f, that is %.1f%% a second)" % [jump_grip, jump_grip * per_s * 100.0])
+	_check(grip_high > 0.999 and grip_low < 0.86, "grip moves all the way between dry (%.2f) and wet (%.2f)" % [grip_high, grip_low])
+	_check(first_turn > 0.0 and first_turn < 150.0, "the weather has clearly turned %.0f s into the run" % first_turn)
+	_check(first_rain > 0.0 and first_rain < 300.0, "rain is falling %.0f s into the run" % first_rain)
+	_check(rise > fall * 3.0, "the road gets wet much faster than it dries (%.1f%% against %.2f%% a second)" % [rise * per_s * 100.0, fall * per_s * 100.0])
+	_check(wet_without_rain, "after the rain stops the road is still slippery: grip follows the road, not the sky")
+	_check(puddles_stay, "puddles go more slowly than the rest of the road dries")
+	var again := _play(w, span)
+	_check(again == rows, "a restart plays the same weather again")
+	w.seed_extra = 77
+	var other := _play(w, span)
+	w.seed_extra = 0
+	_check(other != rows, "another seed gives other weather")
+
+	# Braking at three moments of the sequence: dry, half way to wet, wettest.
+	var said: Array = []
+	var note := func(text: String) -> void: said.append(text)
+	w.turning.connect(note)
+	w.pinned = 0.001
+	w.restart()
+	var at_start := await _stop_distance()
+	_check(absf(at_start - dry_stop) < 1.0, "at the start of the run the car brakes as on a dry road (%.1f m)" % at_start)
+	if t_half > 0.0:
+		w.pinned = t_half
+		w.restart()
+		var half := await _stop_distance()
+		_check(half > at_start + 0.5 and half < wet_stop - 0.5, "half way to wet it brakes in between (%.1f m, %.0f s in)" % [half, t_half])
+	else:
+		_check(false, "a moment half way between dry and wet grip was found")
+	w.pinned = t_wettest
+	w.restart()
+	var soaked := await _stop_distance()
+	_check(soaked > at_start * 1.08, "at its wettest it takes longer (%.1f m, %.0f s in)" % [soaked, t_wettest])
+
+	# Driving through it with the clock running fast: the grip under the car must move smoothly.
+	w.pinned = -1.0
+	w.restart()
+	w.speed = 20.0
+	var car: Car = main.car
+	var last := car.surface_grip
+	var biggest := 0.0
+	var lowest := 1.0
+	for i in int(t_wettest / w.speed * Engine.physics_ticks_per_second) + 60:
+		await get_tree().physics_frame
+		biggest = maxf(biggest, absf(car.surface_grip - last))
+		last = car.surface_grip
+		lowest = minf(lowest, last)
+	w.speed = 0.0
+	w.turning.disconnect(note)
+	_check(biggest < 0.01 and lowest < 0.9, "while driving, grip slides from dry to %.2f with no jump (largest step %.4f)" % [lowest, biggest])
+	_check(not said.is_empty(), "the driver is told when the weather turns (%s)" % ", ".join(said))
+	w.speed = 1.0

@@ -35,7 +35,7 @@ The terrain files are stored with Git LFS, so run `git lfs install` once before 
 
 Menus work with the stick or D-pad, A to confirm and B to go back, or with the arrow keys, Enter and Esc. F12 saves a screenshot to `screenshots\`.
 
-Settings, best times and ghosts are saved in `%APPDATA%\Godot\app_userdata\Race2` (`settings.json`, `scores.json`, `ghosts\`). Best times are kept as a top ten per track and car.
+Settings, best times and ghosts are saved in `%APPDATA%\Godot\app_userdata\Race2` (`settings.json`, `scores.json`, `ghosts\`). Best times are kept as a top ten per track and car, with separate boards and ghosts for a dry road, a wet road and changing weather.
 
 ## Test
 
@@ -66,11 +66,23 @@ Traffic is checked for going round a car parked in its lane and for stopping at 
 
 ```powershell
 .\.tools\godot\Godot_v4.7.1-stable_win64_console.exe --path . -- --menu-pad-test
-# braking and cornering in every kind of weather
+# braking and cornering in every kind of weather; changing weather: no jumps in grip, same weather on a restart, its own leaderboard and ghost
 .\.tools\godot\Godot_v4.7.1-stable_win64_console.exe --headless --path . --fixed-fps 120 -- --weather-test
 # how long each start-up step takes (add --no-cache to rebuild the cached ground)
 .\.tools\godot\Godot_v4.7.1-stable_win64_console.exe --path . --quit-after 4 -- --timing
 ```
+
+Weather from the command line (after `--`): `--weather=<0-4>` picks clear, overcast, rain, heavy rain or changing (the ids from `data/weather/weather.json` work too, as in `--weather=changing`). For changing weather, `--weather-speed=<x>` runs its clock x times as fast, `--weather-at=<seconds>` holds it at that moment of its sequence and `--weather-seed=<n>` gives a different sequence.
+
+Frame-rate benchmark, in a window: the automatic driver runs for the given number of seconds and the average, the worst 1 % of frames, the graphics card's time per frame, the cost of the puddle mirror and any hitches are printed.
+
+```powershell
+.\.tools\godot\Godot_v4.7.1-stable_win64_console.exe --path . -- --drive-test --bench=30 --quality=3 --weather=3 --time=23 --with-traffic --traffic-amount=2
+```
+
+`--quality=<0-3>` forces a preset (3 is Ultra), `--time=<hours>` the time of day, `--no-mirror` and `--no-reflect` switch the puddle mirror and the wet-road reflections off, `--scale=<0.5-1>` sets the render scale.
+
+Pictures: `--screenshot=<png>` saves a frame after 3 s and quits; `--shot-after=<seconds>` waits longer, `--parked` keeps the car standing, `--view=<right>,<up>,<back>,<yaw>` places the camera.
 
 ## Building tracks
 

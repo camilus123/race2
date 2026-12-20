@@ -11,12 +11,16 @@ extends Node
 ## Those still reflect through the screen reflections.
 
 const MIRROR_LAYER := 4        # bit value of render layer 3
-const SCALE := 0.6             # size of the mirror picture against the window
+const SCALE := 0.5             # size of the mirror picture against the window; ripples hide the rest
+static var view_rid := RID()   # for the benchmark
+static var active := false
 
 var track: TrackData
 var car: Car
 var sky: SkyEnv
 var material: ShaderMaterial   # the road's
+var wanted := false            # the graphics option
+var puddles := 0.0             # how much water stands on the road, set by the weather as it changes
 var enabled := false: set = set_enabled
 
 var _view: SubViewport
@@ -24,6 +28,7 @@ var _cam: Camera3D
 var _env: Environment
 var _hint := -1
 var _tagged := {}
+var _warm := 0
 
 
 func setup(road_material: ShaderMaterial, track_data: TrackData, player: Car, sky_env: SkyEnv) -> void:
@@ -37,10 +42,10 @@ func setup(road_material: ShaderMaterial, track_data: TrackData, player: Car, sk
 	_view = SubViewport.new()
 	_view.transparent_bg = true
 	_view.use_hdr_2d = true
-	_view.msaa_3d = Viewport.MSAA_2X
 	_view.positional_shadow_atlas_size = 0      # no lamp shadows in the mirror
 	_view.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	add_child(_view)
+	view_rid = _view.get_viewport_rid()
 	_cam = Camera3D.new()
 	_cam.cull_mask = MIRROR_LAYER
 	_cam.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
@@ -56,7 +61,10 @@ func setup(road_material: ShaderMaterial, track_data: TrackData, player: Car, sk
 
 
 func set_enabled(on: bool) -> void:
-	enabled = on and _view != null
+	if on == enabled or _view == null:
+		return
+	enabled = on
+	active = on
 	if _view != null:
 		_view.render_target_update_mode = SubViewport.UPDATE_ALWAYS if enabled else SubViewport.UPDATE_DISABLED
 		material.set_shader_parameter("mirror_on", 1.0 if enabled else 0.0)
@@ -71,6 +79,13 @@ static func tag(node: Node) -> void:
 
 
 func _process(_dt: float) -> void:
+	# The second camera only runs while there is standing water to show its picture. Puddles grow
+	# from nothing as the road gets wetter, so the picture comes and goes with them unseen.
+	# The first picture ever drawn takes the graphics card a few hundredths of a second to prepare
+	# for, which would be felt as a hitch when rain starts mid-run. So a few are drawn at the start.
+	if wanted and _warm < 6:
+		_warm += 1
+	set_enabled(wanted and (puddles > 0.004 or (_warm > 0 and _warm < 6)))
 	if not enabled:
 		return
 	var main_cam := get_viewport().get_camera_3d()
@@ -111,12 +126,14 @@ func _process(_dt: float) -> void:
 	_cam.global_transform = Transform3D(Basis(up.cross(back), up, back).orthonormalized(), eye)
 	_cam.fov = main_cam.fov
 	_cam.near = main_cam.near
-	_cam.far = 400.0
+	_cam.far = 300.0
 	if sky != null:
 		_env.sky = sky.environment.sky
 		_env.ambient_light_energy = sky.environment.ambient_light_energy
 		_env.fog_density = sky.environment.fog_density
 		_env.fog_light_color = sky.environment.fog_light_color
+		# In the dark anything bright in the mirror is a lamp; by day only the brightest things are.
+		material.set_shader_parameter("mirror_lamp_from", lerpf(0.25, 0.9, sky.daylight()))
 	material.set_shader_parameter("mirror_plane", Plane(normal, -d))
 
 

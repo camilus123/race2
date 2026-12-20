@@ -173,3 +173,8 @@ static func _ramp(keys: Array, x: float) -> Variant:
 ## Whether cars should have their lamps on: at dusk and night, and in the gloom of rain.
 func lamps_needed() -> bool:
 	return sun_elevation < 5.0 or murk > 0.05
+
+
+## 0 at night .. 1 in full daylight, when a headlight beam adds nothing to the road that can be seen.
+func daylight() -> float:
+	return smoothstep(6.0, 14.0, sun_elevation)

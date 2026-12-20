@@ -143,6 +143,7 @@ void fragment() {
 
 	ALBEDO = c * mix(1.0, 0.68, smoothstep(0.0, 0.6, wetness));
 	NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
-	ROUGHNESS = mix(mix(0.92, 0.8, rock_w), 0.45, wet) - 0.28 * smoothstep(0.0, 0.6, wetness);
+	// Rain makes rock shine; wet grass only a little, or the sun coming out after rain would frost the hills.
+	ROUGHNESS = mix(mix(0.92, 0.8, rock_w), 0.45, wet) - mix(0.08, 0.28, rock_w) * smoothstep(0.0, 0.6, wetness);
 	SPECULAR = 0.3;
 }

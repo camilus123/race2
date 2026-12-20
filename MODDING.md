@@ -57,3 +57,24 @@ These are planned and will be documented here when they work:
 | `slide_grip` | multiplies the grip kept while sliding |
 | `traffic_pace` | multiplies the speed of other drivers |
 | `board` | runs are ranked on a separate leaderboard, with its own ghost, for each different name |
+| `changing` | true: this kind moves through the stages below during a run instead of using the numbers above |
+
+`boards` gives each leaderboard the name the menus show.
+
+`road` says how the road answers weather that changes: `wet_by_rain` (how wet steady rain of each strength leaves it), `wet_seconds` and `puddle_seconds` (how long a dry road takes to soak and puddles to fill in heavy rain), `dry_seconds` and `puddle_dry_seconds` (how long a soaked road and full puddles take to dry), and `grip`, `slide_grip` and `traffic_pace` as lists of `[wetness, value]`.
+
+`changing` is the sequence for the changing kind:
+
+| Field | Meaning |
+| --- | --- |
+| `seed` | the same seed always gives the same weather on a track; change it for another sequence |
+| `start` | the stage a run begins in, as `{stage: weight}` |
+| `stages` | one entry per stage, see below |
+
+| Stage field | Meaning |
+| --- | --- |
+| `overcast`, `rain` | the sky this stage moves to |
+| `turn` | seconds the change from the stage before takes |
+| `seconds` | `[shortest, longest]` time the stage lasts, the turn included |
+| `say` | words shown to the driver as the stage begins |
+| `next` | the stages that can follow, as `{stage: weight}` |

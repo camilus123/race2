@@ -248,3 +248,41 @@
 ## m4.24 (2026-12-20): big signs bend over instead of flying
 
 - A sign on a steel post no longer flies off. The bumper bends it over at the foot, it goes down in front of the car, the car runs over it, and it is left lying flat a metre or two from where it stood. Light marker posts still snap off and tumble ahead as before.
+
+## m4.25 (2026-12-20): faster puddle mirrors, weather that changes during a run
+
+Puddle mirrors:
+
+- Ultra in heavy rain is about a sixth faster. Measured at 3440x1440 with busy traffic, 30 seconds of driving, average fps and the worst 1% of frames:
+
+  | | before | now |
+  |---|---|---|
+  | Heavy rain by day, mirror on | 107 / 100 | 126 / 117 |
+  | Heavy rain at night, mirror on | 106 / 99 | 122 / 114 |
+  | Heavy rain by day, mirror off | 119 / 111 | 126 / 118 |
+  | Heavy rain at night, mirror off | 119 / 110 | 123 / 115 |
+  | Clear day | 131 / 122 | 131 / 121 |
+  | Clear night | | 127 / 118 |
+  | Changing weather by day (clear to heavy rain and back) | | 127 / 115 |
+  | Changing weather at night | | 123 / 109 |
+
+- Where the time went, and what was done:
+  - The mirror option used to switch the screen reflections to full size with more steps. That was nearly all of its cost and could not be seen on a rippled road. They now always run at half size, and with fewer steps while the mirror is on, because the mirror already shows cars and roadside things sharply.
+  - The mirror picture itself is cheap (0.14 ms of the graphics card per frame). It is now half the window's size instead of 0.6 and is not smoothed at its edges, and its camera sees 300 m instead of 400 m. It only runs while there is standing water.
+  - By day, headlight beams lit the road for nothing: the lamps were on in rain, but their light could not be seen against daylight. Beams now fade in at dusk. Lamps still glow in daytime rain. This alone was worth 3 fps.
+  - Under a closed sky the sun gives a sixth of its light and shadows are barely there. In overcast weather that lasts the whole run (Rain, Heavy rain) shadow edges are now smoothed the cheap way. Pictures taken both ways could not be told apart. Worth 3 fps.
+- Lamps in puddles are much clearer at night. Mirrored headlights and tail lamps are brightened and drawn out up and down by the ripples, as on a real wet road. Before, they were dimmed twice at their edges and faded with the viewing angle like everything else.
+- The benchmark also prints what the mirror costs and lists any frame over 20 ms with the weather at that moment.
+
+Changing weather:
+
+- New choice under Settings, Game, Weather: "Changing". Clouds gather, rain starts, gets heavier, eases and stops, and the road dries afterwards. The four fixed kinds are unchanged.
+- Nothing snaps. Sky, light, fog, the number of rain streaks, rain sound, drop rings, road wetness, puddles, spray, the wet-tyre hiss, grip and the pace of other drivers all move gradually. Other drivers switch their lamps on one after another as the rain comes.
+- The road gets wet in about 30 to 45 seconds once it rains and takes about five minutes to dry. Puddles fill a little later and last longest: about nine minutes from full. Grip follows how wet the road is, not whether rain is falling, so the road stays slippery after the rain has stopped. Measured from 100 km/h: 32.5 m to stop at the start, 34.1 m half way to wet, 38.9 m at the wettest.
+- The sequence is in `data/weather/weather.json`: for each stage the sky it moves to, how long the change takes (20 to 30 s), how long it lasts (30 to 70 s) and which stages can follow, with weights. It is worked out from a seed, so every run on a track meets the same weather at the same time and a restart plays it again. On Cormorant Coast: clear at the start, clouds from 1:05, rain from 1:45, heavy rain from 2:32, easing from 3:30, stopped at 4:11, clear from 5:10, clouds again at 5:58, rain at 6:42, heavy rain at 7:34. Change `seed` for different weather.
+- Changing weather has its own best times and its own ghost, apart from dry and wet. The main menu and the results screen now say which board is shown ("Best times · Changing weather"), and the HUD says it next to the best time. Old times and ghosts are untouched.
+- A small line under the clock says when the weather turns: "Clouds gathering", "Rain starting", "Rain getting heavier", "Rain easing", "Rain stopping", "Sky clearing".
+- Puddle mirrors, screen reflections and spray come and go with the water. Two short hitches when rain began (the first mirror picture, and the shadow change above) were found with the benchmark and removed.
+- After rain, wet grass no longer turns pale in the sun.
+- New flags: `--weather=4` or `--weather=changing`, `--weather-speed=<x>`, `--weather-at=<seconds>`, `--weather-seed=<n>`, and for pictures `--shot-after=<seconds>`.
+- `--weather-test` now also checks that sky, wetness and grip never jump, that the road wets faster than it dries, that a restart plays the same weather, and that the changing board and ghost are separate. `--drive-test` checks the leaderboard of whatever weather it is run in.

@@ -197,7 +197,15 @@ func _road_mask_bytes() -> PackedByteArray:
 
 
 ## Applies the graphics options (see Save.PRESETS). Vegetation density applies to newly loaded terrain.
-var wet := 0.0      # how wet the weather has made the road, set before apply_graphics
+const REFLECT_FROM := 0.03   # road wetness from which the screen reflections run
+var wet := 0.0: set = set_wet     # how wet the weather has made the road
+var _reflect := false
+
+
+func set_wet(value: float) -> void:
+	wet = value
+	if sky != null and sky.environment.ssr_enabled != (_reflect and wet > REFLECT_FROM):
+		sky.environment.ssr_enabled = _reflect and wet > REFLECT_FROM
 
 
 func apply_graphics(s: Dictionary) -> void:
@@ -208,10 +216,14 @@ func apply_graphics(s: Dictionary) -> void:
 		RenderingServer.environment_set_ssao_quality(RenderingServer.ENV_SSAO_QUALITY_MEDIUM if ao == 1 else RenderingServer.ENV_SSAO_QUALITY_HIGH, ao == 1, 0.5, 2, 50.0, 300.0)
 	env.ssil_enabled = bool(s["gfx_ssil"])
 	# Reflections in the puddles and on the wet road. Only worth their cost when it is wet.
-	env.ssr_enabled = bool(s.get("gfx_reflect", false)) and wet > 0.3
+	_reflect = bool(s.get("gfx_reflect", false))
+	env.ssr_enabled = _reflect and wet > REFLECT_FROM
 	var best := bool(s.get("gfx_mirror", false))
-	RenderingServer.environment_set_ssr_half_size(not best)
-	env.ssr_max_steps = 160 if best else 96
+	# Half size always: full size cost a tenth of the frame rate for no gain that could be seen on a
+	# rippled road. With the mirror on, it shows the cars and roadside things sharply, and these only
+	# have hills and plants left to do, so fewer steps are enough.
+	RenderingServer.environment_set_ssr_half_size(true)
+	env.ssr_max_steps = 48 if best else 96
 	env.ssr_fade_in = 0.1
 	env.ssr_fade_out = 3.0
 	env.ssr_depth_tolerance = 0.5
@@ -219,14 +231,32 @@ func apply_graphics(s: Dictionary) -> void:
 	var sh := clampi(int(s["gfx_shadows"]), 0, 4)
 	sky.sun.shadow_enabled = sh > 0
 	var q := maxi(sh - 1, 0)
-	sky.sun.directional_shadow_max_distance = [220.0, 400.0, 650.0, 800.0][q]
+	sky.sun.directional_shadow_max_distance = [220.0, 400.0, 650.0, 800.0][q] 
 	sky.sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS if q == 0 else DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
 	RenderingServer.directional_shadow_atlas_set_size([2048, 4096, 8192, 8192][q], true)
-	RenderingServer.directional_soft_shadow_filter_set_quality([RenderingServer.SHADOW_QUALITY_SOFT_LOW, RenderingServer.SHADOW_QUALITY_SOFT_LOW,
-		RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM, RenderingServer.SHADOW_QUALITY_SOFT_HIGH][q])
+	_shadow_soft = [RenderingServer.SHADOW_QUALITY_SOFT_LOW, RenderingServer.SHADOW_QUALITY_SOFT_LOW,
+		RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM, RenderingServer.SHADOW_QUALITY_SOFT_HIGH][q]
+	_shadow_soft_now = -1
+	update_shadow_softness()
 	get_viewport().msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X][clampi(int(s["gfx_msaa"]), 0, 2)]
 	scatter.density = [0.35, 0.65, 1.0, 1.4][clampi(int(s["gfx_plants"]), 0, 3)]
 	scatter.shadows = sh >= 3
+
+var _shadow_soft := RenderingServer.SHADOW_QUALITY_SOFT_LOW
+var _shadow_soft_now := -1
+var sky_closed := false     # set with the weather, before a run: a closed grey sky for the whole of it
+
+
+## Under a closed sky the sun gives a sixth of its light and shadows are barely there, so their
+## edges are smoothed the cheap way: nothing changes to the eye, and every pixel costs less.
+## Changing this takes the graphics card about 65 ms, so it is only done when the weather is
+## chosen, never while driving: changing weather keeps the full smoothing all the way.
+func update_shadow_softness() -> void:
+	var want := RenderingServer.SHADOW_QUALITY_SOFT_LOW if sky_closed else _shadow_soft
+	if want != _shadow_soft_now:
+		_shadow_soft_now = want
+		RenderingServer.directional_soft_shadow_filter_set_quality(want)
+
 
 func spawn_transform() -> Transform3D:
 	return track.frame_at(maxf(track.start_dist - 8.0, 0.0), 0.35)

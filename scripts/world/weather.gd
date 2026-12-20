@@ -3,14 +3,37 @@ extends Node3D
 ## The weather: a closed sky, falling rain, a wet road, spray behind the wheels and less grip.
 ## Every kind of weather is an entry in data/weather/weather.json.
 
+## Emitted when the weather starts to turn, with a few words for the driver ("Rain starting").
+signal turning(text: String)
+
+const STEP := 0.25            # the changing weather is worked out in steps of this many seconds
+
 var sky: SkyEnv
 var car: Car
 var kinds: Array = []
 var kind := 0
+var overcast := 0.0           # 0 fair .. 1 a closed grey sky
 var rain := 0.0               # 0..1, how hard it falls
-var wetness := 0.0            # 0 dry .. 1 standing water
+var wetness := 0.0            # of the road surface: 0 dry .. 1 soaked
+var puddles := 0.0            # 0..1, how much water stands in the hollows
 var traffic_pace := 1.0       # other drivers slow down in the wet
 
+# Weather that changes during a run (the kind with "changing": true).
+var changing := false
+var running := false          # its clock only runs while driving
+var clock := 0.0              # seconds since the run began
+var speed := 1.0              # --weather-speed=<x>
+var pinned := -1.0            # --weather-at=<seconds>: held at this moment of the sequence
+var seed_text := ""           # the track, so each track has its own weather
+var seed_extra := 0           # --weather-seed=<n>
+var plan: Array = []          # the stages so far, each {at, len, id, stage}
+
+var _road := {}
+var _sequence := {}
+var _boards := {}
+var _rng := RandomNumberGenerator.new()
+var _stage := 0
+var _owed := 0.0
 var _drops: GPUParticles3D
 var _drop_mat: ParticleProcessMaterial
 var _drop_look: StandardMaterial3D
@@ -27,6 +50,9 @@ func setup(sky_env: SkyEnv, player: Car) -> void:
 	car = player
 	var d := Data.load_json("weather/weather.json")
 	kinds = d.get("kinds", [])
+	_road = d.get("road", {})
+	_sequence = d.get("changing", {})
+	_boards = d.get("boards", {})
 	if kinds.is_empty():
 		kinds = [{"id": "clear", "name": "Clear"}]
 	if DisplayServer.get_name() == "headless":
@@ -128,32 +154,174 @@ func board() -> String:
 	return String((kinds[kind] as Dictionary).get("board", "dry"))
 
 
+## The name of that board as the menus show it ("Wet road").
+func board_name() -> String:
+	return String(_boards.get(board(), board().capitalize()))
+
+
 func apply(index: int) -> void:
 	kind = clampi(index, 0, kinds.size() - 1)
 	var k: Dictionary = kinds[kind]
+	changing = bool(k.get("changing", false)) and not (_sequence.get("stages", {}) as Dictionary).is_empty()
+	if changing:
+		restart()
+		return
+	overcast = clampf(float(k.get("overcast", 0.0)), 0.0, 1.0)
 	rain = clampf(float(k.get("rain", 0.0)), 0.0, 1.0)
 	wetness = clampf(float(k.get("wetness", 0.0)), 0.0, 1.0)
+	puddles = smoothstep(0.45, 1.0, wetness)
 	traffic_pace = float(k.get("traffic_pace", 1.0))
-	if sky != null:
-		sky.overcast = clampf(float(k.get("overcast", 0.0)), 0.0, 1.0)
-		sky.murk = rain
 	if car != null:
 		car.surface_grip = float(k.get("grip", 1.0))
 		car.surface_slide = float(k.get("slide_grip", 1.0))
+	_show()
+
+
+# ---------------------------------------------------------------- changing weather
+## Puts changing weather back to the start of its sequence. The same seed always gives the same
+## weather, so every run on a track meets the same sky at the same time.
+func restart() -> void:
+	if not changing:
+		return
+	_rng.seed = hash("%s|%d|%d" % [seed_text, int(_sequence.get("seed", 1)), seed_extra])
+	plan.clear()
+	clock = 0.0
+	_stage = 0
+	_owed = 0.0
+	var first := _pick(_sequence.get("start", {}))
+	_add_stage(first)
+	var now := _sky_at(0.0)
+	overcast = now.x
+	rain = now.y
+	wetness = _wet_for(rain)
+	puddles = smoothstep(0.45, 1.0, wetness)
+	if pinned > 0.0:
+		while clock < pinned:
+			_step(minf(STEP, pinned - clock), false)
+	_road_effects()
+	_show()
+
+
+## A name drawn from {name: weight}.
+func _pick(weights: Dictionary) -> String:
+	var stages: Dictionary = _sequence.get("stages", {})
+	var names: Array = []
+	var total := 0.0
+	for id: String in weights:
+		if stages.has(id) and float(weights[id]) > 0.0:
+			names.append(id)
+			total += float(weights[id])
+	if names.is_empty():
+		return String(stages.keys()[0])
+	var at := _rng.randf() * total
+	for id: String in names:
+		at -= float(weights[id])
+		if at <= 0.0:
+			return id
+	return String(names[-1])
+
+
+func _add_stage(id: String) -> void:
+	var st: Dictionary = (_sequence["stages"] as Dictionary)[id]
+	var span: Array = st.get("seconds", [60, 60])
+	var turn := maxf(float(st.get("turn", 20.0)), 1.0)
+	var length := maxf(_rng.randf_range(float(span[0]), float(span[-1])), turn)
+	var at := 0.0
+	if not plan.is_empty():
+		at = float(plan[-1]["at"]) + float(plan[-1]["len"])
+	plan.append({"at": at, "len": length, "id": id, "stage": st, "turn": turn})
+
+
+## Sky (x: overcast, y: rain) at a moment of the sequence. Each stage first turns smoothly from
+## what the stage before it had reached, then holds.
+func _sky_at(t: float) -> Vector2:
+	while float(plan[-1]["at"]) + float(plan[-1]["len"]) <= t:
+		_add_stage(_pick((plan[-1]["stage"] as Dictionary).get("next", {})))
+	var i := plan.size() - 1
+	while i > 0 and float(plan[i]["at"]) > t:
+		i -= 1
+	var st: Dictionary = plan[i]["stage"]
+	var to := Vector2(float(st.get("overcast", 0.0)), float(st.get("rain", 0.0)))
+	if i == 0:
+		return to
+	var before: Dictionary = plan[i - 1]["stage"]
+	var from := Vector2(float(before.get("overcast", 0.0)), float(before.get("rain", 0.0)))
+	return from.lerp(to, smoothstep(0.0, 1.0, (t - float(plan[i]["at"])) / float(plan[i]["turn"])))
+
+
+## Index of the stage a moment falls in.
+func stage_at(t: float) -> int:
+	_sky_at(t)
+	var i := plan.size() - 1
+	while i > 0 and float(plan[i]["at"]) > t:
+		i -= 1
+	return i
+
+
+## How wet steady rain of this strength leaves the road in the end.
+func _wet_for(rain_now: float) -> float:
+	return float(SkyEnv._ramp(_road.get("wet_by_rain", [[0.0, 0.0], [0.1, 0.5], [0.45, 0.7], [1.0, 1.0]]), rain_now))
+
+
+## Moves the sequence on. The road gets wet quickly and dries slowly, the puddles slowest of all.
+func _step(dt: float, tell := true) -> void:
+	clock += dt
+	var now := _sky_at(clock)
+	overcast = now.x
+	rain = now.y
+	var i := stage_at(clock)
+	if i != _stage:
+		_stage = i
+		var say := String((plan[i]["stage"] as Dictionary).get("say", ""))
+		if tell and say != "":
+			turning.emit(say)
+	var want := _wet_for(rain)
+	if want > wetness:
+		wetness = minf(want, wetness + dt * (0.5 + rain) / maxf(float(_road.get("wet_seconds", 35.0)), 1.0))
+	else:
+		wetness = maxf(want, wetness - dt / maxf(float(_road.get("dry_seconds", 240.0)), 1.0))
+	var want_puddles := smoothstep(0.45, 1.0, want)
+	if want_puddles > puddles:
+		puddles = minf(want_puddles, puddles + dt * (0.5 + rain) / maxf(float(_road.get("puddle_seconds", 50.0)), 1.0))
+	else:
+		puddles = maxf(want_puddles, puddles - dt / maxf(float(_road.get("puddle_dry_seconds", 420.0)), 1.0))
+
+
+## Grip and the pace of the other drivers follow how wet the road is, not whether rain is falling.
+func _road_effects() -> void:
+	traffic_pace = float(SkyEnv._ramp(_road.get("traffic_pace", [[0.0, 1.0], [1.0, 0.8]]), wetness))
+	if car != null:
+		car.surface_grip = float(SkyEnv._ramp(_road.get("grip", [[0.0, 1.0], [1.0, 0.74]]), wetness))
+		car.surface_slide = float(SkyEnv._ramp(_road.get("slide_grip", [[0.0, 1.0], [1.0, 0.86]]), wetness))
+
+
+## Time until the next stage begins and its name, for the tests and the benchmark.
+func stage_name() -> String:
+	return String(plan[_stage]["id"]) if changing and not plan.is_empty() else String((kinds[kind] as Dictionary).get("id", ""))
+
+
+## Hands the present weather to everything that draws or sounds it.
+func _show() -> void:
+	if sky != null:
+		sky.overcast = overcast
+		sky.murk = rain
 	RenderingServer.global_shader_parameter_set("wetness", wetness)
+	RenderingServer.global_shader_parameter_set("puddles", puddles)
 	RenderingServer.global_shader_parameter_set("rain", rain)
+	var falling := rain > 0.004
+	var fall := smoothstep(0.0, 0.15, rain)    # the first drops are few and quiet
 	if _drops != null:
-		_drops.emitting = rain > 0.01
-		_drops.amount_ratio = lerpf(0.25, 1.0, rain)
-		_drops.visible = rain > 0.01
-	for sound: AudioStreamPlayer in [_sound, _hiss]:
-		if sound != null:
-			if rain > 0.01 and not sound.playing:
-				sound.play()
-			elif rain <= 0.01 and sound.playing:
-				sound.stop()
+		_drops.emitting = falling
+		_drops.visible = falling
+		_drops.amount_ratio = lerpf(0.25, 1.0, rain) * fall
 	if _sound != null:
-		_sound.volume_db = lerpf(-22.0, -9.0, rain)
+		if falling != _sound.playing:
+			_sound.playing = falling
+		_sound.volume_db = lerpf(-22.0, -9.0, rain) + linear_to_db(maxf(fall, 0.001))
+	if _hiss != null:
+		var damp := wetness > 0.02
+		if damp != _hiss.playing:
+			_hiss.playing = damp
 
 
 func _make_spray(amount: int, life: float) -> GPUParticles3D:
@@ -193,6 +361,8 @@ func _make_spray(amount: int, life: float) -> GPUParticles3D:
 	return p
 
 func _process(_dt: float) -> void:
+	if changing:
+		_show()
 	if _drops == null:
 		return
 	var cam := get_viewport().get_camera_3d()
@@ -210,21 +380,29 @@ func _process(_dt: float) -> void:
 		var ahead := -cam.global_transform.basis.z
 		ahead.y = 0.0
 		_drops.global_position = cam.global_position + ahead.normalized() * 9.0 - fall.normalized() * (speed * _drops.lifetime * 0.5)
-		_drop_look.albedo_color = Color(day * 1.3, day * 1.36, day * 1.45, 0.16 + 0.10 * rain)
+		_drop_look.albedo_color = Color(day * 1.3, day * 1.36, day * 1.45, (0.16 + 0.10 * rain) * smoothstep(0.0, 0.08, rain))
 	_spray_look.albedo_color = Color(day * 1.25, day * 1.28, day * 1.33)
 
 
-func _physics_process(_dt: float) -> void:
+func _physics_process(dt: float) -> void:
+	if changing and running and pinned < 0.0:
+		_owed += dt * speed
+		while _owed >= STEP:
+			_owed -= STEP
+			_step(STEP)
+		_road_effects()
 	if _drops == null:
 		return
-	# Spray behind the player's wheels.
-	var wet := wetness > 0.3
+	# Spray behind the player's wheels: none on a dry road, more as it gets wetter.
+	var spray := smoothstep(0.25, 0.65, wetness)
+	var wet := spray > 0.05
 	if car != null:
 		var speed_now := car.linear_velocity.length()
 		for k in mini(car.wheels.size(), _spray.size()):
 			var w := car.wheels[k]
 			var p := _spray[k]
 			p.emitting = wet and w.grounded and speed_now > 11.0
+			p.amount_ratio = spray
 			p.global_position = w.contact + Vector3.UP * 0.15
 			var m := p.process_material as ParticleProcessMaterial
 			m.direction = (Vector3.UP * 0.6 - car.linear_velocity.normalized() * 0.4).normalized() if speed_now > 1.0 else Vector3.UP
@@ -234,7 +412,7 @@ func _physics_process(_dt: float) -> void:
 		if _hiss != null and _hiss.playing:
 			# Tyres on a wet road: a hiss that rises with speed.
 			var on_road := 1.0 if car.grounded_wheels > 0 else 0.0
-			_hiss.volume_db = lerpf(-50.0, -14.0, clampf(speed_now / 45.0, 0.0, 1.0) * on_road)
+			_hiss.volume_db = lerpf(-50.0, -14.0, clampf(speed_now / 45.0, 0.0, 1.0) * on_road * smoothstep(0.02, 0.6, wetness))
 			_hiss.pitch_scale = lerpf(0.7, 1.25, clampf(speed_now / 55.0, 0.0, 1.0))
 
 	# Other moving cars trail one cloud each.
@@ -249,6 +427,7 @@ func _physics_process(_dt: float) -> void:
 			(e.process_material as ParticleProcessMaterial).scale_max = 4.0
 			_others[other] = e
 		e.emitting = going
+		e.amount_ratio = spray
 		if going:
 			e.global_position = other.global_position - other.cruise.normalized() * 1.6 + Vector3.UP * 0.3
 	for key: Variant in _others.keys():

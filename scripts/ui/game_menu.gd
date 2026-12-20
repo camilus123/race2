@@ -31,6 +31,7 @@ var _preset: OptionButton
 var _gfx: Dictionary = {}        # setting key -> its control
 var _settings_back := "main"
 var _boards: Array[GridContainer] = []
+var _board_titles: Array[Label] = []     # they say which leaderboard is shown: dry, wet or changing weather
 var _subtitle: Label
 var _hsv: Array[HSlider] = []
 var _res_title: Label
@@ -70,9 +71,11 @@ func show_screen(screen: String) -> void:
 		refresh_boards()
 
 
-func set_context(track: String, car: String, track_name: String, car_name: String) -> void:
+func set_context(track: String, car: String, track_name: String, car_name: String, board_name := "") -> void:
 	track_id = track
 	car_id = car
+	for title in _board_titles:
+		title.text = "Best times" if board_name == "" else "Best times   ·   %s" % board_name
 	_subtitle.text = "%s   ·   %s" % [track_name, car_name]
 	refresh_boards()
 
@@ -231,7 +234,8 @@ func _build_main() -> void:
 	left.add_child(_button("Quit", func() -> void: quit_requested.emit()))
 	row.add_child(left)
 	var right := _vbox(10)
-	right.add_child(_label("Best times", 32))
+	_board_titles.append(_label("Best times", 32))
+	right.add_child(_board_titles[-1])
 	right.add_child(_board(false))
 	row.add_child(right)
 	_add_screen("main", row, start, Control.PRESET_CENTER_LEFT)
@@ -500,7 +504,8 @@ func _build_results() -> void:
 	left.add_child(_button("Main menu", func() -> void: menu_requested.emit()))
 	row.add_child(left)
 	var right := _vbox(10)
-	right.add_child(_label("Best times", 32))
+	_board_titles.append(_label("Best times", 32))
+	right.add_child(_board_titles[-1])
 	right.add_child(_board(true))
 	row.add_child(right)
 	_add_screen("results", row, retry, Control.PRESET_CENTER)

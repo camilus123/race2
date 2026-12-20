@@ -14,6 +14,9 @@ var track: TrackData
 var camera_name := ""
 var banner := ""            # big centre text (countdown, FINISH)
 var banner_age := 0.0
+var notice := ""            # a few quiet words under the clock ("Rain starting")
+var notice_age := 99.0
+var board_name := ""        # which leaderboard the best time is from, when not the dry one
 var show_help := false
 var ghost: GhostCar
 var corner := {}            # the next corner, as last worked out: {dist, right, radius}
@@ -34,8 +37,14 @@ func set_banner(text: String) -> void:
 	banner_age = 0.0
 
 
+func set_notice(text: String) -> void:
+	notice = text
+	notice_age = 0.0
+
+
 func _process(dt: float) -> void:
 	banner_age += dt
+	notice_age += dt
 	queue_redraw()
 
 
@@ -106,7 +115,7 @@ func _draw() -> void:
 		_text(Vector2(bar.end.x + 14, 34), "%.1f / %.1f km" % [race.progress() * track.length / 1000.0, track.length / 1000.0], 20)
 
 		_text(Vector2(left + 36, 50), track.display_name, 26)
-		_text(Vector2(left + 36, 80), "Best  %s" % Save.format_time(race.reference_time), 22, Color(1, 1, 1, 0.8))
+		_text(Vector2(left + 36, 80), "Best  %s%s" % [Save.format_time(race.reference_time), "" if board_name == "" else "   ·   %s" % board_name.to_lower()], 22, Color(1, 1, 1, 0.8))
 	elif track == null:
 		_text(Vector2(left + 36, 50), "Test plane", 26)
 
@@ -114,6 +123,11 @@ func _draw() -> void:
 
 	if track != null and bool(Save.settings.get("minimap", true)):
 		_draw_map(Vector2(left + 170.0, view.y - 215.0), 125.0)
+
+	# --- Weather turning: small, below the clock and its split line, gone after a few seconds.
+	if notice != "" and notice_age < 5.0:
+		var fade := clampf(minf(notice_age * 3.0, 5.0 - notice_age), 0.0, 1.0)
+		_text(Vector2(cx - 300, 158), notice, 24, Color(1, 1, 1, 0.8 * fade), HORIZONTAL_ALIGNMENT_CENTER, 600)
 
 	# --- Centre banner.
 	if banner != "" and banner_age < 1.6:

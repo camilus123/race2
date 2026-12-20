@@ -9,9 +9,12 @@ extends Node3D
 ##   --rejoin-test      checks the car can drive back onto the road, then exit
 ##   --bench=<seconds>  with --drive-test in a window: print frame rates, then exit
 ##   --quality=<0-3>    force a quality preset, --time=<hours> force a fixed time of day
-##   --weather=<0-3>    clear, overcast, rain, heavy rain
+##   --weather=<0-4>    clear, overcast, rain, heavy rain, changing (or the id from weather.json)
+##   --weather-speed=<x> changing weather runs x times as fast, --weather-at=<seconds> holds it at
+##                      that moment of its sequence, --weather-seed=<n> gives another sequence
 ##   --ghost-test       checks the ghost appears after "Try again", then exit
-##   --screenshot=<png> save a frame after 3 s and exit (add --menu=<screen> to capture a menu)
+##   --screenshot=<png> save a frame after 3 s and exit (add --menu=<screen> to capture a menu,
+##                      --shot-after=<seconds> to wait longer, --parked to stand still)
 
 enum Mode { MENU, RACE, FREE }
 
@@ -166,6 +169,11 @@ func _ready() -> void:
 	weather = Weather.new()
 	world.add_child(weather)
 	weather.setup(track_world.sky if track_world != null else null, car)
+	weather.seed_text = track_id
+	weather.speed = maxf(float(args.get("weather-speed", 1.0)), 0.0)
+	weather.pinned = float(args.get("weather-at", -1.0))
+	weather.seed_extra = int(args.get("weather-seed", 0))
+	weather.turning.connect(func(text: String) -> void: hud.set_notice(text))
 	if track_world != null:
 		mirror = Mirror.new()
 		world.add_child(mirror)
@@ -182,7 +190,7 @@ func _ready() -> void:
 	menu.paint_changed.connect(func(c: Color) -> void: car.visual.set_paint(c))
 	menu.score_submitted.connect(_submit_score)
 	if track_world != null:
-		menu.set_context(track_world.track.id, _board_id(), track_world.track.display_name, car.def.display_name + ("" if _board_id() == CAR_ID else "   ·   %s road times" % weather.board()))
+		menu.set_context(track_world.track.id, _board_id(), track_world.track.display_name, car.def.display_name, weather.board_name())
 	if track_world != null and (args.has("with-traffic") or not (args.has("autotest") or args.has("drive-test") or args.has("rejoin-test") or args.has("crash-test") or args.has("knock-test") or args.has("ghost-test"))):
 		traffic = Traffic.new()
 		world.add_child(traffic)
@@ -218,7 +226,11 @@ func _ready() -> void:
 	if args.has("no-mirror"):
 		Save.settings["gfx_mirror"] = false
 	if args.has("weather"):
-		Save.settings["weather"] = int(args["weather"])
+		var w := String(args["weather"])
+		Save.settings["weather"] = int(w)
+		for k in weather.kinds.size():
+			if String((weather.kinds[k] as Dictionary).get("id", "")) == w:
+				Save.settings["weather"] = k
 	_apply_world_settings()
 	TrackWorld.lap("effects and settings")
 	if args.has("timing") and splash != null:
@@ -281,7 +293,8 @@ func _reset_clock() -> void:
 	sky.time_speed = 0.0 if mode == Mode.MENU or _fixed_time >= 0.0 else flow / 3600.0
 
 
-## Wet and dry runs are ranked apart, each with its own ghost.
+## Dry, wet and changing-weather runs are ranked apart, each with its own ghost. Dry runs keep
+## the plain name they always had, so old times and ghosts stay where they are.
 func _board_id() -> String:
 	var b := weather.board() if weather != null else "dry"
 	return CAR_ID if b == "dry" else "%s_%s" % [CAR_ID, b]
@@ -293,16 +306,15 @@ func _apply_world_settings() -> void:
 		if mode != Mode.RACE or not _weather_set:
 			_weather_set = true
 			weather.apply(int(Save.settings.get("weather", 0)))
-			tyre_fx.wet = weather.wetness
 			if track_world != null:
-				menu.set_context(track_world.track.id, _board_id(), track_world.track.display_name, car.def.display_name + ("" if _board_id() == CAR_ID else "   ·   %s road times" % weather.board()))
-	if traffic != null and weather != null:
-		traffic.pace = weather.traffic_pace
+				menu.set_context(track_world.track.id, _board_id(), track_world.track.display_name, car.def.display_name, weather.board_name())
+			hud.board_name = "" if weather.board() == "dry" else weather.board_name()
+	_follow_weather()
 	if track_world != null:
-		track_world.wet = weather.wetness if weather != null else 0.0
+		track_world.sky_closed = weather != null and not weather.changing and weather.overcast > 0.9
 		track_world.apply_graphics(Save.settings)
 	if mirror != null:
-		mirror.enabled = bool(Save.settings.get("gfx_mirror", false)) and weather != null and weather.wetness > 0.3
+		mirror.wanted = bool(Save.settings.get("gfx_mirror", false))
 	if traffic != null and traffic.enabled != bool(Save.settings.get("traffic", true)):
 		traffic.enabled = bool(Save.settings.get("traffic", true))
 	if traffic != null:
@@ -312,8 +324,24 @@ func _apply_world_settings() -> void:
 	if mode == Mode.MENU or menu.current == "":
 		_reset_clock()
 
+## Passes the weather of this moment on to whatever depends on it. Changing weather moves all the time.
+func _follow_weather() -> void:
+	if weather == null:
+		return
+	weather.running = mode == Mode.FREE or (mode == Mode.RACE and race.state == RaceSession.State.RACING)
+	if tyre_fx != null:
+		tyre_fx.wet = weather.wetness
+	if traffic != null:
+		traffic.pace = weather.traffic_pace
+	if track_world != null:
+		track_world.wet = weather.wetness
+	if mirror != null:
+		mirror.puddles = weather.puddles
+
+
 func _enter_free() -> void:
 	mode = Mode.FREE
+	weather.restart()
 	controls.locked = false
 	hud.visible = true
 	hud.show_help = true
@@ -329,6 +357,7 @@ func _to_menu() -> void:
 	_set_paused(false)
 	mode = Mode.MENU
 	race.stop()
+	weather.restart()
 	ghost.visible = false
 	controls.locked = true
 	car.reset_to(level.spawn_transform())
@@ -348,6 +377,7 @@ func start_race() -> void:
 	if weather.kind != int(Save.settings.get("weather", 0)):
 		_weather_set = false
 		_apply_world_settings()
+	weather.restart()     # changing weather starts over, the same for every run
 	track_world.streamer.prime(level.spawn_transform().origin)
 	car.reset_to(level.spawn_transform())
 	controls.locked = true
@@ -485,9 +515,11 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _process(dt: float) -> void:
+	_follow_weather()
 	camera.look_back = Input.is_action_pressed("look_back") and mode != Mode.MENU and menu.current == ""
 	hud.camera_name = camera.mode_name()
 	if track_world != null:
+		CarVisual.daylight = track_world.sky.daylight()
 		car.visual.set_lights(track_world.sky.lamps_needed())
 	car.visual.set_braking(controls.brake > 0.1 and not controls.locked and mode != Mode.MENU)
 	# Speed blur: off below about 90 km/h, full at about 230 km/h.
@@ -555,7 +587,7 @@ func _screenshot(path: String, drive: bool) -> void:
 	elif drive:
 		controls.scripted = true
 		controls.throttle = 0.6
-	await get_tree().create_timer(3.0).timeout
+	await get_tree().create_timer(float(_args.get("shot-after", 3.0))).timeout
 	if _args.has("view"):
 		# --view=<right>,<up>,<back>,<yaw degrees>: a fixed camera placed relative to the car.
 		var v: PackedStringArray = str(_args["view"]).split(",")

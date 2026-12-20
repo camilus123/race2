@@ -28,6 +28,7 @@ class Driver:
 	var heading := Vector3.ZERO
 	var basis := Basis.IDENTITY
 	var wrecked_for := 0.0
+	var caution := 0.5          # 0..1: the cautious switch their lamps on at the first drops, others later
 	var recover := 0.0          # seconds left of straightening up after a crash
 	var askew := 0.0            # how far it still is from facing down the road, in radians
 
@@ -67,6 +68,7 @@ func setup(track_data: TrackData, player: Node3D, sky_env: SkyEnv) -> void:
 			dr.car = KnockableCar.create(kind["def"], PAINTS[_rng.randi() % PAINTS.size()], true, kind["style"])
 			dr.dir = dir
 			dr.slot = k + 1
+			dr.caution = fposmod(dr.slot * 0.618 + (0.5 if dir > 0 else 0.0), 1.0)
 			_limit_range(dr.car.visual)
 			add_child(dr.car)
 			drivers.append(dr)
@@ -152,7 +154,7 @@ func _physics_process(dt: float) -> void:
 		_hint = track.nearest_index(target.global_position)   # the player was moved: search the whole road
 	var me := _hint * track.spacing
 	var end := (track.points.size() - 1) * track.spacing
-	var dark := sky != null and (sky.sun_elevation < 4.0 or sky.murk > 0.05)
+	var dark := sky != null and sky.sun_elevation < 4.0
 	var by_car := {}
 	for dr in drivers:
 		by_car[dr.car] = dr
@@ -307,7 +309,7 @@ func _physics_process(dt: float) -> void:
 			car.visual.wheel_nodes[1].rotation.y = dr.steer
 		dr.heading = flat
 		car.visual.beams_allowed = beams
-		car.visual.set_lights(dark)
+		car.visual.set_lights(dark or (sky != null and sky.murk > 0.02 + 0.12 * (1.0 - dr.caution)))
 		car.visual.set_braking(want_speed < speed - 0.5)
 		var going := (want_lat - lat) * s      # to the car's own right when positive
 		car.visual.set_blink(going < -0.4, going > 0.4)

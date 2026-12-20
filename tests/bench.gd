@@ -21,10 +21,14 @@ var _slow_gpu := 0.0
 var _slow_cpu := 0.0
 var _slow_steps := 0.0
 var _last_tick := 0
+var _mirror_gpu := 0.0
+var _mirror_cpu := 0.0
 
 
 func _ready() -> void:
 	RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(), true)
+	if Mirror.view_rid.is_valid():
+		RenderingServer.viewport_set_measure_render_time(Mirror.view_rid, true)
 
 
 func _process(dt: float) -> void:
@@ -35,6 +39,9 @@ func _process(dt: float) -> void:
 	if _elapsed < 4.0:   # let loading settle
 		return
 	_times.append(dt)
+	if dt > 0.02:
+		for node in get_tree().root.find_children("*", "Weather", true, false):
+			print("BENCH hitch  %.1f ms at %.1f s, weather clock %.0f s, overcast %.2f, wetness %.2f, puddles %.3f" % [dt * 1000.0, _elapsed, node.clock, node.overcast, node.wetness, node.puddles])
 	_since_piece = 0 if costs.has("terrain piece") else _since_piece + 1
 	var tick := Engine.get_physics_frames()
 	var steps := tick - _last_tick
@@ -58,6 +65,9 @@ func _process(dt: float) -> void:
 	var vp := get_viewport().get_viewport_rid()
 	_gpu += RenderingServer.viewport_get_measured_render_time_gpu(vp)
 	_cpu += RenderingServer.viewport_get_measured_render_time_cpu(vp) + RenderingServer.get_frame_setup_time_cpu()
+	if Mirror.active:
+		_mirror_gpu += RenderingServer.viewport_get_measured_render_time_gpu(Mirror.view_rid)
+		_mirror_cpu += RenderingServer.viewport_get_measured_render_time_cpu(Mirror.view_rid)
 	_script += Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0
 	_physics += Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0
 	_draws += Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)
@@ -76,6 +86,10 @@ func _process(dt: float) -> void:
 		var n := float(_times.size())
 		print("BENCH detail  %s  gpu %.2f ms  render cpu %.2f ms  scripts %.2f ms  physics step %.2f ms  draw calls %d  triangles %.1f M" % [
 			DisplayServer.window_get_size(), _gpu / n, _cpu / n, _script / n, _physics / n, int(_draws / n), _prims / n / 1e6])
+		print("BENCH mirror  gpu %.2f ms  render cpu %.2f ms (average over all frames; 0 when it never ran)" % [_mirror_gpu / n, _mirror_cpu / n])
+		for node in get_tree().root.find_children("*", "Weather", true, false):
+			if node.changing:
+				print("BENCH weather  %.0f s into the changing sequence, now '%s', road wetness %.2f, puddles %.2f" % [node.clock, node.stage_name(), node.wetness, node.puddles])
 		var why := ""
 		for label: String in _slow_with:
 			why += "  %s in %d (avg %.1f ms)" % [label, _slow_with[label], float(_slow_ms[label]) / int(_slow_with[label])]

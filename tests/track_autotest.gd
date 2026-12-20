@@ -105,21 +105,21 @@ func _finish() -> void:
 	for i in range(1, _race.splits.size()):
 		rising = rising and _race.splits[i] > _race.splits[i - 1]
 	_check("splits increase and end before the finish", rising and _race.splits[-1] < _race.time, str(_race.splits))
-	_check("first run ranks first", Save.rank_for(t.id, main.CAR_ID, _race.time) == 1, "")
+	_check("first run ranks first", Save.rank_for(t.id, main._board_id(), _race.time) == 1, "")
 	main._submit_score("TEST")
-	_check("score stored", Save.board(t.id, main.CAR_ID).size() == 1, "")
+	_check("score stored", Save.board(t.id, main._board_id()).size() == 1, "")
 	Save.scores = {}
 	Save.load_all()
-	var board := Save.board(t.id, main.CAR_ID)
+	var board := Save.board(t.id, main._board_id())
 	_check("leaderboard reloads from disk", board.size() == 1 and board[0]["name"] == "TEST"
 			and absf(float(board[0]["time"]) - _race.time) < 0.002, str(board).left(120))
-	_check("slower time ranks second, faster first", Save.rank_for(t.id, main.CAR_ID, _race.time + 1.0) == 2
-			and Save.rank_for(t.id, main.CAR_ID, _race.time - 1.0) == 1, "")
+	_check("slower time ranks second, faster first", Save.rank_for(t.id, main._board_id(), _race.time + 1.0) == 2
+			and Save.rank_for(t.id, main._board_id(), _race.time - 1.0) == 1, "")
 	for i in 12:
-		Save.add_score(t.id, main.CAR_ID, "P%d" % i, _race.time + 10.0 + i, [])
-	_check("board keeps only the top ten", Save.board(t.id, main.CAR_ID).size() == 10
-			and Save.rank_for(t.id, main.CAR_ID, _race.time + 500.0) == 0, "")
-	var g := Save.load_ghost(t.id, main.CAR_ID)
+		Save.add_score(t.id, main._board_id(), "P%d" % i, _race.time + 10.0 + i, [])
+	_check("board keeps only the top ten", Save.board(t.id, main._board_id()).size() == 10
+			and Save.rank_for(t.id, main._board_id(), _race.time + 500.0) == 0, "")
+	var g := Save.load_ghost(t.id, main._board_id())
 	_check("ghost saved for the best run", g.size() >= 7 * 100 and absf(g.size() / 7.0 / 20.0 - _race.time) < 1.0, "%d frames" % (g.size() / 7))
 	main.ghost.frames = g
 	main.ghost.show_at(_race.time * 0.5)

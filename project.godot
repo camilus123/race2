@@ -51,4 +51,8 @@ rain={
 "type": "float",
 "value": 0.0
 }
+puddles={
+"type": "float",
+"value": 0.0
+}
 

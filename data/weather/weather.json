@@ -1,9 +1,35 @@
 {
-	"_about": "One entry per kind of weather, in the order of the Weather setting. overcast: 0 broken cloud .. 1 closed grey sky. rain: 0..1 how hard it falls. wetness: 0 dry .. 0.5 damp and shiny .. 1 standing water. grip and slide_grip multiply the car's tyre values. board: runs are ranked on a separate leaderboard for each different name here.",
+	"_about": "One entry per kind of weather, in the order of the Weather setting. overcast: 0 broken cloud .. 1 closed grey sky. rain: 0..1 how hard it falls. wetness: 0 dry .. 0.5 damp and shiny .. 1 standing water. grip and slide_grip multiply the car's tyre values. board: runs are ranked on a separate leaderboard for each different name here. A kind with changing: true moves through the stages under 'changing' during a run.",
 	"kinds": [
 		{ "id": "clear", "name": "Clear", "overcast": 0.0, "rain": 0.0, "wetness": 0.0, "grip": 1.0, "slide_grip": 1.0, "traffic_pace": 1.0, "board": "dry" },
 		{ "id": "overcast", "name": "Overcast", "overcast": 0.85, "rain": 0.0, "wetness": 0.0, "grip": 1.0, "slide_grip": 1.0, "traffic_pace": 1.0, "board": "dry" },
 		{ "id": "rain", "name": "Rain", "overcast": 1.0, "rain": 0.45, "wetness": 0.7, "grip": 0.84, "slide_grip": 0.92, "traffic_pace": 0.9, "board": "wet" },
-		{ "id": "downpour", "name": "Heavy rain", "overcast": 1.0, "rain": 1.0, "wetness": 1.0, "grip": 0.74, "slide_grip": 0.86, "traffic_pace": 0.8, "board": "wet" }
-	]
+		{ "id": "downpour", "name": "Heavy rain", "overcast": 1.0, "rain": 1.0, "wetness": 1.0, "grip": 0.74, "slide_grip": 0.86, "traffic_pace": 0.8, "board": "wet" },
+		{ "id": "changing", "name": "Changing", "changing": true, "board": "changing" }
+	],
+	"boards": { "dry": "Dry road", "wet": "Wet road", "changing": "Changing weather" },
+	"road": {
+		"_about": "How the road answers changing weather. wet_by_rain: [rain, wetness] the road ends up at in steady rain. wet_seconds / puddle_seconds: time for a dry road to soak and for puddles to fill in heavy rain (lighter rain takes longer). dry_seconds / puddle_dry_seconds: time for a soaked road to dry and for full puddles to go. grip, slide_grip, traffic_pace: [wetness, value] pairs.",
+		"wet_by_rain": [[0.0, 0.0], [0.1, 0.5], [0.45, 0.7], [1.0, 1.0]],
+		"wet_seconds": 45,
+		"puddle_seconds": 70,
+		"dry_seconds": 300,
+		"puddle_dry_seconds": 540,
+		"grip": [[0.0, 1.0], [0.7, 0.84], [1.0, 0.74]],
+		"slide_grip": [[0.0, 1.0], [0.7, 0.92], [1.0, 0.86]],
+		"traffic_pace": [[0.0, 1.0], [0.7, 0.9], [1.0, 0.8]]
+	},
+	"changing": {
+		"_about": "seed: change it for a different run of weather (each track adds its own name to it). start: the stage a run begins in, by weight. Each stage: the sky it moves to, turn: seconds the change takes, seconds: [shortest, longest] time the stage lasts including the turn, say: words shown to the driver as it begins, next: the stages that can follow, by weight.",
+		"seed": 6,
+		"start": { "clear": 3, "clouds": 2 },
+		"stages": {
+			"clear": { "say": "Sky clearing", "overcast": 0.0, "rain": 0.0, "turn": 30, "seconds": [45, 70], "next": { "clouds": 1 } },
+			"clouds": { "say": "Clouds gathering", "overcast": 0.9, "rain": 0.0, "turn": 30, "seconds": [35, 50], "next": { "rain": 5, "clear": 1 } },
+			"rain": { "say": "Rain starting", "overcast": 1.0, "rain": 0.45, "turn": 20, "seconds": [45, 70], "next": { "downpour": 2, "easing": 1 } },
+			"downpour": { "say": "Rain getting heavier", "overcast": 1.0, "rain": 1.0, "turn": 20, "seconds": [45, 70], "next": { "easing": 1 } },
+			"easing": { "say": "Rain easing", "overcast": 1.0, "rain": 0.2, "turn": 20, "seconds": [30, 45], "next": { "stopped": 3, "downpour": 1 } },
+			"stopped": { "say": "Rain stopping", "overcast": 0.75, "rain": 0.0, "turn": 20, "seconds": [45, 70], "next": { "clear": 3, "rain": 1 } }
+		}
+	}
 }
