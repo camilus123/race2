@@ -468,10 +468,12 @@ func _process(dt: float) -> void:
 	if (_heard > 1.5) != _gale.playing:
 		_gale.playing = _heard > 1.5
 		_whistle.playing = _heard > 1.5
-	_gale.volume_db = lerpf(-40.0, -1.0, pow(loud, 0.7))
-	_gale.pitch_scale = lerpf(0.75, 1.25, loud)
-	_whistle.volume_db = lerpf(-60.0, -8.0, smoothstep(0.3, 1.0, loud))
-	_whistle.pitch_scale = lerpf(0.8, 1.35, loud)
+	# Beyond an ordinary gale (the Wind setting above 100 %) it grows louder and higher still.
+	var wild := smoothstep(27.0, 60.0, _heard)
+	_gale.volume_db = lerpf(-40.0, -1.0, pow(loud, 0.7)) + 5.0 * wild
+	_gale.pitch_scale = lerpf(0.75, 1.25, loud) + 0.2 * wild
+	_whistle.volume_db = lerpf(-60.0, -8.0, smoothstep(0.3, 1.0, loud)) + 6.0 * wild
+	_whistle.pitch_scale = lerpf(0.8, 1.35, loud) + 0.25 * wild
 	for p in _spray:
 		(p.process_material as ParticleProcessMaterial).gravity = Vector3(air.x * 0.7, -2.5, air.z * 0.7)
 	for e: GPUParticles3D in _others.values():

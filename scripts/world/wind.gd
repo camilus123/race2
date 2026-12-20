@@ -8,7 +8,18 @@ extends RefCounted
 
 const AIR := 1.2                 # kg per cubic metre
 
-var speed := 3.0                 # metres a second, the steady part
+const MOST := 3.0                # the Wind setting goes from 0 to this (300 %)
+const PUSH_MORE := 0.5           # at 300 % the push on cars may reach this much above the ordinary limit, per doubling of the wind
+
+var base := 3.0                  # metres a second the weather asks for, the steady part
+## The player's Wind setting: 0 = no wind at all, 1 = as the weather has it, up to MOST.
+var strength := 1.0
+## Metres a second, the steady part, after the setting. Setting it sets what the weather asks for.
+var speed: float:
+	get:
+		return base * gain()
+	set(v):
+		base = v
 var from_deg := 250.0            # compass bearing it comes from (270 = from the west)
 var gustiness := 0.45            # gusts reach this much above and fall this much below the steady speed
 var travel := 0.0                # metres the gust pattern has moved so far
@@ -28,6 +39,18 @@ func configure(d: Dictionary) -> void:
 	push = float(d.get("push", push))
 	push_limit = float(d.get("push_limit", push_limit))
 	push_ahead = float(d.get("push_ahead", push_ahead))
+
+
+## What the setting multiplies the weather's wind by: 1 to 1 up to 100 %, then half as fast, so
+## 300 % is twice the wind (a 21 m/s gale becomes 42 m/s, which is a hurricane, and enough).
+func gain() -> float:
+	var s := clampf(strength, 0.0, MOST)
+	return s if s <= 1.0 else 1.0 + (s - 1.0) * 0.5
+
+
+## The most a car is ever pushed sideways, in metres a second squared, at the present setting.
+func push_cap() -> float:
+	return push_limit * (1.0 + PUSH_MORE * (maxf(gain(), 1.0) - 1.0))
 
 
 ## The way it blows, on the map (x east, y south).
@@ -77,11 +100,14 @@ func exposure(pos: Vector3) -> float:
 ## Nothing in ordinary wind; in a gale it grows with the square of the wind and with the car's side
 ## area, is less for a heavy car, less in shelter and less at low speed (a parked car is not moved).
 func side_push(pos: Vector3, right: Vector3, side_area: float, mass: float, car_speed: float) -> float:
-	var v := speed_at(pos)
+	# Above 100 % the push does not grow with the square of the wind, which would pin it at the
+	# limit all the time: the gusts keep their shape and the whole is scaled up, to push_cap() at most.
+	var more := maxf(gain(), 1.0)
+	var v := speed_at(pos) / more
 	var felt := v * smoothstep(push_from, push_full, v) * exposure(pos)
 	if felt <= 0.0:
 		return 0.0
 	var moving := 0.3 * smoothstep(1.0, 5.0, car_speed) + 0.7 * smoothstep(1.0, 30.0, car_speed)
 	var force := 0.5 * AIR * side_area * push * felt * felt * moving
 	var along := right.dot(dir3())
-	return clampf(force / maxf(mass, 1.0), 0.0, push_limit) * along
+	return clampf(force / maxf(mass, 1.0), 0.0, push_limit) * (1.0 + PUSH_MORE * (more - 1.0)) * along

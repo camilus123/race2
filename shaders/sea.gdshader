@@ -57,7 +57,8 @@ void fragment() {
 	float ph_a = dot(p, dir_a) * 0.062 - TIME * 0.52 + bend;
 	float ph_b = dot(p, dir_b) * 0.027 - TIME * 0.33 + bend * 0.6;
 	float swell_fade = 1.0 - smoothstep(600.0, 5000.0, dist) * 0.8;
-	float swell = mix(0.7, 2.3, rough);
+	float wild = smoothstep(24.0, 45.0, wind.z);      // beyond any ordinary gale: the Wind setting turned up
+	float swell = mix(0.7, 2.3, rough) * (1.0 + 0.5 * wild);
 	n.xz -= (dir_a * cos(ph_a) * 0.085 + dir_b * cos(ph_b) * 0.11) * swell_fade * swell;
 	float crest = sin(ph_a) * 0.5 + sin(ph_b) * 0.5;
 	n = normalize(n);
@@ -104,7 +105,7 @@ void fragment() {
 	float caps = smoothstep(mix(0.80, 0.63, rough), mix(0.90, 0.80, rough), h0 + (streak - 0.5) * 0.25 * rough) * mix(0.25, 0.6, rough * rough);
 	caps += smoothstep(0.55, 0.95, crest + (foam_n - 0.5) * 0.5) * smoothstep(0.45, 0.62, streak) * rough * 0.45;
 	caps += smoothstep(0.60, 0.72, streak) * smoothstep(0.42, 0.55, foam_n) * rough * rough * 0.14;    // foam left lying in lines
-	foam += caps * flat_far;
+	foam += caps * flat_far * (1.0 + 0.8 * wild);
 	// Surf: lines of breaking waves that roll in, and white water washing against the shore.
 	// A gale brings them in from further out, more of them and wider.
 	float warp = bend * 3.8;

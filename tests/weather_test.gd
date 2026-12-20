@@ -203,6 +203,31 @@ func _wind(w: Weather, storm: int) -> void:
 	_check(top <= wind.push_limit + 1e-6 and top < 2.0, "the push never exceeds the limit of %.1f m/s2 (a sixth of the wet grip)" % wind.push_limit)
 	_check(float(gale.min()) >= 0.0 and float(gale.min()) < top * 0.5, "it comes and goes with the gusts (weakest %.2f m/s2)" % float(gale.min()))
 	_check(_gusts(w) == gale, "the gusts are the same on every run")
+	# The Wind setting: nothing at 0, more above 100 %, never past the cap.
+	var storm_wind := wind.speed
+	Save.set_setting("wind", 0.0)
+	await _wait(0.2)
+	var none := _gusts(w)
+	_check(wind.speed == 0.0 and wind.speed_at(Vector3(30, 0, 70)) == 0.0 and float(none.max()) == 0.0 and float(none.min()) == 0.0,
+			"Wind at 0 %%: no wind in heavy rain (%.1f m/s for the plants, the rain and the sound), no push at all" % wind.speed)
+	var tops: Array = []
+	for pc: float in [0.5, 1.0, 2.0, 3.0]:
+		Save.set_setting("wind", pc)
+		await _wait(0.2)
+		tops.append([pc, wind.speed, float(_gusts(w).max()), wind.push_cap()])
+	var rising := true
+	var capped := true
+	var told := ""
+	for k in tops.size():
+		if k > 0 and (tops[k][2] < tops[k - 1][2] - 1e-6 or tops[k][1] <= tops[k - 1][1]):
+			rising = false
+		if tops[k][2] > tops[k][3] + 1e-6:
+			capped = false
+		told += "%s%.0f %%: %.0f m/s, push up to %.2f" % ["" if k == 0 else "; ", tops[k][0] * 100.0, tops[k][1], tops[k][2]]
+	_check(rising and tops[3][2] > tops[1][2] * 1.2 and absf(tops[1][1] - storm_wind) < 1e-4, "Wind setting: wind and push rise with it (%s m/s2)" % told)
+	_check(capped and wind.push_cap() <= 2.5, "at 300 %% the push stays under its cap of %.1f m/s2 (a third of the wet grip)" % wind.push_cap())
+	Save.set_setting("wind", 1.0)
+	await _wait(0.2)
 	_check(absf(wind.side_push(Vector3.ZERO, wind.dir3(), area, main.car.mass, 0.0)) < 1e-6, "a standing car is not pushed")
 	_check(absf(wind.side_push(Vector3.ZERO, wind.dir3().cross(Vector3.UP), area, main.car.mass, 40.0)) < 1e-6, "a car heading straight into the wind is not pushed sideways")
 	var heavy := wind.side_push(Vector3(50, 0, 0), wind.dir3(), area, main.car.mass * 2.0, 40.0)

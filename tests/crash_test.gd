@@ -113,6 +113,50 @@ func _run() -> void:
 	if laid < 20:
 		_failures += 1
 	print("  [%s] handbrake slide leaves tyre marks: %d pieces" % ["ok" if laid >= 20 else "FAIL", laid])
+	# A car thrown into a roll must not tumble and slide on for ever: sideways along the road at
+	# speed, already turning over, it has to be at rest within a few seconds.
+	# [speed, how far over it starts (in half turns), seconds allowed, metres allowed, what]
+	for case: Array in [[22.0, 0.55, 4.0, 45.0, "thrown onto its side, rolling"], [42.0, 0.55, 6.0, 130.0, "thrown onto its side, rolling"],
+			[22.0, 1.0, 4.0, 45.0, "sliding on its roof"], [42.0, 1.0, 6.0, 130.0, "sliding on its roof"]]:
+		var v: float = case[0]
+		var rxf := t.frame_at(2600.0, 0.0)
+		var along := t.tangent(t.index_at(2600.0))
+		main.track_world.streamer.prime(rxf.origin)
+		await get_tree().physics_frame
+		# Sideways to the road and already over, a metre and a bit up.
+		car.reset_to(Transform3D(rxf.basis.rotated(Vector3.UP, PI * 0.5).rotated(Vector3.UP.cross(along).normalized(), PI * float(case[1])), rxf.origin + Vector3.UP * 1.3))
+		c.throttle = 0.0
+		c.steer = 0.0
+		c.handbrake = true      # so that, back on its wheels, it does not coast on down the road
+		await get_tree().physics_frame
+		car.linear_velocity = along * v
+		car.angular_velocity = Vector3.UP.cross(along).normalized() * 6.0
+		var from := car.global_position
+		var still := 0
+		var rest_tick := -1
+		var highest := 0.0
+		var turned := 0.0
+		for tick in 120 * 30:
+			await get_tree().physics_frame
+			turned += car.angular_velocity.length() / 120.0
+			var road_y := t.points[t.nearest_index(car.global_position)].y
+			highest = maxf(highest, car.global_position.y - road_y)
+			if car.linear_velocity.length() < 0.5 and car.angular_velocity.length() < 0.3:
+				still += 1
+				if still >= 60:
+					rest_tick = tick - 59
+					break
+			else:
+				still = 0
+		var took := rest_tick / 120.0 if rest_tick >= 0 else 99.0
+		var went := car.global_position.distance_to(from)
+		var ok_roll: bool = took < float(case[2]) and went < float(case[3])
+		if not ok_roll:
+			_failures += 1
+		print("  [%s] %s at %.0f km/h: at rest after %.1f s and %.0f m, %.1f turns, highest %.1f m above the road, ends %s (wanted under %.0f s and %.0f m)" % [
+			"ok" if ok_roll else "FAIL", case[4], v * 3.6, took, went, turned / TAU, highest,
+			"on its wheels" if car.global_transform.basis.y.y > 0.7 else ("on its roof" if car.global_transform.basis.y.y < -0.7 else "on its side"), case[2], case[3]])
+	c.handbrake = false
 	# Every one of those hits must have thrown sparks and debris, dented the player's car, and be
 	# undone by a repair.
 	var fx: CrashFx = CrashFx.instance

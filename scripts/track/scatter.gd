@@ -633,15 +633,21 @@ const SWAY_CODE := """
 		float tall = smoothstep(1.5, 6.0, sway_height);
 		float rock = 0.66 + mix(0.24, 0.20, tall) * sin(TIME * 3.2 / sqrt(max(sway_height, 1.0)) + foot.x * 0.37 + foot.z * 0.23)
 				+ mix(0.20, 0.04, tall) * sin(s * 0.45 + across * 0.11);
-		float lean = min(force, 1.5) * rock * up * up * sway_bend * sway_height;
+		// The plant bends over like a rod, more towards the top, and keeps its length: it lies down
+		// rather than stretches. The angle has a soft limit, so the wildest wind flattens grass and
+		// bows trees without folding anything.
+		float want = force * rock * sway_bend;
+		float angle = 1.3 * (1.0 - exp(-want / 1.3)) * min(up, 1.15);
+		float lean = sway_height * up * sin(angle);
+		float sink = sway_height * up * (1.0 - cos(angle));
 		// Leaves tremble at a steady pace, a few centimetres at most. (The pace was once tied to the
 		// strength of the gust, which, multiplied by the time, threw every leaf to a new place whenever
 		// the gust changed: trees jumped from pose to pose.)
 		float leaf = VERTEX.x * 2.3 + VERTEX.z * 1.9 + VERTEX.y * 1.1 + foot.x;
 		float shake = (sin(TIME * 6.1 + leaf) + 0.5 * sin(TIME * 9.7 + leaf * 1.7))
-				* min(0.004 + 0.0016 * blow, 0.05) * sway_flutter * smoothstep(0.15, 0.6, up);
+				* min(0.0025 * blow, 0.05) * sway_flutter * smoothstep(0.15, 0.6, up);
 		vec3 moved = vec3(wind.x, 0.0, wind.y) * (lean + shake) + vec3(-wind.y, 0.0, wind.x) * shake * 0.6;
-		moved.y = -lean * up * 0.25;
+		moved.y = -sink;
 		VERTEX += inverse(mat3(MODEL_MATRIX)) * moved;
 	}
 """

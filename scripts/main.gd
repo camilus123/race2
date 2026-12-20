@@ -248,6 +248,8 @@ func _ready() -> void:
 		for k in weather.kinds.size():
 			if String((weather.kinds[k] as Dictionary).get("id", "")) == w:
 				Save.settings["weather"] = k
+	if args.has("wind"):
+		Save.settings["wind"] = clampf(float(args["wind"]) / 100.0, 0.0, Wind.MOST)   # --wind=<percent>
 	_apply_world_settings()
 	TrackWorld.lap("effects and settings")
 	if args.has("timing") and splash != null:
@@ -318,6 +320,8 @@ func _board_id() -> String:
 
 
 func _apply_world_settings() -> void:
+	if weather != null:
+		weather.wind.strength = clampf(float(Save.settings.get("wind", 1.0)), 0.0, Wind.MOST)   # live, also in a race
 	if weather != null and (weather.kind != int(Save.settings.get("weather", 0)) or not _weather_set):
 		# The weather is fixed for a run: it changes in the menu or in free driving, not mid-race.
 		if mode != Mode.RACE or not _weather_set:

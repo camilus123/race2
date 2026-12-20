@@ -21,6 +21,7 @@ const DEFAULTS := {
 	"start_time": 17.5,
 	"time_flow": 1,
 	"weather": 0,
+	"wind": 1.0,                 # 0 = none, 1 = as the weather has it, 3 = a lot
 	"quality": 2,
 	"motion_blur": true,
 	"traffic": true,

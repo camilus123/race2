@@ -41,6 +41,14 @@ var _hit_wait := 0.0
 var _last_velocity := Vector3.ZERO
 
 
+const BODY_FRICTION := 0.3     # bodywork against things while the car is on its wheels
+const ROOF_FRICTION := 0.85    # and against the ground once it is over on its side or roof
+const TUMBLE_DAMP := 1.4       # extra damping of the turning while it is over
+const TUMBLE_SPIN := 7.0       # radians a second: the fastest it may turn over
+const CRUMPLE_DRAG := 2.5      # metres a second squared lost to the body folding while it scrapes along
+var tumbling := 0.0            # 0 on its wheels .. 1 on its side or roof
+
+
 func setup(definition: CarDefinition, input: CarInput) -> void:
 	def = definition
 	controls = input
@@ -56,7 +64,7 @@ func setup(definition: CarDefinition, input: CarInput) -> void:
 	angular_damp_mode = RigidBody3D.DAMP_MODE_REPLACE
 	angular_damp = def.angular_damp
 	var pm := PhysicsMaterial.new()
-	pm.friction = 0.3
+	pm.friction = BODY_FRICTION
 	pm.bounce = 0.05
 	physics_material_override = pm
 
@@ -86,6 +94,12 @@ func setup(definition: CarDefinition, input: CarInput) -> void:
 ## Knocks against things that do not move (walls, rails, houses, poles, rock faces) dent the car
 ## and throw sparks. Other cars report their own knocks, and the ground under the car is not one.
 func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
+	if tumbling > 0.02 and state.get_contact_count() > 0:
+		# Over on its side or roof and touching the ground: the shell digs in, folds and scrapes,
+		# which takes speed off faster than sliding metal alone.
+		var v := state.linear_velocity
+		var scrub := CRUMPLE_DRAG * tumbling * state.step
+		state.linear_velocity = v.normalized() * maxf(v.length() - scrub, 0.0) if v.length() > 0.01 else v
 	var change := (state.linear_velocity - _last_velocity).length()
 	_last_velocity = state.linear_velocity
 	_hit_wait -= state.step
@@ -179,9 +193,21 @@ func _physics_process(dt: float) -> void:
 	visual.set_grounded(grounded_wheels > 0)
 	if grounded_wheels >= 2 and def.yaw_damping > 0.0:
 		apply_torque(-up * angular_velocity.dot(up) * def.yaw_damping)
+	# Off its wheels (on its side, on its roof, or turning over in the air) a car sheds its energy
+	# quickly: bodywork grips the ground far more than it slides, and the tumbling is damped. None of
+	# this applies on its wheels: it comes in only as the car goes over, and goes as it comes back.
+	var over := smoothstep(0.72, 0.3, up.y)
+	if grounded_wheels >= 3:
+		over = 0.0
+	tumbling = lerpf(tumbling, over, 1.0 - exp(-dt * 10.0))
+	if tumbling < 0.001:
+		tumbling = 0.0
+	physics_material_override.friction = lerpf(BODY_FRICTION, ROOF_FRICTION, tumbling)
+	angular_damp = def.angular_damp + TUMBLE_DAMP * tumbling
 	# Arcade safety net: never let a knock turn into a wild tumble.
-	if angular_velocity.length() > def.max_angular_speed:
-		angular_velocity = angular_velocity.normalized() * def.max_angular_speed
+	var most_spin := lerpf(def.max_angular_speed, minf(def.max_angular_speed, TUMBLE_SPIN), tumbling)
+	if angular_velocity.length() > most_spin:
+		angular_velocity = angular_velocity.normalized() * most_spin
 
 
 func _update_gearbox(dt: float, throttle: float) -> void:
