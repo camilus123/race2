@@ -525,7 +525,7 @@ func _road_by(x: float, z: float, hint: int, reach: int) -> int:
 
 ## Height of the paved ground at a place: the land's, but level with the road where it joins it.
 func _pad_height(x: float, z: float, i: int) -> float:
-	var g := _track.near.height_at(x, z) + 0.06
+	var g := _track.near.height_at(x, z) + 0.11
 	if i < 0:
 		return g
 	var p := _track.points[i]
@@ -562,10 +562,12 @@ func _pad_shape(park: Array) -> Array:
 			var depth := edge if within else 0.0
 			var under := 0.0
 			if near >= 0:
-				var gap := Vector2(_track.points[near].x - q.x, _track.points[near].z - q.y).length() - _track.width_at(near) * 0.5
-				if gap < 0.1:
-					depth = 0.0         # that is the road, so it dives under it
-					under = 0.3
+				var right := _track.tangent(near).cross(Vector3.UP).normalized()
+				var gap := absf((q.x - _track.points[near].x) * right.x + (q.y - _track.points[near].z) * right.z) - _track.width_at(near) * 0.5
+				# It slopes under the road's shoulder evenly, so that the two meet in a clean line.
+				under = clampf(0.9 - gap, 0.0, 3.0) * 0.25
+				if gap < -2.0:
+					depth = 0.0
 				elif not within and edge < 4.5 and gap < 5.0:
 					depth = (4.5 - edge) * 0.8      # the strip that joins it to the road
 				elif within and gap < 5.0:

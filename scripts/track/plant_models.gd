@@ -135,7 +135,8 @@ static func beech(variant: int, fine: bool, mat: Material) -> ArrayMesh:
 		var r := Vector3(size, size * 0.80, size)
 		var root := Vector3(0, y - 0.10 - out * 0.55, 0) + bend * 0.7
 		m.tube([[root, 0.0036, BEECH_BARK * 0.8], [root.lerp(c, 0.55) - Vector3(0, 0.008, 0), 0.0024, BEECH_BARK * 0.7], [c, 0.0008, BEECH_BARK * 0.5]], 4 if fine else 3)
-		m.tube([[c - Vector3(0, r.y * 0.45, 0), 0.0, dark * 0.6], [c, r.x * 0.42, dark], [c + Vector3(0, r.y * 0.5, 0), 0.0, dark * 1.3]], 5, 0.8)
+		if not fine:        # close up one would see its flat sides between the leaves
+			m.tube([[c - Vector3(0, r.y * 0.45, 0), 0.0, dark * 0.6], [c, r.x * 0.42, dark], [c + Vector3(0, r.y * 0.5, 0), 0.0, dark * 1.3]], 5, 0.8)
 		var many := 40 if fine else 9
 		for j in many:
 			var dir := Vector3(rng.randf_range(-1, 1), rng.randf_range(-0.75, 1), rng.randf_range(-1, 1)).normalized()

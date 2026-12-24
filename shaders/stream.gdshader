@@ -24,8 +24,8 @@ void fragment() {
 	float a = texture(noise_tex, vec2(UV.x * 0.55, (UV.y - t) / 3.1)).y;
 	float b = texture(noise_tex, vec2(UV.x * 0.9 + 0.4, (UV.y - t * 1.35) / 1.7)).z;
 	float foam = smoothstep(0.62 - 0.24 * COLOR.r, 0.86 - 0.24 * COLOR.r, a * 0.6 + b * 0.55);
-	ALBEDO = mix(vec3(0.030, 0.050, 0.048), vec3(0.62, 0.68, 0.70), foam);
+	ALBEDO = mix(vec3(0.030, 0.050, 0.048), vec3(0.70, 0.70, 0.67), foam);
 	NORMAL = normalize(NORMAL + TANGENT * (a - 0.5) * 0.9 + BINORMAL * (b - 0.5) * 0.9);
 	ROUGHNESS = mix(0.08, 0.7, foam);
-	SPECULAR = 0.5;
+	SPECULAR = 0.25;
 }
