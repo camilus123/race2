@@ -128,7 +128,7 @@ func solids(piece: Vector2i, origin: Vector3) -> PackedFloat32Array:
 	var out := PackedFloat32Array()
 	for i in range(0, t.size(), 16):
 		if _beside.has(Vector2i((Vector2(t[i + 3], t[i + 11]) / 16.0).floor())):
-			out.append_array([t[i + 3] - origin.x, t[i + 7] + 1.1, t[i + 11] - origin.z, clampf(0.0125 * t[i + 5], 0.12, 0.45), 3.0])
+			out.append_array([t[i + 3] - origin.x, t[i + 7] + 1.1, t[i + 11] - origin.z, clampf(0.0100 * t[i + 5], 0.12, 0.38), 3.0])
 	return out
 
 
@@ -383,9 +383,16 @@ func _grow(layer: String, cell: Vector2i) -> Dictionary:
 		return out
 	var many := int(15000.0 * GRASS_SHARE[plants])
 	var bufs := {"grass": PackedFloat32Array(), "flowers": PackedFloat32Array(), "tall": PackedFloat32Array()}
+	var spot := Vector2.ZERO
+	var thick := 1.0
 	for i in many:
-		var x := x0 + rng.randf() * CELL
-		var z := z0 + rng.randf() * CELL
+		# Grass grows in clumps: a few tufts share a place, close together in its middle, loose round it.
+		if i % 7 == 0:
+			spot = Vector2(rng.randf(), rng.randf()) * CELL
+			thick = rng.randf_range(0.35, 1.3)
+		var off := Vector2.from_angle(rng.randf() * TAU) * thick * rng.randf() * 1.5
+		var x := x0 + clampf(spot.x + off.x, 0.0, CELL)
+		var z := z0 + clampf(spot.y + off.y, 0.0, CELL)
 		var roll := rng.randf()
 		var own := rng.randf()
 		var gap := cover.road_gap(x, z)
@@ -400,12 +407,12 @@ func _grow(layer: String, cell: Vector2i) -> Dictionary:
 			continue
 		var patch := sin(x * 0.11 + sin(z * 0.07) * 2.0) * sin(z * 0.13 + sin(x * 0.05) * 2.0)
 		var what := "grass"
-		if patch > 0.35 and roll < 0.30:
+		if patch > 0.45 and roll < 0.16:
 			what = "tall"
 		elif patch < 0.1 and roll < 0.16 and c.r < 0.4:
 			what = "flowers"
-		var s := lerpf(0.24, 0.55, own * own) * (1.35 if what == "tall" else 1.0)
-		_add(bufs[what], x, z, own * 40.0, s * 1.3, s, 0.03, Color(0.62 + 0.22 * own, 0.66 + 0.18 * roll, 0.55))
+		var s := lerpf(0.17, 0.52, own * own) * (1.35 if what == "tall" else 1.0) * lerpf(1.1, 0.75, off.length() / 1.95)
+		_add(bufs[what], x, z, own * 40.0, s * 1.3, s, 0.03, Color(0.40 + 0.20 * own, 0.56 + 0.20 * roll, 0.36))
 	for name: String in bufs:
 		if not (bufs[name] as PackedFloat32Array).is_empty():
 			out[name] = bufs[name]

@@ -3,7 +3,6 @@ extends Node3D
 ## Sun, sky, fog and post effects shared by every world, driven by a clock.
 ## `time_hours` is the local time of day; `time_speed` is game hours per real second.
 
-const LATITUDE := 36.3        # degrees north
 const DECLINATION := 10.0     # degrees, late summer
 const SOLAR_NOON := 13.0      # clock time of the highest sun
 
@@ -35,6 +34,8 @@ var overcast := 0.0           # 0 = fair weather, 1 = a closed grey sky
 var murk := 0.0               # 0..1, how much rain thickens the air
 var wind := Vector2(4.0, 1.5) # metres a second over the ground (x east, y south), set by the weather
 var clouds: CloudMap
+var latitude := 36.3          # degrees north, which sets how high the sun climbs
+var shade_light := 0.0        # light that pale rock all round throws into the shade by day; 0 = none, only the sky's
 var ground_level := 0.0       # metres above the sea the clouds are measured from, for tracks in the mountains
 var cloud_drift := Vector2.ZERO
 var flash := 0.0              # lightning, 0..1
@@ -127,7 +128,7 @@ func _process(dt: float) -> void:
 
 
 func _apply() -> void:
-	var lat := deg_to_rad(LATITUDE)
+	var lat := deg_to_rad(latitude)
 	var dec := deg_to_rad(DECLINATION)
 	var h := deg_to_rad((time_hours - SOLAR_NOON) * 15.0)
 	var up := sin(lat) * sin(dec) + cos(lat) * cos(dec) * cos(h)
@@ -194,6 +195,13 @@ func _apply() -> void:
 	environment.fog_density = base_fog * lerpf(1.0, 1.6, smoothstep(12.0, 0.0, e)) * (1.0 + overcast * 0.6 + murk * 5.0)
 	# Lightning: the lit clouds light the land through the sky's own light; a little more is added here.
 	environment.ambient_light_energy = lerpf(1.0, 5.0, night) * lerpf(1.0, lerpf(1.5, 2.2, night), overcast) * (1.0 + flash * 1.8)
+	if shade_light > 0.0:
+		# The sky's own light takes no factor, so what the rock throws back comes as a plain light beside it.
+		var share := 0.3 * smoothstep(-4.0, 6.0, e)
+		environment.ambient_light_sky_contribution = 1.0 - share
+		environment.ambient_light_color = Color(0.93, 0.96, 1.0)
+		if share > 0.0:
+			environment.ambient_light_energy = shade_light * smoothstep(-4.0, 25.0, e) * lerpf(1.0, 0.45, overcast) / 0.3
 	environment.fog_light_energy = 1.0 + flash * 1.6
 	environment.background_energy_multiplier = 1.0
 

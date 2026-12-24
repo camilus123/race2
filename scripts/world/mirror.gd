@@ -130,6 +130,8 @@ func _process(_dt: float) -> void:
 	if sky != null:
 		_env.sky = sky.environment.sky
 		_env.ambient_light_energy = sky.environment.ambient_light_energy
+		_env.ambient_light_color = sky.environment.ambient_light_color
+		_env.ambient_light_sky_contribution = sky.environment.ambient_light_sky_contribution
 		_env.fog_density = sky.environment.fog_density
 		_env.fog_light_color = sky.environment.fog_light_color
 		# In the dark anything bright in the mirror is a lamp; by day only the brightest things are.

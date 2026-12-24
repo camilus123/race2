@@ -38,7 +38,18 @@ void alpine_ground(vec3 p, vec3 N, float d, out vec3 colour, out vec3 normal, ou
 	vec4 broad = texture(noise_tex, p.xz / 610.0);
 	vec4 mid = texture(noise_tex, p.xz / 97.0 + 0.37);
 	float near_w = 1.0 - smoothstep(25.0, 130.0, d);
-	vec4 fine = near_w > 0.0 ? texture(noise_tex, p.xz / 13.0 + 0.71) : vec4(0.5);
+	// How the ground really leans here, which the smoothed normal hides on short banks. What is steep is
+	// looked at from the side it faces, or everything on it would be drawn out into streaks.
+	vec3 lean_n = d < 130.0 ? normalize(cross(dFdx(p), dFdy(p))) : N;
+	float upright = 1.0 - smoothstep(0.62, 0.82, abs(lean_n.y));
+	bool east = abs(lean_n.x) > abs(lean_n.z);
+	vec4 fine = vec4(0.5);
+	if (near_w > 0.0) {
+		vec2 fp = upright > 0.5 ? (east ? p.zy : p.xy) : p.xz;
+		vec2 fx = upright > 0.5 ? (east ? dFdx(p.zy) : dFdx(p.xy)) : dx;
+		vec2 fy = upright > 0.5 ? (east ? dFdy(p.zy) : dFdy(p.xy)) : dy;
+		fine = textureGrad(noise_tex, fp / 13.0 + 0.71, fx / 13.0, fy / 13.0);
+	}
 
 	// The map has a pixel every few metres. Looking it up a little off, by noise, frays its edges.
 	vec2 fray = (mid.xy - 0.5) * 7.0 + (fine.xy - 0.5) * 2.5;
@@ -74,12 +85,10 @@ void alpine_ground(vec3 p, vec3 N, float d, out vec3 colour, out vec3 normal, ou
 	// --- What grows: meadow, forest floor, and from far away the plants themselves.
 	if (bare < 0.99) {
 		// Seen from above, or from the side where a bank is too steep for that.
-		float flat_w = smoothstep(0.55, 0.78, N.y);
 		vec2 uv = p.xz;
 		vec2 gx = dx;
 		vec2 gy = dy;
-		if (flat_w < fine.x * 0.6 + 0.2) {
-			bool east = abs(N.x) > abs(N.z);
+		if (upright > fine.x * 0.6 + 0.2) {
 			uv = east ? p.zy : p.xy;
 			gx = east ? dFdx(p.zy) : dFdx(p.xy);
 			gy = east ? dFdy(p.zy) : dFdy(p.xy);

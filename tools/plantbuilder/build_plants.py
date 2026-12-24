@@ -101,25 +101,38 @@ def bough(seed, colour, tip, droop, needle, twigs=17, width=1.7, step=2.0):
 
 
 def beech(seed):
+    """A spray of beech: twigs that fork from the middle, small leaves along them, a ragged edge."""
     rng = np.random.default_rng(seed)
     s = Sheet((78, 104, 40))
     leaves = []
-    for k in range(150):
-        a, r = rng.uniform(0, 2 * math.pi), math.sqrt(rng.uniform(0, 1)) * 205
-        leaves.append((256 + math.cos(a) * r, 256 + math.sin(a) * r, a + rng.uniform(-1.2, 1.2)))
-    for k in range(14):
-        a = rng.uniform(0, 2 * math.pi)
-        s.line((256, 256), (256 + 200 * math.cos(a), 256 + 200 * math.sin(a)), (74, 62, 48), 2.5)
-    for k, (x, y, a) in enumerate(leaves):
-        depth = k / len(leaves)
-        l, w = rng.uniform(26, 40), rng.uniform(13, 19)
-        shade = (0.52 + 0.62 * depth) * rng.uniform(0.86, 1.12)
+    for k in range(15):
+        a = 2 * math.pi * (k + rng.uniform(-0.35, 0.35)) / 15
+        run = rng.uniform(130, 236)
+        p = np.array([256.0, 256.0])
+        turn = rng.uniform(-0.5, 0.5)
+        steps = int(run / 9)
+        for i in range(steps):
+            b = a + turn * i / steps
+            q = p + 9 * np.array([math.cos(b), math.sin(b)])
+            s.line(p, q, (74, 62, 48), 2.6 * (1 - i / steps) + 0.8)
+            p = q
+            for side in (1, -1):
+                if i > 1 and rng.random() < 0.85:
+                    c = b + side * rng.uniform(0.5, 1.2)
+                    out = rng.uniform(6, 34)
+                    leaves.append((p[0] + math.cos(c) * out, p[1] + math.sin(c) * out, c, rng.uniform(0, 1)))
+    leaves.sort(key=lambda v: v[3])
+    for x, y, a, depth in leaves:
+        l, w = rng.uniform(11, 18), rng.uniform(6, 9.5)
+        if not (20 < x < 492 and 20 < y < 492):
+            continue
+        shade = (0.52 + 0.62 * depth) * rng.uniform(0.84, 1.14)
         c = [v * shade for v in (84 + rng.uniform(-10, 20), 106 + rng.uniform(-8, 10), 46)]
         u, v = np.array([math.cos(a), math.sin(a)]), np.array([-math.sin(a), math.cos(a)])
         pts = [np.array([x, y]) + u * l * (t * 2 - 1) + v * w * side * math.sin(math.pi * t) ** 0.8
                for side in (1, -1) for t in (np.linspace(0, 1, 9) if side == 1 else np.linspace(1, 0, 9))]
         s.blob(pts, c)
-        s.line(np.array([x, y]) - u * l, np.array([x, y]) + u * l, [q * 1.22 for q in c], 1.0)
+        s.line(np.array([x, y]) - u * l, np.array([x, y]) + u * l, [q * 1.2 for q in c], 0.7)
     return s.done((78, 104, 40))
 
 

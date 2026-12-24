@@ -57,6 +57,8 @@ func setup(track_id: String, sync := false) -> bool:
 	places = Places.open(track)
 	sky = SkyEnv.new(0.00026, 650.0)
 	sky.ground_level = float(track.info.get("ground_level", 0.0))
+	sky.latitude = float(track.info.get("latitude", sky.latitude))
+	sky.shade_light = float(track.info.get("shade_light", 0.0))
 	add_child(sky)
 	lap("sky")
 	cover = GroundCover.open(track)

@@ -197,7 +197,7 @@
   "description": "The mountain road over the Vršič pass in Slovenia: 600 m up from Kranjska Gora on cobbled hairpins and 800 m down to Trenta. Narrow and steep all the way.",
   "loading_text": "Loading the mountain pass...",
   "stacked": true,
-  "ground_level": 1100,
+  "ground_level": 1100, "latitude": 46.4, "shade_light": 0.55,
   "edges": {
     "shoulder": 0.7,
     "shoulder_drop": 0.07,

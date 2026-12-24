@@ -64,8 +64,8 @@ func tube(rings: Array, sides: int, flat := 1.0) -> void:
 				colours.append(ring[2])
 
 
-const BARK := Color(0.30, 0.25, 0.20)
-const BEECH_BARK := Color(0.27, 0.27, 0.245)
+const BARK := Color(0.165, 0.130, 0.100)
+const BEECH_BARK := Color(0.175, 0.172, 0.150)
 
 
 static func spruce(variant: int, fine: bool, mat: Material) -> ArrayMesh:
@@ -81,7 +81,7 @@ static func _conifer(mat: Material, seed_value: int, fine: bool, pic: int, wide:
 	var m := PlantModels.new()
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_value
-	m.tube([[Vector3(0, -0.03, 0), 0.016, BARK], [Vector3(0, 0.05, 0), 0.0115, BARK], [Vector3(0, 0.94, 0), 0.002, BARK * 0.7]], 7 if fine else 4)
+	m.tube([[Vector3(0, -0.03, 0), 0.0150, BARK * 0.8], [Vector3(0, 0.025, 0), 0.0098, BARK], [Vector3(0, 0.30, 0), 0.0074, BARK], [Vector3(0, 0.94, 0), 0.002, BARK * 0.7]], 7 if fine else 4)
 	var dark := Color(0.055, 0.070, 0.035)
 	m.tube([[Vector3(0, foot + 0.02, 0), wide * core * 0.55, dark * 0.5], [Vector3(0, foot + 0.12, 0), wide * core, dark * 0.8],
 			[Vector3(0, 0.62, 0), wide * core * 0.55, dark], [Vector3(0, 0.95, 0), 0.0, dark * 1.2]], 8 if fine else 6, 0.7)
@@ -119,31 +119,36 @@ static func beech(variant: int, fine: bool, mat: Material) -> ArrayMesh:
 	var m := PlantModels.new()
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 80 + variant
-	m.tube([[Vector3(0, -0.03, 0), 0.019, BEECH_BARK], [Vector3(0, 0.06, 0), 0.0135, BEECH_BARK], [Vector3(0.01, 0.75, 0.01), 0.004, BEECH_BARK * 0.7]], 8 if fine else 5)
-	var masses := [[Vector3(0, 0.62, 0), Vector3(0.18, 0.40, 0.18)], [Vector3(0.09, 0.46, 0.05), Vector3(0.15, 0.27, 0.14)],
-			[Vector3(-0.08, 0.36, 0.07), Vector3(0.14, 0.23, 0.14)], [Vector3(-0.02, 0.31, -0.10), Vector3(0.15, 0.20, 0.13)]]
-	if variant == 1:
-		masses = [[Vector3(0.02, 0.66, 0), Vector3(0.16, 0.33, 0.17)], [Vector3(-0.09, 0.56, 0.02), Vector3(0.14, 0.24, 0.14)],
-				[Vector3(0.09, 0.42, -0.07), Vector3(0.14, 0.21, 0.13)], [Vector3(0.03, 0.32, 0.09), Vector3(0.14, 0.18, 0.14)]]
-	var dark := Color(0.045, 0.060, 0.022)
-	for e: Array in masses:
-		var c: Vector3 = e[0]
-		var r: Vector3 = e[1]
-		m.tube([[c - Vector3(0, r.y * 0.72, 0), 0.0, dark * 0.5], [c - Vector3(0, r.y * 0.3, 0), r.x * 0.55, dark * 0.7],
-				[c + Vector3(0, r.y * 0.35, 0), r.x * 0.5, dark], [c + Vector3(0, r.y * 0.74, 0), 0.0, dark * 1.3]], 7, 0.8)
-		if fine:
-			m.tube([[Vector3(0, c.y - r.y * 0.9, 0), 0.006, BEECH_BARK * 0.8], [c, 0.002, BEECH_BARK * 0.6]], 4)
-		var many := int(7000.0 * r.x * r.y * (1.0 if fine else 0.22))
-		for k in many:
-			var dir := Vector3(rng.randf_range(-1, 1), rng.randf_range(-0.7, 1), rng.randf_range(-1, 1)).normalized()
-			var deep := rng.randf_range(0.70, 1.02)
+	var bend := Vector3(0.012, 0.0, -0.008) if variant == 0 else Vector3(-0.014, 0.0, 0.010)
+	m.tube([[Vector3(0, -0.03, 0), 0.0165, BEECH_BARK * 0.75], [Vector3(0, 0.025, 0), 0.0105, BEECH_BARK * 0.9], [bend + Vector3(0, 0.30, 0), 0.0080, BEECH_BARK],
+			[bend * 0.4 + Vector3(0, 0.62, 0), 0.0050, BEECH_BARK * 0.8], [Vector3(0, 0.90, 0), 0.0012, BEECH_BARK * 0.6]], 8 if fine else 5)
+	# Many small clouds of leaves, each at the end of a limb, with gaps of sky between them.
+	var clouds := 17
+	var dark := Color(0.030, 0.042, 0.016)
+	for k in clouds:
+		var t := (k + 0.5) / clouds
+		var y := lerpf(0.25 if variant == 0 else 0.30, 0.93, t)
+		var out := sin(PI * clampf(lerpf(0.20, 0.97, t), 0.0, 1.0)) * 0.155 * rng.randf_range(0.65, 1.20)
+		var a := k * 2.399963 + rng.randf_range(-0.5, 0.5) + variant
+		var c := Vector3(cos(a) * out, y, sin(a) * out)
+		var size := lerpf(0.098, 0.066, t) * rng.randf_range(0.85, 1.2)
+		var r := Vector3(size, size * 0.80, size)
+		var root := Vector3(0, y - 0.10 - out * 0.55, 0) + bend * 0.7
+		m.tube([[root, 0.0036, BEECH_BARK * 0.8], [root.lerp(c, 0.55) - Vector3(0, 0.008, 0), 0.0024, BEECH_BARK * 0.7], [c, 0.0008, BEECH_BARK * 0.5]], 4 if fine else 3)
+		m.tube([[c - Vector3(0, r.y * 0.45, 0), 0.0, dark * 0.6], [c, r.x * 0.42, dark], [c + Vector3(0, r.y * 0.5, 0), 0.0, dark * 1.3]], 5, 0.8)
+		var many := 40 if fine else 9
+		for j in many:
+			var dir := Vector3(rng.randf_range(-1, 1), rng.randf_range(-0.75, 1), rng.randf_range(-1, 1)).normalized()
+			var deep := rng.randf_range(0.45, 1.12)
 			var p := c + dir * r * deep
-			var n := (dir + Vector3.UP * 0.25).normalized()
-			var face := (dir + Vector3(rng.randf_range(-0.7, 0.7), rng.randf_range(-0.2, 0.8), rng.randf_range(-0.7, 0.7))).normalized()
+			# Lit as part of the whole crown first and of its own cloud second.
+			var n := (dir * 0.75 + Vector3(p.x, (p.y - 0.55) * 0.5, p.z) * 5.0 + Vector3.UP * 0.35).normalized()
+			# Beech leaves lie in flat layers, one above another.
+			var face := (Vector3.UP * rng.randf_range(0.2, 1.0) + dir * 0.6 + Vector3(rng.randf_range(-0.7, 0.7), 0.0, rng.randf_range(-0.7, 0.7))).normalized()
 			var u := face.cross(Vector3.UP if absf(face.y) < 0.9 else Vector3.RIGHT).normalized().rotated(face, rng.randf() * TAU)
-			var h := (0.040 if fine else 0.075) * rng.randf_range(0.8, 1.25)
-			var light := lerpf(0.45, 1.1, inverse_lerp(0.70, 1.02, deep)) * lerpf(0.75, 1.1, dir.y * 0.5 + 0.5)
-			var col := Color(light, light, light)
+			var h := (0.036 if fine else 0.070) * rng.randf_range(0.75, 1.25)
+			var light := lerpf(0.45, 1.12, inverse_lerp(0.45, 1.12, deep)) * lerpf(0.72, 1.1, dir.y * 0.5 + 0.5) * lerpf(0.82, 1.08, t)
+			var col := Color(light * rng.randf_range(0.94, 1.08), light, light * 0.95)
 			m.strip([p - u * h, p + u * h], face.cross(u) * h, Pic.BEECH, n, n, col, col)
 	return m.commit(mat)
 
