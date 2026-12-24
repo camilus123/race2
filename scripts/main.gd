@@ -6,6 +6,7 @@ extends Node3D
 ##   --at=<metres>      free drive starting this far along the track
 ##   --autotest         scripted physics checks on the test plane, then exit
 ##   --sound-test       checks the sounds, the manual gearbox, rebinding and the on-screen keyboard, then exit
+##   --sound-record=<folder>  records the limiter, top speed and the gears to .wav files, then exit
 ##   --drive-test       an automatic driver completes a full time trial, then exit
 ##   --rejoin-test      checks the car can drive back onto the road, then exit
 ##   --bench=<seconds>  with --drive-test in a window: print frame rates, then exit
@@ -72,12 +73,15 @@ func _ready() -> void:
 		var kv := arg.trim_prefix("--").split("=", true, 1)
 		args[kv[0]] = kv[1] if kv.size() > 1 else ""
 	var track_id: String = args.get("track", DEFAULT_TRACK)
-	if args.has("autotest") or args.has("weather-test") or args.has("sound-test") or args.has("upscaler-test"):
+	if args.has("autotest") or args.has("weather-test") or args.has("sound-test") or args.has("sound-record") or args.has("upscaler-test"):
 		track_id = "test"
-	_testing = args.has("upscaler-test") or args.has("sound-test") or args.has("weather-test") or args.has("menu-pad-test") or args.has("traffic-test") or args.has("autotest") or args.has("drive-test") or args.has("rejoin-test") or args.has("crash-test") or args.has("knock-test") or args.has("ghost-test") or args.has("screenshot")
+	_testing = args.has("upscaler-test") or args.has("sound-record") or args.has("sound-test") or args.has("weather-test") or args.has("menu-pad-test") or args.has("traffic-test") or args.has("autotest") or args.has("drive-test") or args.has("rejoin-test") or args.has("crash-test") or args.has("knock-test") or args.has("ghost-test") or args.has("screenshot")
 	var sync_world := (args.has("traffic-test") or args.has("drive-test") or args.has("rejoin-test") or args.has("crash-test") or args.has("knock-test") or args.has("ghost-test")) and not args.has("bench")
 	if _testing:
 		Save.use_test_dir()
+	if args.has("sound-record"):
+		Save.settings["master_volume"] = 0.0      # recorded before this volume, so nothing is heard
+		Sounds.apply_volumes()
 
 	# Something to look at while the world is put together: one frame is drawn with it first.
 	var splash: CanvasLayer = null
@@ -311,6 +315,11 @@ func _ready() -> void:
 			_add_test("res://tests/upscaler_test.gd")
 		elif args.has("sound-test"):
 			_add_test("res://tests/sound_test.gd")
+		elif args.has("sound-record"):
+			var rec: Node = load("res://tests/sound_record.gd").new()
+			rec.main = self
+			rec.folder = args["sound-record"]
+			add_child(rec)
 		elif args.has("rejoin-test"):
 			_add_test("res://tests/rejoin_test.gd")
 		elif args.has("crash-test"):

@@ -6,7 +6,7 @@ extends Node
 
 const LOOPS := ["engine_on_900", "engine_off_900", "engine_on_1300", "engine_off_1300", "engine_on_1800", "engine_off_1800",
 	"engine_on_2500", "engine_off_2500", "engine_on_3400", "engine_off_3400", "engine_on_4500", "engine_off_4500",
-	"engine_on_5800", "engine_off_5800", "engine_on_7000", "engine_off_7000", "turbo", "tyre_roll", "tyre_wet", "tyre_squeal",
+	"engine_on_5800", "engine_off_5800", "engine_on_7000", "engine_off_7000", "engine_limiter", "turbo", "tyre_roll", "tyre_wet", "tyre_squeal",
 	"tyre_skid", "tyre_loose", "air_rush", "scrape", "traffic_car", "rain_bed", "rain_drum", "rain_drops_light", "rain_drops_heavy",
 	"wind_low", "wind_howl", "splash_rush", "surf", "crickets"]
 const SHOTS := ["blowoff", "shift", "backfire_1", "backfire_2", "backfire_3", "thump", "crash_1", "crash_2", "crash_3", "glass", "horn",
@@ -69,7 +69,7 @@ func _run() -> void:
 		var sum := 0.0
 		var most := 0
 		for i in w.size():
-			sum += w[i] * w[i]
+			sum += w[i]
 			if w[i] > w[most]:
 				most = i
 		even = even and absf(sum - 1.0) < 0.001
@@ -188,6 +188,7 @@ func _run() -> void:
 	await _wait(6.0)
 	var first_top := car.speed_kmh()
 	_check("manual: it stays in first against the limiter", car.gear == 1 and car.rpm > car.def.redline_rpm - 150.0, "gear %d, %.0f rpm, %.0f km/h" % [car.gear, car.rpm, first_top])
+	_check("and the limiter is heard", a.limiting > 0.99)
 	c.shift = 1
 	await _wait(0.5)
 	c.shift = 1
@@ -197,6 +198,10 @@ func _run() -> void:
 	await _wait(0.5)
 	c.shift = 1
 	await _wait(6.0)
+	car.gear = 5
+	car.linear_velocity = car.linear_velocity.normalized() * 67.4
+	await _wait(1.5)
+	_check("flat out in top gear the engine is held smoothly, not cut in bursts", car.gear == 5 and car.rpm > car.def.redline_rpm - 60.0 and a.limiting < 0.01, "%.0f rpm, %.0f km/h" % [car.rpm, car.speed_kmh()])
 	c.shift = -1
 	await _wait(0.3)
 	c.shift = -1

@@ -13,6 +13,7 @@ import wave
 
 import numpy as np
 from scipy import signal
+from scipy.special import expit
 
 SR = 44100
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "data", "sounds")
@@ -140,7 +141,9 @@ def engine(rpm, on, seed=1, raw=False):
     harmonics of one engine cycle (two turns): every fourth is a firing and carries the note, the
     ones between are what makes cylinders differ. Exactly a whole number of cycles, so it loops."""
     f_cycle = rpm / 120.0
-    cycles = max(10, int(round(f_cycle * 1.5)))
+    # High revs are where a driver stays on one note for long, so those loops are longer.
+    high = rpm >= 4500
+    cycles = max(10, int(round(f_cycle * (4.0 if high else 1.5))))
     n = int(round(cycles / f_cycle * SR))
     f_cycle = cycles * SR / n
     rng = np.random.default_rng(100 + seed)
@@ -168,9 +171,17 @@ def engine(rpm, on, seed=1, raw=False):
         b = k * cycles
         spec[b] += a * np.exp(1j * phases[k])
         # No two cycles are alike: a little of each harmonic is smeared to either side of it.
-        for j in (-3, -2, -1, 1, 2, 3):
+        # At high revs quickly and slightly, spread over 4 to 14 Hz: slower, it is heard as the note
+        # swelling and sinking, over and over as the loop comes round.
+        if high:
+            js = [s * j for j in range(16, 57) for s in (-1, 1)]
+            smear = [0.016 if on else 0.023] * len(js)
+        else:
+            js = (-3, -2, -1, 1, 2, 3)
+            smear = [(0.16 if on else 0.24) / abs(j) for j in js]
+        for j, much in zip(js, smear):
             if 0 < b + j < spec.size:
-                spec[b + j] += a * (0.16 if on else 0.24) / abs(j) * (rough.normal() + 1j * rough.normal())
+                spec[b + j] += a * much * (rough.normal() + 1j * rough.normal())
         k += 1
     x = np.fft.irfft(spec, n)
     x /= rms(x)
@@ -186,7 +197,35 @@ def engine(rpm, on, seed=1, raw=False):
     return x
 
 
+def limiter(rpm):
+    """The engine held against its rev limiter: the ignition cut for a cycle or two in every three
+    to six, about twelve times a second, with a small bark as it catches again. Never evenly: a
+    steady beat is heard as a very short loop."""
+    on, off = engine(rpm, True), engine(rpm, False)
+    n = len(on)
+    cycle = n / round(n / SR * rpm / 120.0)
+    rng = np.random.default_rng(21)
+    fire = np.ones(n)
+    bark = np.zeros(n)
+    t = np.arange(n)
+    whole = int(round(n / cycle))
+    at = 0
+    while whole - at >= 3:
+        gap = int(rng.integers(3, 7))
+        if whole - at - gap < 3:
+            gap = whole - at                        # the last one ends where the loop does
+        back = (at + gap - rng.uniform(0.2, 0.5)) * cycle
+        cut = back - cycle * rng.uniform(0.9, 1.9)
+        at += gap
+        edge = SR * 0.003
+        fire -= expit((t - cut) / edge) - expit((t - back) / (edge * 0.5))
+        since = (t - back) / SR
+        bark += np.where(since > 0.0, np.exp(-np.maximum(since, 0.0) / 0.012), 0.0) * rng.uniform(0.2, 0.5)
+    return on * fire * (1.0 + bark) + off * (1.0 - fire) * db(-7.0)
+
+
 def build_car():
+    save("engine_limiter", limiter(6600), level_db=-21.0)
     for rpm in ENGINE_RPMS:
         save("engine_on_%d" % rpm, engine(rpm, True))
         save("engine_off_%d" % rpm, engine(rpm, False))

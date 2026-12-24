@@ -5,9 +5,11 @@ extends Node
 ## and the ground when off it, air rushing past and the thump of a landing.
 ## The engine is a set of recordings-that-never-were (see tools/soundbuilder), one per engine speed,
 ## each in a pulling and a coasting version; the two nearest the present speed are played together,
-## tuned to it, and mixed by how hard the engine is being asked to work.
+## tuned to it, and mixed by how hard the engine is being asked to work. All the layers are the same
+## engine, so they are kept in step, firing for firing: out of step they cancel parts of each other.
 
 const RPMS: Array[float] = [900.0, 1300.0, 1800.0, 2500.0, 3400.0, 4500.0, 5800.0, 7000.0]
+const LIMITER_RPM := 6600.0    # the engine speed engine_limiter.wav is made at
 
 var car: Car
 var track: TrackData
@@ -20,12 +22,17 @@ var boost := 0.0              # 0..1, the turbo spun up
 var engine_db := -80.0        # the loudest engine layer just now
 var engine_pitch := 1.0       # and how it is tuned
 var layers := 0               # engine layers sounding just now
+var limiting := 0.0           # 0..1, how much the rev limiter is heard cutting in and out
+var out_of_step := 0.0        # engine cycles the worst audible layer is away from its place
 var squeal_db := -80.0
 var roll_db := -80.0
 var off_road := 0.0           # 0 on the asphalt .. 1 on the ground beside it
 
 var _on: Array[AudioStreamPlayer] = []
 var _off: Array[AudioStreamPlayer] = []
+var _limiter: AudioStreamPlayer
+var _drift: Array[Vector2] = []  # per layer, how far it is from the first one in the engine cycle, as a
+                              # direction (a turn is a cycle), evened out over half a second
 var _turbo: AudioStreamPlayer
 var _roll: AudioStreamPlayer
 var _hiss: AudioStreamPlayer
@@ -33,6 +40,7 @@ var _squeal: AudioStreamPlayer
 var _skid: AudioStreamPlayer
 var _loose: AudioStreamPlayer
 var _air: AudioStreamPlayer
+var _loudest := -80.0
 var _gear := 1
 var _impact := 0.0
 var _quiet := 0.0             # seconds until the next blow-off or thump may sound
@@ -51,6 +59,7 @@ func setup(player: Car) -> void:
 	for rpm in RPMS:
 		_on.append(Sounds.looper(self, "engine_on_%d" % int(rpm), "Engine"))
 		_off.append(Sounds.looper(self, "engine_off_%d" % int(rpm), "Engine"))
+	_limiter = Sounds.looper(self, "engine_limiter", "Engine")
 	_turbo = Sounds.looper(self, "turbo", "Engine")
 	_roll = Sounds.looper(self, "tyre_roll", "Effects")
 	_hiss = Sounds.looper(self, "tyre_wet", "Effects")
@@ -62,7 +71,8 @@ func setup(player: Car) -> void:
 
 
 ## How much of each recorded engine speed is heard at `rpm`: the two either side of it, the nearer
-## the more. Returns one weight per entry of RPMS; their squares add up to 1 (even loudness).
+## the more. Returns one weight per entry of RPMS; they add up to 1 (even loudness, as the layers
+## are in step).
 static func mix_for(rpm: float) -> PackedFloat32Array:
 	var out := PackedFloat32Array()
 	out.resize(RPMS.size())
@@ -72,11 +82,53 @@ static func mix_for(rpm: float) -> PackedFloat32Array:
 	for i in RPMS.size() - 1:
 		if rpm <= RPMS[i + 1]:
 			var t := log(rpm / RPMS[i]) / log(RPMS[i + 1] / RPMS[i])
-			out[i] = cos(t * PI * 0.5)
-			out[i + 1] = sin(t * PI * 0.5)
+			out[i] = 1.0 - t
+			out[i + 1] = t
 			return out
 	out[RPMS.size() - 1] = 1.0
 	return out
+
+
+## Where in its engine cycle (two turns, 0..1) a layer recorded at `at_rpm` is. The mixer tells it
+## only in steps of 128 samples, a tenth of a cycle or so, hence the evening out below.
+static func cycle_of(p: AudioStreamPlayer, at_rpm: float) -> float:
+	return fposmod(p.get_playback_position() * at_rpm / 120.0, 1.0)
+
+
+## Every engine layer goes round all the time, most of them silent: started together and tuned
+## together they stay in step, which one started later could not be put in.
+func _run_engine(on: bool) -> void:
+	for p: AudioStreamPlayer in _on + _off + [_limiter]:
+		if p.stream != null and p.playing != on:
+			if on:
+				p.play()
+			else:
+				p.stop()
+	_drift.clear()
+	_drift.resize(RPMS.size() * 2 + 1)
+	_drift.fill(Vector2.RIGHT)
+
+
+## Sets engine layer number `k`, tuned to `rpm`. What little it slips against the first layer is
+## taken back by a touch of tuning, too little to hear.
+func _layer(k: int, p: AudioStreamPlayer, at_rpm: float, gain: float, level: float, rpm: float, dt: float) -> void:
+	if p.stream == null:
+		return
+	var db := level + linear_to_db(maxf(gain, 0.0001))
+	var pitch := rpm / at_rpm
+	if p.playing and _on[0].playing and k > 0:
+		var off := TAU * (cycle_of(_on[0], RPMS[0]) - cycle_of(p, at_rpm))
+		_drift[k] = _drift[k].lerp(Vector2.from_angle(off), 1.0 - exp(-dt * 2.0))
+		var behind := _drift[k].angle() / TAU
+		pitch *= 1.0 + clampf(behind * 0.01, -0.005, 0.005)
+		if db > engine_db - 20.0:
+			out_of_step = maxf(out_of_step, absf(behind))
+	p.volume_db = db if db > -58.0 else -80.0
+	p.pitch_scale = maxf(pitch, 0.05)
+	layers += int(db > -58.0)
+	if db > _loudest:
+		_loudest = db
+		engine_pitch = rpm / at_rpm
 
 
 func _process(dt: float) -> void:
@@ -92,25 +144,23 @@ func _process(dt: float) -> void:
 	# --- engine
 	var rev := clampf((rpm - car.def.idle_rpm) / (top - car.def.idle_rpm), 0.0, 1.0)
 	var level := lerpf(-15.0, -5.0, pow(rev, 0.8)) + master
-	# Against the limiter the ignition is cut in bursts.
-	if rpm > top - 40.0 and load > 0.5 and fmod(Time.get_ticks_msec() / 1000.0 * 13.0, 1.0) < 0.42:
-		level -= 9.0
+	# Against the limiter the ignition is cut in bursts: a sound of its own, as the cuts are quicker
+	# than volumes can be changed evenly from here. Not in top gear, where the limiter is what sets
+	# the car's top speed and would be heard for as long as the road is straight: there it holds the
+	# engine smoothly instead.
+	var cutting := rpm > top - 40.0 and load > 0.5 and car.gear != car.def.gear_ratios.size()
+	limiting = move_toward(limiting, 1.0 if cutting else 0.0, dt * 16.0)
 	var weights := mix_for(rpm)
-	var pull := sin(load * PI * 0.5)
-	var coast := cos(load * PI * 0.5)
-	engine_db = -80.0
+	_loudest = -80.0
 	layers = 0
+	out_of_step = 0.0
+	if _on[0].playing != (_fade > 0.0):
+		_run_engine(_fade > 0.0)
 	for i in RPMS.size():
-		var w := weights[i]
-		var pitch := rpm / RPMS[i]
-		var on_db := level + linear_to_db(maxf(w * pull, 0.0001))
-		var off_db := level - 5.0 + linear_to_db(maxf(w * coast, 0.0001))
-		Sounds.drive(_on[i], on_db, pitch)
-		Sounds.drive(_off[i], off_db, pitch)
-		layers += int(on_db > -58.0) + int(off_db > -58.0)
-		if maxf(on_db, off_db) > engine_db:
-			engine_db = maxf(on_db, off_db)
-			engine_pitch = pitch
+		_layer(i * 2, _on[i], RPMS[i], weights[i] * load * (1.0 - limiting), level, rpm, dt)
+		_layer(i * 2 + 1, _off[i], RPMS[i], weights[i] * (1.0 - load), level - 5.0, rpm, dt)
+	_layer(RPMS.size() * 2, _limiter, LIMITER_RPM, load * limiting, level, rpm, dt)
+	engine_db = _loudest
 
 	# --- turbo: spins up a moment after the throttle opens, and only where the engine has the breath for it
 	var want := load * smoothstep(2000.0, 4200.0, rpm)

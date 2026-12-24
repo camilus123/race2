@@ -450,3 +450,15 @@ Checks and cost.
 - The packaged game is `build/race2-fsr4/` and carries AMD's two FSR files.
 - New `--upscaler-test`, `--upscaler=` and `--menu-tab=`.
 - Not done: the cause of the graphics driver timeouts seen twice with FSR 2.2 in heavy night rain on Godot 4.7.1.
+
+
+## m5.2 (2026-12-24): the engine at the top of its revs
+
+- At top speed, from about 240 km/h, the engine no longer sounds like a very short loop. The rev limiter was heard as the volume dropping by 9 dB, evenly, thirteen times a second, for as long as you stayed flat out in fifth. In top gear the engine is now held smoothly at its limit.
+- In the lower gears the limiter (manual gearbox) is a sound of its own, with the ignition cutting out at uneven moments and a small bark as it catches, instead of the volume being switched up and down in a steady beat.
+- The two engine recordings mixed at any moment started at random points, so they cancelled parts of each other: the same revs could be up to 4 dB louder or quieter and fuller or thinner from one time to the next. They now keep in step.
+- Held at high revs the note swelled and sank by about 2.5 dB, the same way every second and a half. The loops from 4500 rpm up are now four seconds long and vary by about 1 dB, faster than can be heard as swelling.
+- Sounds that go round and round (engine, tyres, wind, rain and so on) could click where they start over, because the mixer read a little past their end. At high revs that was up to one click every 1.3 seconds, differing from one start of the game to the next. None were found in 27 recordings after the fix.
+- Recorded at top speed, the level now moves within about 2 dB instead of 6 to 7. The engine is about 1.5 dB quieter there, and up to 2 dB quieter around 5000 rpm. The game measures the same in Godot 4.7.1 and Concept Engine, before and after.
+- New `--sound-record=<folder>`; `--sound-test` has two more checks.
+- Not done: judged by measurement only, not by ear. Top speed itself and the car's gearing are unchanged.

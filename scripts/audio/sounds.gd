@@ -98,6 +98,11 @@ func stream(sound: String, loop := false) -> AudioStreamWAV:
 		wav.loop_mode = AudioStreamWAV.LOOP_FORWARD
 		wav.loop_begin = 0
 		wav.loop_end = wav.data.size() / (2 * (2 if wav.stereo else 1))
+		# The mixer reads a little past the end before it goes back, and finds whatever is in memory
+		# there: a click on many a round. So the start is written there once more.
+		var data := wav.data
+		data.append_array(data.slice(0, 256))
+		wav.data = data
 	_cache[key] = wav
 	return wav
 

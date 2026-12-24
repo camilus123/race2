@@ -87,7 +87,11 @@ The upscaler setting, what takes FSR 4's place where it cannot run, and MSAA bei
 .\.tools\concept-engine\editor\godot.windows.editor.x86_64.console.exe --headless --path . --fixed-fps 120 -- --upscaler-test
 ```
 
-No test can say whether a sound is pleasant. That is for ears.
+No test can say whether a sound is pleasant. That is for ears. To listen to the engine outside the game, or to measure it, this records first gear against the rev limiter, top speed and a run up through the gears to WAV files, in real time, with no window and nothing from the speakers. It also checks that the engine layers keep in step:
+
+```powershell
+.\.tools\concept-engine\editor\godot.windows.editor.x86_64.console.exe --display-driver headless --audio-driver WASAPI --path . --max-fps 120 -- --sound-record=C:/temp/engine
+```
 
 Crashes into a parked car and an oncoming car are checked for sane results (both cars pushed, speed lost, nothing thrown into the air):
 
