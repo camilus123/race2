@@ -1,0 +1,241 @@
+{
+  "id": "vrsic",
+  "name": "Vršič Pass",
+  "length_m": 15000,
+  "road_width": 5.6,
+  "start_dist": 120.0,
+  "finish_dist": 15120.0,
+  "checkpoints": [
+    1620.0,
+    3120.0,
+    4620.0,
+    6120.0,
+    7620.0,
+    9120.0,
+    10620.0,
+    12120.0,
+    13620.0
+  ],
+  "bridges": [
+    [
+      2148.0,
+      2159.0,
+      "Ruska cesta"
+    ],
+    [
+      2460.0,
+      2477.0,
+      "Ruska cesta"
+    ],
+    [
+      4397.0,
+      4408.0,
+      "Ruska cesta"
+    ],
+    [
+      5814.0,
+      5835.0,
+      "Ruska cesta"
+    ],
+    [
+      5874.0,
+      5900.0,
+      "Ruska cesta"
+    ],
+    [
+      9356.0,
+      9367.0,
+      "Trenta"
+    ]
+  ],
+  "origin": {
+    "epsg": 3794,
+    "easting": 405910.0,
+    "northing": 145854.0
+  },
+  "centerline": "centerline.json",
+  "terrain_near": {
+    "file": "terrain_near.r16",
+    "rows": 3457,
+    "cols": 2561,
+    "height_offset": -20.0,
+    "height_scale": 0.04003876953125,
+    "res": 2.0,
+    "x": -3989.0,
+    "z": -1347.0,
+    "chunk_cells": 128
+  },
+  "terrain_far": {
+    "file": "terrain_far.r16",
+    "rows": 1147,
+    "cols": 1057,
+    "height_offset": -20.0,
+    "height_scale": 0.043429375751201926,
+    "res": 20.0,
+    "x": -11980.0,
+    "z": -9356.0
+  },
+  "attribution": [
+    "Road geometry and surfaces (c) OpenStreetMap contributors, ODbL 1.0",
+    "Terrain near the road: Slovenian Environment Agency (ARSO), laser scan of Slovenia 2011-2015",
+    "Mountains further away: Copernicus DEM GLO-30 (c) DLR e.V. 2010-2014 and (c) Airbus Defence and Space GmbH 2014-2018, provided under COPERNICUS by the European Union and ESA; all rights reserved",
+    "Road width and paint checked against the aerial photo of the Surveying and Mapping Authority of the Republic of Slovenia, CC BY 4.0"
+  ],
+  "surfaces": [
+    [
+      "sett",
+      289.0,
+      332.0
+    ],
+    [
+      "sett",
+      408.0,
+      441.0
+    ],
+    [
+      "sett",
+      940.0,
+      983.0
+    ],
+    [
+      "sett",
+      1023.0,
+      1047.0
+    ],
+    [
+      "sett",
+      1118.0,
+      1213.0
+    ],
+    [
+      "sett",
+      1272.0,
+      1338.0
+    ],
+    [
+      "sett",
+      1604.0,
+      1716.0
+    ],
+    [
+      "sett",
+      2702.0,
+      2800.0
+    ],
+    [
+      "sett",
+      2985.0,
+      3032.0
+    ],
+    [
+      "sett",
+      3095.0,
+      3130.0
+    ],
+    [
+      "sett",
+      3285.0,
+      3316.0
+    ],
+    [
+      "sett",
+      3448.0,
+      3513.0
+    ],
+    [
+      "sett",
+      3628.0,
+      3677.0
+    ],
+    [
+      "sett",
+      3827.0,
+      3860.0
+    ],
+    [
+      "sett",
+      4647.0,
+      4692.0
+    ],
+    [
+      "sett",
+      4938.0,
+      5005.0
+    ],
+    [
+      "sett",
+      5055.0,
+      5109.0
+    ],
+    [
+      "sett",
+      5151.0,
+      5199.0
+    ],
+    [
+      "sett",
+      5295.0,
+      5344.0
+    ],
+    [
+      "sett",
+      5553.0,
+      5616.0
+    ],
+    [
+      "sett",
+      5835.0,
+      5874.0
+    ],
+    [
+      "sett",
+      5995.0,
+      6050.0
+    ]
+  ],
+  "description": "The mountain road over the Vršič pass in Slovenia: 600 m up from Kranjska Gora on cobbled hairpins and 800 m down to Trenta. Narrow and steep all the way.",
+  "loading_text": "Loading the mountain pass...",
+  "stacked": true,
+  "edges": {
+    "shoulder": 0.7,
+    "shoulder_drop": 0.07,
+    "verge": 1.1,
+    "verge_drop": 0.45,
+    "skirt": 0.9,
+    "skirt_drop": 1.6
+  },
+  "fit": {
+    "clearance": 0.25,
+    "rise": 0.55,
+    "curve": 0.05,
+    "reach": 9.0
+  },
+  "pier_from_m": 40,
+  "race": {
+    "rejoin_ahead_m": 25,
+    "off_course_m": 9,
+    "off_course_height_m": 3
+  },
+  "paint": {
+    "centre": false,
+    "edges": [
+      [
+        6870,
+        16000
+      ]
+    ]
+  },
+  "scenery": {
+    "sea": false,
+    "traffic": false,
+    "houses": false,
+    "plants": [
+      "rock",
+      "tuft"
+    ],
+    "road_clear_m": 6.0,
+    "furniture": [
+      "posts"
+    ]
+  }
+}

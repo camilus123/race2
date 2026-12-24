@@ -1,0 +1,76 @@
+{
+  "id": "vrsic",
+  "name": "Vršič Pass",
+  "epsg": 3794,
+  "raw_dir": "data_raw/vrsic",
+  "osm": {
+    "bbox": [46.32, 13.68, 46.50, 13.82],
+    "ref_regex": "(^|;)206($|;)",
+    "only": {"ref": "206", "oneway": "!yes"}
+  },
+  "elevation": {
+    "source": "tiles",
+    "folder": "dmr1",
+    "file": "TM1_{e}_{n}.txt",
+    "url": "https://gis.arso.gov.si/lidar/dmr1/b_{block}/D96TM/TM1_{e}_{n}.txt",
+    "blocks": ["37", "31"],
+    "reach_m": 2500,
+    "edge_m": 400,
+    "open_above_m": 1700
+  },
+  "start": [46.445801, 13.775400],
+  "length_m": 15000,
+  "lead_in_m": 120,
+  "run_out_m": 250,
+  "road": {
+    "width": 5.6,
+    "spacing": 1.0,
+    "refine": {
+      "rebuilt": [[46.444111, 13.772552, 30], [46.444186, 13.768276, 30]]
+    },
+    "width_m": {"edges": 0.4, "least": 5.0, "most": 7.0, "most_in_hairpins": 8.4},
+    "surface_tags": {"sett": "sett"},
+    "gap_fill_m": 46,
+    "bridge_pad_m": 3,
+    "elevation_smooth_m": 4.0,
+    "bank_gain": 0,
+    "max_bank_deg": 6.0,
+    "shoulder_m": 1.4,
+    "blend_m": 3.5,
+    "terrain_drop_m": 0.45,
+    "profile_res_m": 1.0
+  },
+  "terrain": {
+    "near_res_m": 2.0,
+    "near_margin_m": 1050,
+    "chunk_cells": 128,
+    "far_res_m": 20.0,
+    "far_margin_m": 8000
+  },
+  "sea": null,
+  "checkpoint_every_m": 1500,
+  "game": {
+    "description": "The mountain road over the Vršič pass in Slovenia: 600 m up from Kranjska Gora on cobbled hairpins and 800 m down to Trenta. Narrow and steep all the way.",
+    "loading_text": "Loading the mountain pass...",
+    "stacked": true,
+    "edges": {"shoulder": 0.7, "shoulder_drop": 0.07, "verge": 1.1, "verge_drop": 0.45, "skirt": 0.9, "skirt_drop": 1.6},
+    "fit": {"clearance": 0.25, "rise": 0.55, "curve": 0.05, "reach": 9.0},
+    "pier_from_m": 40,
+    "race": {"rejoin_ahead_m": 25, "off_course_m": 9, "off_course_height_m": 3},
+    "paint": {"centre": false, "edges": [[6870, 16000]]},
+    "scenery": {
+      "sea": false,
+      "traffic": false,
+      "houses": false,
+      "plants": ["rock", "tuft"],
+      "road_clear_m": 6.0,
+      "furniture": ["posts"]
+    }
+  },
+  "attribution": [
+    "Road geometry and surfaces (c) OpenStreetMap contributors, ODbL 1.0",
+    "Terrain near the road: Slovenian Environment Agency (ARSO), laser scan of Slovenia 2011-2015",
+    "Mountains further away: Copernicus DEM GLO-30 (c) DLR e.V. 2010-2014 and (c) Airbus Defence and Space GmbH 2014-2018, provided under COPERNICUS by the European Union and ESA; all rights reserved",
+    "Road width and paint checked against the aerial photo of the Surveying and Mapping Authority of the Republic of Slovenia, CC BY 4.0"
+  ]
+}
