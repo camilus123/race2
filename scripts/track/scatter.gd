@@ -160,7 +160,7 @@ func build_chunk(key: Vector2i, origin: Vector3, size: float) -> Dictionary:
 					# Fallen stones lie on scree and at the foot of banks, never on a slope they would roll down.
 					var c := cover.at(x, z)
 					var foot := beside[clampi(int((z - raster.z) / raster.res), 0, raster.rows - 1) * raster.cols + clampi(int((x - raster.x) / raster.res), 0, raster.cols - 1)] != 0
-					if ny < 0.83 or cover.road_gap(x, z) < 1.6 or roll > maxf(c.b * 0.75, 0.10 if foot else 0.04):
+					if ny < 0.83 or cover.road_gap(x, z) < 1.6 or cover.taken_at(x, z) or roll > maxf(c.b * 0.75, 0.10 if foot else 0.04):
 						continue
 					s = lerpf(0.12, 0.55, vary) if roll > 0.05 else lerpf(0.5, 1.9, vary * vary)
 					squash = lerpf(0.65, 1.0, vary)

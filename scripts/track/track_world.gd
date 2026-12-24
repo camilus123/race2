@@ -12,6 +12,7 @@ var sky: SkyEnv
 var scatter: Scatter
 var cover: GroundCover       # what grows and lies on the ground, on tracks that ship a map of it
 var forest: Forest
+var places: Places           # the real buildings, car parks and streams beside the road, on tracks that list them
 var synchronous := false
 
 var _far_data: Dictionary = {}
@@ -52,6 +53,7 @@ func setup(track_id: String, sync := false) -> bool:
 	lap("track data")
 	if track == null:
 		return false
+	places = Places.open(track)
 	sky = SkyEnv.new(0.00026, 650.0)
 	sky.ground_level = float(track.info.get("ground_level", 0.0))
 	add_child(sky)
@@ -62,7 +64,10 @@ func setup(track_id: String, sync := false) -> bool:
 	scatter.begin(track)
 	var gap_job := -1
 	if cover != null:
-		gap_job = WorkerThreadPool.add_task(cover.measure_road)
+		gap_job = WorkerThreadPool.add_task(func() -> void:
+			cover.measure_road()
+			if places != null:
+				places.mark(cover))
 	var mask_bytes: Array = [PackedByteArray()]
 	var mask_job := -1
 	if DisplayServer.get_name() != "headless" and cover == null:
@@ -132,6 +137,9 @@ func setup(track_id: String, sync := false) -> bool:
 	Roadside.house_spots = []
 	if track.scenery("houses", true):
 		add_child(Roadside.build_houses(track, scatter))
+	if places != null:
+		places.build(scatter)
+		add_child(places)
 	lap("houses")
 	RoadFurniture.breakable = []
 	if not OS.get_cmdline_user_args().has("--no-furniture"):
@@ -329,6 +337,8 @@ func road_transform_near(pos: Vector3) -> Transform3D:
 
 
 func _process(_dt: float) -> void:
+	if places != null:
+		places.set_night(1.0 - smoothstep(0.15, 0.55, sky.daylight()))
 	if focus == null:
 		return
 	var p := focus.global_position

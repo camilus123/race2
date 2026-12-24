@@ -30,6 +30,7 @@ var skirt_drop := 1.0
 var widths := PackedFloat32Array()       # of the road at each point; empty = road_width everywhere
 var room := [PackedFloat32Array(), PackedFloat32Array()]    # how far the ground to the left and right belongs to a point; empty = no limit
 var walled := [PackedByteArray(), PackedByteArray()]        # 1 where a wall holds the road up on the left and right, see Walls.plan
+var joined := [PackedByteArray(), PackedByteArray()]        # 1 where a car park opens onto the road on the left and right, see Places
 var stacked := false            # legs of the road lie above each other: a place is told by its height too
 var surfaces: Array = []        # [name, from, to] in metres, where the road is not asphalt
 
@@ -141,6 +142,12 @@ func edges_at(i: int, side: float) -> Vector3:
 	if not walls.is_empty() and walls[i] == 1:
 		out.z = out.y + 0.02        # nothing hangs over the wall
 	return out
+
+
+## Whether a car park opens onto the road there.
+func joins(i: int, side: float) -> bool:
+	var open: PackedByteArray = joined[0 if side < 0.0 else 1]
+	return not open.is_empty() and open[i] == 1
 
 
 ## What the scenery block of the track says about a thing, or `fallback` where it says nothing.

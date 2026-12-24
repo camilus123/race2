@@ -35,13 +35,13 @@ static func plan(track: TrackData) -> void:
 		var need := PackedByteArray()
 		need.resize(n)
 		for i in n:
-			if track.is_bridge(i):
+			if track.is_bridge(i) or track.joins(i, side):
 				continue
 			var e := track.edges_at(i, side)
 			if _edge(track, i, side, e.y, track.shoulder_drop + track.verge_drop).y - _ground(track, i, side, e.y) > FROM:
 				need[i] = 1
 		# Close short gaps, then leave out what is too short to be a wall.
-		_close(track, need, track.steps(9.0))
+		_close(track, need, track.steps(9.0), side)
 		var i := 0
 		while i < n:
 			var j := i
@@ -54,13 +54,13 @@ static func plan(track: TrackData) -> void:
 		track.walled[k] = need
 
 
-static func _close(track: TrackData, need: PackedByteArray, most: int) -> void:
+static func _close(track: TrackData, need: PackedByteArray, most: int, side: float) -> void:
 	var last := -1
 	for i in need.size():
 		if need[i] == 1:
 			if last >= 0 and i - last > 1 and i - last <= most:
 				for q in range(last + 1, i):
-					if not track.is_bridge(q):
+					if not track.is_bridge(q) and not track.joins(q, side):
 						need[q] = 1
 			last = i
 
@@ -182,9 +182,9 @@ static func _stones(track: TrackData, root: Node3D, mat: Material) -> void:
 		for i in track.count():
 			if inside_of(track, i) == side:
 				for q in range(maxi(i - grow, 0), mini(i + grow + 1, track.count())):
-					if not track.is_bridge(q):
+					if not track.is_bridge(q) and not track.joins(q, side):
 						need[q] = 1
-		_close(track, need, track.steps(12.0))
+		_close(track, need, track.steps(12.0), side)
 		var i := 0
 		while i < need.size():
 			if need[i] == 0:

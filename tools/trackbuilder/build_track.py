@@ -468,12 +468,17 @@ def main():
     print(f"  road height {z.min():.0f} to {z.max():.0f} m, max grade {grade.max():.1f} %, "
           f"tightest radius {1 / np.abs(curvature).max():.0f} m")
     print(f"  near terrain {h.shape[1]} x {h.shape[0]} at {res} m, far {fh.shape[1]} x {fh.shape[0]} at {fres} m")
+    here = os.path.dirname(os.path.abspath(__file__))
     if "cover" in cfg:      # what grows and lies on the ground, from the laser scan's points and a photo
         extra = ["--out", out_dir] if "--out" in sys.argv else []
-        here = os.path.dirname(os.path.abspath(__file__))
         for tool in ("pointcloud.py", "build_cover.py"):
             print("[cover]", tool, flush=True)
             subprocess.check_call([sys.executable, os.path.join(here, tool), cfg_path, *extra])
+    if "places" in cfg:     # huts, car parks, streams, hairpin numbers and the faces of the signs
+        print("[places]", flush=True)
+        extra = [out_dir] if "--out" in sys.argv else []
+        subprocess.check_call([sys.executable, os.path.join(here, "build_places.py"), cfg_path, *extra])
+        subprocess.check_call([sys.executable, os.path.join(here, "..", "signbuilder", "build_signs.py"), out_dir])
     print("done:", out_dir)
 
 

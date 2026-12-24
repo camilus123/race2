@@ -24,7 +24,7 @@ static func build_rails(track: TrackData) -> Node3D:
 		var room := PackedByteArray()
 		room.resize(n)
 		for i in n:
-			room[i] = 1 if _has_room(track, i, side) else 0
+			room[i] = 1 if _has_room(track, i, side) and not track.joins(i, side) else 0
 		for i in n:
 			if track.is_bridge(i):
 				continue

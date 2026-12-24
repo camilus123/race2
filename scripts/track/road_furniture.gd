@@ -26,6 +26,10 @@ static func build(track: TrackData, scatter: Scatter, house_spots: Array) -> Nod
 	var kinds: Array = track.scenery("furniture", ["posts", "km_boards", "bend_signs", "speed_signs", "poles", "fences", "viewpoints", "house_cars"])
 	if kinds.has("posts"):
 		_reflector_posts(track, root)
+	if kinds.has("marker_posts"):
+		RoadSigns.marker_posts(track, root)
+	if kinds.has("signs"):
+		RoadSigns.build(track, root)
 	if kinds.has("km_boards"):
 		_km_boards(track, root)
 	if kinds.has("bend_signs"):

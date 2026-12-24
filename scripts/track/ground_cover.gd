@@ -15,6 +15,7 @@ var info: Dictionary
 var rect := Rect2()             # of the near map, in metres
 var road_dm := PackedByteArray()  # tenths of a metre from the road's edge, one for each corner of the near terrain but the last row and column
 var built := {}                 # Vector2i in metres -> true where a wall or a house stands and nothing grows
+var taken := PackedByteArray()    # like road_dm: 1 where a car park or a building stands
 var _near: Image
 var _images := {}               # file -> Image
 var _px := Vector2.ONE
@@ -62,6 +63,25 @@ func road_gap(x: float, z: float) -> float:
 	var c := clampi(roundi((x - r.x) / r.res), 0, _road_w - 1)
 	var row := clampi(roundi((z - r.z) / r.res), 0, r.rows - 2)
 	return road_dm[row * _road_w + c] * 0.1
+
+
+## Whether a car park or a building stands there.
+func taken_at(x: float, z: float) -> bool:
+	if taken.is_empty():
+		return false
+	var r := _track.near
+	return taken[clampi(roundi((z - r.z) / r.res), 0, r.rows - 2) * _road_w + clampi(roundi((x - r.x) / r.res), 0, _road_w - 1)] != 0
+
+
+func take(x: float, z: float) -> void:
+	var r := _track.near
+	taken[clampi(roundi((z - r.z) / r.res), 0, r.rows - 2) * _road_w + clampi(roundi((x - r.x) / r.res), 0, _road_w - 1)] = 1
+
+
+## Writes into the map itself, before the shaders get it.
+func paint(x: float, z: float, col: Color) -> void:
+	var q := (Vector2(x, z) - rect.position) * _px
+	_near.set_pixel(clampi(int(q.x), 0, _near.get_width() - 1), clampi(int(q.y), 0, _near.get_height() - 1), col)
 
 
 ## How far every corner of the ground is from the road's edge. Takes a moment, so it runs on a worker thread.

@@ -97,7 +97,7 @@ func trees_of(piece: Vector2i) -> PackedFloat32Array:
 			var p := base + i * 6
 			var x := x0 + _bytes.decode_u16(p) / 256.0
 			var z := z0 + _bytes.decode_u16(p + 2) / 256.0
-			if cover.road_gap(x, z) < TRUNK_CLEAR:
+			if cover.road_gap(x, z) < TRUNK_CLEAR or cover.taken_at(x, z):
 				continue
 			var tall := _bytes[p + 4] * 0.2
 			var kind := _bytes[p + 5] & 7
@@ -374,7 +374,7 @@ func _grow(layer: String, cell: Vector2i) -> Dictionary:
 			var z := z0 + (i / n + rng.randf()) * STEP
 			var roll := rng.randf()
 			var own := rng.randf()
-			if cover.at(x, z).g < 0.18 + 0.55 * roll or cover.road_gap(x, z) < 2.2:
+			if cover.at(x, z).g < 0.18 + 0.55 * roll or cover.road_gap(x, z) < 2.2 or cover.taken_at(x, z):
 				continue
 			var s := lerpf(1.1, 1.9, own)
 			_add(buf, x, z, own * 40.0, s, s * lerpf(0.75, 1.25, roll), 0.12, Color(0.60 + 0.22 * own, 0.56 + 0.16 * roll, 0.60))
@@ -389,7 +389,7 @@ func _grow(layer: String, cell: Vector2i) -> Dictionary:
 		var roll := rng.randf()
 		var own := rng.randf()
 		var gap := cover.road_gap(x, z)
-		if gap < 0.55 + own * 0.5 or cover.built.has(Vector2i(floori(x), floori(z))):
+		if gap < 0.55 + own * 0.5 or cover.taken_at(x, z) or cover.built.has(Vector2i(floori(x), floori(z))):
 			continue
 		var c := cover.at(x, z)
 		var edge := gap < 5.0
