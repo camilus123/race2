@@ -39,11 +39,14 @@ static func build_rails(track: TrackData) -> Node3D:
 				need[i] = 1
 		# Close small gaps, then drop runs too short to be worth a rail.
 		var wide := need.duplicate()
+		var done := 0          # everything before this point has been looked at
+		var reach := track.steps(12.0)
 		for i in n:
 			if need[i] == 1:
-				for k in range(maxi(i - track.steps(12.0), 0), mini(i + track.steps(12.0) + 1, n)):
-					if not track.is_bridge(k) and room[k] == 1:
+				for k in range(maxi(i - reach, done), mini(i + reach + 1, n)):
+					if room[k] == 1 and not track.is_bridge(k):
 						wide[k] = 1
+				done = i + reach + 1
 		var i := 0
 		while i < n:
 			if wide[i] == 0:
