@@ -53,6 +53,7 @@
     "description": "The mountain road over the Vršič pass in Slovenia: 600 m up from Kranjska Gora on cobbled hairpins and 800 m down to Trenta. Narrow and steep all the way.",
     "loading_text": "Loading the mountain pass...",
     "stacked": true,
+    "ground_level": 1100,
     "edges": {"shoulder": 0.7, "shoulder_drop": 0.07, "verge": 1.1, "verge_drop": 0.45, "skirt": 0.9, "skirt_drop": 1.6},
     "fit": {"clearance": 0.25, "rise": 0.55, "curve": 0.05, "reach": 9.0},
     "pier_from_m": 40,
@@ -71,6 +72,6 @@
     "Road geometry and surfaces (c) OpenStreetMap contributors, ODbL 1.0",
     "Terrain near the road: Slovenian Environment Agency (ARSO), laser scan of Slovenia 2011-2015",
     "Mountains further away: Copernicus DEM GLO-30 (c) DLR e.V. 2010-2014 and (c) Airbus Defence and Space GmbH 2014-2018, provided under COPERNICUS by the European Union and ESA; all rights reserved",
-    "Road width and paint checked against the aerial photo of the Surveying and Mapping Authority of the Republic of Slovenia, CC BY 4.0"
+    "Road width and paint checked against the aerial photo of the Surveying and Mapping Authority of the Republic of Slovenia (DOF025, fetched December 2026), CC BY 4.0"
   ]
 }

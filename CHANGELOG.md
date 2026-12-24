@@ -462,3 +462,22 @@ Checks and cost.
 - Recorded at top speed, the level now moves within about 2 dB instead of 6 to 7. The engine is about 1.5 dB quieter there, and up to 2 dB quieter around 5000 rpm. The game measures the same in Godot 4.7.1 and Concept Engine, before and after.
 - New `--sound-record=<folder>`; `--sound-test` has two more checks.
 - Not done: judged by measurement only, not by ear. Top speed itself and the car's gearing are unchanged.
+
+
+## m6 (in progress): a second track, the Vršič pass
+
+Round 1: the road, the ground and the choice of track.
+
+- New track "Vršič Pass": 15 km of the real road from above Kranjska Gora (1,024 m) over the pass (1,613 m) down towards Trenta (821 m), with 44 hairpins. The road is as wide as the real one, 5.0 to 8.4 m and 6.3 m in the middle, with grades up to 18 %.
+- It is built from the 1 m laser scan of Slovenia. The map's line was 0.8 m off the road on average and 4.8 m at most, and is moved onto the road that shows in the scan. 22 stretches, 1.2 km in all, are cobbled, as the map has them. Lines along the edges only south of the pass, as far as the aerial photo shows.
+- Track in the main menu changes between the tracks without starting the game again, with the pad or the keyboard, and shows the best time and the map credits. The choice is remembered. Tracks in `mods/tracks/` are listed too.
+- Dropping down the slope from one leg of a hairpin to the next does not count as progress: it goes on at most 25 m past where the road was left, and the screen says that part of the road was skipped.
+- What differs between tracks (sea, traffic, houses, plants, signs, paint, road edges, race rules) is in the track's own `track.json`.
+- Far pieces of a fine terrain grid are drawn at half detail.
+
+Checks and cost.
+
+- The automatic driver finishes Vršič in 16:26.8 with no resets and a wheel on the gravel for 0.9 s in all. Cormorant Coast takes 8:44.727 as before, to the thousandth at every split, and the track tool still builds its files byte for byte the same.
+- New `--leg-test` and `--track-switch-test`. The crash and rejoin tests also run on Vršič.
+- Ultra in heavy rain at night, 3440x1440, with the PC in use: 112 fps on Vršič, still without trees and traffic, and 111 on the coast with busy traffic. To the first picture 7.3 s against 6.0 s.
+- Not done: trees, buildings, road signs, traffic and mountain sounds on Vršič, so the traffic and knock tests do not run there yet. Rock and grass still have the colours of the coast.

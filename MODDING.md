@@ -49,7 +49,11 @@ Players change these in the game (Settings, Controls, Buttons and keys); their c
 ## Coming in later milestones
 
 These are planned and will be documented here when they work:
-- Adding new cars and tracks as new folders, picked up automatically.
+- Adding new cars as new folders, picked up automatically.
+
+## Tracks
+
+Every folder with a `track.json` in `data/tracks/` or `mods/tracks/` is on the Track screen of the main menu. Best times and ghosts are kept by the folder's name. What the game does with a track is written in its `track.json`, see "How the game treats a track" in `docs/TRACK_PIPELINE.md`.
 
 ## Weather
 

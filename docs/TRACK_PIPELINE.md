@@ -6,7 +6,7 @@ One command turns a config file into a track package the game can load:
 python tools\trackbuilder\build_track.py tools\trackbuilder\tracks\big_sur.json
 ```
 
-Requirements: Python 3.11+ and `pip install requests pyproj shapely rasterio numpy`.
+Requirements: Python 3.11+ and `pip install requests pyproj shapely rasterio numpy scipy`. The Vršič pass is built the same way from `tools\trackbuilder\tracks\vrsic.json`. `--out <folder>` writes the package somewhere else, to compare it with the one in use.
 
 Downloads are cached in the config's `raw_dir` (under `data_raw/`, not committed), so re-running after a config change takes seconds. Delete a cached file to fetch it again.
 
@@ -45,9 +45,44 @@ The game builds the road mesh, its collision, the terrain chunks and the far bac
 
 ### Other elevation sources
 
-`build_track.py` reads elevation through one function, `fetch_tile`, which asks the USGS service for a GeoTIFF of a projected bounding box. For a road outside the United States, point `DEM_URL` at another ArcGIS image service, or replace `fetch_tile` with a reader for local GeoTIFFs (for example Copernicus GLO-30 or a national LiDAR model). Everything after that step is the same.
+The config's `elevation` block names the source (`elevation.py`). Without it the heights come from the USGS service.
+
+`"source": "tiles"` reads 1 km text tiles with one `E;N;Z` line per metre, as the Slovenian Environment Agency publishes its laser scan:
+
+| Key | Meaning |
+|---|---|
+| `folder`, `file`, `url`, `blocks` | Where the tiles are kept under `raw_dir`, their name (`{e}`, `{n}` in km), and where missing ones are fetched, trying each block |
+| `reach_m`, `edge_m` | How far around the near terrain the tiles are used, and over how many metres they fade into Copernicus GLO-30, which covers the rest |
+| `open_above_m` | The two models have different zero levels. The difference is measured on gentle ground above this height, where there is no forest |
+
+### Narrow mountain roads
+
+Rounding corners would cut a hairpin, so with `road.refine` the line is laid on the road that shows in the 1 m terrain instead (`refine.py`), one point per metre. `rebuilt` lists `[latitude, longitude, radius]` of places where the road was moved after the scan and the map is to be believed. Then also:
+
+- `road.width_m`: the width at every point is measured from the terrain, less `edges`, between `least` and `most` (`most_in_hairpins` in hairpins). Crossfall is measured too.
+- `road.gap_fill_m` in place of `dip_fill_m`: spans gaps up to this long under bridges and culverts, with the road's grade taken off first, so real grades stay.
+- `road.surface_tags`: map surfaces to mark in the package, such as `sett` for cobbles.
+- `osm.only`: tags the ways must have (`"!yes"`: must not be yes). `"sea": null`: no sea.
+- `centerline.json` gets `width`, `room_left` and `room_right`: how far the ground on each side belongs to that point and not to another leg. Nothing built along the road reaches further.
+
+### How the game treats a track
+
+Everything in the config's `game` block is copied into `track.json`. All of it is optional; what is left out is as on the coast.
+
+| Key | Meaning |
+|---|---|
+| `description`, `loading_text` | Shown on the Track screen and while loading |
+| `stacked` | Legs of the road lie above each other: places are found by height too, and the ground goes with the leg it is beside |
+| `edges` | `shoulder`, `verge`, `skirt` widths and their drops, in metres |
+| `fit` | How the ground is kept below the road: `clearance`, and beyond the edge `rise` and `curve` over `reach` metres |
+| `pier_from_m` | Shorter bridges have no piers |
+| `race` | `rejoin_ahead_m` how far past the furthest point reached progress may go on, `off_course_m` and `off_course_height_m` how far from the road it stops |
+| `paint` | `centre` line, and `edges` lines: true, false or a list of `[from, to]` in metres |
+| `ground_level` | Metres above the sea the clouds are measured from |
+| `scenery` | `sea`, `traffic`, `houses`, `rails`: true or false. `plants`: which of bush, tree, rock, tuft, kept `road_clear_m` from the road. `furniture`: which of posts, km_boards, bend_signs, speed_signs, poles, fences, viewpoints, house_cars |
 
 ## Licences
 
 - OpenStreetMap data is © OpenStreetMap contributors under the ODbL 1.0. Keep the credit in `CREDITS.md` and in the package's `attribution` list.
+- Copernicus GLO-30 and the Slovenian data must be credited, see `CREDITS.md`.
 - USGS 3DEP data is in the public domain. Crediting the U.S. Geological Survey is requested.

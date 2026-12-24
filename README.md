@@ -15,6 +15,10 @@ Status: **Milestone 5** (sound and polish: engine, turbo, tyres, crashes, traffi
 
 To open the project in the editor, add `--editor`. The game opens on the main menu. Add `-- --free` to drive the track without a race, `-- --free --at=13000` to start 13 km along the road, or `-- --track=test` for the flat test plane.
 
+There are two tracks: Cormorant Coast, 20 km of wide coast road, and Vršič Pass, 15 km of narrow mountain road over the pass in Slovenia, with 44 hairpins, some of them cobbled. Track in the main menu changes between them and shows where each one's map comes from; the choice is remembered. `-- --track=vrsic` or `-- --track=cormorant_coast` picks one for that start only.
+
+On Vršič legs of the road lie above each other, and dropping down the slope to a leg further on does not count: the clock runs on, but progress starts again only where you left the road, or at most 25 m further. Go back, or press X or T.
+
 The terrain, texture and sound files are stored with Git LFS, so run `git lfs install` once before cloning.
 
 ## Controls
@@ -79,6 +83,13 @@ Sound, the manual gearbox, changing buttons and keys and the on-screen keyboard:
 
 ```powershell
 .\.tools\concept-engine\editor\godot.windows.editor.x86_64.console.exe --headless --path . --fixed-fps 120 -- --sound-test
+```
+
+Every test that needs a road takes `--track=vrsic` too, except the traffic and knock tests: they need traffic, signs, houses and trees, which Vršič does not have yet. Two more tests: places on stacked hairpins are told from the legs above and below, and going down the slope between two legs is not progress; and the track is changed in the menu with a gamepad and changed back, twice:
+
+```powershell
+.\.tools\concept-engine\editor\godot.windows.editor.x86_64.console.exe --headless --path . --fixed-fps 120 -- --leg-test --track=vrsic
+.\.tools\concept-engine\editor\godot.windows.editor.x86_64.console.exe --headless --path . --fixed-fps 120 -- --track-switch-test
 ```
 
 The upscaler setting, what takes FSR 4's place where it cannot run, and MSAA being off exactly while FSR 4 runs. Without a window FSR 4 cannot start, so leave out `--headless` to check FSR 4 itself, or put `--offscreen` in its place to do that without a visible window:

@@ -20,6 +20,15 @@ Track "Cormorant Coast" (`data/tracks/cormorant_coast/`) is derived from:
 
 The road has been widened, smoothed and banked for play, and the track name is fictional.
 
+Track "Vršič Pass" (`data/tracks/vrsic/`) is derived from:
+
+- Road geometry and surfaces: © OpenStreetMap contributors, Open Database License (ODbL) 1.0. <https://www.openstreetmap.org/copyright>
+- Terrain near the road: Slovenian Environment Agency (ARSO), laser scan of Slovenia 2011-2015, 1 m terrain model. Free to use with credit; no fuller licence text was found. <https://gis.arso.gov.si>
+- Mountains further away: Copernicus DEM GLO-30, © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018, provided under COPERNICUS by the European Union and ESA; all rights reserved.
+- Road width and paint checked against the aerial photo DOF025 of the Surveying and Mapping Authority of the Republic of Slovenia, CC BY 4.0, fetched in December 2026 (the service does not state the year it was taken). The photo itself is not in the game.
+
+The road has been smoothed for play and hollows under bridges filled.
+
 Textures in `data/textures/` are from Poly Haven, <https://polyhaven.com>, all CC0 1.0 (public domain):
 
 - `sparse_grass` (Sparse Grass)
