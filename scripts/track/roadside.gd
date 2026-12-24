@@ -21,13 +21,17 @@ static func build_rails(track: TrackData) -> Node3D:
 	for side: float in [-1.0, 1.0]:
 		var need := PackedByteArray()
 		need.resize(n)
+		var room := PackedByteArray()
+		room.resize(n)
+		for i in n:
+			room[i] = 1 if _has_room(track, i, side) else 0
 		for i in n:
 			if track.is_bridge(i):
 				continue
 			var p := track.points[i]
 			var right := track.tangent(i).cross(Vector3.UP).normalized() * side
 			var edge := track.width_at(i) * 0.5 + track.shoulder + track.verge
-			if not _has_room(track, i, side):
+			if room[i] == 0:
 				continue
 			var a := p + right * (edge + 5.0)
 			var b := p + right * (edge + 14.0)
@@ -38,7 +42,7 @@ static func build_rails(track: TrackData) -> Node3D:
 		for i in n:
 			if need[i] == 1:
 				for k in range(maxi(i - track.steps(12.0), 0), mini(i + track.steps(12.0) + 1, n)):
-					if not track.is_bridge(k) and _has_room(track, k, side):
+					if not track.is_bridge(k) and room[k] == 1:
 						wide[k] = 1
 		var i := 0
 		while i < n:

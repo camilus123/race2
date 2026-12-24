@@ -15,6 +15,7 @@ var _results: Array = []
 var _mutex := Mutex.new()
 var _tasks: Array[int] = []
 var _indices := PackedInt32Array()
+var _coarse := PackedInt32Array()      # the same for the half-detail mesh; empty = this track has none
 var _focus := Vector3.ZERO
 var _size := 256.0
 var _nx := 0
@@ -38,6 +39,68 @@ func setup(r: TerrainRaster, mat: Material, radius: float) -> void:
 			_indices[k] = a; _indices[k + 1] = a + 1; _indices[k + 2] = a + n + 1
 			_indices[k + 3] = a; _indices[k + 4] = a + n + 1; _indices[k + 5] = a + n
 			k += 6
+	if r.res < FINE_GRID:
+		_coarse = _coarse_indices(cells / 2)
+
+
+# A fine grid is too many triangles to draw out to the edge of the near terrain, so pieces further off
+# show a mesh of every other point. Its edges hang down a little, which hides the cracks to its neighbours.
+const FINE_GRID := 3.0          # metres between points; coarser grids are drawn whole
+const COARSE_FROM := 420.0      # metres from the camera to the middle of the piece
+const HEM := 5.0
+
+
+## Triangles of a grid of so many cells a side, followed by the hem: top, bottom, left and right edge.
+func _coarse_indices(cells: int) -> PackedInt32Array:
+	var out := PackedInt32Array()
+	var n := cells + 1
+	for row in cells:
+		for col in cells:
+			var a := row * n + col
+			out.append_array([a, a + 1, a + n + 1, a, a + n + 1, a + n])
+	for edge in 4:
+		for j in cells:
+			var a := _edge_point(edge, j, n)
+			var b := _edge_point(edge, j + 1, n)
+			var c := n * n + edge * n + j
+			out.append_array([a, b, c + 1, a, c + 1, c, a, c + 1, b, a, c, c + 1])     # seen from both sides
+	return out
+
+
+func _edge_point(edge: int, j: int, n: int) -> int:
+	return [j, (n - 1) * n + j, j * n, j * n + n - 1][edge]
+
+
+## Every other point of a piece. Beside the road each takes the lowest height around it, so that the
+## longer triangles do not come up through the road.
+func _build_coarse(r0: int, c0: int, normals: PackedVector3Array) -> Array:
+	var cells := raster.chunk_cells
+	var n := cells / 2 + 1
+	var res := raster.res
+	var verts := PackedVector3Array()
+	var norms := PackedVector3Array()
+	verts.resize(n * n + 4 * n)
+	norms.resize(n * n + 4 * n)
+	var k := 0
+	for row in n:
+		for col in n:
+			var r := r0 + row * 2
+			var c := c0 + col * 2
+			var h := raster.h(r, c)
+			if scatter != null and scatter.blocked(raster.x + (c + 0.5) * res, raster.z + (r + 0.5) * res):
+				for dr in [-1, 0, 1]:
+					for dc in [-1, 0, 1]:
+						h = minf(h, raster.h(r + dr, c + dc))
+			verts[k] = Vector3(col * 2 * res, h, row * 2 * res)
+			norms[k] = normals[row * 2 * (cells + 1) + col * 2]
+			k += 1
+	for edge in 4:
+		for j in n:
+			var a := _edge_point(edge, j, n)
+			verts[k] = verts[a] - Vector3(0, HEM, 0)
+			norms[k] = norms[a]
+			k += 1
+	return [verts, norms]
 
 
 func loaded_count() -> int:
@@ -171,6 +234,8 @@ func _build(key: Vector2i) -> Dictionary:
 			normals[k] = Vector3(raster.h(r, c - 1) - raster.h(r, c + 1), 2.0 * res, raster.h(r - 1, c) - raster.h(r + 1, c)).normalized()
 			k += 1
 	var out := {"key": key, "verts": verts, "normals": normals, "heights": heights}
+	if not _coarse.is_empty():
+		out["coarse"] = _build_coarse(r0, c0, normals)
 	if scatter != null:
 		out["scatter"] = scatter.build_chunk(key, Vector3(raster.x + key.x * _size, 0.0, raster.z + key.y * _size), _size)
 	return out
@@ -197,6 +262,20 @@ func _finish(data: Dictionary) -> void:
 	var mi := MeshInstance3D.new()
 	mi.mesh = mesh
 	body.add_child(mi)
+	if data.has("coarse"):
+		mi.visibility_range_end = COARSE_FROM
+		var plain := []
+		plain.resize(Mesh.ARRAY_MAX)
+		plain[Mesh.ARRAY_VERTEX] = data["coarse"][0]
+		plain[Mesh.ARRAY_NORMAL] = data["coarse"][1]
+		plain[Mesh.ARRAY_INDEX] = _coarse
+		var far_mesh := ArrayMesh.new()
+		far_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, plain)
+		far_mesh.surface_set_material(0, material)
+		var far_mi := MeshInstance3D.new()
+		far_mi.mesh = far_mesh
+		far_mi.visibility_range_begin = COARSE_FROM
+		body.add_child(far_mi)
 	var shape := HeightMapShape3D.new()
 	shape.map_width = cells + 1
 	shape.map_depth = cells + 1

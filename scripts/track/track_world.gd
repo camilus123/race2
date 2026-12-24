@@ -193,7 +193,8 @@ func _road_mask_bytes() -> PackedByteArray:
 	var data := PackedByteArray()
 	data.resize(r.rows * r.cols)
 	var reach := int(ceil(30.0 / r.res))
-	for p in track.points:
+	for i in range(0, track.count(), track.steps(4.0) if track.stacked else 1):     # its points are closer together than this map needs
+		var p := track.points[i]
 		var c0 := int(round((p.x - r.x) / r.res))
 		var r0 := int(round((p.z - r.z) / r.res))
 		for row in range(maxi(r0 - reach, 0), mini(r0 + reach + 1, r.rows)):

@@ -213,6 +213,10 @@ func _run() -> void:
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--shots="):
 			_shots = arg.get_slice("=", 1)
+	if Roadside.house_spots.is_empty() or main.track_world.scatter.trunks.is_empty():
+		print("KNOCK TEST NOT RUN: it needs signs, a house and trees, and this track has none")
+		get_tree().quit(2)
+		return
 	c.scripted = true
 	c.throttle = 0.0
 	c.steer = 0.0

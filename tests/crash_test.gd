@@ -5,11 +5,33 @@ extends Node
 
 var main: Node
 var _failures := 0
+var _spot := 2600.0             # metres along the road where it is straight enough to crash
+var _spot2 := 6400.0
 var _shots := ""
 
 
 func _ready() -> void:
 	_run.call_deferred()
+
+
+## Where the road strays least from a straight line over so many metres, well away from `not_at`.
+func _straightest(t: TrackData, length: float, not_at: float) -> float:
+	var best := 0.0
+	var least := INF
+	var d := t.start_dist
+	while d + length < t.finish_dist:
+		if not_at < 0.0 or absf(d - not_at) > length * 2.0:
+			var a := t.points[t.index_at(d)]
+			var along := t.tangent(t.index_at(d + 10.0))
+			var across := along.cross(Vector3.UP).normalized()
+			var off := 0.0
+			for m in range(0, int(length), 10):
+				off = maxf(off, absf((t.points[t.index_at(d + m)] - a).dot(across)))
+			if off < least:
+				least = off
+				best = d
+		d += 5.0
+	return best
 
 
 func _run() -> void:
@@ -18,12 +40,16 @@ func _run() -> void:
 	var t: TrackData = main.track_world.track
 	var def := CarDefinition.load_car("saloon_t4")
 	c.scripted = true
+	if t.stacked:
+		_spot = _straightest(t, 300.0, -1.0)
+		_spot2 = _straightest(t, 200.0, _spot)
+		print("  straight enough at %.0f m and %.0f m" % [_spot, _spot2])
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--shots="):
 			_shots = arg.get_slice("=", 1)
 	# [name, start distance, other car's speed towards the player, sideways offset of the other car]
-	for case: Array in [["parked, square on", 2600.0, 0.0, 0.0], ["parked, corner", 6400.0, 0.0, 1.1],
-			["oncoming, square on", 2600.0, 18.0, 0.0], ["oncoming, glancing", 6400.0, 18.0, 1.3]]:
+	for case: Array in [["parked, square on", _spot, 0.0, 0.0], ["parked, corner", _spot2, 0.0, 1.1],
+			["oncoming, square on", _spot, 18.0, 0.0], ["oncoming, glancing", _spot2, 18.0, 1.3]]:
 		var d0: float = case[1]
 		var xf := t.frame_at(d0, 0.0)
 		main.track_world.streamer.prime(xf.origin)
@@ -47,12 +73,18 @@ func _run() -> void:
 			await get_tree().physics_frame
 			ticks += 1
 			idx = t.nearest_index(car.global_position, idx)
-			var aim := t.points[mini(idx + 12, t.count() - 1)]
+			var aim := t.points[mini(idx + t.steps(24.0), t.count() - 1)]
 			var local := car.global_transform.affine_inverse() * aim
 			c.steer = clampf(atan2(local.x, -local.z) * 2.0, -1.0, 1.0) if hit_tick < 0 else 0.0
 			c.throttle = 1.0 if hit_tick < 0 else 0.0
 			if not other.live and float(case[2]) > 0.0:
-				other.global_position += other.cruise / 120.0
+				if t.stacked:       # up and down with the road
+					var there := d0 + 70.0 - ticks * float(case[2]) / 120.0
+					var oncoming := t.frame_at(there, 0.0)
+					other.global_transform = Transform3D(oncoming.basis.rotated(oncoming.basis.y.normalized(), PI), oncoming.origin + oncoming.basis.x * float(case[3]))
+					other.cruise = -t.tangent(t.index_at(there)) * float(case[2])
+				else:
+					other.global_position += other.cruise / 120.0
 			if hit_tick < 0:
 				peak_speed = maxf(peak_speed, car.linear_velocity.length())
 				if other.crashed:
@@ -71,7 +103,7 @@ func _run() -> void:
 							get_tree().quit(0)
 							return
 				var road_y := t.points[t.nearest_index(car.global_position, idx)].y
-				max_lift = maxf(max_lift, maxf(car.global_position.y - road_y, other.global_position.y - road_y))
+				max_lift = maxf(max_lift, maxf(car.global_position.y - road_y, other.global_position.y - t.points[t.nearest_index(other.global_position)].y))
 				min_up = minf(min_up, minf(car.global_transform.basis.y.y, other.global_transform.basis.y.y))
 				if ticks > hit_tick + 120 * 3:
 					break
@@ -84,7 +116,7 @@ func _run() -> void:
 		other.queue_free()
 		await get_tree().physics_frame
 	# Sliding with the handbrake on must leave marks on the road.
-	var sxf := t.frame_at(2600.0, 0.0)
+	var sxf := t.frame_at(_spot, 0.0)
 	main.track_world.streamer.prime(sxf.origin)
 	car.reset_to(Transform3D(sxf.basis, sxf.origin + Vector3.UP * 0.5))
 	# Ordinary driving, weaving gently from side to side, must not.
@@ -98,6 +130,11 @@ func _run() -> void:
 		c.throttle = 0.0 if sliding else (1.0 if tick < 360 else 0.5)
 		c.handbrake = sliding
 		c.steer = 0.6 if sliding else (0.0 if tick < 360 else 0.22 * sin(tick * 0.03))
+		if t.stacked and not sliding:       # along the road, which is not quite straight here, and no faster than suits it
+			var ahead := t.points[t.index_at(t.nearest_index(car.global_position) * t.spacing + 16.0)]
+			var to := car.global_transform.affine_inverse() * ahead
+			c.steer += clampf(atan2(to.x, -to.z), -0.4, 0.4)
+			c.throttle = clampf((14.0 - car.forward_speed) * 0.4, 0.0, 1.0)
 		if tick == 360:
 			weave_from = main.tyre_fx.marks
 		if tick == 839:
@@ -119,8 +156,8 @@ func _run() -> void:
 	for case: Array in [[22.0, 0.55, 4.0, 45.0, "thrown onto its side, rolling"], [42.0, 0.55, 6.0, 130.0, "thrown onto its side, rolling"],
 			[22.0, 1.0, 4.0, 45.0, "sliding on its roof"], [42.0, 1.0, 6.0, 130.0, "sliding on its roof"]]:
 		var v: float = case[0]
-		var rxf := t.frame_at(2600.0, 0.0)
-		var along := t.tangent(t.index_at(2600.0))
+		var rxf := t.frame_at(_spot, 0.0)
+		var along := t.tangent(t.index_at(_spot))
 		main.track_world.streamer.prime(rxf.origin)
 		await get_tree().physics_frame
 		# Sideways to the road and already over, a metre and a bit up.
