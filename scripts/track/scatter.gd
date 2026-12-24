@@ -27,6 +27,8 @@ var shadows := true
 var raster: TerrainRaster
 var sea_level := 0.0
 var kinds: Array = KINDS        # what grows and lies on this track
+var cover: GroundCover          # the track's own map of its ground, or null
+var forest: Forest              # and its trees
 var road_clear := ROAD_CLEAR
 var meshes: Dictionary = {}
 var mask := PackedByteArray()   # 1 = road corridor or building, per near-terrain cell
@@ -150,6 +152,16 @@ func build_chunk(key: Vector2i, origin: Vector3, size: float) -> Dictionary:
 						continue
 					s = lerpf(0.65, 1.55, vary)
 					col = Color(0.8 + roll * 0.3, 0.85 + vary * 0.25, 0.8)
+				"rock" when cover != null:
+					# Fallen stones lie on scree and at the foot of banks, never on a slope they would roll down.
+					var c := cover.at(x, z)
+					var foot := beside[clampi(int((z - raster.z) / raster.res), 0, raster.rows - 1) * raster.cols + clampi(int((x - raster.x) / raster.res), 0, raster.cols - 1)] != 0
+					if ny < 0.83 or cover.road_gap(x, z) < 1.6 or roll > maxf(c.b * 0.75, 0.10 if foot else 0.04):
+						continue
+					s = lerpf(0.12, 0.55, vary) if roll > 0.05 else lerpf(0.5, 1.9, vary * vary)
+					squash = lerpf(0.65, 1.0, vary)
+					y -= s * (0.10 + 0.75 * sqrt(1.0 - ny * ny) / ny)      # its lower side must reach the ground too
+					col = Color(1.30, 1.33, 1.36) * (0.85 + 0.3 * vary)
 				"rock":
 					var steep := ny < 0.84 and ny > 0.5
 					var near_road := beside[clampi(int((z - raster.z) / raster.res), 0, raster.rows - 1) * raster.cols + clampi(int((x - raster.x) / raster.res), 0, raster.cols - 1)] != 0
@@ -219,6 +231,8 @@ func build_chunk(key: Vector2i, origin: Vector3, size: float) -> Dictionary:
 		if not unseen:
 			for key_s: String in bufs:
 				out[key_s] = bufs[key_s]
+	if forest != null:
+		solid.append_array(forest.solids(key, origin))
 	if not solid.is_empty():
 		out[SOLID] = solid
 	return out

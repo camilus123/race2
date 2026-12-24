@@ -1,0 +1,499 @@
+class_name Forest
+extends Node3D
+## The plants of a track with a cover map: every tree where the laser scan and the aerial photo saw it, dwarf
+## pine, grass and flowers where the map has them. Trees far off are pictures of the same models and reach
+## over the whole near terrain, so the forest is closed on the slopes across the valley too.
+
+const PIECE := 256.0            # metres, of the tree file and of the batches of far trees
+const CELL := 64.0              # of the batches of everything near
+const FULL := 46.0              # metres to which trees are drawn in full
+const LIGHT := 150.0            # and then in a lighter version, before the pictures take over
+const TREES_TO: Array[float] = [1300.0, 2200.0, 3400.0, 3400.0]     # by the plants setting
+const SCRUB_FULL := 60.0
+const SCRUB_TO := 380.0
+const GRASS_TO := 62.0
+const GRASS_SHARE: Array[float] = [0.3, 0.6, 1.0, 1.25]
+const SOLID_WITHIN := 60.0      # metres from the road within which trunks stop a car
+const TRUNK_CLEAR := 1.5        # metres from the road's edge no trunk stands within
+const LAYERS := {"trees": LIGHT + 12.0, "scrub": SCRUB_TO, "grass": GRASS_TO}
+const COLUMNS := 8              # of the sheet with the pictures of the trees
+
+var cover: GroundCover
+var plants := 2                 # the plants setting, 0 to 3
+var tree_count := 0
+var _track: TrackData
+var _raster: TerrainRaster
+var _origin := Vector2.ZERO
+var _bytes := PackedByteArray()
+var _nx := 0
+var _nz := 0
+var _kinds: Array = []
+var _beside := {}               # Vector2i of 16 m -> true near the road
+var _trees := {}                # Vector2i piece -> PackedFloat32Array, 16 numbers a tree, in world coordinates
+var _lock := Mutex.new()
+var _job := -1
+var _cards: Array[MultiMeshInstance3D] = []
+var _card_mat: ShaderMaterial
+var _models := {}               # name -> Mesh
+var _cells := {}                # layer -> {Vector2i: Array of nodes}
+var _busy := {}                 # [layer, cell] -> true
+var _done: Array = []
+var _tasks: Array[int] = []
+var _looked := Vector3(INF, 0, 0)
+
+
+static func open(track: TrackData, ground: GroundCover) -> Forest:
+	if ground == null or not ground.info.has("trees"):
+		return null
+	var f := Forest.new()
+	f.name = "Forest"
+	f.cover = ground
+	f._track = track
+	f._raster = track.near
+	f._origin = Vector2(track.near.x, track.near.z)
+	f._kinds = ground.info["trees"]["kinds"]
+	f._bytes = FileAccess.get_file_as_bytes(Data.resolve(track.folder.path_join(String(ground.info["trees"]["file"]))))
+	if f._bytes.size() < 16 or f._bytes.slice(0, 4).get_string_from_ascii() != "TREE" or f._bytes.decode_u32(4) != 1:
+		push_error("Forest: the tree file of %s cannot be read" % track.id)
+		return null
+	f._nx = f._bytes.decode_u32(8)
+	f._nz = f._bytes.decode_u32(12)
+	for i in range(0, track.count(), track.steps(8.0)):
+		var c := Vector2i((Vector2(track.points[i].x, track.points[i].z) / 16.0).floor())
+		var n := int(SOLID_WITHIN / 16.0)
+		for x in range(-n, n + 1):
+			for y in range(-n, n + 1):
+				f._beside[c + Vector2i(x, y)] = true
+	for layer: String in LAYERS:
+		f._cells[layer] = {}
+	return f
+
+
+## Works out all trees on worker threads. Call once the ground has its final shape.
+func begin() -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	_job = WorkerThreadPool.add_group_task(func(i: int) -> void: trees_of(Vector2i(i % _nx, i / _nx)), _nx * _nz, 6)
+
+
+## The trees of a piece of terrain: transform (4 by 3 numbers), tint, and in the last number which picture.
+func trees_of(piece: Vector2i) -> PackedFloat32Array:
+	_lock.lock()
+	var known: Variant = _trees.get(piece)
+	_lock.unlock()
+	if known != null:
+		return known
+	var out := PackedFloat32Array()
+	if piece.x >= 0 and piece.y >= 0 and piece.x < _nx and piece.y < _nz:
+		var at := 16 + (piece.y * _nx + piece.x) * 4
+		var a := _bytes.decode_u32(at)
+		var b := _bytes.decode_u32(at + 4)
+		var base := 16 + (_nx * _nz + 1) * 4
+		out.resize((b - a) * 16)
+		var k := 0
+		var x0 := _origin.x + piece.x * PIECE
+		var z0 := _origin.y + piece.y * PIECE
+		for i in range(a, b):
+			var p := base + i * 6
+			var x := x0 + _bytes.decode_u16(p) / 256.0
+			var z := z0 + _bytes.decode_u16(p + 2) / 256.0
+			if cover.road_gap(x, z) < TRUNK_CLEAR:
+				continue
+			var tall := _bytes[p + 4] * 0.2
+			var kind := _bytes[p + 5] & 7
+			var own := _bytes[p + 5] >> 3
+			var mix := (i * 7919 + own * 31) % 1000 / 1000.0       # another number of its own
+			var wide := tall * lerpf(0.82, 1.22, mix) * (1.25 if tall < 9.0 else 1.0)
+			var yaw := own * 0.2 + mix * 5.0
+			var c := cos(yaw) * wide
+			var s := sin(yaw) * wide
+			out[k] = c; out[k + 1] = 0.0; out[k + 2] = s; out[k + 3] = x
+			out[k + 4] = 0.0; out[k + 5] = tall; out[k + 6] = 0.0; out[k + 7] = _raster.height_at(x, z) - 0.004 * tall
+			out[k + 8] = -s; out[k + 9] = 0.0; out[k + 10] = c; out[k + 11] = z
+			var light := 0.82 + 0.36 * own / 31.0
+			out[k + 12] = light * (0.94 + 0.16 * mix); out[k + 13] = light; out[k + 14] = light * (1.06 - 0.16 * mix)
+			out[k + 15] = (kind * 4 + (own & 1) * 2 + (own >> 1 & 1)) / 16.0
+			k += 16
+		out.resize(k)
+	_lock.lock()
+	_trees[piece] = out
+	tree_count += out.size() / 16
+	_lock.unlock()
+	return out
+
+
+## Trunks beside the road a car cannot pass, as Scatter wants them: x, y, z in the piece, radius, height.
+func solids(piece: Vector2i, origin: Vector3) -> PackedFloat32Array:
+	var t := trees_of(piece)
+	var out := PackedFloat32Array()
+	for i in range(0, t.size(), 16):
+		if _beside.has(Vector2i((Vector2(t[i + 3], t[i + 11]) / 16.0).floor())):
+			out.append_array([t[i + 3] - origin.x, t[i + 7] + 1.1, t[i + 11] - origin.z, clampf(0.0125 * t[i + 5], 0.12, 0.45), 3.0])
+	return out
+
+
+# ---------------------------------------------------------------- what is drawn
+func setup(swap_radius: float) -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	var tall := {"spruce": [20.0, 0.05], "larch": [18.0, 0.06], "beech": [18.0, 0.06]}
+	for k in _kinds.size():
+		var kind: String = _kinds[k]
+		for v in 2:
+			for fine: bool in [true, false]:
+				var mat := _material(tall[kind][1], 1.0, 0.0 if fine else FULL, FULL if fine else LIGHT, 8.0, 8.0 if fine else 12.0)
+				var mesh: ArrayMesh
+				match kind:
+					"spruce": mesh = PlantModels.spruce(v, fine, mat)
+					"larch": mesh = PlantModels.larch(v, fine, mat)
+					_: mesh = PlantModels.beech(v, fine, mat)
+				_models["%d%s" % [k * 2 + v, "" if fine else "-"]] = mesh
+			_models["%d#" % (k * 2 + v)] = PlantModels.shade(kind, v, _shade_material(tall[kind][1]))
+	_models["pine#"] = PlantModels.dome(_shade_material(0.25))
+	_models["pine"] = PlantModels.dwarf_pine(true, _material(0.25, 0.6, 0.0, SCRUB_FULL, 0.0, 8.0))
+	_models["pine-"] = PlantModels.dwarf_pine(false, _material(0.25, 0.6, SCRUB_FULL, SCRUB_TO - 60.0, 8.0, 55.0))
+	for g: Array in [["grass", PlantModels.Pic.GRASS], ["flowers", PlantModels.Pic.FLOWERS], ["tall", PlantModels.Pic.TALL]]:
+		_models[g[0]] = PlantModels.tuft(g[1], _material(1.4, 0.3, 0.0, GRASS_TO - 16.0, 0.0, 15.0))
+
+	_card_mat = ShaderMaterial.new()
+	_card_mat.shader = load("res://shaders/tree_cards.gdshader")
+	Tex.bind(_card_mat, {"picture": "alpine_trees", "relief": "alpine_trees_nor"})
+	_card_mat.set_shader_parameter("shown_from", LIGHT)
+	_card_mat.set_shader_parameter("band_from", 12.0)
+	_card_mat.set_shader_parameter("swap_radius", swap_radius)
+	_card_mat.set_shader_parameter("cells", Vector2(COLUMNS, 2))
+	var quad := ArrayMesh.new()
+	var a := []
+	a.resize(Mesh.ARRAY_MAX)
+	a[Mesh.ARRAY_VERTEX] = PackedVector3Array([Vector3(-0.5, 0, 0), Vector3(0.5, 0, 0), Vector3(0.5, 1, 0), Vector3(-0.5, 1, 0)])
+	a[Mesh.ARRAY_NORMAL] = PackedVector3Array([Vector3.UP, Vector3.UP, Vector3.UP, Vector3.UP])
+	a[Mesh.ARRAY_TEX_UV] = PackedVector2Array([Vector2(0, 1), Vector2(1, 1), Vector2(1, 0), Vector2(0, 0)])
+	a[Mesh.ARRAY_INDEX] = PackedInt32Array([0, 1, 2, 0, 2, 3])
+	quad.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
+	quad.surface_set_material(0, _card_mat)
+	WorkerThreadPool.wait_for_group_task_completion(_job)
+	_job = -1
+	for piece: Vector2i in _trees:
+		var t: PackedFloat32Array = _trees[piece]
+		if t.is_empty():
+			continue
+		var node := _batch(quad, t, Vector2(_origin.x + (piece.x + 0.5) * PIECE, _origin.y + (piece.y + 0.5) * PIECE), PIECE, 45.0, false)
+		_cards.append(node)
+	set_plants(plants)
+
+
+## For the far terrain's shape, once it is there.
+func set_far(heights: Texture2D, grid: Vector4) -> void:
+	if _card_mat != null:
+		_card_mat.set_shader_parameter("far_height", heights)
+		_card_mat.set_shader_parameter("far_grid", grid)
+		_card_mat.set_shader_parameter("has_far", true)
+
+
+func tree_range() -> float:
+	return TREES_TO[plants]
+
+
+func set_plants(level: int) -> void:
+	var changed := level != plants
+	plants = clampi(level, 0, 3)
+	if _card_mat == null:
+		return
+	var to := tree_range()
+	_card_mat.set_shader_parameter("shown_to", to * 0.86)
+	_card_mat.set_shader_parameter("band_to", to * 0.14)
+	for c in _cards:
+		c.visibility_range_end = to + PIECE * 0.75
+	if changed:
+		_clear("grass")
+		_looked.x = INF
+
+
+func _batch(mesh: Mesh, buf: PackedFloat32Array, centre: Vector2, size: float, tall: float, shadow: bool) -> MultiMeshInstance3D:
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	mm.mesh = mesh
+	mm.instance_count = buf.size() / 16
+	var lo := INF
+	var hi := -INF
+	var b := buf.duplicate()
+	for i in range(0, b.size(), 16):
+		b[i + 3] -= centre.x
+		b[i + 11] -= centre.y
+		lo = minf(lo, b[i + 7])
+		hi = maxf(hi, b[i + 7])
+	mm.buffer = b
+	mm.custom_aabb = AABB(Vector3(-size * 0.5 - 4.0, lo - 25.0, -size * 0.5 - 4.0), Vector3(size + 8.0, hi - lo + 25.0 + tall, size + 8.0))
+	var mi := MultiMeshInstance3D.new()
+	mi.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	mi.multimesh = mm
+	mi.position = Vector3(centre.x, 0.0, centre.y)
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY if shadow else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mi)
+	return mi
+
+
+# ---------------------------------------------------------------- near cells
+func prime(pos: Vector3) -> void:
+	if _card_mat == null:
+		return
+	_wait()
+	_collect(1000)
+	for want: Array in _wanted(pos):
+		_place(want[0], want[1], _grow(want[0], want[1]))
+
+
+func follow(pos: Vector3) -> void:
+	if _card_mat == null:
+		return
+	_collect(2)
+	if Vector2(pos.x - _looked.x, pos.z - _looked.z).length() < 6.0 and _busy.is_empty():
+		return
+	_looked = pos
+	for want: Array in _wanted(pos):
+		if _busy.size() >= 4:
+			_looked.x = INF
+			break
+		var layer: String = want[0]
+		var cell: Vector2i = want[1]
+		_busy[want] = true
+		_tasks.append(WorkerThreadPool.add_task(func() -> void:
+			var grown := _grow(layer, cell)
+			_lock.lock()
+			_done.append([layer, cell, grown])
+			_lock.unlock()))
+	for layer: String in _cells:
+		for cell: Vector2i in (_cells[layer] as Dictionary).keys():
+			if _centre(cell).distance_to(Vector2(pos.x, pos.z)) > float(LAYERS[layer]) + CELL * 1.6:
+				for n: Node in _cells[layer][cell]:
+					n.queue_free()
+				_cells[layer].erase(cell)
+
+
+func _centre(cell: Vector2i) -> Vector2:
+	return _origin + (Vector2(cell) + Vector2(0.5, 0.5)) * CELL
+
+
+func _wanted(pos: Vector3) -> Array:
+	var out := []
+	var p := Vector2(pos.x, pos.z)
+	var c := Vector2i(((p - _origin) / CELL).floor())
+	for layer: String in LAYERS:
+		var reach := float(LAYERS[layer]) + CELL * 1.1
+		var n := int(ceil(reach / CELL))
+		for x in range(-n, n + 1):
+			for z in range(-n, n + 1):
+				var cell := c + Vector2i(x, z)
+				if cell.x < 0 or cell.y < 0 or cell.x >= _nx * 4 or cell.y >= _nz * 4 or (_cells[layer] as Dictionary).has(cell) or _busy.has([layer, cell]):
+					continue
+				if _centre(cell).distance_to(p) < reach:
+					out.append([layer, cell])
+	out.sort_custom(func(a: Array, b: Array) -> bool: return _centre(a[1]).distance_squared_to(p) / float(LAYERS[a[0]]) < _centre(b[1]).distance_squared_to(p) / float(LAYERS[b[0]]))
+	return out
+
+
+func _collect(most: int) -> void:
+	_lock.lock()
+	var ready: Array = _done.slice(0, most)
+	_done = _done.slice(ready.size())
+	_lock.unlock()
+	if ready.is_empty():
+		return
+	var t0 := Perf.begin()
+	for r: Array in ready:
+		_busy.erase([r[0], r[1]])
+		_place(r[0], r[1], r[2])
+	Perf.end("plants", t0)
+	if _busy.is_empty():
+		_wait()
+
+
+func _wait() -> void:
+	for id in _tasks:
+		WorkerThreadPool.wait_for_task_completion(id)
+	_tasks.clear()
+
+
+func _exit_tree() -> void:
+	if _job >= 0:
+		WorkerThreadPool.wait_for_group_task_completion(_job)
+		_job = -1
+	_wait()
+
+
+func _clear(layer: String) -> void:
+	for cell: Vector2i in _cells[layer]:
+		for n: Node in _cells[layer][cell]:
+			n.queue_free()
+	(_cells[layer] as Dictionary).clear()
+
+
+func _place(layer: String, cell: Vector2i, grown: Dictionary) -> void:
+	if (_cells[layer] as Dictionary).has(cell):
+		return
+	var nodes: Array = []
+	for name: String in grown:
+		var levels: Array = [name, name + "-", name + "#"].filter(func(m: String) -> bool: return _models.has(m))
+		for model: String in levels:
+			var n := _batch(_models[model], grown[name], _centre(cell), CELL, 42.0 if layer == "trees" else 2.5, model.ends_with("#"))
+			var fine := not model.ends_with("-") and not model.ends_with("#")
+			if layer == "trees":
+				n.visibility_range_end = (FULL + 8.0 if fine else LIGHT + 12.0) + CELL * 0.75
+			elif layer == "scrub":
+				n.visibility_range_end = (SCRUB_FULL + 8.0 if fine else (LIGHT if model.ends_with("#") else SCRUB_TO)) + CELL * 0.75
+			else:
+				n.visibility_range_end = GRASS_TO + CELL * 0.75
+			nodes.append(n)
+	_cells[layer][cell] = nodes
+
+
+## What stands in a cell: name of the model -> instances. Runs on a worker thread.
+func _grow(layer: String, cell: Vector2i) -> Dictionary:
+	var out := {}
+	if layer == "trees":
+		var t := trees_of(Vector2i(cell.x / 4, cell.y / 4))
+		var lo := _origin + Vector2(cell) * CELL
+		for i in range(0, t.size(), 16):
+			if t[i + 3] >= lo.x and t[i + 3] < lo.x + CELL and t[i + 11] >= lo.y and t[i + 11] < lo.y + CELL:
+				var name := str(int(t[i + 15] * 16.0 + 0.5) / 2)
+				var buf: PackedFloat32Array = out.get(name, PackedFloat32Array())
+				buf.append_array(t.slice(i, i + 16))
+				out[name] = buf
+		return out
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(cell) + (5 if layer == "scrub" else 9)
+	var x0 := _origin.x + cell.x * CELL
+	var z0 := _origin.y + cell.y * CELL
+	if layer == "scrub":
+		const STEP := 1.75
+		var n := int(CELL / STEP)
+		var buf := PackedFloat32Array()
+		for i in n * n:
+			var x := x0 + (i % n + rng.randf()) * STEP
+			var z := z0 + (i / n + rng.randf()) * STEP
+			var roll := rng.randf()
+			var own := rng.randf()
+			if cover.at(x, z).g < 0.18 + 0.55 * roll or cover.road_gap(x, z) < 2.2:
+				continue
+			var s := lerpf(1.1, 1.9, own)
+			_add(buf, x, z, own * 40.0, s, s * lerpf(0.75, 1.25, roll), 0.12, Color(0.60 + 0.22 * own, 0.56 + 0.16 * roll, 0.60))
+		if not buf.is_empty():
+			out["pine"] = buf
+		return out
+	var many := int(15000.0 * GRASS_SHARE[plants])
+	var bufs := {"grass": PackedFloat32Array(), "flowers": PackedFloat32Array(), "tall": PackedFloat32Array()}
+	for i in many:
+		var x := x0 + rng.randf() * CELL
+		var z := z0 + rng.randf() * CELL
+		var roll := rng.randf()
+		var own := rng.randf()
+		var gap := cover.road_gap(x, z)
+		if gap < 0.55 + own * 0.5 or cover.built.has(Vector2i(floori(x), floori(z))):
+			continue
+		var c := cover.at(x, z)
+		var edge := gap < 5.0
+		var meadow := (1.0 - c.b * (0.35 if edge else 1.0)) * (1.0 - c.r * (0.45 if edge else 0.88)) * (1.0 - c.g * 0.7)
+		if meadow < 0.25 + roll * 0.6:
+			continue
+		if _steep(x, z) > 0.30:
+			continue
+		var patch := sin(x * 0.11 + sin(z * 0.07) * 2.0) * sin(z * 0.13 + sin(x * 0.05) * 2.0)
+		var what := "grass"
+		if patch > 0.35 and roll < 0.30:
+			what = "tall"
+		elif patch < 0.1 and roll < 0.16 and c.r < 0.4:
+			what = "flowers"
+		var s := lerpf(0.24, 0.55, own * own) * (1.35 if what == "tall" else 1.0)
+		_add(bufs[what], x, z, own * 40.0, s * 1.3, s, 0.03, Color(0.62 + 0.22 * own, 0.66 + 0.18 * roll, 0.55))
+	for name: String in bufs:
+		if not (bufs[name] as PackedFloat32Array).is_empty():
+			out[name] = bufs[name]
+	return out
+
+
+func _steep(x: float, z: float) -> float:
+	var e := _raster.res
+	return 1.0 - Vector3(_raster.height_at(x - e, z) - _raster.height_at(x + e, z), 2.0 * e,
+			_raster.height_at(x, z - e) - _raster.height_at(x, z + e)).normalized().y
+
+
+func _add(buf: PackedFloat32Array, x: float, z: float, yaw: float, wide: float, tall: float, sink: float, col: Color) -> void:
+	var c := cos(yaw) * wide
+	var s := sin(yaw) * wide
+	buf.append_array([c, 0.0, s, x, 0.0, tall, 0.0, _raster.height_at(x, z) - sink * tall, -s, 0.0, c, z, col.r, col.g, col.b, 1.0])
+
+
+# ---------------------------------------------------------------- the plants' material
+static var _shader: Shader
+static var _shade: Shader
+
+const CODE := """shader_type spatial;
+render_mode cull_disabled, specular_disabled;
+#include "res://shaders/plants.gdshaderinc"
+uniform sampler2D picture : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
+uniform sampler2D bark : source_color, filter_linear_mipmap, repeat_enable;
+varying vec3 normal_v;
+%s
+void vertex() {
+	float d = distance(MODEL_MATRIX[3].xz, view_origin.xz);
+	shown = shown_at(d);
+	if (shown.x <= 0.0 || shown.y <= 0.0) {
+		VERTEX = vec3(0.0);
+	} else {
+		float tall = length(MODEL_MATRIX[1].xyz);      // the models are one unit tall
+%s
+	}
+	normal_v = (MODELVIEW_MATRIX * vec4(NORMAL, 0.0)).xyz;
+}
+
+void fragment() {
+	if (hidden(shown, FRAGCOORD.xy)) {
+		discard;
+	}
+	vec3 c = COLOR.rgb;
+	if (UV.x > 1.5) {
+		c *= 0.45 + 2.2 * texture(bark, vec2(UV.x * 1.0, UV.y * 9.0)).g;
+	} else {
+		vec4 a = texture(picture, UV);
+		if (a.a * (1.0 + 0.25 * textureQueryLod(picture, UV).x) < 0.45) {
+			discard;
+		}
+		c *= a.rgb;
+		BACKLIGHT = c * 0.55;
+	}
+	ALBEDO = c;
+	NORMAL = normalize(normal_v);
+	ROUGHNESS = 0.92;
+}
+"""
+
+
+## For the shapes that only throw shadows.
+func _shade_material(bend: float) -> ShaderMaterial:
+	if _shade == null:
+		_shade = Shader.new()
+		_shade.code = "shader_type spatial;\n%s\nvoid vertex() {\n\tfloat tall = length(MODEL_MATRIX[1].xyz);\n%s\n}\n" % [Scatter.SWAY_UNIFORMS, _sway_code()]
+	var m := ShaderMaterial.new()
+	m.shader = _shade
+	m.set_shader_parameter("sway_bend", bend)
+	return m
+
+
+## The wind that moves the other plants, for models whose height comes with the instance.
+static func _sway_code() -> String:
+	return Scatter.SWAY_CODE.replace("VERTEX.y / sway_height", "VERTEX.y").replace("float tall =", "float slow =").replace("tall)", "slow)") \
+			.replace("sway_height", "tall").replace("float leaf = VERTEX.x * 2.3 + VERTEX.z * 1.9 + VERTEX.y * 1.1", "float leaf = (VERTEX.x * 2.3 + VERTEX.z * 1.9 + VERTEX.y * 1.1) * tall")
+
+
+func _material(bend: float, flutter: float, from: float, to: float, band_from: float, band_to: float) -> ShaderMaterial:
+	if _shader == null:
+		_shader = Shader.new()
+		_shader.code = CODE % [Scatter.SWAY_UNIFORMS, _sway_code()]
+	var m := ShaderMaterial.new()
+	m.shader = _shader
+	Tex.bind(m, {"picture": "alpine_plants", "bark": "pine_bark_diff"})
+	for p: Array in [["sway_bend", bend], ["sway_flutter", flutter], ["shown_from", from], ["shown_to", to],
+			["band_from", band_from], ["band_to", maxf(band_to, 0.01)]]:
+		m.set_shader_parameter(p[0], p[1])
+	return m

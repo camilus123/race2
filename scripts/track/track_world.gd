@@ -10,6 +10,8 @@ var sea: MeshInstance3D
 var focus: Node3D
 var sky: SkyEnv
 var scatter: Scatter
+var cover: GroundCover       # what grows and lies on the ground, on tracks that ship a map of it
+var forest: Forest
 var synchronous := false
 
 var _far_data: Dictionary = {}
@@ -23,6 +25,7 @@ func _exit_tree() -> void:
 		WorkerThreadPool.wait_for_task_completion(_far_task)
 		_far_task = -1
 var _far_material: ShaderMaterial
+var _near_material: ShaderMaterial
 
 
 static var _lap_at := 0
@@ -48,21 +51,42 @@ func setup(track_id: String, sync := false) -> bool:
 	sky.ground_level = float(track.info.get("ground_level", 0.0))
 	add_child(sky)
 	lap("sky")
-	Tex.preload_all()
+	cover = GroundCover.open(track)
+	Tex.preload_all(GroundCover.NOT_NEEDED if cover != null else GroundCover.TEXTURES)
 	scatter = Scatter.new()
 	scatter.begin(track)
+	var gap_job := -1
+	if cover != null:
+		gap_job = WorkerThreadPool.add_task(cover.measure_road)
 	var mask_bytes: Array = [PackedByteArray()]
 	var mask_job := -1
-	if DisplayServer.get_name() != "headless":
+	if DisplayServer.get_name() != "headless" and cover == null:
 		mask_job = WorkerThreadPool.add_task(func() -> void: mask_bytes[0] = _road_mask_bytes())
 	if not _load_fitted():
 		RoadBuilder.fit_terrain(track)
 		_save_fitted()
 	lap("fit terrain to road")
-	add_child(RoadBuilder.build(track))
+	if gap_job >= 0:
+		WorkerThreadPool.wait_for_task_completion(gap_job)
+		forest = Forest.open(track, cover)
+		scatter.cover = cover
+		scatter.forest = forest
+		if forest != null:
+			add_child(forest)
+			forest.begin()
+	if track.scenery("walls", false):
+		Walls.plan(track)
+		if cover != null:
+			Walls.mark(track, cover)
+	add_child(RoadBuilder.build(track, cover))
 	lap("road mesh")
+	if track.scenery("walls", false):
+		var walls := Walls.build(track)
+		Mirror.tag(walls)
+		add_child(walls)
+	lap("walls")
 
-	var shader: Shader = load("res://shaders/terrain.gdshader")
+	var shader: Shader = load("res://shaders/terrain_alpine.gdshader" if cover != null else "res://shaders/terrain.gdshader")
 	var near_mat := ShaderMaterial.new()
 	near_mat.shader = shader
 	near_mat.set_shader_parameter("swap_radius", SWAP_RADIUS)
@@ -71,12 +95,16 @@ func setup(track_id: String, sync := false) -> bool:
 	_far_material.shader = shader
 	_far_material.set_shader_parameter("swap_radius", SWAP_RADIUS)
 	_far_material.set_shader_parameter("is_far", true)
+	_near_material = near_mat
 	for m: ShaderMaterial in [near_mat, _far_material]:
+		if cover != null:
+			cover.bind(m)
+			continue
 		m.set_shader_parameter("sea_level", float(track.info.get("sea_level", 0.0)))
 		Tex.bind(m, {"grass_d": "sparse_grass_diff", "grass_n": "sparse_grass_nor", "macro_d": "aerial_grass_rock_diff",
 			"rock_d": "rock_face_03_diff", "rock_n": "rock_face_03_nor", "sand_d": "coast_sand_01_diff", "sand_n": "coast_sand_01_nor"})
 
-	if DisplayServer.get_name() != "headless":
+	if mask_job >= 0:
 		WorkerThreadPool.wait_for_task_completion(mask_job)
 		near_mat.set_shader_parameter("road_tex", ImageTexture.create_from_image(Image.create_from_data(track.near.cols, track.near.rows, false, Image.FORMAT_R8, mask_bytes[0])))
 		near_mat.set_shader_parameter("road_rect", Vector4(track.near.x, track.near.z, track.near.cols * track.near.res, track.near.rows * track.near.res))
@@ -84,7 +112,7 @@ func setup(track_id: String, sync := false) -> bool:
 	lap("terrain textures and road mask")
 	scatter.setup(track)
 	lap("scatter setup")
-	if DisplayServer.get_name() != "headless":
+	if DisplayServer.get_name() != "headless" and cover == null:
 		var groves := scatter.grove_texture()
 		for m: ShaderMaterial in [near_mat, _far_material]:
 			m.set_shader_parameter("grove_tex", groves)
@@ -113,6 +141,10 @@ func setup(track_id: String, sync := false) -> bool:
 	streamer.setup(track.near, near_mat, SWAP_RADIUS + 60.0)
 	streamer.prime(spawn_transform().origin)
 	lap("first terrain")
+	if forest != null:
+		forest.setup(SWAP_RADIUS)
+		forest.prime(spawn_transform().origin)
+	lap("forest")
 
 	if not sync:   # the far backdrop has no collision, so tests skip it
 		_far_task = WorkerThreadPool.add_task(_build_far)
@@ -253,6 +285,10 @@ func apply_graphics(s: Dictionary) -> void:
 	Save.apply_msaa()
 	scatter.density = [0.35, 0.65, 1.0, 1.4][clampi(int(s["gfx_plants"]), 0, 3)]
 	scatter.shadows = sh >= 3
+	if forest != null:
+		forest.set_plants(clampi(int(s["gfx_plants"]), 0, 3))
+		for m: ShaderMaterial in [_near_material, _far_material, RoadBuilder.road_material]:
+			m.set_shader_parameter("tree_range", forest.tree_range())
 
 var _shadow_soft := RenderingServer.SHADOW_QUALITY_SOFT_LOW
 var _shadow_soft_now := -1
@@ -288,6 +324,8 @@ func _process(_dt: float) -> void:
 		return
 	var p := focus.global_position
 	streamer.set_focus(p)
+	if forest != null:
+		forest.follow(p)
 	var cam := get_viewport().get_camera_3d()
 	RenderingServer.global_shader_parameter_set("view_origin", cam.global_position if cam != null else p)
 	if sea != null:
@@ -353,7 +391,8 @@ func _build_far() -> void:
 	var indices := PackedInt32Array()
 	verts.resize(r.rows * r.cols)
 	normals.resize(r.rows * r.cols)
-	indices.resize((r.rows - 1) * (r.cols - 1) * 6)
+	if cover == null:
+		indices.resize((r.rows - 1) * (r.cols - 1) * 6)
 	var k := 0
 	for row in r.rows:
 		for col in r.cols:
@@ -361,15 +400,23 @@ func _build_far() -> void:
 			normals[k] = Vector3(r.h(row, col - 1) - r.h(row, col + 1), 2.0 * r.res, r.h(row - 1, col) - r.h(row + 1, col)).normalized()
 			k += 1
 	k = 0
-	for row in r.rows - 1:
+	for row in (r.rows - 1 if cover == null else 0):
 		for col in r.cols - 1:
 			var a := row * r.cols + col
 			indices[k] = a; indices[k + 1] = a + 1; indices[k + 2] = a + r.cols + 1
 			indices[k + 3] = a; indices[k + 4] = a + r.cols + 1; indices[k + 5] = a + r.cols
 			k += 6
 	var shore := _shore_distance(r, float(track.info.get("sea_level", 0.0))) if has_sea() else PackedFloat32Array()
+	var ground := PackedByteArray()
+	var pieces: Array = []
+	if cover != null:
+		ground = GroundCover.far_ground(verts, normals)
+		pieces = _far_pieces(r, verts, normals)
 	_far_mutex.lock()
 	_far_data = {"verts": verts, "normals": normals, "indices": indices, "shore": shore}
+	if cover != null:
+		_far_data["ground"] = ground
+		_far_data["pieces"] = pieces
 	_far_mutex.unlock()
 
 
@@ -439,6 +486,17 @@ func _finish_far(d: Dictionary) -> void:
 		sea_mat.set_shader_parameter("shore_tex", ImageTexture.create_from_image(img))
 		sea_mat.set_shader_parameter("shore_rect", Vector4(r.x, r.z, r.cols * r.res, r.rows * r.res))
 		sea_mat.set_shader_parameter("has_shore", true)
+	if d.has("pieces"):
+		var grid := Vector4(r.x, r.z, r.res, 0.0)
+		var ground := ImageTexture.create_from_image(Image.create_from_data(r.cols, r.rows, false, Image.FORMAT_RGF, d["ground"]))
+		_near_material.set_shader_parameter("far_height", ground)
+		_near_material.set_shader_parameter("far_grid", grid)
+		_near_material.set_shader_parameter("has_far", true)
+		if forest != null:
+			forest.set_far(ground, grid)
+		for piece: Array in d["pieces"]:
+			_add_far(piece)
+		return
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = d["verts"]
@@ -446,9 +504,51 @@ func _finish_far(d: Dictionary) -> void:
 	arrays[Mesh.ARRAY_INDEX] = d["indices"]
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	_add_far_mesh(mesh)
+
+
+func _add_far(arrays: Array) -> void:
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	_add_far_mesh(mesh)
+
+
+func _add_far_mesh(mesh: ArrayMesh) -> void:
 	mesh.surface_set_material(0, _far_material)
 	var mi := MeshInstance3D.new()
 	mi.mesh = mesh
 	mi.position = Vector3(track.far.x, 0.0, track.far.z)
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mi)
+
+
+## The far terrain in squares, so that only what is in view is drawn.
+static func _far_pieces(r: TerrainRaster, verts: PackedVector3Array, normals: PackedVector3Array) -> Array:
+	const CELLS := 88
+	var out := []
+	for r0 in range(0, r.rows - 1, CELLS):
+		for c0 in range(0, r.cols - 1, CELLS):
+			var rows := mini(CELLS, r.rows - 1 - r0) + 1
+			var cols := mini(CELLS, r.cols - 1 - c0) + 1
+			var v := PackedVector3Array()
+			var n := PackedVector3Array()
+			var ix := PackedInt32Array()
+			for row in rows:
+				var a := (r0 + row) * r.cols + c0
+				v.append_array(verts.slice(a, a + cols))
+				n.append_array(normals.slice(a, a + cols))
+			ix.resize((rows - 1) * (cols - 1) * 6)
+			var k := 0
+			for row in rows - 1:
+				for col in cols - 1:
+					var a := row * cols + col
+					ix[k] = a; ix[k + 1] = a + 1; ix[k + 2] = a + cols + 1
+					ix[k + 3] = a; ix[k + 4] = a + cols + 1; ix[k + 5] = a + cols
+					k += 6
+			var arrays := []
+			arrays.resize(Mesh.ARRAY_MAX)
+			arrays[Mesh.ARRAY_VERTEX] = v
+			arrays[Mesh.ARRAY_NORMAL] = n
+			arrays[Mesh.ARRAY_INDEX] = ix
+			out.append(arrays)
+	return out

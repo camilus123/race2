@@ -79,8 +79,10 @@ func _build_coarse(r0: int, c0: int, normals: PackedVector3Array) -> Array:
 	var res := raster.res
 	var verts := PackedVector3Array()
 	var norms := PackedVector3Array()
+	var hang := PackedVector2Array()      # y: how far a point hangs below the ground, for the shader
 	verts.resize(n * n + 4 * n)
 	norms.resize(n * n + 4 * n)
+	hang.resize(n * n + 4 * n)
 	var k := 0
 	for row in n:
 		for col in n:
@@ -99,8 +101,9 @@ func _build_coarse(r0: int, c0: int, normals: PackedVector3Array) -> Array:
 			var a := _edge_point(edge, j, n)
 			verts[k] = verts[a] - Vector3(0, HEM, 0)
 			norms[k] = norms[a]
+			hang[k] = Vector2(0, HEM)
 			k += 1
-	return [verts, norms]
+	return [verts, norms, hang]
 
 
 func loaded_count() -> int:
@@ -263,17 +266,23 @@ func _finish(data: Dictionary) -> void:
 	mi.mesh = mesh
 	body.add_child(mi)
 	if data.has("coarse"):
+		# The engine measures to the middle of each mesh's own box. Both get the same one, so that one
+		# starts to show in the very frame the other stops: there is never a hole and never both.
+		var box := mesh.get_aabb().grow(HEM)
+		mi.custom_aabb = box
 		mi.visibility_range_end = COARSE_FROM
 		var plain := []
 		plain.resize(Mesh.ARRAY_MAX)
 		plain[Mesh.ARRAY_VERTEX] = data["coarse"][0]
 		plain[Mesh.ARRAY_NORMAL] = data["coarse"][1]
+		plain[Mesh.ARRAY_TEX_UV] = data["coarse"][2]
 		plain[Mesh.ARRAY_INDEX] = _coarse
 		var far_mesh := ArrayMesh.new()
 		far_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, plain)
 		far_mesh.surface_set_material(0, material)
 		var far_mi := MeshInstance3D.new()
 		far_mi.mesh = far_mesh
+		far_mi.custom_aabb = box
 		far_mi.visibility_range_begin = COARSE_FROM
 		body.add_child(far_mi)
 	var shape := HeightMapShape3D.new()

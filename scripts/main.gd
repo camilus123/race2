@@ -82,8 +82,8 @@ func _ready() -> void:
 	var track_id := ""
 	if args.has("autotest") or args.has("weather-test") or args.has("sound-test") or args.has("sound-record") or args.has("upscaler-test"):
 		track_id = "test"
-	_testing = _testing or args.has("upscaler-test") or args.has("sound-record") or args.has("sound-test") or args.has("weather-test") or args.has("menu-pad-test") or args.has("traffic-test") or args.has("autotest") or args.has("drive-test") or args.has("rejoin-test") or args.has("crash-test") or args.has("knock-test") or args.has("ghost-test") or args.has("screenshot")
-	var sync_world := (args.has("leg-test") or args.has("track-switch-test") or args.has("traffic-test") or args.has("drive-test") or args.has("rejoin-test") or args.has("crash-test") or args.has("knock-test") or args.has("ghost-test")) and not args.has("bench")
+	_testing = _testing or args.has("upscaler-test") or args.has("sound-record") or args.has("sound-test") or args.has("weather-test") or args.has("menu-pad-test") or args.has("traffic-test") or args.has("autotest") or args.has("drive-test") or args.has("rejoin-test") or args.has("crash-test") or args.has("knock-test") or args.has("terrain-test") or args.has("ghost-test") or args.has("screenshot")
+	var sync_world := (args.has("leg-test") or args.has("track-switch-test") or args.has("traffic-test") or args.has("drive-test") or args.has("rejoin-test") or args.has("crash-test") or args.has("knock-test") or args.has("terrain-test") or args.has("ghost-test")) and not args.has("bench")
 	var switched := _next_track != ""
 	if switched:
 		# Back in the menu on another track: what the command line asked for has been done.
@@ -250,7 +250,7 @@ func _ready() -> void:
 	menu.track_picked.connect(change_track)
 	if track_world != null:
 		menu.set_context(track_world.track.id, _board_id(), track_world.track.display_name, car.def.display_name, weather.board_name())
-	if track_world != null and track_world.track.scenery("traffic", true) and (args.has("with-traffic") or not (args.has("autotest") or args.has("drive-test") or args.has("rejoin-test") or args.has("crash-test") or args.has("knock-test") or args.has("ghost-test"))):
+	if track_world != null and track_world.track.scenery("traffic", true) and (args.has("with-traffic") or not (args.has("autotest") or args.has("drive-test") or args.has("rejoin-test") or args.has("crash-test") or args.has("knock-test") or args.has("terrain-test") or args.has("ghost-test"))):
 		traffic = Traffic.new()
 		world.add_child(traffic)
 		traffic.setup(track_world.track, car, track_world.sky)
@@ -322,7 +322,7 @@ func _ready() -> void:
 		set_process_input(true)
 		set_process_unhandled_input(true)
 
-	var free := track_world == null or args.has("sound-test") or args.has("leg-test") or args.has("traffic-test") or args.has("free") or args.has("at") or args.has("autotest") or args.has("rejoin-test") or args.has("crash-test") or args.has("knock-test")
+	var free := track_world == null or args.has("sound-test") or args.has("leg-test") or args.has("traffic-test") or args.has("free") or args.has("at") or args.has("autotest") or args.has("rejoin-test") or args.has("crash-test") or args.has("knock-test") or args.has("terrain-test")
 	if args.has("drive-test"):
 		_enter_free()
 		_add_test("res://tests/track_autotest.gd")
@@ -352,6 +352,8 @@ func _ready() -> void:
 			_add_test("res://tests/crash_test.gd")
 		elif args.has("knock-test"):
 			_add_test("res://tests/knock_test.gd")
+		elif args.has("terrain-test"):
+			_add_test("res://tests/terrain_test.gd")
 		elif args.has("traffic-test"):
 			_add_test("res://tests/traffic_test.gd")
 	else:

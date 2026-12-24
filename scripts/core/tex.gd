@@ -9,9 +9,9 @@ static var _images: Dictionary = {}     # name -> decoded Image waiting to becom
 static var _mutex := Mutex.new()
 
 
-## Starts decoding every texture file on the worker threads, so that start-up does not wait for
-## them one after another. get_tex() picks each up when it is first asked for.
-static func preload_all() -> void:
+## Starts decoding every texture file but the ones in `without` on the worker threads, so that start-up
+## does not wait for them one after another. get_tex() picks each up when it is first asked for.
+static func preload_all(without: Array = []) -> void:
 	if DisplayServer.get_name() == "headless" or not _jobs.is_empty():
 		return
 	var names := {}
@@ -22,7 +22,7 @@ static func preload_all() -> void:
 			if file.get_extension() in ["png", "jpg"]:
 				names[file.get_basename()] = true
 	for name: String in names:
-		if _cache.has(name):
+		if _cache.has(name) or without.has(name):
 			continue
 		for ext: String in [".png", ".jpg"]:
 			var path: String = Data.resolve("textures/" + name + ext)

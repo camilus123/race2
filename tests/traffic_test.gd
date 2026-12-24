@@ -16,6 +16,10 @@ func _run() -> void:
 	var c: CarInput = main.controls
 	var t: TrackData = main.track_world.track
 	var traffic: Traffic = main.traffic
+	if traffic == null:
+		print("TRAFFIC TEST NOT RUN: this track has no traffic")
+		get_tree().quit(2)
+		return
 	var def := CarDefinition.load_car("saloon_t4")
 	c.scripted = true
 	c.handbrake = true
