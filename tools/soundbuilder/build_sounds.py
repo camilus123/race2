@@ -752,8 +752,157 @@ def build_ui():
     save("record", seq([note(12), note(16), note(19), note(24), note(19), note(24), note(28), note(31)], 0.085, 1.6, 0.5, 0.4), peak_db=-7.0)
 
 
+# ---------------------------------------------------------------- the mountains
+def build_mountain():
+    # Wind over open ground high up: no waves in it and no howl, long breaths of dark air with a thin edge.
+    n = SR * 14
+
+    def height(seed):
+        r = np.random.default_rng(seed)
+        out = np.zeros(n)
+        for centre, level in [(80.0, -4.0), (170.0, 0.0), (330.0, -2.0), (620.0, -7.0), (1200.0, -14.0), (3200.0, -25.0)]:
+            part = shaped(n, r, lambda f, c=centre: np.exp(-0.5 * (np.log2(np.maximum(f, 1.0) / c) / 0.5) ** 2))
+            out += part * db(level) * (0.25 + 0.75 * lfo(n, r, 1, 5, 0.6))
+        return out
+    save("wind_height", stereo(height(201), height(202), 0.3))
+
+    # The sough of spruces: a soft hiss, higher than the wind itself, that swells from one side to the other.
+    def sough(seed):
+        r = np.random.default_rng(seed)
+        out = shaped(n, r, lambda f: band(f, 420.0, 2600.0, 1.2, 1.3)) * (0.2 + 0.8 * lfo(n, r, 1, 6, 0.7) ** 1.4)
+        return out + shaped(n, r, lambda f: band(f, 2200.0, 6500.0, 1.5, 1.2)) * 0.22 * (0.2 + 0.8 * lfo(n, r, 2, 9, 0.6) ** 2)
+    save("wind_trees", stereo(sough(203), sough(204), 0.2))
+
+    # A mountain stream: water falling over stones. Thousands of bubbles, each a short falling-off note, over
+    # a rush of white water.
+    r = np.random.default_rng(210)
+    n = SR * 9
+    bubbles = np.zeros(n)
+    for i in range(5200):
+        f0 = np.exp(r.uniform(np.log(380.0), np.log(3400.0)))
+        life = r.uniform(3.0, 9.0) / f0 * 2.5
+        m = int(min(life * 6.0, 0.09) * SR)
+        t = np.arange(m) / SR
+        g = np.sin(TAU * f0 * t * (1.0 + r.uniform(0.0, 3.0) * t)) * np.exp(-t / life) * np.minimum(t / 0.0008, 1.0)
+        add_wrapped(bubbles, g, r.integers(n), r.uniform(0.1, 1.0) ** 2 * (700.0 / f0) ** 0.35)
+    rush = shaped(n, r, lambda f: band(f, 260.0, 5200.0, 1.2, 0.9)) * (0.75 + 0.25 * lfo(n, r, 3, 25, 0.3))
+    save("stream", bubbles / rms(bubbles) + 0.75 * rush)
+
+    # Woodland birds, five phrases: a finch's falling rattle with a flourish, a tit's two notes over and over,
+    # a thin high trill, a thrush's slow fluting and a warbler's run down the scale.
+    def notes(r, seq, total):
+        out = np.zeros(int(SR * total))
+        for at, length, f0, f1, wob, rich, loud in seq:
+            m = int(length * SR)
+            t = np.arange(m) / m
+            pitch = f0 * (f1 / f0) ** t * (1.0 + wob * np.sin(TAU * r.uniform(18.0, 30.0) * t * length))
+            ph = TAU * np.cumsum(pitch) / SR
+            x = (np.sin(ph) + rich * np.sin(2.0 * ph)) * np.sin(np.pi * t) ** 0.6
+            s = int(at * SR)
+            out[s:s + m] += (x * loud)[:max(len(out) - s, 0)]
+        return out
+
+    def woods(out, name, level):
+        # Heard through a wood: a few late, dull copies.
+        wet = np.zeros(len(out) + SR // 2)
+        wet[:len(out)] = out
+        soft = lowpass(out, 3200.0)
+        for late, loud in [(0.071, 0.16), (0.127, 0.12), (0.211, 0.08), (0.33, 0.05)]:
+            s = int(late * SR)
+            wet[s:s + len(out)] += soft * loud
+        save(name, fade_out(wet, 0.1), peak_db=level)
+
+    r = np.random.default_rng(220)
+    seq = []
+    at = 0.03
+    for k in range(6):
+        seq.append((at, 0.07, 4300.0 - 60 * k, 3500.0 - 60 * k, 0.0, 0.2, 0.55 + 0.05 * k)); at += 0.115
+    for k in range(7):
+        seq.append((at, 0.055, 3500.0 - 90 * k, 2600.0 - 70 * k, 0.0, 0.25, 0.9)); at += 0.085
+    seq += [(at, 0.12, 2300.0, 3900.0, 0.02, 0.2, 1.0), (at + 0.13, 0.1, 3600.0, 2500.0, 0.0, 0.2, 0.8)]
+    woods(notes(r, seq, 2.0), "wood_1", -9.0)
+    seq = []
+    for k in range(5):
+        seq += [(0.03 + 0.42 * k, 0.12, 4650.0, 4600.0, 0.0, 0.1, 1.0), (0.2 + 0.42 * k, 0.15, 3650.0, 3600.0, 0.0, 0.12, 0.85)]
+    woods(notes(r, seq, 2.3), "wood_2", -10.0)
+    seq = [(0.03 + 0.048 * k, 0.034, 6300.0 - 14 * k, 5700.0 - 14 * k, 0.0, 0.0, 0.35 + 0.65 * np.sin(np.pi * k / 30)) for k in range(30)]
+    woods(notes(r, seq, 1.7), "wood_3", -13.0)
+    seq = []
+    at = 0.03
+    for k in range(6):
+        f0 = r.choice([1900.0, 2130.0, 2390.0, 2680.0, 2850.0, 3200.0])
+        length = r.uniform(0.16, 0.34)
+        seq.append((at, length, f0, f0 * r.choice([0.84, 1.0, 1.19]), 0.012, 0.12, r.uniform(0.7, 1.0)))
+        at += length + r.uniform(0.05, 0.32)
+    woods(notes(r, seq, 3.4), "wood_4", -9.0)
+    seq = []
+    at = 0.03
+    for k in range(14):
+        f0 = 4900.0 * 0.945 ** k
+        seq.append((at, 0.085, f0 * 1.04, f0 * 0.93, 0.0, 0.1, np.sin(np.pi * (k + 2) / 17))); at += 0.125
+    woods(notes(r, seq, 2.2), "wood_5", -10.0)
+    # A woodpecker on a dead trunk.
+    r = np.random.default_rng(230)
+    out = np.zeros(int(SR * 1.0))
+    at = 0.02
+    for k in range(17):
+        m = int(0.05 * SR)
+        t = np.arange(m) / SR
+        g = (np.sin(TAU * 860.0 * t) + 0.6 * np.sin(TAU * 1430.0 * t) + 0.5 * r.normal(size=m) * np.exp(-t / 0.002)) * np.exp(-t / 0.011)
+        s = int(at * SR)
+        out[s:s + m] += g * (0.5 + 0.5 * np.sin(np.pi * (k + 3) / 21))
+        at += 0.052 - 0.0009 * k
+    woods(out, "drum", -11.0)
+    # Alpine choughs: a sharp rolled whistle that drops.
+    for k in range(2):
+        r = np.random.default_rng(240 + k)
+        out = np.zeros(int(SR * 1.8))
+        at = 0.03
+        for i in range(2 + k):
+            m = int(r.uniform(0.2, 0.3) * SR)
+            t = np.arange(m) / SR
+            u = t / t[-1]
+            ph = TAU * np.cumsum(3500.0 - 1100.0 * u ** 1.5 + 160.0 * np.sin(TAU * 62.0 * t)) / SR
+            x = (np.sin(ph) + 0.35 * np.sin(2 * ph)) * (0.6 + 0.4 * np.sin(TAU * 62.0 * t)) * np.minimum(u / 0.05, 1.0) * (1.0 - u) ** 0.7
+            s = int(at * SR)
+            out[s:s + m] += x * r.uniform(0.7, 1.0)
+            at += m / SR + r.uniform(0.12, 0.35)
+        woods(out, "chough_%d" % (k + 1), -10.0)
+    # Cowbells of riveted sheet steel: a few partials out of tune with each other, dull and short.
+    for k, f0 in enumerate([415.0, 520.0, 610.0, 745.0]):
+        r = np.random.default_rng(250 + k)
+        m = int(SR * 1.1)
+        t = np.arange(m) / SR
+        x = np.zeros(m)
+        for ratio, loud, life in [(1.0, 1.0, 0.30), (1.51, 0.7, 0.2), (2.27, 0.55, 0.13), (2.94, 0.45, 0.1), (4.1, 0.3, 0.06), (5.6, 0.2, 0.04)]:
+            x += loud * np.sin(TAU * f0 * ratio * r.uniform(0.985, 1.015) * t + r.uniform(0.0, TAU)) * np.exp(-t / life)
+        x += bandpass(r.normal(size=m), 1500.0, 5000.0) * np.exp(-t / 0.006) * 1.2
+        x *= np.minimum(t / 0.0012, 1.0)
+        # The clapper swings back for a fainter second stroke.
+        s = int(r.uniform(0.17, 0.26) * SR)
+        x[s:] += 0.35 * x[:-s]
+        save("cowbell_%d" % (k + 1), fade_out(x, 0.15), peak_db=-9.0)
+
+    # Tyres on cobbles, at 10 m/s: every row of stones is a knock on the tyre and the body of the car, no two
+    # alike, with the patter of the tread between them.
+    r = np.random.default_rng(260)
+    n = SR * 4
+    out = np.zeros(n)
+    rows = 4 * 88                    # rows a second at that speed: stones of eleven centimetres
+    for axle, loud in [(0.0, 1.0), (0.253, 0.8)]:
+        for i in range(rows):
+            m = int(0.045 * SR)
+            t = np.arange(m) / SR
+            body = r.uniform(62.0, 105.0)
+            g = np.sin(TAU * body * t) * np.exp(-t / 0.012) + 0.5 * np.sin(TAU * r.uniform(190.0, 330.0) * t) * np.exp(-t / 0.007)
+            g += 0.05 * lowpass(r.normal(size=m), 2500.0) * np.exp(-t / 0.005)
+            add_wrapped(out, g * np.minimum(t / 0.0015, 1.0), int((i + r.normal() * 0.17 + axle * 88) / rows * n) % n, loud * r.uniform(0.25, 1.0))
+    out = out / rms(out) + 0.35 * shaped(n, r, lambda f: band(f, 60.0, 420.0, 1.5, 1.5))
+    save("tyre_sett", out)
+
+
 GROUPS = {"car": build_car, "rain": build_rain, "wind": build_wind, "thunder": build_thunder,
-          "splash": build_splash, "place": build_place, "ui": build_ui}
+          "splash": build_splash, "place": build_place, "mountain": build_mountain, "ui": build_ui}
 
 if __name__ == "__main__":
     wanted = sys.argv[1:] or list(GROUPS)

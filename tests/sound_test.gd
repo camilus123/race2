@@ -8,12 +8,13 @@ const LOOPS := ["engine_on_900", "engine_off_900", "engine_on_1300", "engine_off
 	"engine_on_2500", "engine_off_2500", "engine_on_3400", "engine_off_3400", "engine_on_4500", "engine_off_4500",
 	"engine_on_5800", "engine_off_5800", "engine_on_7000", "engine_off_7000", "engine_limiter", "turbo", "tyre_roll", "tyre_wet", "tyre_squeal",
 	"tyre_skid", "tyre_loose", "air_rush", "scrape", "traffic_car", "rain_bed", "rain_drum", "rain_drops_light", "rain_drops_heavy",
-	"wind_low", "wind_howl", "splash_rush", "surf", "crickets"]
+	"wind_low", "wind_howl", "splash_rush", "surf", "crickets", "wind_height", "wind_trees", "stream", "tyre_sett"]
 const SHOTS := ["blowoff", "shift", "backfire_1", "backfire_2", "backfire_3", "thump", "crash_1", "crash_2", "crash_3", "glass", "horn",
 	"thunder_near_1", "thunder_near_2", "thunder_near_3", "thunder_mid_1", "thunder_mid_2", "thunder_mid_3", "thunder_far_1",
 	"thunder_far_2", "thunder_far_3", "splash_hit_1", "splash_hit_2", "splash_hit_3", "gull_1", "gull_2", "gull_3", "bird_1", "bird_2",
 	"bird_3", "bird_4", "ui_move", "ui_tick", "ui_accept", "ui_back", "count_beep", "count_go", "split_ahead", "split_behind",
-	"split_plain", "finish", "record"]
+	"split_plain", "finish", "record", "wood_1", "wood_2", "wood_3", "wood_4", "wood_5", "drum", "chough_1", "chough_2",
+	"cowbell_1", "cowbell_2", "cowbell_3", "cowbell_4"]
 
 var main: Node
 var _failures := 0
@@ -163,6 +164,7 @@ func _run() -> void:
 
 	# --- the place, the traffic, the mixer
 	_check("the sea is loud by the shore and all but gone high above it", Ambience.surf_db(5.0, 3.0, 0.0) > -15.0 and Ambience.surf_db(250.0, 3.0, 0.0) < -44.0 and Ambience.surf_db(5.0, 3.0, 60.0) < Ambience.surf_db(5.0, 3.0, 0.0))
+	_check("mountain wind grows with height, with bare ground and with the weather", MountainSounds.wind_db(1.0, 1.0, 3.0, 0.0) > MountainSounds.wind_db(0.1, 0.0, 3.0, 0.0) + 12.0 and MountainSounds.wind_db(1.0, 1.0, 3.0, 0.0) > MountainSounds.wind_db(1.0, 0.0, 3.0, 0.0) + 6.0 and MountainSounds.wind_db(1.0, 1.0, 19.0, 0.0) > MountainSounds.wind_db(1.0, 1.0, 3.0, 0.0) + 6.0)
 	var coming := TrafficAudio.doppler(Vector3(0, 0, 25), Vector3(0, 0, -25), Vector3(0, 0, 100))
 	var going := TrafficAudio.doppler(Vector3(0, 0, 25), Vector3(0, 0, -25), Vector3(0, 0, -100))
 	_check("a car coming the other way sounds higher, then lower once past", coming > 1.1 and going < 0.9, "%.2f then %.2f of its pitch" % [coming, going])

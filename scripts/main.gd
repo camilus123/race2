@@ -61,6 +61,7 @@ var breakables: Breakables
 var car_audio: CarAudio
 var traffic_audio: TrafficAudio
 var ambience: Ambience
+var mountain_sounds: MountainSounds
 var _testing := false
 var _orbit := 0.6
 var _result_rank := 0
@@ -82,7 +83,7 @@ func _ready() -> void:
 	var track_id := ""
 	if args.has("autotest") or args.has("weather-test") or args.has("sound-test") or args.has("sound-record") or args.has("upscaler-test"):
 		track_id = "test"
-	_testing = _testing or args.has("upscaler-test") or args.has("sound-record") or args.has("sound-test") or args.has("weather-test") or args.has("menu-pad-test") or args.has("traffic-test") or args.has("autotest") or args.has("drive-test") or args.has("rejoin-test") or args.has("crash-test") or args.has("knock-test") or args.has("terrain-test") or args.has("ghost-test") or args.has("screenshot")
+	_testing = _testing or args.has("place-record") or args.has("upscaler-test") or args.has("sound-record") or args.has("sound-test") or args.has("weather-test") or args.has("menu-pad-test") or args.has("traffic-test") or args.has("autotest") or args.has("drive-test") or args.has("rejoin-test") or args.has("crash-test") or args.has("knock-test") or args.has("terrain-test") or args.has("ghost-test") or args.has("screenshot")
 	var sync_world := (args.has("leg-test") or args.has("track-switch-test") or args.has("traffic-test") or args.has("drive-test") or args.has("rejoin-test") or args.has("crash-test") or args.has("knock-test") or args.has("terrain-test") or args.has("ghost-test")) and not args.has("bench")
 	var switched := _next_track != ""
 	if switched:
@@ -98,7 +99,7 @@ func _ready() -> void:
 		track_id = args.get("track", Save.settings["track"])
 		if not args.has("track") and not FileAccess.file_exists(Data.resolve("tracks/%s/track.json" % track_id)):
 			track_id = DEFAULT_TRACK      # a mod's track that is gone
-	if args.has("sound-record"):
+	if args.has("sound-record") or args.has("place-record"):
 		Save.settings["master_volume"] = 0.0      # recorded before this volume, so nothing is heard
 		Sounds.apply_volumes()
 
@@ -259,10 +260,15 @@ func _ready() -> void:
 		world.add_child(traffic_audio)
 		traffic_audio.setup(car)
 		traffic.honked.connect(traffic_audio.honk)
-	ambience = Ambience.new()
-	world.add_child(ambience)
-	ambience.setup(track_world.sky if track_world != null else null, weather, car,
-			float(track_world.track.info.get("sea_level", 0.0)) if track_world != null else 0.0, track_world != null and track_world.has_sea())
+	if track_world != null and track_world.track.info.has("sounds"):
+		mountain_sounds = MountainSounds.new()
+		world.add_child(mountain_sounds)
+		mountain_sounds.setup(track_world, weather, car)
+	else:
+		ambience = Ambience.new()
+		world.add_child(ambience)
+		ambience.setup(track_world.sky if track_world != null else null, weather, car,
+				float(track_world.track.info.get("sea_level", 0.0)) if track_world != null else 0.0, track_world != null and track_world.has_sea())
 	TrackWorld.lap("menu and traffic")
 	KnockableCar.player = car
 	crash_fx = CrashFx.new()
@@ -325,7 +331,7 @@ func _ready() -> void:
 		set_process_input(true)
 		set_process_unhandled_input(true)
 
-	var free := track_world == null or args.has("sound-test") or args.has("leg-test") or args.has("traffic-test") or args.has("free") or args.has("at") or args.has("autotest") or args.has("rejoin-test") or args.has("crash-test") or args.has("knock-test") or args.has("terrain-test")
+	var free := track_world == null or args.has("sound-test") or args.has("place-record") or args.has("leg-test") or args.has("traffic-test") or args.has("free") or args.has("at") or args.has("autotest") or args.has("rejoin-test") or args.has("crash-test") or args.has("knock-test") or args.has("terrain-test")
 	if args.has("drive-test"):
 		_enter_free()
 		_add_test("res://tests/track_autotest.gd")
@@ -349,6 +355,8 @@ func _ready() -> void:
 			rec.main = self
 			rec.folder = args["sound-record"]
 			add_child(rec)
+		elif args.has("place-record"):
+			_add_test("res://tests/place_record.gd")
 		elif args.has("rejoin-test"):
 			_add_test("res://tests/rejoin_test.gd")
 		elif args.has("crash-test"):

@@ -26,6 +26,8 @@ var limiting := 0.0           # 0..1, how much the rev limiter is heard cutting 
 var out_of_step := 0.0        # engine cycles the worst audible layer is away from its place
 var squeal_db := -80.0
 var roll_db := -80.0
+var sett_db := -80.0
+var cobbles := 0.0            # 0 on asphalt .. 1 with the wheels on cobbles
 var off_road := 0.0           # 0 on the asphalt .. 1 on the ground beside it
 
 var _on: Array[AudioStreamPlayer] = []
@@ -36,6 +38,7 @@ var _drift: Array[Vector2] = []  # per layer, how far it is from the first one i
 var _turbo: AudioStreamPlayer
 var _roll: AudioStreamPlayer
 var _hiss: AudioStreamPlayer
+var _sett: AudioStreamPlayer
 var _squeal: AudioStreamPlayer
 var _skid: AudioStreamPlayer
 var _loose: AudioStreamPlayer
@@ -49,6 +52,7 @@ var _slide := 0.0
 var _lock := 0.0
 var _hint := -1
 var _tick := 0
+var _on_setts := false
 var _fade := 0.0
 var _rng := RandomNumberGenerator.new()
 
@@ -63,6 +67,7 @@ func setup(player: Car) -> void:
 	_turbo = Sounds.looper(self, "turbo", "Engine")
 	_roll = Sounds.looper(self, "tyre_roll", "Effects")
 	_hiss = Sounds.looper(self, "tyre_wet", "Effects")
+	_sett = Sounds.looper(self, "tyre_sett", "Effects")
 	_squeal = Sounds.looper(self, "tyre_squeal", "Effects")
 	_skid = Sounds.looper(self, "tyre_skid", "Effects")
 	_loose = Sounds.looper(self, "tyre_loose", "Effects")
@@ -207,10 +212,15 @@ func _process(dt: float) -> void:
 		var side := absf((car.global_position - track.points[_hint]).dot(t.cross(Vector3.UP).normalized()))
 		var edge := track.width_at(_hint) * 0.5
 		off_road = smoothstep(edge + 0.6, edge + 2.2, side)
+		_on_setts = track.surface_at(_hint) == "sett"
 	var dry := 1.0 - wet
 	var pace := clampf(speed / 55.0, 0.0, 1.0)
 	roll_db = lerpf(-46.0, -15.0, pow(pace, 0.55)) + linear_to_db(maxf(down * (1.0 - 0.6 * off_road) * (1.0 - 0.45 * wet), 0.0001)) + master
 	Sounds.drive(_roll, roll_db if speed > 1.0 else -80.0, lerpf(0.6, 1.35, pace))
+	# Cobbles drum under the tyres, a knock for every row of stones, so the pitch follows the speed.
+	cobbles = move_toward(cobbles, 1.0 if _on_setts else 0.0, dt * 7.0)
+	sett_db = lerpf(-34.0, -9.0, pow(clampf(speed / 24.0, 0.0, 1.0), 0.6)) + linear_to_db(maxf(down * cobbles * (1.0 - off_road), 0.0001)) + master
+	Sounds.drive(_sett, sett_db if speed > 1.0 else -80.0, clampf(speed / 10.0, 0.4, 2.2))
 	Sounds.drive(_hiss, lerpf(-50.0, -13.0, pow(clampf(speed / 45.0, 0.0, 1.0), 0.7)) + linear_to_db(maxf(down * smoothstep(0.02, 0.6, wet) * (1.0 - off_road), 0.0001)) + master,
 			lerpf(0.7, 1.25, pace))
 	Sounds.drive(_loose, lerpf(-44.0, -11.0, pow(clampf(speed / 30.0, 0.0, 1.0), 0.6)) + linear_to_db(maxf(down * off_road, 0.0001)) + master, lerpf(0.75, 1.3, pace))
