@@ -25,7 +25,8 @@ Track "Vršič Pass" (`data/tracks/vrsic/`) is derived from:
 - Road geometry and surfaces: © OpenStreetMap contributors, Open Database License (ODbL) 1.0. <https://www.openstreetmap.org/copyright>
 - Terrain near the road: Slovenian Environment Agency (ARSO), laser scan of Slovenia 2011-2015, 1 m terrain model. Free to use with credit; no fuller licence text was found. <https://gis.arso.gov.si>
 - Mountains further away: Copernicus DEM GLO-30, © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018, provided under COPERNICUS by the European Union and ESA; all rights reserved.
-- Road width and paint checked against the aerial photo DOF025 of the Surveying and Mapping Authority of the Republic of Slovenia, CC BY 4.0, fetched in December 2026 (the service does not state the year it was taken). The photo itself is not in the game.
+- Trees near the road, and the heights of plants: from the classified points of the same ARSO laser scan.
+- Road width and paint, the maps of forest, dwarf pine, rock and scree (`cover_near.png`, `cover_far.png`), the ground's colour (`tint_near.jpg`, `tint_far.jpg`) and the trees further off (`trees.bin`): worked out from the aerial photo DOF025 of the Surveying and Mapping Authority of the Republic of Slovenia, CC BY 4.0, fetched in December 2026 (the service does not state the year it was taken). The photo itself is not in the game, only these maps made from it.
 
 The road has been smoothed for play and hollows under bridges filled.
 
@@ -39,6 +40,13 @@ Textures in `data/textures/` are from Poly Haven, <https://polyhaven.com>, all C
 - `gravel_floor_02` (Gravel Floor 02)
 - `concrete_wall_008` (Concrete Wall 008)
 - `pine_bark` (Pine Bark)
+- `marble_cliff_05` (Marble Cliff 05)
+- `rocks_ground_01` (Rocks Ground 01)
+- `broken_wall` (Broken Wall)
+- `leafy_grass` (Leafy Grass)
+- `forest_leaves_02` (Forest Leaves 02)
+
+`alpine_plants`, `alpine_trees` and `noise_mix` in the same folder are not from there: they are made from nothing by the tools in `tools/plantbuilder/`.
 
 Rock models in `data/props/` are from Poly Haven, <https://polyhaven.com>, CC0 1.0 (public domain):
 

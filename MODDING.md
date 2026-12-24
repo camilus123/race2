@@ -29,7 +29,7 @@ These are loaded from plain files when the game starts, so dropping a file in is
 
 | Drop a file here | What it replaces |
 |---|---|
-| `mods/textures/<name>.png` or `.jpg` | The texture of the same name in `data/textures/` (for example `asphalt_02_diff`, `sparse_grass_nor`). `_diff` is colour, `_nor` is an OpenGL-style normal map, `_rough` is roughness |
+| `mods/textures/<name>.png` or `.jpg` | The texture of the same name in `data/textures/` (for example `asphalt_02_diff`, `sparse_grass_nor`). `_diff` is colour, `_nor` is an OpenGL-style normal map, `_rough` is roughness. On Vršič also the plants' pictures `alpine_plants` and `alpine_trees` |
 | `mods/props/rock_07/`, `mods/props/rock_09/` | A folder with `<name>.gltf`, its `.bin` and textures replaces that scanned rock |
 | `mods/props/bush.glb`, `tree.glb`, `rock.glb`, `tuft.glb` | The scattered plant or rock. The first mesh in the file is used, origin at ground level, Y up, in metres |
 | `mods/cars/<id>/body.glb` | The car body. Forward is -Z, origin on the ground under the centre. Any material whose name starts with `paint` takes the colour picked in the menu. Wheels are still generated from `car.json` |

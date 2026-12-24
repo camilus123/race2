@@ -85,11 +85,17 @@ Sound, the manual gearbox, changing buttons and keys and the on-screen keyboard:
 .\.tools\concept-engine\editor\godot.windows.editor.x86_64.console.exe --headless --path . --fixed-fps 120 -- --sound-test
 ```
 
-Every test that needs a road takes `--track=vrsic` too, except the traffic and knock tests: they need traffic, signs, houses and trees, which Vršič does not have yet. Two more tests: places on stacked hairpins are told from the legs above and below, and going down the slope between two legs is not progress; and the track is changed in the menu with a gamepad and changed back, twice:
+Every test that needs a road takes `--track=vrsic` too, except the traffic and knock tests: they need traffic, signs and houses, which Vršič does not have yet. They say so and end with code 2. Two more tests: places on stacked hairpins are told from the legs above and below, and going down the slope between two legs is not progress; and the track is changed in the menu with a gamepad and changed back, twice:
 
 ```powershell
 .\.tools\concept-engine\editor\godot.windows.editor.x86_64.console.exe --headless --path . --fixed-fps 120 -- --leg-test --track=vrsic
 .\.tools\concept-engine\editor\godot.windows.editor.x86_64.console.exe --headless --path . --fixed-fps 120 -- --track-switch-test
+```
+
+This one walks the whole of either track: every piece of ground shows one of its two meshes, never none; no tree stands on the road; and on Vršič the ground or a wall meets the road's edge everywhere and no car fits across the inside of a hairpin:
+
+```powershell
+.\.tools\concept-engine\editor\godot.windows.editor.x86_64.console.exe --headless --path . --fixed-fps 120 -- --terrain-test --track=vrsic
 ```
 
 The upscaler setting, what takes FSR 4's place where it cannot run, and MSAA being off exactly while FSR 4 runs. Without a window FSR 4 cannot start, so leave out `--headless` to check FSR 4 itself, or put `--offscreen` in its place to do that without a visible window:

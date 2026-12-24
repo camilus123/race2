@@ -63,7 +63,31 @@ Rounding corners would cut a hairpin, so with `road.refine` the line is laid on 
 - `road.gap_fill_m` in place of `dip_fill_m`: spans gaps up to this long under bridges and culverts, with the road's grade taken off first, so real grades stay.
 - `road.surface_tags`: map surfaces to mark in the package, such as `sett` for cobbles.
 - `osm.only`: tags the ways must have (`"!yes"`: must not be yes). `"sea": null`: no sea.
+- `road.refine.through`: `[latitude, longitude, width]` of places read off an aerial photo, for the few stretches where the terrain misled it; the line is pulled sideways to pass through them.
 - `centerline.json` gets `width`, `room_left` and `room_right`: how far the ground on each side belongs to that point and not to another leg. Nothing built along the road reaches further.
+
+### What grows and lies on the ground
+
+A config with a `cover` block gets its ground from a laser scan's points and an aerial photo, as the last step of the build (`pointcloud.py`, `build_cover.py`; also `pip install laspy lazrs scikit-learn`):
+
+1. `pointcloud.py` fetches the classified point tiles near the road one at a time and keeps the plants' heights per metre. Tiles already in `raw_dir` are not fetched again.
+2. `build_cover.py` learns from the scanned land what trees and scrub look like in the photo, and carries that over to the land the scan does not cover. It allows for the shade of the mountains.
+
+| Key | Meaning |
+|---|---|
+| `points` | `folder`, `file`, `url`, `blocks` as above, and `reach_m` from the road |
+| `photo` | `wms` address and `layer` |
+| `near_res_m`, `tint_near_m`, `tint_far_m` | Metres a pixel of the maps |
+
+It adds to the package:
+
+| File | Contents |
+|---|---|
+| `cover_near.png`, `cover_far.png` | Red: share of the ground under trees, green: under scrub such as dwarf pine, blue: bare stone, alpha: how much of the stone is loose. What is left is meadow |
+| `tint_near.jpg`, `tint_far.jpg` | The ground's colour against the usual one, 128 = as usual |
+| `trees.bin` | Every tree: `TREE`, version 1, pieces across and down (uint32 each); one uint32 for each piece of near terrain saying where its trees start, and one for the end; then 6 bytes a tree: uint16 east and south within the piece (65536 = its width), uint8 height in fifths of a metre, uint8 kind (low 3 bits, see `cover.trees.kinds` in `track.json`) and a number of its own |
+
+A track with these maps is drawn with `shaders/alpine.gdshaderinc` and `scripts/track/forest.gd` in place of the coast's ground and plants. The pictures on the plants come from `python tools\plantbuilder\build_plants.py`, and the pictures of whole trees for the distance from `tools\plantbuilder\bake_trees.gd` (run it after a change to `scripts/track/plant_models.gd`).
 
 ### How the game treats a track
 
@@ -79,7 +103,9 @@ Everything in the config's `game` block is copied into `track.json`. All of it i
 | `race` | `rejoin_ahead_m` how far past the furthest point reached progress may go on, `off_course_m` and `off_course_height_m` how far from the road it stops |
 | `paint` | `centre` line, and `edges` lines: true, false or a list of `[from, to]` in metres |
 | `ground_level` | Metres above the sea the clouds are measured from |
-| `scenery` | `sea`, `traffic`, `houses`, `rails`: true or false. `plants`: which of bush, tree, rock, tuft, kept `road_clear_m` from the road. `furniture`: which of posts, km_boards, bend_signs, speed_signs, poles, fences, viewpoints, house_cars |
+| `corners` | Which bends the sign above the map warns of: `up_to_radius_m`, `sharp_radius_m`, `hairpin_radius_m`, `within_m`; and `map_reach_m`, how far the round map shows |
+| `places` | `[what, from, to]` in metres: spots worth building at. Nothing reads it yet |
+| `scenery` | `walls`: stone walls where the ground falls away beside the road. `hairpin_stones`: boundary stones round the inside of hairpins. `sea`, `traffic`, `houses`, `rails`: true or false. `plants`: which of bush, tree, rock, tuft, kept `road_clear_m` from the road. `furniture`: which of posts, km_boards, bend_signs, speed_signs, poles, fences, viewpoints, house_cars |
 
 ## Licences
 

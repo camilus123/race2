@@ -480,4 +480,22 @@ Checks and cost.
 - The automatic driver finishes Vršič in 16:26.8 with no resets and a wheel on the gravel for 0.9 s in all. Cormorant Coast takes 8:44.727 as before, to the thousandth at every split, and the track tool still builds its files byte for byte the same.
 - New `--leg-test` and `--track-switch-test`. The crash and rejoin tests also run on Vršič.
 - Ultra in heavy rain at night, 3440x1440, with the PC in use: 112 fps on Vršič, still without trees and traffic, and 111 on the coast with busy traffic. To the first picture 7.3 s against 6.0 s.
-- Not done: trees, buildings, road signs, traffic and mountain sounds on Vršič, so the traffic and knock tests do not run there yet. Rock and grass still have the colours of the coast.
+- Not done: trees, buildings, road signs, traffic and mountain sounds on Vršič, so the traffic and knock tests do not run there yet.
+
+Second round: the ground, the forest and the walls.
+
+- 284,374 trees stand on Vršič: spruce 63 %, larch 23 %, beech 14 %. 171,322 of them are where the laser scan saw them and as tall as they were then; the rest are worked out from the aerial photo. They are drawn to 3.4 km, so the far slopes are closed forest too. Trunks within 60 m of the road stop a car. Dwarf pine, grass, flowers and fallen stones follow the same maps.
+- The ground is pale limestone, scree and gravel, meadow and forest floor, where the photo has them, near and far alike. Steep banks are rock instead of stretched grass.
+- Stone walls hold the road up where the ground falls away beside it, 7.2 km counting both sides, in place of the dark jagged panels. The insides of the hairpins have boundary stones: a car no longer fits across any of the 44.
+- Mountain sides no longer flash open for a moment: the two versions of a piece of ground now change places in the same frame. Near and far ground bend into each other, without the dotted skyline.
+- On Vršič the loading screen stays until the mountains are up. They came 1.7 s after it, and the trees out there hung in the sky.
+- The road between 2,090 and 2,170 m and on the bridge at 2,468 m is moved by up to 1.1 m onto the road in the photo.
+- The corner sign on Vršič warns of the next bend while still in this one, only of bends under 60 m radius, on a dark ground. The round map shows 260 m instead of 420.
+- A track whose files are damaged now says so on the screen.
+
+Checks and cost of the second round.
+
+- New `--terrain-test` walks a whole track. On Vršič: 35,100 looks at pieces of ground, never none shown and never both; no gap below the road's edge; the nearest trunk 1 m from the asphalt.
+- The automatic driver takes 16:25.3 on Vršič, with no resets. The coast's splits are the same to the thousandth, and its files are untouched.
+- Ultra in heavy rain at night, 3440x1440, one after the other with the PC in use: Vršič 128 fps twice (slowest 1 %: 106 and 109), the coast with busy traffic 113 twice (84 and 78). To the first picture 9.5 s against 6.3 to 7.0 s; the longer wait is the forest, the walls and the mountains. The track's files are 28 MB, the new textures 16 MB.
+- Not done: buildings, road signs, parked cars, traffic and mountain sounds on Vršič; the second steel bridge beside the road at 2,468 m; running water.
