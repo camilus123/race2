@@ -61,7 +61,7 @@ func _physics_process(dt: float) -> void:
 				continue
 			total += 1
 			rights += 1 if c["right"] else 0
-			var tight := 2 if c["radius"] < 50.0 else (1 if c["radius"] < 85.0 else 0)
+			var tight := hud.tightness_of(c) - 1
 			found[tight] += 1
 			if tight >= 1 and sample == "" and float(c["dist"]) > 60.0 and float(c["dist"]) < 120.0:
 				sample = "sharper corner %d m after %d m" % [int(c["dist"]), int(i * track.spacing)]

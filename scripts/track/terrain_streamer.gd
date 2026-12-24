@@ -226,6 +226,7 @@ func _build(key: Vector2i) -> Dictionary:
 	verts.resize(n * n)
 	normals.resize(n * n)
 	heights.resize(n * n)
+	var smooth := scatter != null and scatter.cover != null
 	var k := 0
 	for row in n:
 		for col in n:
@@ -235,6 +236,16 @@ func _build(key: Vector2i) -> Dictionary:
 			verts[k] = Vector3(col * res, h, row * res)
 			heights[k] = h
 			normals[k] = Vector3(raster.h(r, c - 1) - raster.h(r, c + 1), 2.0 * res, raster.h(r - 1, c) - raster.h(r + 1, c)).normalized()
+			if smooth and scatter.near_road(r, c):
+				# On a bank as steep as a wall every other point leans the other way; its slope is taken over
+				# a wider piece of it, or it would show in stripes of rock and grass.
+				var dx := 0.0
+				var dz := 0.0
+				for o in range(-2, 3):
+					var w: float = [1.0, 2.0, 3.0, 2.0, 1.0][o + 2]
+					dx += w * (raster.h(r + o, c - 2) - raster.h(r + o, c + 2))
+					dz += w * (raster.h(r - 2, c + o) - raster.h(r + 2, c + o))
+				normals[k] = Vector3(dx / 9.0, 4.0 * res, dz / 9.0).normalized()
 			k += 1
 	var out := {"key": key, "verts": verts, "normals": normals, "heights": heights}
 	if not _coarse.is_empty():

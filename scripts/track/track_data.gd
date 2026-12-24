@@ -53,6 +53,13 @@ static func load_track(track_id: String) -> TrackData:
 	t.bridges = t.info.get("bridges", [])
 
 	var c := Data.load_json(t.folder.path_join(String(t.info.get("centerline", "centerline.json"))))
+	for part: String in ["x", "y", "z", "bank_deg"]:
+		if not c.has(part):
+			push_error("Track '%s': its centreline has no '%s'" % [track_id, part])
+			return null
+	if not t.info.has("terrain_near") or not t.info.has("terrain_far"):
+		push_error("Track '%s': track.json names no terrain" % track_id)
+		return null
 	t.spacing = c.get("spacing", 2.0)
 	var xs: Array = c["x"]
 	var ys: Array = c["y"]

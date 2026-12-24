@@ -17,6 +17,8 @@ var synchronous := false
 var _far_data: Dictionary = {}
 var _far_mutex := Mutex.new()
 var _far_task := -1
+var _far_group := -1         # a track with a cover map: its mountains are worked out in strips
+var _far_strips: Array = []
 
 
 func _exit_tree() -> void:
@@ -24,6 +26,9 @@ func _exit_tree() -> void:
 	if _far_task >= 0:
 		WorkerThreadPool.wait_for_task_completion(_far_task)
 		_far_task = -1
+	if _far_group >= 0:
+		WorkerThreadPool.wait_for_group_task_completion(_far_group)
+		_far_group = -1
 var _far_material: ShaderMaterial
 var _near_material: ShaderMaterial
 
@@ -147,7 +152,11 @@ func setup(track_id: String, sync := false) -> bool:
 	lap("forest")
 
 	if not sync:   # the far backdrop has no collision, so tests skip it
-		_far_task = WorkerThreadPool.add_task(_build_far)
+		if cover == null:
+			_far_task = WorkerThreadPool.add_task(_build_far)
+		else:
+			_far_strips.resize(ceili((track.far.rows - 1) / float(FAR_CELLS)))
+			_far_group = WorkerThreadPool.add_group_task(_build_far_strip, _far_strips.size(), 6)
 
 	if has_sea():
 		var plane := PlaneMesh.new()
@@ -391,8 +400,7 @@ func _build_far() -> void:
 	var indices := PackedInt32Array()
 	verts.resize(r.rows * r.cols)
 	normals.resize(r.rows * r.cols)
-	if cover == null:
-		indices.resize((r.rows - 1) * (r.cols - 1) * 6)
+	indices.resize((r.rows - 1) * (r.cols - 1) * 6)
 	var k := 0
 	for row in r.rows:
 		for col in r.cols:
@@ -400,23 +408,15 @@ func _build_far() -> void:
 			normals[k] = Vector3(r.h(row, col - 1) - r.h(row, col + 1), 2.0 * r.res, r.h(row - 1, col) - r.h(row + 1, col)).normalized()
 			k += 1
 	k = 0
-	for row in (r.rows - 1 if cover == null else 0):
+	for row in r.rows - 1:
 		for col in r.cols - 1:
 			var a := row * r.cols + col
 			indices[k] = a; indices[k + 1] = a + 1; indices[k + 2] = a + r.cols + 1
 			indices[k + 3] = a; indices[k + 4] = a + r.cols + 1; indices[k + 5] = a + r.cols
 			k += 6
 	var shore := _shore_distance(r, float(track.info.get("sea_level", 0.0))) if has_sea() else PackedFloat32Array()
-	var ground := PackedByteArray()
-	var pieces: Array = []
-	if cover != null:
-		ground = GroundCover.far_ground(verts, normals)
-		pieces = _far_pieces(r, verts, normals)
 	_far_mutex.lock()
 	_far_data = {"verts": verts, "normals": normals, "indices": indices, "shore": shore}
-	if cover != null:
-		_far_data["ground"] = ground
-		_far_data["pieces"] = pieces
 	_far_mutex.unlock()
 
 
@@ -486,28 +486,11 @@ func _finish_far(d: Dictionary) -> void:
 		sea_mat.set_shader_parameter("shore_tex", ImageTexture.create_from_image(img))
 		sea_mat.set_shader_parameter("shore_rect", Vector4(r.x, r.z, r.cols * r.res, r.rows * r.res))
 		sea_mat.set_shader_parameter("has_shore", true)
-	if d.has("pieces"):
-		var grid := Vector4(r.x, r.z, r.res, 0.0)
-		var ground := ImageTexture.create_from_image(Image.create_from_data(r.cols, r.rows, false, Image.FORMAT_RGF, d["ground"]))
-		_near_material.set_shader_parameter("far_height", ground)
-		_near_material.set_shader_parameter("far_grid", grid)
-		_near_material.set_shader_parameter("has_far", true)
-		if forest != null:
-			forest.set_far(ground, grid)
-		for piece: Array in d["pieces"]:
-			_add_far(piece)
-		return
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = d["verts"]
 	arrays[Mesh.ARRAY_NORMAL] = d["normals"]
 	arrays[Mesh.ARRAY_INDEX] = d["indices"]
-	var mesh := ArrayMesh.new()
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-	_add_far_mesh(mesh)
-
-
-func _add_far(arrays: Array) -> void:
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	_add_far_mesh(mesh)
@@ -522,33 +505,78 @@ func _add_far_mesh(mesh: ArrayMesh) -> void:
 	add_child(mi)
 
 
-## The far terrain in squares, so that only what is in view is drawn.
-static func _far_pieces(r: TerrainRaster, verts: PackedVector3Array, normals: PackedVector3Array) -> Array:
-	const CELLS := 88
-	var out := []
-	for r0 in range(0, r.rows - 1, CELLS):
-		for c0 in range(0, r.cols - 1, CELLS):
-			var rows := mini(CELLS, r.rows - 1 - r0) + 1
-			var cols := mini(CELLS, r.cols - 1 - c0) + 1
-			var v := PackedVector3Array()
-			var n := PackedVector3Array()
-			var ix := PackedInt32Array()
-			for row in rows:
-				var a := (r0 + row) * r.cols + c0
-				v.append_array(verts.slice(a, a + cols))
-				n.append_array(normals.slice(a, a + cols))
-			ix.resize((rows - 1) * (cols - 1) * 6)
-			var k := 0
-			for row in rows - 1:
-				for col in cols - 1:
-					var a := row * cols + col
-					ix[k] = a; ix[k + 1] = a + 1; ix[k + 2] = a + cols + 1
-					ix[k + 3] = a; ix[k + 4] = a + cols + 1; ix[k + 5] = a + cols
-					k += 6
-			var arrays := []
-			arrays.resize(Mesh.ARRAY_MAX)
-			arrays[Mesh.ARRAY_VERTEX] = v
-			arrays[Mesh.ARRAY_NORMAL] = n
-			arrays[Mesh.ARRAY_INDEX] = ix
-			out.append(arrays)
-	return out
+const FAR_CELLS := 88
+
+
+## One strip of the far terrain, in squares so that only what is in view is drawn, and its part of the
+## texture that near ground and trees take its shape from.
+func _build_far_strip(strip: int) -> void:
+	var r := track.far
+	var r0 := strip * FAR_CELLS
+	var rows := mini(FAR_CELLS, r.rows - 1 - r0) + 1
+	var verts := PackedVector3Array()
+	var normals := PackedVector3Array()
+	verts.resize(rows * r.cols)
+	normals.resize(rows * r.cols)
+	var k := 0
+	for row in range(r0, r0 + rows):
+		for col in r.cols:
+			verts[k] = Vector3(col * r.res, r.h(row, col), row * r.res)
+			normals[k] = Vector3(r.h(row, col - 1) - r.h(row, col + 1), 2.0 * r.res, r.h(row - 1, col) - r.h(row + 1, col)).normalized()
+			k += 1
+	var pieces := []
+	for c0 in range(0, r.cols - 1, FAR_CELLS):
+		var cols := mini(FAR_CELLS, r.cols - 1 - c0) + 1
+		var v := PackedVector3Array()
+		var n := PackedVector3Array()
+		var ix := PackedInt32Array()
+		for row in rows:
+			var a := row * r.cols + c0
+			v.append_array(verts.slice(a, a + cols))
+			n.append_array(normals.slice(a, a + cols))
+		ix.resize((rows - 1) * (cols - 1) * 6)
+		k = 0
+		for row in rows - 1:
+			for col in cols - 1:
+				var a := row * cols + col
+				ix[k] = a; ix[k + 1] = a + 1; ix[k + 2] = a + cols + 1
+				ix[k + 3] = a; ix[k + 4] = a + cols + 1; ix[k + 5] = a + cols
+				k += 6
+		var arrays := []
+		arrays.resize(Mesh.ARRAY_MAX)
+		arrays[Mesh.ARRAY_VERTEX] = v
+		arrays[Mesh.ARRAY_NORMAL] = n
+		arrays[Mesh.ARRAY_INDEX] = ix
+		pieces.append(arrays)
+	# The last row of a strip is the first of the next.
+	var own := rows if r0 + rows == r.rows else rows - 1
+	var ground := GroundCover.far_ground(verts.slice(0, own * r.cols), normals.slice(0, own * r.cols))
+	_far_mutex.lock()
+	_far_strips[strip] = [ground, pieces]
+	_far_mutex.unlock()
+
+
+## Waits for the mountains of a track with a cover map and puts them up. Called while the loading screen
+## still shows: its trees stand out to the mountains and would hang in the sky without them.
+func finish_mountains() -> void:
+	if _far_group < 0:
+		return
+	WorkerThreadPool.wait_for_group_task_completion(_far_group)
+	_far_group = -1
+	var r := track.far
+	var bytes := PackedByteArray()
+	for strip: Array in _far_strips:
+		bytes.append_array(strip[0])
+		for arrays: Array in strip[1]:
+			var mesh := ArrayMesh.new()
+			mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+			_add_far_mesh(mesh)
+	_far_strips.clear()
+	var grid := Vector4(r.x, r.z, r.res, 0.0)
+	var ground := ImageTexture.create_from_image(Image.create_from_data(r.cols, r.rows, false, Image.FORMAT_RGF, bytes))
+	_near_material.set_shader_parameter("far_height", ground)
+	_near_material.set_shader_parameter("far_grid", grid)
+	_near_material.set_shader_parameter("has_far", true)
+	if forest != null:
+		forest.set_far(ground, grid)
+	lap("mountains")

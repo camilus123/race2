@@ -79,7 +79,8 @@
     "Road geometry and surfaces (c) OpenStreetMap contributors, ODbL 1.0",
     "Terrain near the road: Slovenian Environment Agency (ARSO), laser scan of Slovenia 2011-2015",
     "Mountains further away: Copernicus DEM GLO-30 (c) DLR e.V. 2010-2014 and (c) Airbus Defence and Space GmbH 2014-2018, provided under COPERNICUS by the European Union and ESA; all rights reserved",
-    "Road width and paint checked against the aerial photo of the Surveying and Mapping Authority of the Republic of Slovenia (DOF025, fetched December 2026), CC BY 4.0"
+    "Road width, paint, and the maps of forest, rock and ground colour: from the aerial photo DOF025 of the Surveying and Mapping Authority of the Republic of Slovenia, fetched December 2026, CC BY 4.0, changed",
+    "Trees and heights of plants: from the classified points of the same laser scan (ARSO)"
   ],
   "surfaces": [
     [
@@ -212,7 +213,7 @@
     "reach": 9.0
   },
   "pier_from_m": 40,
-  "race": {
+  "places": [["bridges and gravel car park, a second steel bridge a few metres left of the road", 2440, 2520], ["Russian chapel", 1320, 1430], ["car park, meadow and scree gullies", 5650, 5760], ["summit car park and huts", 6500, 6700], ["red-roofed house", 12285, 12285]], "corners": {"up_to_radius_m": 60, "sharp_radius_m": 34, "hairpin_radius_m": 20, "within_m": 250, "map_reach_m": 260}, "race": {
     "rejoin_ahead_m": 25,
     "off_course_m": 9,
     "off_course_height_m": 3

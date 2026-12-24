@@ -65,7 +65,7 @@ func tube(rings: Array, sides: int, flat := 1.0) -> void:
 
 
 const BARK := Color(0.30, 0.25, 0.20)
-const BEECH_BARK := Color(0.42, 0.42, 0.39)
+const BEECH_BARK := Color(0.27, 0.27, 0.245)
 
 
 static func spruce(variant: int, fine: bool, mat: Material) -> ArrayMesh:

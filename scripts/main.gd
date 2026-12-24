@@ -142,6 +142,7 @@ func _ready() -> void:
 			push_error("Track '%s' not found, using the test plane" % track_id)
 			track_world.queue_free()
 			track_world = null
+			_say_no_track.call_deferred(track_id)
 	if level == null:
 		level = TestPlane.new()
 		world.add_child(level)
@@ -314,6 +315,8 @@ func _ready() -> void:
 	if args.has("timing") and splash != null:
 		get_tree().process_frame.connect(func() -> void: TrackWorld.lap("first frame"), CONNECT_ONE_SHOT)
 		RenderingServer.frame_post_draw.connect(func() -> void: TrackWorld.lap("first frame drawn"), CONNECT_ONE_SHOT)
+	if track_world != null:
+		track_world.finish_mountains()
 	_reset_clock()
 	if splash != null:
 		splash.queue_free()
@@ -686,6 +689,26 @@ func _save_screenshot() -> void:
 
 
 # ---------------------------------------------------------------- development helpers
+## The player is told, not just the log, that a track's files are broken.
+func _say_no_track(id: String) -> void:
+	var layer := CanvasLayer.new()
+	layer.layer = 90
+	var note := Label.new()
+	note.name = "NoTrack"
+	note.text = "The track \"%s\" could not be loaded: its files are missing or damaged.\nThis is the test ground. Pick another track in the menu." % id
+	note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	note.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	note.offset_top = 90
+	note.add_theme_font_size_override("font_size", 28)
+	note.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
+	note.add_theme_constant_override("outline_size", 8)
+	layer.add_child(note)
+	add_child(layer)
+	print(note.text)
+	await get_tree().create_timer(20.0).timeout
+	layer.queue_free()
+
+
 func _add_test(path: String) -> void:
 	var t: Node = load(path).new()
 	t.main = self

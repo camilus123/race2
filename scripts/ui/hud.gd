@@ -169,12 +169,27 @@ func _prepare_turns() -> void:
 		_turn[i] = v1.angle_to(v2) / seg
 
 
-## The next real corner within 450 m: {dist, right, radius}, or empty on a straight.
+## How many chevrons a corner gets: 3 for the tightest. The track may set its own limits.
+func tightness_of(which: Dictionary) -> int:
+	var own: Dictionary = track.info.get("corners", {})
+	if which["radius"] < float(own.get("hairpin_radius_m", 50.0)):
+		return 3
+	return 2 if which["radius"] < float(own.get("sharp_radius_m", 85.0)) else 1
+
+
+## The next real corner within 450 m: {dist, right, radius}, or empty on a straight. A road that is all
+## bends says in its "corners" block which ones to warn of, and is told of the next one while still in this.
 func next_corner() -> Dictionary:
 	var n := track.count()
-	var ahead := int(450.0 / track.spacing)
+	var own: Dictionary = track.info.get("corners", {})
+	var ahead := int(float(own.get("within_m", 450.0)) / track.spacing)
+	var least := 1.0 / float(own.get("up_to_radius_m", 130.0))
 	var j := _at
-	while j < mini(_at + ahead, n - 1) and absf(_turn[j]) < 1.0 / 130.0:
+	if not own.is_empty():
+		var now := signf(_turn[j])
+		while j < n - 1 and _turn[j] * now > least * 0.6:
+			j += 1
+	while j < mini(_at + ahead, n - 1) and absf(_turn[j]) < least:
 		j += 1
 	if j >= mini(_at + ahead, n - 1):
 		return {}
@@ -188,13 +203,25 @@ func next_corner() -> Dictionary:
 	return {"dist": (j - _at) * track.spacing, "right": side > 0.0, "radius": 1.0 / tight}
 
 
+static var _ground: StyleBoxFlat
+
+
+static func _sign_ground() -> StyleBoxFlat:
+	if _ground == null:
+		_ground = StyleBoxFlat.new()
+		_ground.bg_color = Color(0, 0, 0, 0.55)
+		_ground.set_corner_radius_all(10)
+	return _ground
+
+
 ## A round map that turns with the car: the road ahead and behind, the gates, other cars, the
 ## ghost, and above it a warning for the next corner.
 func _draw_map(centre: Vector2, radius: float) -> void:
 	if _turn_for != track:
 		_prepare_turns()
 	_at = track.nearest_index(car.global_position, _at)
-	var reach := 420.0                      # metres from the car to the top edge
+	var own: Dictionary = track.info.get("corners", {})
+	var reach := float(own.get("map_reach_m", 420.0))   # metres from the car to the top edge
 	var scale_px := radius * 1.5 / reach
 	var me := centre + Vector2(0, radius * 0.5)      # the car sits below the middle: more road ahead
 	var fwd := -car.global_transform.basis.z
@@ -257,11 +284,13 @@ func _draw_map(centre: Vector2, radius: float) -> void:
 	corner = next_corner()
 	if corner.is_empty():
 		return
-	var tightness := 3 if corner["radius"] < 50.0 else (2 if corner["radius"] < 85.0 else 1)
+	var tightness := tightness_of(corner)
 	var colour: Color = [Color.WHITE, AMBER, BAD][tightness - 1]
 	var dir := 1.0 if corner["right"] else -1.0
 	var top := centre + Vector2(0, -radius - 34.0)
 	var width := 14.0 * tightness
+	if not own.is_empty():      # against a bright mountain side the sign needs a ground of its own
+		draw_style_box(_sign_ground(), Rect2(top.x - 84.0, top.y - 21.0, 168.0, 42.0))
 	for c in tightness:
 		var x := top.x + dir * (c * 14.0 - width * 0.5) - dir * 34.0
 		var pts := PackedVector2Array([Vector2(x, top.y - 13), Vector2(x + dir * 11, top.y), Vector2(x, top.y + 13)])

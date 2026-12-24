@@ -117,7 +117,7 @@ void alpine_ground(vec3 p, vec3 N, float d, out vec3 colour, out vec3 normal, ou
 			vec3 crown = mix(needles, pine, bushes / max(forest + bushes, 0.001)) * (0.35 + 1.3 * c0);
 			float cover_w = smoothstep(0.15, 0.55, w + (c0 - 0.5) * 0.7);
 			plants = mix(plants, crown, cover_w);
-			normal = normalize(N - vec3(lean.x, 0.0, lean.y) * 5.0 * cover_w);
+			normal = normalize(N - vec3(lean.x, 0.0, lean.y) * 2.5 * cover_w);
 		} else if (near_w > 0.0) {
 			normal = normalize(N + vec3(fine.x - 0.5, 0.0, fine.y - 0.5) * 0.5 * near_w);
 		}

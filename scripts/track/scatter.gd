@@ -98,6 +98,10 @@ func block(wx: float, wz: float, reach: int) -> void:
 			mask[r * raster.cols + c] = 1
 
 
+func near_road(row: int, col: int) -> bool:
+	return beside[mini(row, raster.rows - 1) * raster.cols + mini(col, raster.cols - 1)] != 0
+
+
 func blocked(wx: float, wz: float) -> bool:
 	var c := int((wx - raster.x) / raster.res)
 	var r := int((wz - raster.z) / raster.res)
