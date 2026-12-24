@@ -281,8 +281,24 @@ func _run() -> void:
 		if d < 1500.0 or (it.has("mm") and not post.is_empty()) or (it.has("node") and not sign.is_empty()):
 			continue
 		var there: Vector3 = (it["xf"] as Transform3D).origin
-		if t.stacked and not await _open(there, t.tangent(t.nearest_index(there)), 14.0, 36.0):
-			continue
+		if t.stacked:
+			var on := t.tangent(t.nearest_index(there))
+			if not await _open(there, on, 14.0, 36.0):
+				continue
+			# As with the posts further down: two runs without the thing have to agree there.
+			it["down"] = true
+			main.weather.wind.restart(0.0)
+			await _charge(there, on, 14.0, 22.0, 3.0)
+			var one := _log
+			var one_off := _end_off
+			main.weather.wind.restart(0.0)
+			await _charge(there, on, 14.0, 22.0, 3.0)
+			_struck = int(14.0 / 22.0 * 120.0)
+			_compare(one, one_off)
+			it["down"] = false
+			if not _car_untroubled() or car.visual.damaged or car.linear_velocity.length() < 13.0:
+				print("  a run past %.0f m is not smooth or free even without the thing: another place is taken" % d)
+				continue
 		if it.has("mm") and post.is_empty():
 			post = it
 		if it.has("node") and sign.is_empty():
