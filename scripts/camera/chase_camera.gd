@@ -7,6 +7,8 @@ var modes: Array = []
 var mode_index := 0
 var look_back := false
 
+var land: TerrainRaster     # set on steep ground: the camera comes closer where a bank stands between it and the car
+
 var _dir := Vector3.FORWARD
 var _lift := 0.0            # how far it has been raised to stay above the ground
 
@@ -109,4 +111,12 @@ func _update(dt: float) -> void:
 			need += 0.4
 	_lift = need if (need > _lift or dt >= 1.0) else lerpf(_lift, need, 1.0 - exp(-dt * 3.0))
 	global_position = pos + Vector3.UP * _lift
+	if land != null and is_inside_tree():
+		var way := global_position - pivot
+		var reach := way.length() + 0.8
+		var bank := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(pivot, pivot + way.normalized() * reach, Breakables.GROUND))
+		if not bank.is_empty():
+			global_position = pivot + way.normalized() * maxf(pivot.distance_to(bank.position) - 0.8, 0.6)
+		# With the car itself pressed into a steep bank there may be nothing to see between them.
+		global_position.y = maxf(global_position.y, land.height_at(global_position.x, global_position.z) + 0.45)
 	look_at(pivot + d * float(m.get("look_ahead", 4.0)), Vector3.UP)

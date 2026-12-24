@@ -180,6 +180,8 @@ func _ready() -> void:
 	camera = ChaseCamera.new()
 	world.add_child(camera)
 	camera.setup(car, Data.load_json("cameras/default.json"))
+	if track_world != null and track_world.track.stacked:
+		camera.land = track_world.track.near
 	menu_camera = Camera3D.new()
 	menu_camera.fov = 50.0
 	menu_camera.far = 40000.0

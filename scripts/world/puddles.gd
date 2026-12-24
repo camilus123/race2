@@ -198,6 +198,10 @@ func _near(pos: Vector3, hint: int) -> int:
 			moved = true
 		if moved:
 			break
+	# Where the road doubles back, walking along it can end at a bend beside the wrong leg, as after the car
+	# was put back on the road somewhere else. Then the whole road is looked at, now and then.
+	if track.stacked and best > 81.0 and _tick % 12 == 0:
+		return track.nearest_index(pos)
 	return i
 
 
