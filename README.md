@@ -85,7 +85,7 @@ Sound, the manual gearbox, changing buttons and keys and the on-screen keyboard:
 .\.tools\concept-engine\editor\godot.windows.editor.x86_64.console.exe --headless --path . --fixed-fps 120 -- --sound-test
 ```
 
-Every test that needs a road takes `--track=vrsic` too, except the traffic and knock tests: they need traffic, signs and houses, which Vršič does not have yet. They say so and end with code 2. Two more tests: places on stacked hairpins are told from the legs above and below, and going down the slope between two legs is not progress; and the track is changed in the menu with a gamepad and changed back, twice:
+Every test that needs a road takes `--track=vrsic` too. Two more tests: places on stacked hairpins are told from the legs above and below, and going down the slope between two legs is not progress; and the track is changed in the menu with a gamepad and changed back, twice:
 
 ```powershell
 .\.tools\concept-engine\editor\godot.windows.editor.x86_64.console.exe --headless --path . --fixed-fps 120 -- --leg-test --track=vrsic
@@ -110,6 +110,12 @@ No test can say whether a sound is pleasant. That is for ears. To listen to the 
 .\.tools\concept-engine\editor\godot.windows.editor.x86_64.console.exe --display-driver headless --audio-driver WASAPI --path . --max-fps 120 -- --sound-record=C:/temp/engine
 ```
 
+The sounds of a track that asks for its own (`sounds` in its `track.json`) are recorded the same way, to one WAV file for each place: the forest by day and night, a stream, a meadow with cows, the pass by day, at night and in a storm, and the tyres on cobbles and on asphalt. It checks that they differ as they should, such as the night being quieter and the storm louder:
+
+```powershell
+.\.tools\concept-engine\editor\godot.windows.editor.x86_64.console.exe --display-driver headless --audio-driver WASAPI --path . --max-fps 120 -- --track=vrsic --place-record=C:/temp/vrsic
+```
+
 Crashes into a parked car and an oncoming car are checked for sane results (both cars pushed, speed lost, nothing thrown into the air):
 
 ```powershell
@@ -117,9 +123,9 @@ Crashes into a parked car and an oncoming car are checked for sane results (both
 .\.tools\concept-engine\editor\godot.windows.editor.x86_64.console.exe --headless --path . --fixed-fps 120 -- --knock-test
 ```
 
-The knock test also checks the puddle splashes: a wheel in standing water throws a splash, a wheel on the wet road beside it does not, nothing does on a dry day, and the pull of the water on the car is zero when dry and never more than the `drag` set under `splash` in `data/weather/weather.json` (where the splash's size, reach and loudness are set too).
+On Vršič the knock test picks posts, signs and a house that a car can get at, and drives into the steepest banks too. It also checks the puddle splashes, on both tracks: a wheel in standing water throws a splash, a wheel on the wet road beside it does not, nothing does on a dry day, and the pull of the water on the car is zero when dry and never more than the `drag` set under `splash` in `data/weather/weather.json` (where the splash's size, reach and loudness are set too).
 
-Traffic is checked for going round a car parked in its lane, for stopping at a fully blocked road and for throwing up water from puddles in heavy rain but not on a dry day, and the menus for working from a gamepad alone (this one opens a window):
+Traffic is checked for keeping apart from walls, rails, trees and, on a narrow road, from cars it meets, for going round a car parked in its lane, for stopping at a fully blocked road and for throwing up water from puddles in heavy rain but not on a dry day, and the menus for working from a gamepad alone (this one opens a window):
 
 ```powershell
 .\.tools\concept-engine\editor\godot.windows.editor.x86_64.console.exe --headless --path . --fixed-fps 120 -- --traffic-test --traffic-near
@@ -129,7 +135,7 @@ Traffic is checked for going round a car parked in its lane, for stopping at a f
 .\.tools\concept-engine\editor\godot.windows.editor.x86_64.console.exe --path . -- --menu-pad-test
 # braking and cornering in every kind of weather; wind: no push in a breeze, a limited one in a gale, the same gusts every run; lightning: near and far in heavy rain, only far off in ordinary rain, the same storm every run, thunder late by the distance, flashes can be switched off; changing weather: no jumps in grip, same weather on a restart, its own leaderboard and ghost
 .\.tools\concept-engine\editor\godot.windows.editor.x86_64.console.exe --headless --path . --fixed-fps 120 -- --weather-test
-# how long each start-up step takes (add --no-cache to rebuild the cached ground)
+# how long each start-up step takes (add --no-cache to work out again what is kept in user://cache: the ground and, on Vršič, trees and road distances)
 .\.tools\concept-engine\editor\godot.windows.editor.x86_64.console.exe --path . --quit-after 4 -- --timing
 ```
 
@@ -161,7 +167,8 @@ See [docs/TRACK_PIPELINE.md](docs/TRACK_PIPELINE.md).
 | `mods/` | Drop-in overrides, see [MODDING.md](MODDING.md) |
 | `scripts/` | Game code (GDScript) |
 | `tests/` | Automated tests |
-| `tools/soundbuilder/` | Makes the sounds (Python with numpy and scipy): `python tools/soundbuilder/build_sounds.py [car rain wind thunder splash place ui]` |
+| `tools/soundbuilder/` | Makes the sounds (Python with numpy and scipy): `python tools/soundbuilder/build_sounds.py [car rain wind thunder splash place mountain ui]` |
+| `tools/signbuilder/` | Draws a track's road signs: `python tools/signbuilder/build_signs.py data/tracks/<id>` |
 | `tools/package/` | Makes the packaged Windows game |
 
 ## License

@@ -22,13 +22,13 @@ The road has been widened, smoothed and banked for play, and the track name is f
 
 Track "Vršič Pass" (`data/tracks/vrsic/`) is derived from:
 
-- Road geometry and surfaces: © OpenStreetMap contributors, Open Database License (ODbL) 1.0. <https://www.openstreetmap.org/copyright>
+- Road geometry and surfaces, footprints of buildings, car parks, streams, and the numbers and heights on the hairpin signs: © OpenStreetMap contributors, Open Database License (ODbL) 1.0. <https://www.openstreetmap.org/copyright>
 - Terrain near the road: Slovenian Environment Agency (ARSO), laser scan of Slovenia 2011-2015, 1 m terrain model. Free to use with credit; no fuller licence text was found. <https://gis.arso.gov.si>
 - Mountains further away: Copernicus DEM GLO-30, © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018, provided under COPERNICUS by the European Union and ESA; all rights reserved.
-- Trees near the road, and the heights of plants: from the classified points of the same ARSO laser scan.
-- Road width and paint, the maps of forest, dwarf pine, rock and scree (`cover_near.png`, `cover_far.png`), the ground's colour (`tint_near.jpg`, `tint_far.jpg`) and the trees further off (`trees.bin`): worked out from the aerial photo DOF025 of the Surveying and Mapping Authority of the Republic of Slovenia, CC BY 4.0, fetched in December 2026 (the service does not state the year it was taken). The photo itself is not in the game, only these maps made from it.
+- Trees near the road, and the heights of plants and of most buildings: from the classified points of the same ARSO laser scan.
+- Road width and paint, the colour of roofs, the second steel bridge, the maps of forest, dwarf pine, rock and scree (`cover_near.png`, `cover_far.png`), the ground's colour (`tint_near.jpg`, `tint_far.jpg`) and the trees further off (`trees.bin`): worked out from the aerial photo DOF025 of the Surveying and Mapping Authority of the Republic of Slovenia, CC BY 4.0, fetched in December 2026 (the service does not state the year it was taken). The photo itself is not in the game, only these maps made from it.
 
-The road has been smoothed for play and hollows under bridges filled.
+The road has been smoothed for play and hollows under bridges filled. The buildings stand where the real ones do, with walls, windows and doors made up. The road signs are drawn by `tools/signbuilder/build_signs.py`; their letters are DejaVu Sans Bold (Bitstream Vera and DejaVu licence, free to use), which comes with matplotlib.
 
 Textures in `data/textures/` are from Poly Haven, <https://polyhaven.com>, all CC0 1.0 (public domain):
 

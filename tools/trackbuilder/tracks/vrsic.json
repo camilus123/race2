@@ -200,10 +200,10 @@
     }
   },
   "attribution": [
-    "Road geometry and surfaces (c) OpenStreetMap contributors, ODbL 1.0",
+    "Road geometry, surfaces, buildings, car parks, streams and hairpin numbers (c) OpenStreetMap contributors, ODbL 1.0",
     "Terrain near the road: Slovenian Environment Agency (ARSO), laser scan of Slovenia 2011-2015",
     "Mountains further away: Copernicus DEM GLO-30 (c) DLR e.V. 2010-2014 and (c) Airbus Defence and Space GmbH 2014-2018, provided under COPERNICUS by the European Union and ESA; all rights reserved",
-    "Road width, paint, and the maps of forest, rock and ground colour: from the aerial photo DOF025 of the Surveying and Mapping Authority of the Republic of Slovenia, fetched December 2026, CC BY 4.0, changed",
-    "Trees and heights of plants: from the classified points of the same laser scan (ARSO)"
+    "Road width, paint, roof colours and the maps of forest, rock and ground colour: from the aerial photo DOF025 of the Surveying and Mapping Authority of the Republic of Slovenia, fetched December 2026, CC BY 4.0, changed",
+    "Trees and the heights of plants and buildings: from the classified points of the same laser scan (ARSO)"
   ]
 }

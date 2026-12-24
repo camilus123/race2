@@ -499,3 +499,23 @@ Checks and cost of the second round.
 - The automatic driver takes 16:25.3 on Vršič, with no resets. The coast's splits are the same to the thousandth, and its files are untouched.
 - Ultra in heavy rain at night, 3440x1440, one after the other with the PC in use: Vršič 128 fps twice (slowest 1 %: 106 and 109), the coast with busy traffic 113 twice (84 and 78). To the first picture 9.5 s against 6.3 to 7.0 s; the longer wait is the forest, the walls and the mountains. The track's files are 28 MB, the new textures 16 MB.
 - Not done: buildings, road signs, parked cars, traffic and mountain sounds on Vršič; the second steel bridge beside the road at 2,468 m; running water.
+
+Third round: huts, signs, traffic and mountain sounds.
+
+- 30 buildings along Vršič stand where the map has them, most of them as high as the laser scan saw them (six heights are assumed, the chapel's among them): the Russian chapel, Mihov dom, Koča na Gozdu, Tonkina koča, Erjavčeva koča, Tičarjev dom and others, with stone or white ground floors, dark timber, shutters, and some windows lit at night. They stop a car.
+- Car parks on the pass and at the huts, with parked cars, and the second steel bridge at 2,468 m, which the aerial photo shows. Streams run in 16 real stream beds, some of them only when it rains.
+- 68 road signs in the Slovenian manner, and marker posts of the European kind. Numbered boards stand at the hairpins, 3 to 48 on this stretch, counted from Kranjska Gora as on the map. Signs and posts give way as on the coast.
+- Traffic on Vršič: few cars, slow, each in its half of a road that is 5 m wide in places, braking for the bends. All cars there have white plates with a blue strip. The Traffic setting changes how many there are.
+- In place of the sea: wind that grows with height and on open ground, birds in the forest by day and none at night, water near the streams, cowbells at the meadows, and the rumble of cobbles under the tyres.
+- Beeches have limbs and gaps instead of a smooth ball, trunks are thinner and darker, grass grows in clumps and is greener, steep banks no longer show streaks, and the shade under the trees is no longer close to black. The sun and the moon take the path they have in Slovenia.
+- On steep ground the camera moves closer where a bank would come between it and the car.
+- Put back on the road in another place, the car on Vršič had no splashes from puddles any more. Fixed. A piece of ground still being worked out is now waited for before a car is put down on it.
+
+Checks and cost of the third round.
+
+- The knock and traffic tests run on Vršič too. The traffic test looks for cars overlapping each other, walls, rails and trees; the knock test also drives into the twelve steepest banks at 90 km/h. New `--place-record=<folder>` records the sounds of places and measures them.
+- The automatic driver takes 16:25.3 on Vršič and 8:44.727 on the coast, as before. All tests pass on both tracks.
+- Shade under the trees, by day on a scale of 255: the darkest tenth of the picture at 900 m is at 23 instead of 9, at 2,300 m at 13 instead of 4 (the coast: 28 to 67).
+- Ultra, FSR 4, heavy rain at 23:00, busy traffic on both, 3440x1440, one after the other with the PC in use: Vršič 119 to 129 fps, the coast 109 to 114. Graphics card 7.3 to 7.6 ms against 8.4 to 8.5. The slowest 1 % moved about with what else the PC did: 78 to 98 fps against 45 to 85, and in one run on Vršič 26 because of 1.4 seconds of slow frames that did not come back in three more runs; the cause was not found.
+- To the first picture 9.3 to 9.9 s against 6.1 to 7.2 s, as long as before this round. Trees, car parks and distances to the road are kept in `user://cache` after the first start, which takes about 3 s longer.
+- Not done: motorbikes (the game has no parts for them); seven buildings and ruins without a roof in the scan; the Russian chapel and Poštarski dom are there but trees or the slope hide them from the road. Speed limits and warning signs stand where they make sense, not where the real ones are known to be. Sounds were measured, not heard.

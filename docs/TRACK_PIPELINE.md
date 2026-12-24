@@ -89,6 +89,26 @@ It adds to the package:
 
 A track with these maps is drawn with `shaders/alpine.gdshaderinc` and `scripts/track/forest.gd` in place of the coast's ground and plants. The pictures on the plants come from `python tools\plantbuilder\build_plants.py`, and the pictures of whole trees for the distance from `tools\plantbuilder\bake_trees.gd` (run it after a change to `scripts/track/plant_models.gd`).
 
+### Buildings, car parks, streams and signs
+
+```powershell
+python tools\trackbuilder\build_places.py tools\trackbuilder\tracks\vrsic.json
+python tools\signbuilder\build_signs.py data\tracks\vrsic
+```
+
+`build_track.py` runs both as its last steps. After a change to the `places` block only, run them by themselves, in this order. The second also needs `pip install pillow matplotlib`. The first takes footprints, car parks, streams and numbered hairpins from OpenStreetMap, the height of walls and roofs from the laser scan and the colour of roofs from the aerial photo, and writes `places.json`. The second draws one picture, `signs.png`, with every sign face the track uses, and notes in `places.json` where each lies in it. The game reads them with `scripts/track/places.gd` and `scripts/track/road_signs.gd`.
+
+A building whose roof is not in the scan (built since, or a ruin) is left out unless the config gives its `height`. The config's `places` block:
+
+| Key | Meaning |
+|---|---|
+| `bbox`, `reach_m`, `stream_reach_m` | Where to ask the map, and how far from the road buildings and streams are kept |
+| `buildings` | By OpenStreetMap number: `kind` (`house`, `lodge`, `hut`, `shed`, `chapel`, `roof`), `ground_floor` and `upper_floor` (`white`, `stone`), `sign` (its name over the door), `height` `[eaves, ridge]` in metres above the ground where the scan has none |
+| `car_parks` | By number: `surface` (`asphalt`, otherwise gravel), `cars` how many are parked, `lengthwise` |
+| `bridges` | Bridges beside the road: `kind`, `from`, `to`, `width`, and `level_at_m`, the metres of the road whose height they share |
+| `meadows` | `[metres along the road, x, z]` of meadows, where cowbells are heard |
+| `signs` | `[face, metres along the road, text, arrow]` |
+
 ### How the game treats a track
 
 Everything in the config's `game` block is copied into `track.json`. All of it is optional; what is left out is as on the coast.
@@ -104,8 +124,22 @@ Everything in the config's `game` block is copied into `track.json`. All of it i
 | `paint` | `centre` line, and `edges` lines: true, false or a list of `[from, to]` in metres |
 | `ground_level` | Metres above the sea the clouds are measured from |
 | `corners` | Which bends the sign above the map warns of: `up_to_radius_m`, `sharp_radius_m`, `hairpin_radius_m`, `within_m`; and `map_reach_m`, how far the round map shows |
-| `places` | `[what, from, to]` in metres: spots worth building at. Nothing reads it yet |
-| `scenery` | `walls`: stone walls where the ground falls away beside the road. `hairpin_stones`: boundary stones round the inside of hairpins. `sea`, `traffic`, `houses`, `rails`: true or false. `plants`: which of bush, tree, rock, tuft, kept `road_clear_m` from the road. `furniture`: which of posts, km_boards, bend_signs, speed_signs, poles, fences, viewpoints, house_cars |
+| `places` | The file with buildings, car parks, streams and signs, see above |
+| `plates` | `european`: white number plates with a blue strip |
+| `sounds` | `low_m`, `high_m`: mountain sounds in place of the sea and the coast's birds; the wind grows between these heights |
+| `latitude` | Degrees north, for the sun's and the moon's path |
+| `shade_light` | 0 to 1: how much of the light in the shade is an even light of its own. 0 or left out: all of it comes from the sky |
+| `scenery` | `walls`: stone walls where the ground falls away beside the road. `hairpin_stones`: boundary stones round the inside of hairpins. `sea`, `houses`, `rails`: true or false. `traffic`: true, false or how it drives, see below. `plants`: which of bush, tree, rock, tuft, kept `road_clear_m` from the road. `furniture`: which of posts, km_boards, bend_signs, speed_signs, poles, fences, viewpoints, house_cars (the coast's), marker_posts and signs (European posts, and the signs of the `places` file) |
+
+`scenery.traffic` for a narrow road:
+
+| Key | Meaning |
+|---|---|
+| `amounts` | `[oncoming, same way]` cars for each of the three Traffic settings |
+| `lane_share` | How far from the middle a car keeps, as a share of the road's width |
+| `body_room` | The width a car needs, for passing |
+| `oncoming_speed`, `same_way_speed` | `[slowest, fastest]` in metres a second |
+| `bend_grip` | Sideways acceleration taken in bends, in m/s²; they brake for them in time |
 
 ## Licences
 

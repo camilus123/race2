@@ -36,7 +36,7 @@ These are loaded from plain files when the game starts, so dropping a file in is
 
 ## Sounds
 
-Every sound is a WAV file in `data/sounds/` (16-bit, 44.1 kHz; the weather and the surroundings in stereo, the car in mono). Put a file of the same name in `mods/sounds/` to replace one. Sounds that loop (the engine, tyres, rain, wind, sea, crickets) loop over the whole file, so a replacement must run on without a click from its end to its start. The engine is seventeen loops: `engine_on_<rpm>.wav` under load and `engine_off_<rpm>.wav` coasting, recorded at 900, 1300, 1800, 2500, 3400, 4500, 5800 and 7000 rpm; the game crossfades the two nearest and tunes them to the engine speed. `engine_limiter.wav` is the engine cutting in and out against its rev limiter, at 6600 rpm, heard in every gear but the top one. The game keeps the loops in step with each other, so a set of replacements sounds best if each starts at the same point of the engine cycle and is a whole number of cycles (two turns each) long. `tools/soundbuilder/build_sounds.py` makes them all and is the place to change how they are made.
+Every sound is a WAV file in `data/sounds/` (16-bit, 44.1 kHz; the weather and the surroundings in stereo, the car in mono). Put a file of the same name in `mods/sounds/` to replace one. Sounds that loop (the engine, tyres, rain, wind, sea, crickets, and on Vršič `wind_height`, `wind_trees`, `tyre_sett` and the stream) loop over the whole file, so a replacement must run on without a click from its end to its start. The engine is seventeen loops: `engine_on_<rpm>.wav` under load and `engine_off_<rpm>.wav` coasting, recorded at 900, 1300, 1800, 2500, 3400, 4500, 5800 and 7000 rpm; the game crossfades the two nearest and tunes them to the engine speed. `engine_limiter.wav` is the engine cutting in and out against its rev limiter, at 6600 rpm, heard in every gear but the top one. The game keeps the loops in step with each other, so a set of replacements sounds best if each starts at the same point of the engine cycle and is a whole number of cycles (two turns each) long. `tools/soundbuilder/build_sounds.py` makes them all and is the place to change how they are made.
 
 ## Buttons and keys
 
@@ -46,6 +46,8 @@ Players change these in the game (Settings, Controls, Buttons and keys); their c
 
 `data/traffic/vehicles.json` lists the body shapes of the other cars on the road. Each entry starts from a car folder (`base`) and may change `length`, `width`, `front_z`, `rear_z` (where the axles are) and `mass`. `style` picks the shape drawn (`saloon`, `estate`, `hatch` or `van`) and `share` how often it appears. Copy the file to `mods/traffic/vehicles.json` to change the mix.
 
+On a track with `"plates": "european"` all cars have white plates with a blue strip. How many cars there are and how fast they drive on a narrow road is in the track's `scenery.traffic`.
+
 ## Coming in later milestones
 
 These are planned and will be documented here when they work:
@@ -53,7 +55,7 @@ These are planned and will be documented here when they work:
 
 ## Tracks
 
-Every folder with a `track.json` in `data/tracks/` or `mods/tracks/` is on the Track screen of the main menu. Best times and ghosts are kept by the folder's name. What the game does with a track is written in its `track.json`, see "How the game treats a track" in `docs/TRACK_PIPELINE.md`.
+Every folder with a `track.json` in `data/tracks/` or `mods/tracks/` is on the Track screen of the main menu. Best times and ghosts are kept by the folder's name. What the game does with a track is written in its `track.json`, see "How the game treats a track" in `docs/TRACK_PIPELINE.md`. Buildings, car parks, streams and signs are in its `places.json` and `signs.png`: to change one, copy the file to `mods/tracks/<id>/` and edit it there. What the game works out from these files is kept in `user://cache` and worked out again when a file changes.
 
 ## Weather
 
