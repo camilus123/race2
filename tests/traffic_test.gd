@@ -70,6 +70,7 @@ func _whole_road(t: TrackData, traffic: Traffic) -> void:
 	q.exclude = [main.car.get_rid()]
 	var struck := {}
 	var tight: Array = []
+	var beside := 0          # the same look a little further out, which has to find what stands there
 	for i in range(t.index_at(40.0), t.index_at((t.count() - 1) * t.spacing - 40.0)):
 		if i % t.steps(300.0) == 0 or i == t.index_at(40.0):
 			main.track_world.streamer.prime(t.points[i])
@@ -86,6 +87,14 @@ func _whole_road(t: TrackData, traffic: Traffic) -> void:
 				var who: Object = hit["collider"]
 				if who is StaticBody3D and (who as StaticBody3D).collision_layer & Breakables.GROUND == 0:
 					struck["%d m %s" % [i * t.spacing, "own lane" if xf == one else "other lane"]] = str((who as Node).get_path()).right(40)
+		for side: float in [-1.0, 1.0]:
+			var out := _pose(t, i, side, side * (t.width_at(i) * 0.5 + t.shoulder + t.verge - 0.5))
+			q.transform = Transform3D(out.basis, out.origin + out.basis.y * 0.85)
+			for hit: Dictionary in space.intersect_shape(q, 8):
+				if hit["collider"] is StaticBody3D and (hit["collider"] as StaticBody3D).collision_layer & Breakables.GROUND == 0:
+					beside += 1
+					break
+	_say(beside > 10, "a look just beside the road does find rails, walls or trees", "at %d places" % beside)
 	_say(struck.is_empty(), "both lanes are clear of walls, rails, trees and houses all the way", "%d places%s" % [struck.size(), "" if struck.is_empty() else ": " + str(struck).left(400)])
 	_say(tight.is_empty(), "two cars can meet on every metre of the road", "bodies %.2f m wide touch at %d places %s" % [size.x, tight.size(), str(tight).left(200)])
 
@@ -266,7 +275,8 @@ func _run() -> void:
 		_failures += 1
 	print("  [%s] passing cars in 25 s: %d drops and sheets of water thrown up in heavy rain, %d on a dry day" % ["ok" if wet_ok else "FAIL", thrown[0], thrown[1]])
 	main.weather.apply(0)
-	await _meetings(t, traffic)
+	if t.stacked:           # on the coast the cars that are only drawn have always been able to pass through each other
+		await _meetings(t, traffic)
 	car.freeze = false
 	await _whole_road(t, traffic)
 

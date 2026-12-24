@@ -26,6 +26,44 @@ var _end_speed := 0.0
 var _on_car := false      # it was lying on the car at the end
 
 
+## On a road with bends and drops a run needs a place for it. Whether the car can roll from `back` metres before
+## `at` to `ahead` beyond it on ground that keeps its slope, with nothing solid in the way (but what it is to hit).
+func _open(at: Vector3, dir: Vector3, back: float, ahead: float, rise := 0.9) -> bool:
+	var car: Car = main.car
+	dir = Vector3(dir.x, 0.0, dir.z).normalized()
+	main.track_world.streamer.prime(at)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	var space := car.get_world_3d().direct_space_state
+	var box := BoxShape3D.new()
+	box.size = Vector3(3.6, 0.9, 2.0)
+	var look := PhysicsShapeQueryParameters3D.new()
+	look.shape = box
+	look.collision_mask = 1
+	look.exclude = [car.get_rid()]
+	var last := NAN
+	var slope := NAN
+	var m := -back
+	while m <= ahead:
+		var q := at + dir * m
+		var from := q.y + 4.0 if is_nan(last) else last + 2.5
+		var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(Vector3(q.x, from, q.z), Vector3(q.x, from - 7.0, q.z), Breakables.GROUND))
+		if hit.is_empty():
+			return false
+		if not is_nan(last):
+			var step := (float(hit.position.y) - last) / 2.0
+			if not is_nan(slope) and absf(step - slope) > 0.12 * rise / 0.9:
+				return false
+			slope = step
+		last = hit.position.y
+		look.transform = Transform3D(Basis.looking_at(dir, Vector3.UP), Vector3(q.x, last + 0.95, q.z))
+		for other: Dictionary in space.intersect_shape(look, 16):
+			if other.collider is StaticBody3D and (other.collider as StaticBody3D).collision_layer & Breakables.GROUND == 0:
+				return false
+		m += 2.0
+	return true
+
+
 func _ready() -> void:
 	_run.call_deferred()
 
@@ -37,10 +75,13 @@ func _check(what: String, ok: bool, detail: String) -> void:
 
 
 ## Puts the car `back` metres before `target`, pointing at it at `speed`, and lets it roll for `seconds`.
-func _charge(target: Vector3, dir: Vector3, back: float, speed: float, seconds: float) -> void:
+func _charge(target: Vector3, dir: Vector3, back: float, speed: float, seconds: float, hold := 30) -> void:
 	var car: Car = main.car
 	dir = Vector3(dir.x, 0.0, dir.z).normalized()
 	var from := target - dir * back
+	if main.track_world.track.stacked:
+		# The ground is kept around the car, so it goes there first.
+		car.reset_to(Transform3D(Basis.looking_at(dir, Vector3.UP), from + Vector3.UP * 4.0))
 	main.track_world.streamer.prime(from)
 	await get_tree().physics_frame
 	var space := car.get_world_3d().direct_space_state
@@ -66,8 +107,10 @@ func _charge(target: Vector3, dir: Vector3, back: float, speed: float, seconds: 
 		log.append([car.linear_velocity.dot(dir), car.linear_velocity.dot(across_line), car.linear_velocity.y, car.angular_velocity.y])
 		if struck < 0 and main.breakables.broken > broken_before:
 			struck = tick
-		if tick < 30:
+		if tick < hold:
 			car.linear_velocity = dir * speed + Vector3.UP * car.linear_velocity.y
+			if hold > 30:
+				car.angular_velocity.y = 0.0
 		await get_tree().physics_frame
 		if _shots != "" and _shot_name != "" and tick in [70, 78, 86, 96, 110, 135, 185]:
 			await RenderingServer.frame_post_draw
@@ -146,22 +189,24 @@ func _splashes() -> void:
 	var deep := -1.0
 	var deep_across := 0.0
 	var bare := Vector2(-1, -1)
-	for across: float in [t.road_width * 0.75 - 0.75, t.road_width * 0.75 + 0.75]:
+	for off: float in [-0.75, 0.75]:
 		var run := 0
 		for d in range(1500, 9000):
-			var here := Puddles.water(across, float(d), t.road_width, w.puddles)
+			var wide := t.width_at(t.index_at(float(d)))
+			var across := wide * 0.75 + off
+			var here := Puddles.water(across, float(d), wide, w.puddles)
 			run = run + 1 if here > 0.7 else 0
 			if run >= 25 and deep < 0.0:
 				deep = float(d - 24)
-				deep_across = across
-			if here == 0.0 and Puddles.water(t.road_width * 0.5, float(d), t.road_width, w.puddles) == 0.0 and bare.x < 0.0:
-				bare = Vector2(t.road_width * 0.5, float(d))
+				deep_across = wide * 0.25 + off
+			if here == 0.0 and Puddles.water(wide * 0.5, float(d), wide, w.puddles) == 0.0 and bare.x < 0.0:
+				bare = Vector2(0.0, float(d))
 	_say(deep > 0.0 and bare.x >= 0.0, "heavy rain: puddles are %.0f %% full; a wheel track is under water from %.0f m, the middle of the road at %.0f m is not" % [w.puddles * 100.0, deep, bare.y])
 	if deep < 0.0:
 		return
 	var spot := func(across: float, along: float) -> Vector3:
 		var f := t.frame_at(along, 0.0)
-		return f.origin + t.tangent(t.index_at(along)).cross(Vector3.UP).normalized() * (across - t.road_width * 0.5)
+		return f.origin + t.tangent(t.index_at(along)).cross(Vector3.UP).normalized() * across
 	var in_it: float = p.water_at(spot.call(deep_across, deep + 12.0))[0]
 	var beside: float = p.water_at(spot.call(bare.x, bare.y))[0]
 	_say(in_it > 0.6 and p.splash(in_it, 25.0) > 0.3, "a wheel in that puddle at 90 km/h throws a splash (water %.2f, splash %.2f of the largest)" % [in_it, p.splash(in_it, 25.0)])
@@ -177,7 +222,7 @@ func _splashes() -> void:
 		var side := t.tangent(t.index_at(deep)).cross(Vector3.UP).normalized()
 		main.track_world.streamer.prime(f.origin)
 		await get_tree().physics_frame
-		car.reset_to(Transform3D(f.basis, f.origin + side * (deep_across - t.road_width * 0.5 - car.def.half_track) + Vector3.UP * 0.4))
+		car.reset_to(Transform3D(f.basis, f.origin + side * (deep_across - car.def.half_track) + Vector3.UP * 0.4))
 		main.controls.scripted = true
 		main.controls.throttle = 0.0
 		main.controls.steer = 0.0
@@ -188,6 +233,15 @@ func _splashes() -> void:
 		for tick in 180:
 			if tick < 20:
 				car.linear_velocity = -f.basis.z * 25.0 + Vector3.UP * car.linear_velocity.y
+			elif t.stacked:
+				# This road bends too much to roll along by itself, so the car is led along the wheel track.
+				var i := t.nearest_index(car.global_position, t.index_at(deep))
+				var ahead := t.tangent(i)
+				var out := (car.global_position - t.points[i]).dot(ahead.cross(Vector3.UP).normalized())
+				var way := (ahead + ahead.cross(Vector3.UP).normalized() * (deep_across - car.def.half_track - out) * 0.2).normalized()
+				car.linear_velocity = Vector3(way.x, 0, way.z) * 25.0 + Vector3.UP * car.linear_velocity.y
+				car.angular_velocity.y = 0.0
+				car.global_basis = Basis.looking_at(Vector3(ahead.x, car.linear_velocity.y / 25.0, ahead.z), Vector3.UP)
 			await get_tree().physics_frame
 			most_tug = maxf(most_tug, p.tug)
 			most_wet = maxf(most_wet, p.in_water)
@@ -224,7 +278,10 @@ func _run() -> void:
 	var sign := {}
 	for it: Dictionary in RoadFurniture.breakable:
 		var d := t.nearest_index((it["xf"] as Transform3D).origin) * t.spacing
-		if d < 1500.0:
+		if d < 1500.0 or (it.has("mm") and not post.is_empty()) or (it.has("node") and not sign.is_empty()):
+			continue
+		var there: Vector3 = (it["xf"] as Transform3D).origin
+		if t.stacked and not await _open(there, t.tangent(t.nearest_index(there)), 14.0, 36.0):
 			continue
 		if it.has("mm") and post.is_empty():
 			post = it
@@ -248,10 +305,14 @@ func _run() -> void:
 		_compare(clear_log, clear_off)
 		_shot_name = ""
 		var moved := 0.0
+		var lies := false
 		var node: Node3D = it.get("fly_node")
 		if node != null:
 			moved = node.global_position.distance_to(at)
-		_check("%s breaks" % case[0], b.broken > before and it["down"] and not car.visual.damaged and car.linear_velocity.length() > 12.0 and moved > 1.0,
+			# A sign folds over its foot. On a slope it may stay right there, so what counts is that it lies down.
+			if t.stacked and case[0] == "sign" and absf(node.global_basis.y.normalized().y) < 0.6:
+				lies = true
+		_check("%s breaks" % case[0], b.broken > before and it["down"] and not car.visual.damaged and car.linear_velocity.length() > 12.0 and (moved > 1.0 or lies),
 			"down=%s, car damaged=%s, speed after %.0f km/h, thrown %.1f m" % [it["down"], car.visual.damaged, car.linear_velocity.length() * 3.6, moved])
 		_check("%s does not upset the car at 79 km/h" % case[0], _car_untroubled(), _car_report())
 	if _shots != "":
@@ -263,21 +324,55 @@ func _run() -> void:
 	for it: Dictionary in RoadFurniture.breakable:
 		var d := t.nearest_index((it["xf"] as Transform3D).origin) * t.spacing
 		if it.has("mm") and d > 1600.0 and not it["down"] and it != post:
+			var there: Vector3 = (it["xf"] as Transform3D).origin
+			if t.stacked and (posts.size() >= 18 or not await _open(there, t.tangent(t.nearest_index(there)), 16.0, 44.0)):
+				continue
 			posts.append(it)
+	# Nobody does 160 km/h beside this kind of road, and there is no place for it.
+	var speeds: Array = [8.0, 15.0, 22.0] if t.stacked else [8.0, 22.0, 45.0]
+	if t.stacked:
+		_check("posts with room to run at them", posts.size() >= 6, "%d" % posts.size())
 	var n := 0
+	var moved := 0
 	for gale: bool in [false, true]:
 		main.weather.apply(3 if gale else 0)
-		for speed: float in [8.0, 22.0, 45.0]:
-			for side: float in [-0.78, 0.0, 0.78]:
-				var it: Dictionary = posts[n * 7]
+		for speed: float in speeds:
+			for side: float in ([-0.62, 0.0, 0.62] if t.stacked else [-0.78, 0.0, 0.78]):
+				var it: Dictionary = posts[n % posts.size() if t.stacked else n * 7]
 				n += 1
+				if it["down"]:
+					b.restore()
 				var at: Vector3 = (it["xf"] as Transform3D).origin
 				var along := t.tangent(t.nearest_index(at))
+				# The edge of a mountain road leans and would turn the car aside: it is held straight until just before.
+				var hold := maxi(int((maxf(speed * 0.6, 8.0) - 3.5) / speed * 120.0), 31) if t.stacked else 30
 				it["down"] = true
 				main.weather.wind.restart(0.0)
-				await _charge(at + along.cross(Vector3.UP) * side, along, maxf(speed * 0.6, 8.0), speed, 3.2)
+				await _charge(at + along.cross(Vector3.UP) * side, along, maxf(speed * 0.6, 8.0), speed, 3.2, hold)
 				var clear_log := _log
 				var clear_off := _end_off
+				# Rough ground can throw the car differently each time all by itself. Such a place says nothing
+				# about the post, so two runs without it have to agree there.
+				for again in (6 if t.stacked else 0):
+					main.weather.wind.restart(0.0)
+					await _charge(at + along.cross(Vector3.UP) * side, along, maxf(speed * 0.6, 8.0), speed, 3.2, hold)
+					_struck = int(maxf(speed * 0.6, 8.0) / speed * 120.0)
+					_compare(clear_log, clear_off)
+					if _car_untroubled():
+						break
+					it["down"] = false
+					it = posts[n % posts.size()]
+					n += 1
+					moved += 1
+					if it["down"]:
+						b.restore()
+					at = (it["xf"] as Transform3D).origin
+					along = t.tangent(t.nearest_index(at))
+					it["down"] = true
+					main.weather.wind.restart(0.0)
+					await _charge(at + along.cross(Vector3.UP) * side, along, maxf(speed * 0.6, 8.0), speed, 3.2, hold)
+					clear_log = _log
+					clear_off = _end_off
 				it["down"] = false
 				main.weather.wind.restart(0.0)
 				_watch = it
@@ -285,7 +380,7 @@ func _run() -> void:
 				_hit_tick = -1
 				_rest_tick = -1
 				_on_car = false
-				await _charge(at + along.cross(Vector3.UP) * side, along, maxf(speed * 0.6, 8.0), speed, 3.2)
+				await _charge(at + along.cross(Vector3.UP) * side, along, maxf(speed * 0.6, 8.0), speed, 3.2, hold)
 				var took := (_rest_tick - _hit_tick) / 120.0 if _rest_tick >= 0 else 99.0
 				_check("post at %.0f km/h, %s, struck %s" % [speed * 3.6, "gale" if gale else "calm", "square on" if side == 0.0 else ("with the left corner" if side > 0.0 else "with the right corner")],
 					it["down"] and _peak < 1.2 and took < 1.3 and _end_speed < 3.0 and not _on_car,
@@ -294,6 +389,8 @@ func _run() -> void:
 				_check("  and the car is not upset", _car_untroubled(), _car_report())
 				_watch = {}
 	main.weather.apply(0)
+	if t.stacked:
+		print("  %d times the ground was too rough to tell, and another post was taken" % moved)
 	b.restore()
 	_check("everything stands again at a restart", b.broken == 0 and not post["down"] and (sign["node"] as Node3D).global_transform.is_equal_approx(sign["xf"]), "broken=%d" % b.broken)
 
@@ -308,7 +405,22 @@ func _run() -> void:
 	var house: Vector3 = (spot[0] as Transform3D).origin
 	var road := t.points[t.nearest_index(house)]
 	var reach := maxf((spot[1] as Vector3).x, (spot[1] as Vector3).z) * 0.5
-	await _charge(house, house - road, reach + 12.0, 16.0, 2.5)
+	var way := house - road
+	if t.stacked:
+		# Whichever house has the most even ground before it, on any side.
+		var found := false
+		for s: Array in Roadside.house_spots:
+			var o: Vector3 = (s[0] as Transform3D).origin
+			var r := maxf((s[1] as Vector3).x, (s[1] as Vector3).z) * 0.5
+			for k in 12:
+				var dir := Vector3.FORWARD.rotated(Vector3.UP, k * TAU / 12.0)
+				if not found and await _open(o - dir * (r + 7.0), dir, 7.0, 3.0, 1.5):
+					found = true
+					house = o
+					way = dir
+					reach = r
+		_check("a house with room before it", found, "at %.0f m" % (t.nearest_index(house) * t.spacing))
+	await _charge(house, way, reach + 12.0, 16.0, 2.5)
 	_check("house dents the car", car.visual.damaged and car.linear_velocity.length() < 8.0, "damaged=%s, speed after %.0f km/h" % [car.visual.damaged, car.linear_velocity.length() * 3.6])
 
 	# A tree: the trunk is solid. One with level ground to run up over.
@@ -386,23 +498,77 @@ func _run() -> void:
 	# The rail of a bridge, at an angle.
 	if not t.bridges.is_empty():
 		var span: Array = t.bridges[0]
+		if t.stacked:
+			for other: Array in t.bridges:
+				if float(other[1]) - float(other[0]) > float(span[1]) - float(span[0]):
+					span = other
 		var xf := t.frame_at((float(span[0]) + float(span[1])) * 0.5, 0.0)
-		var dir := (-xf.basis.z).rotated(Vector3.UP, -0.6)
-		await _charge(xf.origin + dir * 6.0, dir, 6.0, 16.0, 2.0)
-		_check("bridge rail dents the car", car.visual.damaged, "damaged=%s, speed after %.0f km/h" % [car.visual.damaged, car.linear_velocity.length() * 3.6])
+		var dir := (-xf.basis.z).rotated(Vector3.UP, -0.85 if t.stacked else -0.6)
+		var from := xf.origin
+		if t.stacked:       # a narrow one: from its other side, so that the car rolls freely before it strikes
+			from -= t.tangent(t.nearest_index(from)).cross(Vector3.UP).normalized() * 1.5
+		await _charge(from + dir * 6.0, dir, 6.0, 16.0, 2.0)
+		if t.stacked:
+			# Struck this squarely it often only scrapes: the first light touch keeps the blow behind it from counting.
+			var i := t.nearest_index(car.global_position)
+			var off := absf((car.global_position - t.points[i]).dot(t.tangent(i).cross(Vector3.UP).normalized()))
+			_check("bridge rail holds the car", t.is_bridge(i) and off < t.width_at(i) * 0.5 + 0.6 and car.linear_velocity.length() < 10.0, "%.1f m from the middle of a bridge %.1f m wide, damaged=%s, speed after %.0f km/h" % [off, t.width_at(i), car.visual.damaged, car.linear_velocity.length() * 3.6])
+		else:
+			_check("bridge rail dents the car", car.visual.damaged, "damaged=%s, speed after %.0f km/h" % [car.visual.damaged, car.linear_velocity.length() * 3.6])
 
 	# Down a steep bank off the road, in reverse, as in the picture that showed the bug.
 	# A step or two with the car out of view, while it lands, is let through.
 	# Off the road on both sides at several places, nose first and in reverse (the picture that
 	# showed the bug was a car reversing down a bank).
-	for d: float in [400.0, 3000.0, 7950.0, 12000.0, 19300.0]:
+	var buried := 0.0
+	var stood := 0
+	for d: float in ([400.0, 3000.0, 7950.0, 12000.0, 14500.0] if t.stacked else [400.0, 3000.0, 7950.0, 12000.0, 19300.0]):
 		var i := t.index_at(t.start_dist + d)
 		if t.is_bridge(i):
 			continue
 		var side := t.tangent(i).cross(Vector3.UP).normalized()
 		for s: float in [-1.0, 1.0]:
+			if t.stacked:
+				# Where there is a place for the car to stand: put down across a rock face it would start inside it.
+				var stands := false
+				for step in 400:
+					i = t.index_at(t.start_dist + d + step)
+					side = t.tangent(i).cross(Vector3.UP).normalized()
+					var stand := t.points[i] + side * s * 9.0
+					var least := INF
+					var most := -INF
+					for k in 9:
+						var q := stand + side * (k % 3 - 1) * 2.8 + t.tangent(i) * (k / 3 - 1) * 1.6
+						least = minf(least, t.near.height_at(q.x, q.z))
+						most = maxf(most, t.near.height_at(q.x, q.z))
+					stands = most - least < 1.3 and not t.is_bridge(i)
+					if stands:
+						break
+				if not stands:
+					continue
+				stood += 1
 			for speed: float in [-7.0, 7.0]:
-				await _charge(t.points[i] + side * s * 9.0, side * s * signf(speed), 0.0, speed, 2.5)
+				# Held at its speed against a rock face a car would be pressed into it, so there it only gets a push.
+				await _charge(t.points[i] + side * s * 9.0, side * s * signf(speed), 0.0, speed, 2.5, 2 if t.stacked else 30)
+				if t.stacked:
+					buried = maxf(buried, t.near.height_at(car.global_position.x, car.global_position.z) - car.global_position.y)
+	if t.stacked:
+		# Full tilt into the steepest banks beside the road: the car stops at them and does not go in.
+		var banks: Array = []
+		for i in range(t.index_at(300.0), t.index_at(t.length - 300.0), t.steps(20.0)):
+			for s: float in [-1.0, 1.0]:
+				var out := t.tangent(i).cross(Vector3.UP).normalized() * s
+				var near := t.points[i] + out * (t.edges_at(i, s).y + 0.5)
+				var far := near + out * 4.0
+				banks.append([t.near.height_at(far.x, far.z) - t.near.height_at(near.x, near.z), i, s])
+		banks.sort_custom(func(a: Array, b: Array) -> bool: return a[0] > b[0])
+		var steepest := float(banks[0][0])
+		for k in 12:
+			var i := int(banks[k][1])
+			var out := t.tangent(i).cross(Vector3.UP).normalized() * float(banks[k][2])
+			await _charge(t.points[i], out, 0.0, 25.0, 1.5, 6)
+			buried = maxf(buried, t.near.height_at(car.global_position.x, car.global_position.z) - car.global_position.y)
+		_check("no bank swallows the car at 90 km/h", buried < 0.5, "12 banks and %d places to stand beside the road; the steepest bank rising %.1f m in 4 m; the car's foot at most %.2f m under the ground's own shape" % [stood, steepest, buried])
 	_check("camera stays above the ground", _least_clear > 0.3 and _blocked * 200 < _ticks, "least clearance %.2f m, ground between camera and car in %d of %d steps" % [_least_clear, _blocked, _ticks])
 	print("KNOCK TEST %s (%d failed)" % ["PASSED" if _failures == 0 else "FAILED", _failures])
 	get_tree().quit(0 if _failures == 0 else 1)

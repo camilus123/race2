@@ -113,6 +113,14 @@ func loaded_count() -> int:
 ## Load everything around a point right now (blocks). Call before spawning the car.
 func prime(pos: Vector3) -> void:
 	_focus = pos
+	# Pieces already being worked out are waited for: without them the car could be put down over a hole.
+	for id in _tasks:
+		WorkerThreadPool.wait_for_task_completion(id)
+	_tasks.clear()
+	for data: Dictionary in _results:
+		_finish(data)
+	_results = []
+	_pending.clear()
 	var keys: Array[Vector2i] = []
 	for key in _wanted():
 		if not _chunks.has(key) and not _pending.has(key):
