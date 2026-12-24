@@ -29,6 +29,18 @@
       "rebuilt": [[46.444111, 13.772552, 30], [46.444186, 13.768276, 30]]
     },
     "width_m": {"edges": 0.4, "least": 5.0, "most": 7.0, "most_in_hairpins": 8.4},
+    "through": [
+      [46.4431478, 13.7646357, 5.4],
+      [46.4430904, 13.764528, 5.4],
+      [46.4430249, 13.7643993, 5.4],
+      [46.4429425, 13.7642661, 5.4],
+      [46.442865, 13.7641752, 5.4],
+      [46.4427799, 13.7641039, 5.4],
+      [46.4405173, 13.762484, 5.6],
+      [46.4403934, 13.7624673, 5.6],
+      [46.4402808, 13.7624535, 5.6],
+      [46.4401907, 13.7624409, 5.6]
+    ],
     "surface_tags": {"sett": "sett"},
     "gap_fill_m": 46,
     "bridge_pad_m": 3,
@@ -48,6 +60,17 @@
     "far_margin_m": 8000
   },
   "sea": null,
+  "cover": {
+    "points": {
+      "folder": "gkot",
+      "file": "TM_{e}_{n}.laz",
+      "url": "https://gis.arso.gov.si/lidar/gkot/laz/b_{block}/D96TM/TM_{e}_{n}.laz",
+      "blocks": ["37", "31"],
+      "reach_m": 300
+    },
+    "photo": {"wms": "https://ipi.eprostor.gov.si/wms-si-gurs-dts/wms", "layer": "SI.GURS.ZPDZ:DOF025"},
+    "near_res_m": 4, "tint_near_m": 8, "tint_far_m": 40
+  },
   "checkpoint_every_m": 1500,
   "game": {
     "description": "The mountain road over the Vršič pass in Slovenia: 600 m up from Kranjska Gora on cobbled hairpins and 800 m down to Trenta. Narrow and steep all the way.",
@@ -63,7 +86,7 @@
       "sea": false,
       "traffic": false,
       "houses": false,
-      "plants": ["rock", "tuft"],
+      "plants": ["rock"], "walls": true, "hairpin_stones": true,
       "road_clear_m": 6.0,
       "furniture": ["posts"]
     }

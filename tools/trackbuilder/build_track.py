@@ -172,6 +172,41 @@ def surfaces(line, spans, wanted, epsg, spacing):
     return sorted(out, key=lambda s: s[1])
 
 
+def pull_through(line, seen, places, epsg, reach=12.0, taper=22.0):
+    """Moves the line sideways so that it passes through places read off an aerial photo, where the
+    terrain misled it. `places` holds [latitude, longitude, width of the road there]. Between places the
+    shift runs smoothly; beyond the last ones it fades out."""
+    xy = project([(p[1], p[0]) for p in places], epsg)
+    t = np.gradient(line, axis=0)
+    t /= np.hypot(t[:, 0], t[:, 1])[:, None]
+    left = np.column_stack([-t[:, 1], t[:, 0]])
+    at, by = [], []
+    for q, p in zip(xy, places):
+        i = nearest_index(line, q)
+        if math.dist(line[i], q) < reach:
+            at.append((i, float((np.array(q) - line[i]) @ left[i]), p[2]))
+    at.sort()
+    shift, wide, near = np.zeros(len(line)), np.asarray(seen, float).copy(), np.zeros(len(line))
+    s = np.arange(len(line), dtype=float)
+    k = 0
+    while k < len(at):
+        j = k
+        while j + 1 < len(at) and at[j + 1][0] - at[j][0] < 60:
+            j += 1
+        group = at[k:j + 1]
+        a, b = group[0][0], group[-1][0]
+        across = np.interp(s, [g[0] for g in group], [g[1] for g in group])
+        out = np.clip(1.0 - np.maximum(a - s, s - b) / taper, 0.0, 1.0)
+        shift += across * out * out * (3 - 2 * out)
+        near = np.maximum(near, out)
+        wide[(s >= a) & (s <= b)] = np.interp(s, [g[0] for g in group], [g[2] for g in group])[(s >= a) & (s <= b)]
+        print(f"  pulled {max(abs(g[1]) for g in group):.1f} m sideways at most through {len(group)} places read off the photo")
+        k = j + 1
+    out = line + left * gauss_smooth(shift, 4.0)[:, None]
+    even = np.column_stack([gauss_smooth(out[:, 0], 5.0), gauss_smooth(out[:, 1], 5.0)])      # no kink left where the terrain pulled it
+    return out + (even - out) * near[:, None], wide
+
+
 FILL_SLOPE = 1.5      # an embankment reaches this many metres out for every metre the road was raised
 
 
@@ -228,6 +263,8 @@ def main():
         line, seen_width, _ = refine.refine(rough, ground.data, bx0, by1, np.zeros(len(rough), bool), distrust)
         if spacing != 1.0:
             raise SystemExit("refine needs a spacing of 1 m")
+        if "through" in rc:
+            line, seen_width = pull_through(line, seen_width, rc["through"], epsg)
     else:
         line = resample(chaikin(full[m]), spacing)
         sig = rc["path_smooth_m"] / spacing
@@ -431,6 +468,12 @@ def main():
     print(f"  road height {z.min():.0f} to {z.max():.0f} m, max grade {grade.max():.1f} %, "
           f"tightest radius {1 / np.abs(curvature).max():.0f} m")
     print(f"  near terrain {h.shape[1]} x {h.shape[0]} at {res} m, far {fh.shape[1]} x {fh.shape[0]} at {fres} m")
+    if "cover" in cfg:      # what grows and lies on the ground, from the laser scan's points and a photo
+        extra = ["--out", out_dir] if "--out" in sys.argv else []
+        here = os.path.dirname(os.path.abspath(__file__))
+        for tool in ("pointcloud.py", "build_cover.py"):
+            print("[cover]", tool, flush=True)
+            subprocess.check_call([sys.executable, os.path.join(here, tool), cfg_path, *extra])
     print("done:", out_dir)
 
 

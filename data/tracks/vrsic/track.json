@@ -230,13 +230,36 @@
     "sea": false,
     "traffic": false,
     "houses": false,
-    "plants": [
-      "rock",
-      "tuft"
-    ],
+    "plants": ["rock"], "walls": true, "hairpin_stones": true,
     "road_clear_m": 6.0,
     "furniture": [
       "posts"
     ]
+  },
+  "cover": {
+    "near": {
+      "file": "cover_near.png",
+      "tint": "tint_near.jpg",
+      "x": -3990.0,
+      "z": -1348.0,
+      "size_x": 5120.0,
+      "size_z": 6912.0
+    },
+    "far": {
+      "file": "cover_far.png",
+      "tint": "tint_far.jpg",
+      "x": -11990.0,
+      "z": -9366.0,
+      "size_x": 21140.0,
+      "size_z": 22940.0
+    },
+    "trees": {
+      "file": "trees.bin",
+      "kinds": [
+        "spruce",
+        "larch",
+        "beech"
+      ]
+    }
   }
 }
