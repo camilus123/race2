@@ -5,6 +5,12 @@ extends Node
 signal settings_changed
 
 const MAX_SCORES := 10
+## The "upscaler" setting.
+const UPSCALER_OFF := 0
+const UPSCALER_FSR2 := 1
+const UPSCALER_FSR4 := 2
+## Concept Engine's own scaling mode for AMD's library. Official Godot does not know it.
+const SCALING_3D_MODE_FSR4 := 8
 const DEFAULTS := {
 	"player_name": "PLAYER",
 	"paint": "#b01e24",
@@ -12,6 +18,7 @@ const DEFAULTS := {
 	"vsync": true,
 	"max_fps": 0,
 	"render_scale": 1.0,
+	"upscaler": UPSCALER_FSR4,
 	"units_mph": false,
 	"ghost": true,
 	"master_volume": 0.8,
@@ -143,7 +150,10 @@ func apply_settings() -> void:
 	var scale := clampf(float(settings["render_scale"]), 0.5, 1.0)
 	var vp := get_viewport()
 	vp.scaling_3d_scale = scale
-	vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR2 if scale < 0.99 else Viewport.SCALING_3D_MODE_BILINEAR
+	if fsr4_active():
+		apply_msaa()   # MSAA goes off before FSR 4 comes on, and back on after it is gone
+	vp.scaling_3d_mode = scaling_mode(int(settings["upscaler"]), scale, fsr4_available()) as Viewport.Scaling3DMode
+	apply_msaa()
 	var mixer := get_node_or_null("/root/Sounds")
 	if mixer != null:
 		mixer.apply_volumes()
@@ -151,6 +161,57 @@ func apply_settings() -> void:
 	InputSetup.settings["steer_sensitivity"] = settings["steer_sensitivity"]
 	InputSetup.settings["rumble_strength"] = settings["rumble_strength"]
 	settings_changed.emit()
+
+
+# ---------------------------------------------------------------- upscaling
+## The viewport's scaling mode for a choice of upscaler. FSR 4 also runs at 100 %, where it only
+## smooths edges. Where it is not available, FSR 2.2 takes its place below 100 %.
+static func scaling_mode(upscaler: int, scale: float, available: bool) -> int:
+	if upscaler == UPSCALER_FSR4 and available:
+		return SCALING_3D_MODE_FSR4
+	if upscaler != UPSCALER_OFF and scale < 0.99:
+		return Viewport.SCALING_3D_MODE_FSR2
+	return Viewport.SCALING_3D_MODE_BILINEAR
+
+
+## The version AMD's library runs on this graphics card, "4.1.2" for one, or "" if it cannot run:
+## official Godot, no Vulkan, the two AMD files missing next to the program, or no window.
+func amd_version() -> String:
+	if not Engine.has_singleton("FidelityFXManager") or RenderingServer.get_current_rendering_method() != "forward_plus":
+		return ""
+	var amd := Engine.get_singleton("FidelityFXManager")
+	if not amd.call("is_fsr3_supported"):
+		return ""
+	return String(amd.call("get_sdk_version")).trim_prefix("FSR ")
+
+
+## AMD's library falls back to FSR 3.1 by itself on cards that cannot run FSR 4. That is not offered as FSR 4.
+func fsr4_available() -> bool:
+	return amd_version().begins_with("4.")
+
+
+func fsr4_active() -> bool:
+	return int(settings["upscaler"]) == UPSCALER_FSR4 and fsr4_available()
+
+
+## FSR 4 smooths edges itself and cannot be combined with MSAA. The player's MSAA choice is kept
+## for when FSR 4 is off.
+func apply_msaa() -> void:
+	var level := 0 if fsr4_active() else clampi(int(settings["gfx_msaa"]), 0, 2)
+	get_viewport().msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X][level]
+
+
+## One line for the settings screen: what really runs now.
+func upscaler_text() -> String:
+	var percent := roundi(clampf(float(settings["render_scale"]), 0.5, 1.0) * 100.0)
+	match scaling_mode(int(settings["upscaler"]), percent / 100.0, fsr4_available()):
+		SCALING_3D_MODE_FSR4:
+			return "Running FSR %s from %d%% resolution. It also does the anti-aliasing." % [amd_version(), percent]
+		Viewport.SCALING_3D_MODE_FSR2:
+			return ("FSR 4 is not available here. " if int(settings["upscaler"]) == UPSCALER_FSR4 else "") + "Running FSR 2.2 from %d%% resolution." % percent
+	if int(settings["upscaler"]) == UPSCALER_FSR4:
+		return "FSR 4 is not available here. Nothing is upscaled at 100%."
+	return "Nothing is upscaled at 100%." if percent == 100 else "Plain stretching from %d%% resolution." % percent
 
 
 # ---------------------------------------------------------------- leaderboards

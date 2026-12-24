@@ -1,17 +1,16 @@
 # race2
 
-An original PC arcade time-trial racer on a real-data coastal road. Built with Godot 4.7 (Forward+ renderer, Jolt physics). Windows 11, gamepad first, ultrawide friendly.
+An original PC arcade time-trial racer on a real-data coastal road. Built with Concept Engine, an unofficial build of Godot 4.8 RC 2 with AMD FSR 4 (Forward+ renderer, Vulkan, Jolt physics). Windows 11, gamepad first, ultrawide friendly.
 
 Status: **Milestone 5** (sound and polish: engine, turbo, tyres, crashes, traffic, rain, wind, thunder, sea and birds, menu and race sounds; buttons and keys that can be changed in the game; a manual gearbox; an on-screen keyboard for the pad; a moon; a packaged Windows build; on top of the milestone 4 graphics and weather). See [CHANGELOG.md](CHANGELOG.md).
 
 ## Run
 
-1. Download **Godot 4.7.1 stable, Windows 64-bit (standard, not .NET)** from <https://godotengine.org/download/windows/> and unzip it anywhere.
-   On the dev machine it lives in `.tools\godot\` (not committed).
+1. Get the engine: `python tools\engine\get_engine.py`. It downloads [Concept Engine](https://github.com/GravyDigital/concept-engine) `65cffc2` (the exact build this game was tested with), checks both files against the SHA-256 sums written in the script and unpacks them into `.tools\concept-engine\` (not committed). It is one developer's unofficial build of Godot, not an official release.
 2. From the project folder:
 
 ```powershell
-.\.tools\godot\Godot_v4.7.1-stable_win64.exe --path .
+.\.tools\concept-engine\editor\godot.windows.editor.x86_64.exe --path .
 ```
 
 To open the project in the editor, add `--editor`. The game opens on the main menu. Add `-- --free` to drive the track without a race, `-- --free --at=13000` to start 13 km along the road, or `-- --track=test` for the flat test plane.
@@ -44,32 +43,48 @@ Sound has a volume for the whole game and one each for the engine, effects (tyre
 
 Settings, best times and ghosts are saved in `%APPDATA%\Godot\app_userdata\Race2` (`settings.json`, `scores.json`, `ghosts\`). Best times are kept as a top ten per track and car, with separate boards and ghosts for a dry road, a wet road and changing weather.
 
+## Upscaling
+
+Settings, Display, Upscaler picks FSR 4, FSR 2.2 or none, and Resolution scale the resolution it starts from. The line below them says what really runs.
+
+- **FSR 4** needs a graphics card and driver that AMD's library supports, Vulkan, and AMD's two files next to the engine or the game (`amd_fidelityfx_loader_vk.dll` and `amd_fidelityfx_upscaler_vk.dll`). It also runs at 100 %, where it only smooths edges. It replaces MSAA, so the MSAA choice (Settings, Graphics) is greyed out while it runs.
+- Where FSR 4 cannot run it cannot be picked, and FSR 2.2 is used below 100 %.
+- **FSR 2.2** works on any card and together with MSAA. At 100 % it does nothing.
+
+The project also still runs in official Godot 4.7.1, without FSR 4.
+
 ## Packaged game
 
 ```powershell
 python tools\package\package_windows.py
 ```
 
-makes `build\race2\` (and `build\race2-windows.zip`): `race2.exe` and `race2.pck` with the program, and next to them the whole `data\` folder as plain files (json, heightmaps, textures, sounds) and an empty `mods\`. It needs Godot's export templates for Windows; if those of the editor's exact version are not installed it uses another installed 4.7 patch release.
+makes `build\race2-fsr4\` (and `build\race2-fsr4-windows.zip`): `race2.exe` and `race2.pck` with the program, and next to them the whole `data\` folder as plain files (json, heightmaps, textures, sounds) and an empty `mods\`. It uses the release template from `get_engine.py` and puts AMD's two FSR files next to `race2.exe`.
 
 ## Test
 
 A scripted drive checks acceleration, top speed, braking, reverse, cornering, handbrake slides, cameras and bindings:
 
 ```powershell
-.\.tools\godot\Godot_v4.7.1-stable_win64_console.exe --headless --path . --fixed-fps 120 -- --autotest
+.\.tools\concept-engine\editor\godot.windows.editor.x86_64.console.exe --headless --path . --fixed-fps 120 -- --autotest
 ```
 
 The automatic driver runs a whole time trial and checks the countdown, clock, splits, leaderboard and ghost (it uses a separate test save folder):
 
 ```powershell
-.\.tools\godot\Godot_v4.7.1-stable_win64_console.exe --headless --path . --fixed-fps 120 -- --drive-test
+.\.tools\concept-engine\editor\godot.windows.editor.x86_64.console.exe --headless --path . --fixed-fps 120 -- --drive-test
 ```
 
 Sound, the manual gearbox, changing buttons and keys and the on-screen keyboard: every sound file is there and loops if it should, the engine layers keep one loudness across the revs, the turbo spins up and lets go once on lifting off, tyres sing on a dry road and hardly on a soaked one, rain and wind sounds grow with the weather, thunder is a crack close by and a rumble far off, the volume settings each move their own part, and so on:
 
 ```powershell
-.\.tools\godot\Godot_v4.7.1-stable_win64_console.exe --headless --path . --fixed-fps 120 -- --sound-test
+.\.tools\concept-engine\editor\godot.windows.editor.x86_64.console.exe --headless --path . --fixed-fps 120 -- --sound-test
+```
+
+The upscaler setting, what takes FSR 4's place where it cannot run, and MSAA being off exactly while FSR 4 runs. Without a window FSR 4 cannot start, so leave out `--headless` to check FSR 4 itself, or put `--offscreen` in its place to do that without a visible window:
+
+```powershell
+.\.tools\concept-engine\editor\godot.windows.editor.x86_64.console.exe --headless --path . --fixed-fps 120 -- --upscaler-test
 ```
 
 No test can say whether a sound is pleasant. That is for ears.
@@ -77,8 +92,8 @@ No test can say whether a sound is pleasant. That is for ears.
 Crashes into a parked car and an oncoming car are checked for sane results (both cars pushed, speed lost, nothing thrown into the air):
 
 ```powershell
-.\.tools\godot\Godot_v4.7.1-stable_win64_console.exe --headless --path . --fixed-fps 120 -- --crash-test
-.\.tools\godot\Godot_v4.7.1-stable_win64_console.exe --headless --path . --fixed-fps 120 -- --knock-test
+.\.tools\concept-engine\editor\godot.windows.editor.x86_64.console.exe --headless --path . --fixed-fps 120 -- --crash-test
+.\.tools\concept-engine\editor\godot.windows.editor.x86_64.console.exe --headless --path . --fixed-fps 120 -- --knock-test
 ```
 
 The knock test also checks the puddle splashes: a wheel in standing water throws a splash, a wheel on the wet road beside it does not, nothing does on a dry day, and the pull of the water on the car is zero when dry and never more than the `drag` set under `splash` in `data/weather/weather.json` (where the splash's size, reach and loudness are set too).
@@ -86,15 +101,15 @@ The knock test also checks the puddle splashes: a wheel in standing water throws
 Traffic is checked for going round a car parked in its lane, for stopping at a fully blocked road and for throwing up water from puddles in heavy rain but not on a dry day, and the menus for working from a gamepad alone (this one opens a window):
 
 ```powershell
-.\.tools\godot\Godot_v4.7.1-stable_win64_console.exe --headless --path . --fixed-fps 120 -- --traffic-test --traffic-near
+.\.tools\concept-engine\editor\godot.windows.editor.x86_64.console.exe --headless --path . --fixed-fps 120 -- --traffic-test --traffic-near
 ```
 
 ```powershell
-.\.tools\godot\Godot_v4.7.1-stable_win64_console.exe --path . -- --menu-pad-test
+.\.tools\concept-engine\editor\godot.windows.editor.x86_64.console.exe --path . -- --menu-pad-test
 # braking and cornering in every kind of weather; wind: no push in a breeze, a limited one in a gale, the same gusts every run; lightning: near and far in heavy rain, only far off in ordinary rain, the same storm every run, thunder late by the distance, flashes can be switched off; changing weather: no jumps in grip, same weather on a restart, its own leaderboard and ghost
-.\.tools\godot\Godot_v4.7.1-stable_win64_console.exe --headless --path . --fixed-fps 120 -- --weather-test
+.\.tools\concept-engine\editor\godot.windows.editor.x86_64.console.exe --headless --path . --fixed-fps 120 -- --weather-test
 # how long each start-up step takes (add --no-cache to rebuild the cached ground)
-.\.tools\godot\Godot_v4.7.1-stable_win64_console.exe --path . --quit-after 4 -- --timing
+.\.tools\concept-engine\editor\godot.windows.editor.x86_64.console.exe --path . --quit-after 4 -- --timing
 ```
 
 Weather from the command line (after `--`): `--weather=<0-4>` picks clear, overcast, rain, heavy rain or changing (the ids from `data/weather/weather.json` work too, as in `--weather=changing`). `--wind=<percent>` sets the Wind setting for that start (0 = no wind at all, 100 = as the weather has it, 300 = the most; the setting is under Settings, Game, and multiplies the wind of whatever weather is on). For changing weather, `--weather-speed=<x>` runs its clock x times as fast, `--weather-at=<seconds>` holds it at that moment of its sequence and `--weather-seed=<n>` gives a different sequence. `--no-flash` switches the lightning flashes off (thunder stays), `--strike=<seconds>` holds a stroke of lightning lit ahead of the camera for pictures.
@@ -102,10 +117,10 @@ Weather from the command line (after `--`): `--weather=<0-4>` picks clear, overc
 Frame-rate benchmark, in a window: the automatic driver runs for the given number of seconds and the average, the worst 1 % of frames, the graphics card's time per frame, the cost of the puddle mirror and any hitches are printed.
 
 ```powershell
-.\.tools\godot\Godot_v4.7.1-stable_win64_console.exe --path . -- --drive-test --bench=30 --quality=3 --weather=3 --time=23 --with-traffic --traffic-amount=2
+.\.tools\concept-engine\editor\godot.windows.editor.x86_64.console.exe --path . -- --drive-test --bench=30 --quality=3 --weather=3 --time=23 --with-traffic --traffic-amount=2
 ```
 
-`--quality=<0-3>` forces a preset (3 is Ultra), `--time=<hours>` the time of day, `--no-mirror` and `--no-reflect` switch the puddle mirror and the wet-road reflections off, `--clouds=<0-1>` picks flat or volumetric clouds, `--scale=<0.5-1>` sets the render scale.
+`--quality=<0-3>` forces a preset (3 is Ultra), `--time=<hours>` the time of day, `--no-mirror` and `--no-reflect` switch the puddle mirror and the wet-road reflections off, `--upscaler=<off|fsr2|fsr4>` picks the upscaler, `--clouds=<0-1>` picks flat or volumetric clouds, `--scale=<0.5-1>` sets the render scale.
 
 Pictures: `--screenshot=<png>` saves a frame after 3 s and quits; `--shot-after=<seconds>` waits longer, `--parked` keeps the car standing, `--camera=<0-2>` takes it through the chase close, chase far or bumper camera and `--look-back` looks behind, `--view=<right>,<up>,<back>,<yaw>[,<pitch>]` places the camera (pitch in degrees, positive looks up). `--burst=<n>` saves n frames one straight after the other as `<name>_0.png` and so on, to see how things move from frame to frame, and `--shift=<right>,<back>[,<turn degrees>]` (with `--at`) puts the car down off the road, on the ground there. `--speed=<km/h>` holds the car at that speed along the road for the picture, and `--ride` makes the camera of `--view` travel with the car. When the picture is taken a line starting `SPLASH` says how deep the wheels are in standing water (0 to 1) and how many particles of water have been thrown up so far.
 

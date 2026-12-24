@@ -239,7 +239,7 @@ func apply_graphics(s: Dictionary) -> void:
 		RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM, RenderingServer.SHADOW_QUALITY_SOFT_HIGH][q]
 	_shadow_soft_now = -1
 	update_shadow_softness()
-	get_viewport().msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X][clampi(int(s["gfx_msaa"]), 0, 2)]
+	Save.apply_msaa()
 	scatter.density = [0.35, 0.65, 1.0, 1.4][clampi(int(s["gfx_plants"]), 0, 3)]
 	scatter.shadows = sh >= 3
 

@@ -84,6 +84,7 @@ func _process(dt: float) -> void:
 		print("BENCH frames %d  avg %.0f fps  1%% low %.0f fps  slowest frame %.1f ms" % [
 			_times.size(), _times.size() / total, worst.size() / worst_total, _times[-1] * 1000.0])
 		var n := float(_times.size())
+		print("BENCH upscaler  %s  msaa %d" % [Save.upscaler_text(), get_viewport().msaa_3d])
 		print("BENCH detail  %s  gpu %.2f ms  render cpu %.2f ms  scripts %.2f ms  physics step %.2f ms  draw calls %d  triangles %.1f M" % [
 			DisplayServer.window_get_size(), _gpu / n, _cpu / n, _script / n, _physics / n, int(_draws / n), _prims / n / 1e6])
 		print("BENCH mirror  gpu %.2f ms  render cpu %.2f ms (average over all frames; 0 when it never ran)" % [_mirror_gpu / n, _mirror_cpu / n])

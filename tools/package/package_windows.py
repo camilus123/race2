@@ -1,4 +1,4 @@
-"""Builds the Windows game into build/race2/ and build/race2-windows.zip.
+"""Builds the Windows game into build/race2-fsr4/ and build/race2-fsr4-windows.zip.
 
     python tools/package/package_windows.py
 
@@ -6,53 +6,32 @@ The program and its scripts go into race2.exe and race2.pck. Everything in data/
 them as it is (json, heightmaps, textures, sounds), so a player can read and change it, and mods/
 is made ready for their own files.
 
-Needs the Godot export templates. If those of the editor's own version are not installed, the
-Windows template of another 4.x patch release that is installed is used instead.
+Needs the engine from tools/engine/get_engine.py. AMD's two FSR files go next to race2.exe: without
+them the game still runs, with FSR 2.2. The NVIDIA files of the engine are not used and left out.
 """
-import os, re, shutil, subprocess, sys, zipfile
+import shutil, subprocess, sys, zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-OUT = ROOT / "build" / "race2"
-
-
-def find_godot() -> Path:
-    for p in sorted((ROOT / ".tools" / "godot").glob("Godot_v*_win64_console.exe")):
-        return p
-    found = shutil.which("godot")
-    if found:
-        return Path(found)
-    sys.exit("No Godot found in .tools/godot or on the PATH.")
-
-
-def find_template(version: str) -> Path | None:
-    base = Path(os.environ.get("APPDATA", "")) / "Godot" / "export_templates"
-    exact = base / version / "windows_release_x86_64.exe"
-    if exact.exists():
-        return None            # Godot finds this one itself
-    minor = ".".join(version.split(".")[:2])
-    for d in sorted(base.glob(minor + ".*"), reverse=True):
-        if (d / "windows_release_x86_64.exe").exists():
-            print(f"Templates for {version} are not installed; using those of {d.name}.")
-            return d / "windows_release_x86_64.exe"
-    sys.exit(f"No Windows export template for Godot {minor} in {base}.")
+OUT = ROOT / "build" / "race2-fsr4"
+ENGINE = ROOT / ".tools" / "concept-engine"
+EDITOR = ENGINE / "editor" / "godot.windows.editor.x86_64.console.exe"
+TEMPLATE = ENGINE / "template" / "godot.windows.template_release.x86_64.exe"
+AMD = ["amd_fidelityfx_loader_vk.dll", "amd_fidelityfx_upscaler_vk.dll"]
 
 
 def main() -> None:
-    godot = find_godot()
-    raw = subprocess.run([str(godot), "--version"], capture_output=True, text=True).stdout.strip()
-    m = re.match(r"(\d+\.\d+(?:\.\d+)?)\.(\w+)", raw)
-    version = f"{m.group(1)}.{m.group(2)}"
-    template = find_template(version)
+    for needed in [EDITOR, TEMPLATE] + [TEMPLATE.parent / name for name in AMD]:
+        if not needed.exists():
+            sys.exit(f"{needed} is missing. Run: python tools/engine/get_engine.py")
     presets = ROOT / "export_presets.cfg"
     kept = presets.read_text(encoding="utf-8")
     if OUT.exists():
         shutil.rmtree(OUT)
     OUT.mkdir(parents=True)
     try:
-        if template is not None:
-            presets.write_text(kept.replace('custom_template/release=""', 'custom_template/release="%s"' % template.as_posix()), encoding="utf-8")
-        subprocess.run([str(godot), "--headless", "--path", str(ROOT), "--export-release", "Windows", str(OUT / "race2.exe")], check=True)
+        presets.write_text(kept.replace('custom_template/release=""', 'custom_template/release="%s"' % TEMPLATE.as_posix()), encoding="utf-8")
+        subprocess.run([str(EDITOR), "--headless", "--path", str(ROOT), "--export-release", "Windows", str(OUT / "race2.exe")], check=True)
     finally:
         presets.write_text(kept, encoding="utf-8", newline="\n")
     if not (OUT / "race2.exe").exists() or not (OUT / "race2.pck").exists():
@@ -62,7 +41,11 @@ def main() -> None:
     (OUT / "mods" / "README.txt").write_text("Files put here win over the same file in data/. See MODDING.md.\n", encoding="utf-8")
     for name in ["README.md", "CHANGELOG.md", "CREDITS.md", "MODDING.md", "LICENSE"]:
         shutil.copy(ROOT / name, OUT / name)
-    packed = ROOT / "build" / "race2-windows.zip"
+    for name in AMD:
+        shutil.copy(TEMPLATE.parent / name, OUT / name)
+    for name in ["AMD_FIDELITYFX_LICENSE.txt", "ENGINE_LICENSE.txt"]:
+        shutil.copy(Path(__file__).parent / name, OUT / name)
+    packed = ROOT / "build" / "race2-fsr4-windows.zip"
     with zipfile.ZipFile(packed, "w", zipfile.ZIP_DEFLATED, compresslevel=6) as z:
         for f in sorted(OUT.rglob("*")):
             if f.is_file():

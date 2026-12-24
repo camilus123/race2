@@ -438,3 +438,15 @@ Checks and cost.
 - New `--sound-test` with 32 checks (sounds, mixer, manual gearbox, changing buttons and keys through the screen itself, the on-screen keyboard). `--knock-test` also checks the slap of water. All ten suites pass.
 - Ultra in heavy rain at night with busy traffic: 117 fps, slowest 1 % of frames 104 (m4.35: 116 and 104). Sounds are read at start-up on another processor core, because reading thunder when it first played held a frame up.
 - Not done: music, sound for the ghost car, an echo under bridges and along cliffs, rings left on puddles.
+
+
+## m5.1 (2026-12-24): FSR 4, on a new engine
+
+- The game now runs on Concept Engine, an unofficial build of Godot 4.8 RC 2, because official Godot has no FSR 4. `tools/engine/get_engine.py` fetches the exact build that was tested and refuses any other file.
+- Settings, Display, Upscaler: Off, FSR 2.2 or FSR 4, with the resolution it starts from below it and a line that says what really runs. FSR 4 is the default. It also works at 100 %, where it only smooths edges.
+- FSR 4 does its own anti-aliasing and cannot be combined with MSAA, so the MSAA choice is greyed out and says "By FSR 4" while it runs. The choice comes back when FSR 4 is switched off.
+- On a graphics card that cannot run FSR 4 it cannot be picked, and FSR 2.2 is used below 100 %.
+- Measured before the move at 3440x1440, Ultra, in the evening with busy traffic: 127 fps without an upscaler, 119 with FSR 4 at 100 %, 162 with FSR 4 at 67 % and 156 with FSR 2.2 at 67 %. FSR 2.2 without MSAA reaches 179: FSR 4 is here for its looks (steadier power lines and distant detail), not for speed.
+- The packaged game is `build/race2-fsr4/` and carries AMD's two FSR files.
+- New `--upscaler-test`, `--upscaler=` and `--menu-tab=`.
+- Not done: the cause of the graphics driver timeouts seen twice with FSR 2.2 in heavy night rain on Godot 4.7.1.

@@ -40,7 +40,7 @@ The game builds the road mesh, its collision, the terrain chunks and the far bac
 3. Run the automatic driver to prove it is drivable end to end:
 
 ```powershell
-.\.tools\godot\Godot_v4.7.1-stable_win64_console.exe --headless --path . --fixed-fps 120 -- --drive-test --track=<id>
+.\.tools\concept-engine\editor\godot.windows.editor.x86_64.console.exe --headless --path . --fixed-fps 120 -- --drive-test --track=<id>
 ```
 
 ### Other elevation sources

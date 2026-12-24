@@ -11,6 +11,9 @@ extends Node3D
 ##   --bench=<seconds>  with --drive-test in a window: print frame rates, then exit
 ##   --quality=<0-3>    force a quality preset, --time=<hours> force a fixed time of day
 ##   --clouds=<0-1>     flat or volumetric clouds
+##   --upscaler=<off|fsr2|fsr4>, --scale=<0.5-1>  the upscaler and the resolution it starts from
+##   --menu-tab=<0-4>   with --menu=settings: which tab is open
+##   --upscaler-test    checks the upscaler setting and its fallback, then exit
 ##   --no-flash         lightning without the flashes (the setting under Settings)
 ##   --strike=<s>       a close stroke of lightning this many seconds in, held lit, for pictures
 ##   --weather=<0-4>    clear, overcast, rain, heavy rain, changing (or the id from weather.json)
@@ -69,9 +72,9 @@ func _ready() -> void:
 		var kv := arg.trim_prefix("--").split("=", true, 1)
 		args[kv[0]] = kv[1] if kv.size() > 1 else ""
 	var track_id: String = args.get("track", DEFAULT_TRACK)
-	if args.has("autotest") or args.has("weather-test") or args.has("sound-test"):
+	if args.has("autotest") or args.has("weather-test") or args.has("sound-test") or args.has("upscaler-test"):
 		track_id = "test"
-	_testing = args.has("sound-test") or args.has("weather-test") or args.has("menu-pad-test") or args.has("traffic-test") or args.has("autotest") or args.has("drive-test") or args.has("rejoin-test") or args.has("crash-test") or args.has("knock-test") or args.has("ghost-test") or args.has("screenshot")
+	_testing = args.has("upscaler-test") or args.has("sound-test") or args.has("weather-test") or args.has("menu-pad-test") or args.has("traffic-test") or args.has("autotest") or args.has("drive-test") or args.has("rejoin-test") or args.has("crash-test") or args.has("knock-test") or args.has("ghost-test") or args.has("screenshot")
 	var sync_world := (args.has("traffic-test") or args.has("drive-test") or args.has("rejoin-test") or args.has("crash-test") or args.has("knock-test") or args.has("ghost-test")) and not args.has("bench")
 	if _testing:
 		Save.use_test_dir()
@@ -255,6 +258,10 @@ func _ready() -> void:
 		Save.apply_preset(int(args["quality"]))
 	if args.has("scale"):
 		Save.settings["render_scale"] = float(args["scale"])
+	if args.has("upscaler"):
+		Save.settings["upscaler"] = maxi(["off", "fsr2", "fsr4"].find(args["upscaler"]), 0)
+	if args.has("scale") or args.has("upscaler"):
+		Save.apply_settings()
 	if args.has("traffic-amount"):
 		Save.settings["traffic_amount"] = int(args["traffic-amount"])
 	if args.has("no-reflect"):
@@ -300,6 +307,8 @@ func _ready() -> void:
 			_add_test("res://tests/autotest.gd")
 		elif args.has("weather-test"):
 			_add_test("res://tests/weather_test.gd")
+		elif args.has("upscaler-test"):
+			_add_test("res://tests/upscaler_test.gd")
 		elif args.has("sound-test"):
 			_add_test("res://tests/sound_test.gd")
 		elif args.has("rejoin-test"):
@@ -314,6 +323,9 @@ func _ready() -> void:
 		_to_menu()
 		if args.has("menu"):
 			_demo_menu(args["menu"])
+			if args.has("menu-tab"):
+				menu._refresh_gfx()
+				menu._set_tab(int(args["menu-tab"]))
 		if args.has("menu-pad-test"):
 			_add_test("res://tests/menu_pad_test.gd")
 	if args.has("bench"):

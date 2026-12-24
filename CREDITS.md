@@ -2,7 +2,9 @@
 
 ## Engine
 
-- Godot Engine 4.7.1, MIT license. <https://godotengine.org/license>
+- Concept Engine 65cffc2 by GravyDigital, a modified version of Godot Engine 4.8 RC 2, MIT license. <https://github.com/GravyDigital/concept-engine>
+- Godot Engine, MIT license. <https://godotengine.org/license>
+- AMD FidelityFX SDK (FSR 4.1.2), © 2026 Advanced Micro Devices, Inc., MIT license, see `tools/package/AMD_FIDELITYFX_LICENSE.txt`.
 - Jolt Physics (bundled with Godot), MIT license.
 
 ## Code

@@ -30,6 +30,8 @@ var _pages: Array[Control] = []
 var _tab := 0
 var _preset: OptionButton
 var _gfx: Dictionary = {}        # setting key -> its control
+var _upscaler: OptionButton
+var _upscaler_note: Label       # says which upscaler really runs
 var _settings_back := "main"
 var _boards: Array[GridContainer] = []
 var _board_titles: Array[Label] = []     # they say which leaderboard is shown: dry, wet or changing weather
@@ -407,7 +409,7 @@ func _build_settings() -> void:
 	_preset = _options(gfx, "Preset", ["Low", "Medium", "High", "Ultra", "Custom"], Save.matching_preset(), _pick_preset)
 	_gfx_options(gfx, "Shadows", "gfx_shadows", ["Off", "Low", "Medium", "High", "Ultra"])
 	_gfx_options(gfx, "Ambient occlusion", "gfx_ao", ["Off", "Medium", "High"])
-	_gfx_options(gfx, "Anti-aliasing", "gfx_msaa", ["Off", "2x", "4x"])
+	_gfx_options(gfx, "Anti-aliasing (MSAA)", "gfx_msaa", ["Off", "2x", "4x"])
 	_gfx_options(gfx, "Clouds", "gfx_clouds", ["Flat", "Volumetric"])
 	_gfx_options(gfx, "Plant density", "gfx_plants", ["Low", "Medium", "High", "Ultra"])
 	_gfx_toggle(gfx, "Glow", "gfx_glow")
@@ -426,7 +428,14 @@ func _build_settings() -> void:
 		caps.append("Off" if fps == 0 else "%d fps" % fps)
 	_options(disp, "Frame cap", caps, maxi(FPS_CAPS.find(int(Save.settings["max_fps"])), 0),
 		func(i: int) -> void: Save.set_setting("max_fps", FPS_CAPS[i]))
-	_slider(disp, "Resolution scale (FSR)", "render_scale", 0.5, 1.0, 0.05, true)
+	_upscaler = _options(disp, "Upscaler", ["Off", "FSR 2.2", "FSR 4"], int(Save.settings["upscaler"]), func(i: int) -> void:
+		Save.set_setting("upscaler", i)
+		_refresh_gfx())
+	_upscaler.set_item_disabled(Save.UPSCALER_FSR4, not Save.fsr4_available())
+	_slider(disp, "Resolution scale", "render_scale", 0.5, 1.0, 0.05, true)
+	_upscaler_note = _label("", 18, Color(1, 1, 1, 0.55))
+	disp.add_child(_upscaler_note)
+	Save.settings_changed.connect(func() -> void: _upscaler_note.text = Save.upscaler_text())
 
 	var game := _pages[2]
 	var name_line := HBoxContainer.new()
@@ -525,12 +534,19 @@ func _gfx_set(key: String, value: Variant) -> void:
 
 func _refresh_gfx() -> void:
 	_preset.selected = Save.matching_preset()
+	_upscaler.selected = int(Save.settings["upscaler"])
+	_upscaler_note.text = Save.upscaler_text()
 	for key: String in _gfx:
 		var c: Control = _gfx[key]
 		if c is OptionButton:
 			(c as OptionButton).selected = int(Save.settings[key])
 		elif c is CheckButton:
 			(c as CheckButton).set_pressed_no_signal(bool(Save.settings[key]))
+	# FSR 4 smooths edges itself: the MSAA choice is kept, but greyed out and not shown as if it ran.
+	var msaa: OptionButton = _gfx["gfx_msaa"]
+	msaa.disabled = Save.fsr4_active()
+	(msaa.get_parent() as Control).modulate.a = 0.45 if msaa.disabled else 1.0
+	msaa.text = "By FSR 4" if msaa.disabled else msaa.get_item_text(msaa.selected)
 
 
 func _gfx_options(parent: Control, text: String, key: String, items: Array) -> void:
