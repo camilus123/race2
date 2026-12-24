@@ -18,9 +18,6 @@ static func build_rails(track: TrackData) -> Node3D:
 	steel.roughness = 0.5
 	steel.cull_mode = BaseMaterial3D.CULL_DISABLED
 	var n := track.count()
-	var hw := track.road_width * 0.5
-	var lat := hw + RoadBuilder.SHOULDER_WIDTH + RoadBuilder.VERGE_WIDTH - RAIL_INSET
-	var edge := hw + RoadBuilder.SHOULDER_WIDTH + RoadBuilder.VERGE_WIDTH
 	for side: float in [-1.0, 1.0]:
 		var need := PackedByteArray()
 		need.resize(n)
@@ -29,6 +26,9 @@ static func build_rails(track: TrackData) -> Node3D:
 				continue
 			var p := track.points[i]
 			var right := track.tangent(i).cross(Vector3.UP).normalized() * side
+			var edge := track.width_at(i) * 0.5 + track.shoulder + track.verge
+			if not _has_room(track, i, side):
+				continue
 			var a := p + right * (edge + 5.0)
 			var b := p + right * (edge + 14.0)
 			if p.y - track.near.height_at(a.x, a.z) > 3.0 or p.y - track.near.height_at(b.x, b.z) > 7.0:
@@ -37,8 +37,8 @@ static func build_rails(track: TrackData) -> Node3D:
 		var wide := need.duplicate()
 		for i in n:
 			if need[i] == 1:
-				for k in range(maxi(i - 6, 0), mini(i + 7, n)):
-					if not track.is_bridge(k):
+				for k in range(maxi(i - track.steps(12.0), 0), mini(i + track.steps(12.0) + 1, n)):
+					if not track.is_bridge(k) and _has_room(track, k, side):
 						wide[k] = 1
 		var i := 0
 		while i < n:
@@ -48,8 +48,8 @@ static func build_rails(track: TrackData) -> Node3D:
 			var j := i
 			while j + 1 < n and wide[j + 1] == 1:
 				j += 1
-			if j - i >= 12:
-				root.add_child(_rail_run(track, i, j, side, lat, steel))
+			if j - i >= track.steps(24.0):
+				root.add_child(_rail_run(track, i, j, side, steel))
 			i = j + 1
 	return root
 
@@ -57,10 +57,10 @@ static func build_rails(track: TrackData) -> Node3D:
 # W-beam cross-section as (metres up, metres bulging towards the road).
 const BEAM := [[0.44, 0.0], [0.455, 0.035], [0.49, 0.075], [0.535, 0.075], [0.575, 0.03], [0.595, 0.015],
 	[0.615, 0.03], [0.655, 0.075], [0.70, 0.075], [0.735, 0.035], [0.75, 0.0]]
-const FLARE := [0.9, 0.4, 0.1]   # the ends swing away from the road
+const FLARE := [0.9, 0.4, 0.1]   # the ends swing away from the road, one value every 2 m
 
 
-static func _rail_run(track: TrackData, i0: int, i1: int, side: float, lat: float, mat: Material) -> Node3D:
+static func _rail_run(track: TrackData, i0: int, i1: int, side: float, mat: Material) -> Node3D:
 	var beam := SurfaceTool.new()
 	beam.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var posts := SurfaceTool.new()
@@ -72,10 +72,15 @@ static func _rail_run(track: TrackData, i0: int, i1: int, side: float, lat: floa
 		var p := track.points[i]
 		var t := track.tangent(i)
 		var right := t.cross(Vector3.UP).normalized() * side
-		var tilt := Vector3.UP * (track.road_width * 0.5 * tan(track.bank[i])) * side
-		var from_end := mini(i - i0, i1 - i)
-		var flare: float = FLARE[from_end] if from_end < FLARE.size() else 0.0
-		var base := p + right * (lat + flare) + tilt - Vector3.UP * (RoadBuilder.SHOULDER_DROP + RoadBuilder.VERGE_DROP * (1.0 - RAIL_INSET / RoadBuilder.VERGE_WIDTH))
+		var hw := track.width_at(i) * 0.5
+		var lat := hw + track.shoulder + track.verge - RAIL_INSET
+		var tilt := Vector3.UP * (hw * tan(track.bank[i])) * side
+		var from_end := mini(i - i0, i1 - i) / float(track.steps(2.0))
+		var flare := 0.0
+		if from_end < FLARE.size() and _turn(track, i) * side < 0.03:       # not on the inside of a hairpin
+			var k := int(from_end)
+			flare = lerpf(FLARE[k], FLARE[k + 1] if k + 1 < FLARE.size() else 0.0, from_end - k)
+		var base := p + right * (lat + flare) + tilt - Vector3.UP * (track.shoulder_drop + track.verge_drop * (1.0 - RAIL_INSET / track.verge))
 		if i > i0:
 			for k in BEAM.size() - 1:
 				var a0 := prev + Vector3.UP * float(BEAM[k][0]) - prev_right * float(BEAM[k][1])
@@ -87,7 +92,7 @@ static func _rail_run(track: TrackData, i0: int, i1: int, side: float, lat: floa
 			var up := Vector3.UP * 1.1
 			var low := Vector3.UP * 0.5
 			faces.append_array([prev - low, base - low, base + up, prev - low, base + up, prev + up])
-		if (i - i0) % 2 == 0 or i == i1:
+		if (i - i0) % track.steps(4.0) == 0 or i == i1:
 			# Steel post set in the ground behind the beam, with a spacer block between them.
 			_box(posts, base + right * 0.13 + Vector3.UP * 0.01, t, right, Vector3(0.09, 1.42, 0.14))
 			_box(posts, base + right * 0.035 + Vector3.UP * 0.595, t, right, Vector3(0.12, 0.30, 0.07))
@@ -424,3 +429,17 @@ static func _draw_pattern(kind: String) -> Array:
 	height.bump_map_to_normal_map(6.0)
 	height.generate_mipmaps()
 	return [ImageTexture.create_from_image(img), ImageTexture.create_from_image(height)]
+
+
+## No rail where another leg is close by, nor on the inside of a hairpin, where it would bunch up into a knot.
+static func _has_room(track: TrackData, i: int, side: float) -> bool:
+	var edge := track.width_at(i) * 0.5 + track.shoulder + track.verge
+	return track.edges_at(i, side).y >= edge - 0.05 and _turn(track, i) * side * edge < 0.4
+
+
+## How sharply the road turns at a point, in radians per metre: + to the right, - to the left.
+static func _turn(track: TrackData, i: int) -> float:
+	var k := track.steps(4.0)
+	var a := track.tangent(maxi(i - k, 0))
+	var b := track.tangent(mini(i + k, track.count() - 1))
+	return a.cross(Vector3.UP).normalized().dot(b) / (2.0 * k * track.spacing)

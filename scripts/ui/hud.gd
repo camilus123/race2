@@ -145,7 +145,7 @@ func _draw() -> void:
 
 	if race != null and race.state == RaceSession.State.RACING and race.off_course:
 		_text(Vector2(cx - 600, view.y * 0.24), "OFF COURSE", 54, AMBER, HORIZONTAL_ALIGNMENT_CENTER, 1200)
-		_text(Vector2(cx - 600, view.y * 0.24 + 44), "Drive back to the road, or press X on the pad or T to return", 22, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, 1200)
+		_text(Vector2(cx - 600, view.y * 0.24 + 44), "Part of the road was skipped. Go back to where you left it, or press X on the pad or T" if race.cut else "Drive back to the road, or press X on the pad or T to return", 22, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, 1200)
 
 	if show_help:
 		_text(Vector2(left + 36, view.y - 62), InputSetup.help_line(true), 16, Color(1, 1, 1, 0.75))

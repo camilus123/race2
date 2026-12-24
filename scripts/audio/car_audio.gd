@@ -205,7 +205,8 @@ func _process(dt: float) -> void:
 		_hint = track.nearest_index(car.global_position, _hint)
 		var t := track.tangent(_hint)
 		var side := absf((car.global_position - track.points[_hint]).dot(t.cross(Vector3.UP).normalized()))
-		off_road = smoothstep(track.road_width * 0.5 + 0.6, track.road_width * 0.5 + 2.2, side)
+		var edge := track.width_at(_hint) * 0.5
+		off_road = smoothstep(edge + 0.6, edge + 2.2, side)
 	var dry := 1.0 - wet
 	var pace := clampf(speed / 55.0, 0.0, 1.0)
 	roll_db = lerpf(-46.0, -15.0, pow(pace, 0.55)) + linear_to_db(maxf(down * (1.0 - 0.6 * off_road) * (1.0 - 0.45 * wet), 0.0001)) + master

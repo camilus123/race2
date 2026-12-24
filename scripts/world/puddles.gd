@@ -175,7 +175,8 @@ func water_at(pos: Vector3, hint := -1) -> Array:
 	var off := pos - track.points[i]
 	if absf(off.y) > 2.5:
 		return [0.0, i]
-	return [water(off.dot(right) + track.road_width * 0.5, i * track.spacing + off.dot(t), track.road_width, weather.puddles), i]
+	var wide := track.width_at(i)
+	return [water(off.dot(right) + wide * 0.5, i * track.spacing + off.dot(t), wide, weather.puddles), i]
 
 
 ## The point of the road nearest a place, walking there from where it was last time (`hint`):

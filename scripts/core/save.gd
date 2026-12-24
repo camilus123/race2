@@ -13,6 +13,7 @@ const UPSCALER_FSR4 := 2
 const SCALING_3D_MODE_FSR4 := 8
 const DEFAULTS := {
 	"player_name": "PLAYER",
+	"track": "cormorant_coast",  # the folder of the track chosen in the menu
 	"paint": "#b01e24",
 	"fullscreen": true,
 	"vsync": true,

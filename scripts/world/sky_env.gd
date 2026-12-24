@@ -35,6 +35,7 @@ var overcast := 0.0           # 0 = fair weather, 1 = a closed grey sky
 var murk := 0.0               # 0..1, how much rain thickens the air
 var wind := Vector2(4.0, 1.5) # metres a second over the ground (x east, y south), set by the weather
 var clouds: CloudMap
+var ground_level := 0.0       # metres above the sea the clouds are measured from, for tracks in the mountains
 var cloud_drift := Vector2.ZERO
 var flash := 0.0              # lightning, 0..1
 var flash_dir := Vector3(1, 0.2, 0)
@@ -185,7 +186,7 @@ func _apply() -> void:
 		clouds.light_dir = to_sun if sun_e > 0.001 else MOON
 		# From heaps of fair-weather cloud, through a broken layer, to a low thick rain sky.
 		clouds.cover = lerpf(0.40, 1.0, pow(overcast, 0.8))
-		clouds.base_h = lerpf(1500.0, 750.0, overcast) - 250.0 * murk
+		clouds.base_h = ground_level + lerpf(1500.0, 750.0, overcast) - 250.0 * murk
 		clouds.thick = lerpf(1000.0, 1900.0, overcast)
 		clouds.dense = lerpf(1.0, 1.5, overcast)
 		clouds.sheet = smoothstep(0.5, 1.0, overcast)

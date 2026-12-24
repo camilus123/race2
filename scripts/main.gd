@@ -1,13 +1,17 @@
 extends Node3D
 ## Entry point and game flow: menu -> countdown -> race -> results, plus free driving for development.
 ## Command line (after "--"):
-##   --track=<id>       track folder under data/tracks, or "test" for the flat test plane
+##   --track=<id>       track folder under data/tracks, or "test" for the flat test plane; without it
+##                      the track last chosen in the menu
 ##   --free             skip the menu and drive freely
 ##   --at=<metres>      free drive starting this far along the track
 ##   --autotest         scripted physics checks on the test plane, then exit
 ##   --sound-test       checks the sounds, the manual gearbox, rebinding and the on-screen keyboard, then exit
 ##   --sound-record=<folder>  records the limiter, top speed and the gears to .wav files, then exit
 ##   --drive-test       an automatic driver completes a full time trial, then exit
+##   --leg-test         checks that a place on the road is told from the leg above and below it, and that
+##                      dropping down a slope between two legs is not progress, then exit
+##   --track-switch-test  changes the track in the menu and back again with a gamepad, then exit
 ##   --rejoin-test      checks the car can drive back onto the road, then exit
 ##   --bench=<seconds>  with --drive-test in a window: print frame rates, then exit
 ##   --quality=<0-3>    force a quality preset, --time=<hours> force a fixed time of day
@@ -28,6 +32,7 @@ enum Mode { MENU, RACE, FREE }
 
 const CAR_ID := "saloon_t4"
 const DEFAULT_TRACK := "cormorant_coast"
+static var _next_track := ""      # chosen in the menu: this scene is loaded again and starts with it
 const TIME_FLOWS := [0.0, 10.0, 30.0, 60.0]   # game seconds per real second
 
 var world: Node3D
@@ -72,13 +77,27 @@ func _ready() -> void:
 	for arg in OS.get_cmdline_user_args():
 		var kv := arg.trim_prefix("--").split("=", true, 1)
 		args[kv[0]] = kv[1] if kv.size() > 1 else ""
-	var track_id: String = args.get("track", DEFAULT_TRACK)
+	if args.has("track-switch-test") or args.has("leg-test"):
+		_testing = true
+	var track_id := ""
 	if args.has("autotest") or args.has("weather-test") or args.has("sound-test") or args.has("sound-record") or args.has("upscaler-test"):
 		track_id = "test"
-	_testing = args.has("upscaler-test") or args.has("sound-record") or args.has("sound-test") or args.has("weather-test") or args.has("menu-pad-test") or args.has("traffic-test") or args.has("autotest") or args.has("drive-test") or args.has("rejoin-test") or args.has("crash-test") or args.has("knock-test") or args.has("ghost-test") or args.has("screenshot")
-	var sync_world := (args.has("traffic-test") or args.has("drive-test") or args.has("rejoin-test") or args.has("crash-test") or args.has("knock-test") or args.has("ghost-test")) and not args.has("bench")
-	if _testing:
+	_testing = _testing or args.has("upscaler-test") or args.has("sound-record") or args.has("sound-test") or args.has("weather-test") or args.has("menu-pad-test") or args.has("traffic-test") or args.has("autotest") or args.has("drive-test") or args.has("rejoin-test") or args.has("crash-test") or args.has("knock-test") or args.has("ghost-test") or args.has("screenshot")
+	var sync_world := (args.has("leg-test") or args.has("track-switch-test") or args.has("traffic-test") or args.has("drive-test") or args.has("rejoin-test") or args.has("crash-test") or args.has("knock-test") or args.has("ghost-test")) and not args.has("bench")
+	var switched := _next_track != ""
+	if switched:
+		# Back in the menu on another track: what the command line asked for has been done.
+		track_id = _next_track
+		_next_track = ""
+		for key: String in args.keys():
+			if key in ["track", "free", "at", "shift", "menu", "screenshot", "bench"] or key.ends_with("-test"):
+				args.erase(key)
+	elif _testing:
 		Save.use_test_dir()
+	if track_id == "":
+		track_id = args.get("track", Save.settings["track"])
+		if not args.has("track") and not FileAccess.file_exists(Data.resolve("tracks/%s/track.json" % track_id)):
+			track_id = DEFAULT_TRACK      # a mod's track that is gone
 	if args.has("sound-record"):
 		Save.settings["master_volume"] = 0.0      # recorded before this volume, so nothing is heard
 		Sounds.apply_volumes()
@@ -93,7 +112,9 @@ func _ready() -> void:
 		back.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		splash.add_child(back)
 		var text := Label.new()
-		text.text = "Loading the coast road..."
+		text.text = "Loading..."
+		if FileAccess.file_exists(Data.resolve("tracks/%s/track.json" % track_id)):
+			text.text = String(Data.load_json("tracks/%s/track.json" % track_id).get("loading_text", "Loading the coast road..." if track_id == DEFAULT_TRACK else "Loading..."))
 		text.add_theme_font_size_override("font_size", 40)
 		text.add_theme_color_override("font_color", Color(1.0, 0.72, 0.15))
 		text.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
@@ -216,6 +237,8 @@ func _ready() -> void:
 		Mirror.tag(car.visual)
 	menu = GameMenu.new()
 	menu.weather_names = weather.names()
+	menu.tracks = Data.tracks()
+	menu.has_sea = track_world == null or track_world.has_sea()
 	add_child(menu)
 	menu.start_requested.connect(start_race)
 	menu.resume_requested.connect(func() -> void: _set_paused(false))
@@ -224,9 +247,10 @@ func _ready() -> void:
 	menu.quit_requested.connect(func() -> void: get_tree().quit())
 	menu.paint_changed.connect(func(c: Color) -> void: car.visual.set_paint(c))
 	menu.score_submitted.connect(_submit_score)
+	menu.track_picked.connect(change_track)
 	if track_world != null:
 		menu.set_context(track_world.track.id, _board_id(), track_world.track.display_name, car.def.display_name, weather.board_name())
-	if track_world != null and (args.has("with-traffic") or not (args.has("autotest") or args.has("drive-test") or args.has("rejoin-test") or args.has("crash-test") or args.has("knock-test") or args.has("ghost-test"))):
+	if track_world != null and track_world.track.scenery("traffic", true) and (args.has("with-traffic") or not (args.has("autotest") or args.has("drive-test") or args.has("rejoin-test") or args.has("crash-test") or args.has("knock-test") or args.has("ghost-test"))):
 		traffic = Traffic.new()
 		world.add_child(traffic)
 		traffic.setup(track_world.track, car, track_world.sky)
@@ -237,7 +261,7 @@ func _ready() -> void:
 	ambience = Ambience.new()
 	world.add_child(ambience)
 	ambience.setup(track_world.sky if track_world != null else null, weather, car,
-			float(track_world.track.info.get("sea_level", 0.0)) if track_world != null else 0.0, track_world != null)
+			float(track_world.track.info.get("sea_level", 0.0)) if track_world != null else 0.0, track_world != null and track_world.has_sea())
 	TrackWorld.lap("menu and traffic")
 	KnockableCar.player = car
 	crash_fx = CrashFx.new()
@@ -298,15 +322,17 @@ func _ready() -> void:
 		set_process_input(true)
 		set_process_unhandled_input(true)
 
-	var free := track_world == null or args.has("sound-test") or args.has("traffic-test") or args.has("free") or args.has("at") or args.has("autotest") or args.has("rejoin-test") or args.has("crash-test") or args.has("knock-test")
+	var free := track_world == null or args.has("sound-test") or args.has("leg-test") or args.has("traffic-test") or args.has("free") or args.has("at") or args.has("autotest") or args.has("rejoin-test") or args.has("crash-test") or args.has("knock-test")
 	if args.has("drive-test"):
 		_enter_free()
 		_add_test("res://tests/track_autotest.gd")
 	elif args.has("ghost-test"):
 		_enter_free()
 		_add_test("res://tests/ghost_test.gd")
-	elif free and not args.has("menu"):
+	elif free and not args.has("menu") and not switched:
 		_enter_free()
+		if args.has("leg-test"):
+			_add_test("res://tests/leg_test.gd")
 		if args.has("autotest"):
 			_add_test("res://tests/autotest.gd")
 		elif args.has("weather-test"):
@@ -337,6 +363,8 @@ func _ready() -> void:
 				menu._set_tab(int(args["menu-tab"]))
 		if args.has("menu-pad-test"):
 			_add_test("res://tests/menu_pad_test.gd")
+		if args.has("track-switch-test"):
+			get_tree().root.add_child.call_deferred(load("res://tests/track_switch_test.gd").new())    # outlives this scene
 	if args.has("bench"):
 		var bench: Node = load("res://tests/bench.gd").new()
 		bench.seconds = maxf(float(args["bench"]), 5.0)
@@ -483,6 +511,20 @@ func start_race() -> void:
 	_result_rank = 0
 	_result_saved = true
 	_reset_clock()
+
+
+## Another track, picked in the menu: remembered, and everything is built again from the start. Settings,
+## times and sounds live outside this scene and stay.
+func change_track(id: String) -> void:
+	if track_world != null and track_world.track.id == id:
+		menu.show_screen("main")
+		return
+	_autosave_result()
+	Save.settings["track"] = id
+	Save.save_settings()
+	_next_track = id
+	get_tree().paused = false
+	get_tree().reload_current_scene.call_deferred()
 
 
 func _restart() -> void:

@@ -18,10 +18,14 @@ func _run() -> void:
 	var c: CarInput = main.controls
 	var t: TrackData = main.track_world.track
 	c.scripted = true
+	# On a narrow verge the whole car has to fit beside the road without standing on the guard rail.
+	var clear := t.shoulder + t.verge - Roadside.RAIL_INSET - 0.2 - car.def.half_track
 	for d: float in SPOTS:
+		if d > t.finish_dist:
+			continue
 		for side: float in [-1.0, 1.0]:
 			var xf := t.frame_at(d, 0.0)
-			var offset: float = side * (t.road_width * 0.5 + 5.0)   # out on the verge ramp
+			var offset: float = side * (t.width_at(t.index_at(d)) * 0.5 + minf(5.0, clear))   # out on the verge ramp
 			var start := xf.origin + xf.basis.x * offset
 			main.track_world.streamer.prime(start)
 			# Find the ground under the start point so the car is placed on it, not inside it.
@@ -41,7 +45,7 @@ func _run() -> void:
 				await get_tree().physics_frame
 				ticks += 1
 				idx = t.nearest_index(car.global_position, idx)
-				var target := t.points[mini(idx + 12, t.count() - 1)]
+				var target := t.points[mini(idx + t.steps(24.0 if not t.stacked else 9.0), t.count() - 1)]
 				var local := car.global_transform.affine_inverse() * target
 				c.steer = clampf(atan2(local.x, -local.z) * 2.0, -1.0, 1.0)
 				c.throttle = 0.6

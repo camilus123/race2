@@ -1,7 +1,7 @@
 class_name GameMenu
 extends CanvasLayer
 ## All menu screens, built in code and fully usable with a gamepad (d-pad / stick, A accept, B back):
-## main, car colour, settings (with the buttons and keys), pause and results with name entry (typed, or
+## main, track, car colour, settings (with the buttons and keys), pause and results with name entry (typed, or
 ## picked from an on-screen keyboard with the pad) and leaderboard.
 
 signal start_requested
@@ -11,6 +11,7 @@ signal menu_requested
 signal quit_requested
 signal paint_changed(color: Color)
 signal score_submitted(player: String)
+signal track_picked(id: String)
 
 const AMBER := Color(1.0, 0.72, 0.15)
 const SWATCHES := ["#b01e24", "#e8e8ea", "#101114", "#1d4fa8", "#0f6b3c", "#f2c21a", "#e2601c", "#7a1fa2", "#8a9199", "#12b5c9"]
@@ -20,6 +21,8 @@ var current := ""
 var track_id := ""
 var car_id := ""
 var weather_names: Array = ["Clear"]    # set before the menu is built
+var tracks: Array[Dictionary] = []      # what there is to drive on, see Data.tracks(); set before the menu is built
+var has_sea := true                     # whether the sea is among the sounds of this track; likewise
 
 var _root: Control
 var _screens: Dictionary = {}
@@ -36,6 +39,12 @@ var _settings_back := "main"
 var _boards: Array[GridContainer] = []
 var _board_titles: Array[Label] = []     # they say which leaderboard is shown: dry, wet or changing weather
 var _subtitle: Label
+var _track_button: Button
+var _track_buttons: Array[Button] = []
+var _track_name: Label
+var _track_about: Label
+var _track_best: Label
+var _track_credits: Label
 var _hsv: Array[HSlider] = []
 var _res_title: Label
 var _res_time: Label
@@ -66,6 +75,7 @@ func _ready() -> void:
 	_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_root)
 	_build_main()
+	_build_tracks()
 	_build_colour()
 	_build_settings()
 	_build_pause()
@@ -97,6 +107,10 @@ func set_context(track: String, car: String, track_name: String, car_name: Strin
 	for title in _board_titles:
 		title.text = "Best times" if board_name == "" else "Best times   ·   %s" % board_name
 	_subtitle.text = "%s   ·   %s" % [track_name, car_name]
+	_track_button.text = "Track:  %s" % track_name
+	for k in tracks.size():
+		if tracks[k]["id"] == track:
+			_first_focus["tracks"] = _track_buttons[k]
 	refresh_boards()
 
 
@@ -166,7 +180,7 @@ func open_settings(back_to: String) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event.is_action_pressed("ui_cancel") and current in ["colour", "settings", "bindings", "keyboard"]:
+	if event.is_action_pressed("ui_cancel") and current in ["colour", "tracks", "settings", "bindings", "keyboard"]:
 		Sounds.ui("ui_back")
 		show_screen({"settings": _settings_back, "bindings": "settings", "keyboard": _kb_back}.get(current, "main"))
 		get_viewport().set_input_as_handled()
@@ -305,6 +319,8 @@ func _build_main() -> void:
 	left.add_child(_spacer(18))
 	var start := _button("Start time trial", func() -> void: start_requested.emit())
 	left.add_child(start)
+	_track_button = _button("Track", func() -> void: show_screen("tracks"))
+	left.add_child(_track_button)
 	left.add_child(_button("Car colour", func() -> void: show_screen("colour")))
 	left.add_child(_button("Settings", func() -> void: open_settings("main")))
 	left.add_child(_button("Quit", func() -> void: quit_requested.emit()))
@@ -315,6 +331,57 @@ func _build_main() -> void:
 	right.add_child(_board(false))
 	row.add_child(right)
 	_add_screen("main", row, start, Control.PRESET_CENTER_LEFT)
+
+
+## One button for each track, and beside them what the one under the focus is like, the best time on it
+## and where its map comes from.
+func _build_tracks() -> void:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 50)
+	var left := _vbox(10)
+	left.add_child(_label("Track", 40, AMBER))
+	var list := _vbox(8)
+	for info in tracks:
+		var id: String = info["id"]
+		var b := _button(String(info.get("name", id)), func() -> void: track_picked.emit(id))
+		b.focus_entered.connect(_show_track.bind(info))
+		b.mouse_entered.connect(_show_track.bind(info))
+		list.add_child(b)
+		_track_buttons.append(b)
+	var scroll := ScrollContainer.new()         # mods can bring any number of them
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.follow_focus = true
+	scroll.custom_minimum_size = Vector2(340, clampf(tracks.size() * 70.0, 70.0, 420.0))
+	scroll.add_child(list)
+	left.add_child(scroll)
+	left.add_child(_spacer(8))
+	var back := _button("Back", func() -> void: show_screen("main"))
+	left.add_child(back)
+	row.add_child(left)
+	var right := _vbox(10)
+	right.custom_minimum_size = Vector2(620, 430)
+	_track_name = _label("", 32)
+	_track_best = _label("", 22, Color(1, 1, 1, 0.8))
+	_track_about = _label("", 22)
+	_track_credits = _label("", 16, Color(1, 1, 1, 0.6))
+	right.add_child(_track_name)
+	right.add_child(_track_best)
+	right.add_child(_track_about)
+	right.add_child(_spacer(6))
+	right.add_child(_track_credits)
+	for l: Label in [_track_about, _track_credits]:
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		l.custom_minimum_size.x = 620
+	row.add_child(right)
+	_add_screen("tracks", row, _track_buttons[0] if not _track_buttons.is_empty() else back, Control.PRESET_CENTER_LEFT)
+
+
+func _show_track(info: Dictionary) -> void:
+	_track_name.text = String(info.get("name", info["id"]))
+	var board := Save.board(info["id"], car_id)
+	_track_best.text = "%.0f km   ·   Best  %s" % [float(info.get("length_m", 0.0)) / 1000.0, Save.format_time(board[0]["time"]) if not board.is_empty() else "none yet"]
+	_track_about.text = String(info.get("description", ""))
+	_track_credits.text = "Map data\n" + "\n".join(PackedStringArray(info.get("attribution", [])))
 
 
 func _build_colour() -> void:
@@ -477,7 +544,7 @@ func _build_settings() -> void:
 	_slider(_pages[3], "Master volume", "master_volume", 0.0, 1.0, 0.05, true)
 	_slider(_pages[3], "Engine", "engine_volume", 0.0, 1.5, 0.05, true)
 	_slider(_pages[3], "Tyres, crashes and traffic", "effects_volume", 0.0, 1.5, 0.05, true)
-	_slider(_pages[3], "Weather, sea and birds", "weather_volume", 0.0, 1.5, 0.05, true)
+	_slider(_pages[3], "Weather, sea and birds" if has_sea else "Weather and birds", "weather_volume", 0.0, 1.5, 0.05, true)
 	_slider(_pages[3], "Menus, countdown and splits", "menu_volume", 0.0, 1.5, 0.05, true)
 
 	var ctl := _pages[4]

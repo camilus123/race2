@@ -45,6 +45,7 @@ func setup(track_id: String, sync := false) -> bool:
 	if track == null:
 		return false
 	sky = SkyEnv.new(0.00026, 650.0)
+	sky.ground_level = float(track.info.get("ground_level", 0.0))
 	add_child(sky)
 	lap("sky")
 	Tex.preload_all()
@@ -90,12 +91,16 @@ func setup(track_id: String, sync := false) -> bool:
 			m.set_shader_parameter("grove_rect", Vector4(track.near.x, track.near.z, track.near.cols * track.near.res, track.near.rows * track.near.res))
 			m.set_shader_parameter("has_grove", true)
 	lap("grove texture")
-	var rails := Roadside.build_rails(track)
-	Mirror.tag(rails)
-	add_child(rails)
+	if track.scenery("rails", true):
+		var rails := Roadside.build_rails(track)
+		Mirror.tag(rails)
+		add_child(rails)
 	lap("rails")
-	add_child(Roadside.build_houses(track, scatter))
+	Roadside.house_spots = []
+	if track.scenery("houses", true):
+		add_child(Roadside.build_houses(track, scatter))
 	lap("houses")
+	RoadFurniture.breakable = []
 	if not OS.get_cmdline_user_args().has("--no-furniture"):
 		var furniture := RoadFurniture.build(track, scatter, Roadside.house_spots)
 		Mirror.tag(furniture)
@@ -112,19 +117,20 @@ func setup(track_id: String, sync := false) -> bool:
 	if not sync:   # the far backdrop has no collision, so tests skip it
 		_far_task = WorkerThreadPool.add_task(_build_far)
 
-	var plane := PlaneMesh.new()
-	plane.size = Vector2(90000, 90000)
-	var sea_mat := ShaderMaterial.new()
-	sea_mat.shader = load("res://shaders/sea.gdshader")
-	sea = MeshInstance3D.new()
-	sea.mesh = plane
-	sea.material_override = sea_mat
-	sea_mat.set_shader_parameter("noise_tex", sky.noise_texture)
-	sea.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	sea.position.y = track.info.get("sea_level", 0.0)
-	add_child(sea)
+	if has_sea():
+		var plane := PlaneMesh.new()
+		plane.size = Vector2(90000, 90000)
+		var sea_mat := ShaderMaterial.new()
+		sea_mat.shader = load("res://shaders/sea.gdshader")
+		sea = MeshInstance3D.new()
+		sea.mesh = plane
+		sea.material_override = sea_mat
+		sea_mat.set_shader_parameter("noise_tex", sky.noise_texture)
+		sea.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		sea.position.y = track.info.get("sea_level", 0.0)
+		add_child(sea)
 
-	if DisplayServer.get_name() != "headless" and not sync:
+	if has_sea() and DisplayServer.get_name() != "headless" and not sync:    # gulls, boats and rocks off the shore
 		var life := AmbientLife.new()
 		life.visible = not OS.get_cmdline_user_args().has("--no-life")
 		add_child(life)
@@ -139,6 +145,10 @@ func setup(track_id: String, sync := false) -> bool:
 	return true
 
 
+func has_sea() -> bool:
+	return track.scenery("sea", true)
+
+
 ## A map of how close each terrain cell is to the road: 1 within 15 m of the centreline, falling
 ## to 0 at 30 m. The terrain keeps grass there, so cut banks and beaches never meet the verge
 ## along a ruler-straight line.
@@ -146,7 +156,7 @@ func setup(track_id: String, sync := false) -> bool:
 ## working it out takes about a second. The key changes when the track files or the road-fitting
 ## code change.
 func _fit_key() -> String:
-	var parts: Array = [track.near.bytes.size(), track.points.size(), track.road_width, (RoadBuilder as Script).source_code.hash()]
+	var parts: Array = [track.near.bytes.size(), track.points.size(), track.road_width, str(track.info.get("fit", {})) + str(track.info.get("edges", {})), (RoadBuilder as Script).source_code.hash()]
 	for file: String in ["track.json", String(track.info.get("centerline", "centerline.json")), String(track.info["terrain_near"]["file"])]:
 		parts.append(FileAccess.get_modified_time(Data.resolve(track.folder.path_join(file))))
 	return str(parts).md5_text()
@@ -279,8 +289,9 @@ func _process(_dt: float) -> void:
 	streamer.set_focus(p)
 	var cam := get_viewport().get_camera_3d()
 	RenderingServer.global_shader_parameter_set("view_origin", cam.global_position if cam != null else p)
-	sea.position.x = snappedf(p.x, 64.0)
-	sea.position.z = snappedf(p.z, 64.0)
+	if sea != null:
+		sea.position.x = snappedf(p.x, 64.0)
+		sea.position.z = snappedf(p.z, 64.0)
 	if not _far_data.is_empty():
 		_far_mutex.lock()
 		var d := _far_data
@@ -296,7 +307,7 @@ func _gate(dist: float, color: Color) -> void:
 	mat.emission_enabled = true
 	mat.emission = color
 	mat.emission_energy_multiplier = 0.4
-	var half := track.road_width * 0.5 + 1.2
+	var half := track.width_at(track.index_at(dist)) * 0.5 + 1.2
 	var parts := [
 		[Vector3(0.35, 6.0, 0.35), Vector3(-half, 3.0, 0)],
 		[Vector3(0.35, 6.0, 0.35), Vector3(half, 3.0, 0)],
@@ -355,7 +366,7 @@ func _build_far() -> void:
 			indices[k] = a; indices[k + 1] = a + 1; indices[k + 2] = a + r.cols + 1
 			indices[k + 3] = a; indices[k + 4] = a + r.cols + 1; indices[k + 5] = a + r.cols
 			k += 6
-	var shore := _shore_distance(r, float(track.info.get("sea_level", 0.0)))
+	var shore := _shore_distance(r, float(track.info.get("sea_level", 0.0))) if has_sea() else PackedFloat32Array()
 	_far_mutex.lock()
 	_far_data = {"verts": verts, "normals": normals, "indices": indices, "shore": shore}
 	_far_mutex.unlock()
@@ -421,11 +432,12 @@ static func _shore_distance(r: TerrainRaster, sea_y: float) -> PackedFloat32Arra
 
 func _finish_far(d: Dictionary) -> void:
 	var r := track.far
-	var img := Image.create_from_data(r.cols, r.rows, false, Image.FORMAT_RF, (d["shore"] as PackedFloat32Array).to_byte_array())
-	var sea_mat := sea.material_override as ShaderMaterial
-	sea_mat.set_shader_parameter("shore_tex", ImageTexture.create_from_image(img))
-	sea_mat.set_shader_parameter("shore_rect", Vector4(r.x, r.z, r.cols * r.res, r.rows * r.res))
-	sea_mat.set_shader_parameter("has_shore", true)
+	if sea != null:
+		var img := Image.create_from_data(r.cols, r.rows, false, Image.FORMAT_RF, (d["shore"] as PackedFloat32Array).to_byte_array())
+		var sea_mat := sea.material_override as ShaderMaterial
+		sea_mat.set_shader_parameter("shore_tex", ImageTexture.create_from_image(img))
+		sea_mat.set_shader_parameter("shore_rect", Vector4(r.x, r.z, r.cols * r.res, r.rows * r.res))
+		sea_mat.set_shader_parameter("has_shore", true)
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = d["verts"]

@@ -7,6 +7,9 @@ extends Node
 const LAT_ACCEL := 7.5
 const BRAKE_ACCEL := 6.0
 const TOP_SPEED := 50.0
+const WIDE := 1.0 / 3.0       # of half the road: that far off its middle is still fine
+const HAIRPIN := 0.03         # radians per metre: from here on a bend counts as one
+const MAX_CUT := 1.2          # metres the line to the point ahead may cut across a bend
 
 var main: Node
 var _car: Car
@@ -18,6 +21,7 @@ var _sim_time := 0.0
 var _max_error := 0.0
 var _max_speed := 0.0
 var _resets := 0
+var _off_edge := 0.0            # seconds with a wheel beyond the edge of the road
 var _next_report := 4000.0
 var _stuck := 0.0
 var _moved_in_countdown := 0.0
@@ -54,8 +58,20 @@ func _physics_process(dt: float) -> void:
 	var speed := _car.forward_speed
 
 	# Steering: pure pursuit towards a point ahead on the centreline.
+	# In a hairpin the point ahead comes closer, so that the way straight to it does not cut the bend
+	# by more than a metre or so.
 	var look_m := 7.0 + maxf(speed, 0.0) * 0.5
+	var tightest := 0.0
+	for j in range(maxi(_idx - t.steps(5.0), 0), mini(_idx + t.steps(look_m), t.count() - 1)):     # until the bend is well behind
+		tightest = maxf(tightest, t.curvature[j])
+	look_m = minf(look_m, sqrt(MAX_CUT * 8.0 / maxf(tightest, 0.0005)))
 	var target := t.points[mini(_idx + int(look_m / t.spacing), t.count() - 1)]
+	# Well off the middle, as when it ran wide out of a hairpin, it aims to the other side and does not
+	# speed up until it is back.
+	var right := t.tangent(_idx).cross(Vector3.UP).normalized()
+	var lateral := (pos - t.points[_idx]).dot(right)
+	var wide := maxf(absf(lateral) - WIDE * t.width_at(_idx) * 0.5, 0.0)
+	target -= right * signf(lateral) * wide * 1.5
 	var local := _car.global_transform.affine_inverse() * target
 	var alpha := atan2(local.x, -local.z)
 	var wheelbase := _car.def.rear_z - _car.def.front_z
@@ -71,15 +87,21 @@ func _physics_process(dt: float) -> void:
 		var corner := sqrt(LAT_ACCEL / maxf(t.curvature[j], 0.0005))
 		var d := (j - _idx) * t.spacing
 		allowed = minf(allowed, sqrt(corner * corner + 2.0 * BRAKE_ACCEL * d))
+	if tightest > HAIRPIN:
+		allowed = minf(allowed, sqrt(LAT_ACCEL / tightest) * 1.15)
+	if wide > 0.0:
+		allowed = minf(allowed, maxf(speed - wide * 3.0, 6.0))
 	_c.throttle = clampf((allowed - speed) * 0.4, 0.0, 1.0)
 	_c.brake = clampf((speed - allowed) * 0.35, 0.0, 1.0)
 
 	var error := Vector2(pos.x - t.points[_idx].x, pos.z - t.points[_idx].z).length()
 	_max_error = maxf(_max_error, error)
+	if error > t.width_at(_idx) * 0.5 - _car.def.half_track:
+		_off_edge += dt
 	_max_speed = maxf(_max_speed, speed)
 	_stuck = _stuck + dt if speed < 1.0 else 0.0
 	var fell := pos.y < t.points[_idx].y - 4.0
-	if error > t.road_width * 0.5 + 2.5 or fell or _stuck > 5.0 or _car.global_transform.basis.y.y < 0.3:
+	if error > t.width_at(_idx) * 0.5 + 2.5 or fell or _stuck > 5.0 or _car.global_transform.basis.y.y < 0.3:
 		_resets += 1
 		print("  reset #%d at %.0f m (error %.1f m, fell=%s, stuck=%.1f s)" % [_resets, dist, error, fell, _stuck])
 		_car.reset_to(t.frame_at(dist + 6.0, 0.35))
@@ -95,8 +117,8 @@ func _physics_process(dt: float) -> void:
 
 func _finish() -> void:
 	var t := _track
-	print("  finished in %s  avg %.0f km/h  top %.0f km/h  max off-centre %.1f m  resets %d" % [
-		Save.format_time(_race.time), t.length / maxf(_race.time, 0.1) * 3.6, _max_speed * 3.6, _max_error, _resets])
+	print("  finished in %s  avg %.0f km/h  top %.0f km/h  max off-centre %.1f m  a wheel off the edge for %.1f s  resets %d" % [
+		Save.format_time(_race.time), t.length / maxf(_race.time, 0.1) * 3.6, _max_speed * 3.6, _max_error, _off_edge, _resets])
 	_check("stays on the road with no resets", _resets == 0, "%d resets" % _resets)
 	_check("car held during the countdown", _moved_in_countdown < 0.5, "%.2f m/s" % _moved_in_countdown)
 	_check("clock matches simulated time", absf(_race.time - _sim_time) < 0.05, "%.3f vs %.3f" % [_race.time, _sim_time])

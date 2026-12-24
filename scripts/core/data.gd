@@ -38,6 +38,27 @@ func load_json(rel: String) -> Dictionary:
 	return parsed
 
 
+## Every track there is, from the track folders of the game and of the mods folder: the contents of its
+## track.json, with "id" being the name of its folder. In order of their names.
+func tracks() -> Array[Dictionary]:
+	var ids := {}
+	for base: String in [data_dir(), mods_dir()]:
+		var dir := base.path_join("tracks")
+		if not DirAccess.dir_exists_absolute(dir):
+			continue
+		for id in DirAccess.get_directories_at(dir):
+			if FileAccess.file_exists(dir.path_join(id).path_join("track.json")):
+				ids[id] = true
+	var out: Array[Dictionary] = []
+	for id: String in ids:
+		var info := load_json("tracks/%s/track.json" % id)
+		if info.has("centerline") and info.has("terrain_near"):
+			info["id"] = id
+			out.append(info)
+	out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return String(a.get("name", a["id"])).naturalnocasecmp_to(String(b.get("name", b["id"]))) < 0)
+	return out
+
+
 static func vec3(v: Variant, fallback := Vector3.ZERO) -> Vector3:
 	if typeof(v) == TYPE_ARRAY and (v as Array).size() == 3:
 		return Vector3(float(v[0]), float(v[1]), float(v[2]))

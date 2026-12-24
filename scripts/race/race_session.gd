@@ -11,9 +11,14 @@ enum State { IDLE, COUNTDOWN, RACING, FINISHED }
 
 const GHOST_EVERY := 6     # physics ticks between ghost frames (20 per second at 120 Hz)
 const GHOST_RATE := 20.0
-const OFF_COURSE_M := 30.0
+# What a track says otherwise under "race" wins over these.
+const OFF_COURSE_M := 30.0      # further than this from the centreline, progress stops counting
+const OFF_COURSE_HEIGHT_M := 15.0     # or this far above or below it
 const REJOIN_AHEAD_M := 150.0   # how far past the furthest point reached the car may rejoin
-var _seek_tick := 0  # further than this from the centreline, progress stops counting
+var off_course_m := OFF_COURSE_M
+var off_course_height_m := OFF_COURSE_HEIGHT_M
+var rejoin_ahead_m := REJOIN_AHEAD_M
+var _seek_tick := 0
 
 var state := State.IDLE
 var track: TrackData
@@ -28,6 +33,7 @@ var last_delta := NAN
 var last_delta_age := 99.0
 var ghost_frames := PackedFloat32Array()
 var off_course := false
+var cut := false               # off course, but on a part of the road further on: some of it was skipped
 
 var _idx := -1
 var _tick := 0
@@ -37,6 +43,10 @@ var _last_count := 4
 func begin(t: TrackData, c: Car, reference: Dictionary) -> void:
 	track = t
 	car = c
+	var rules: Dictionary = track.info.get("race", {})
+	off_course_m = rules.get("off_course_m", OFF_COURSE_M)
+	off_course_height_m = rules.get("off_course_height_m", OFF_COURSE_HEIGHT_M)
+	rejoin_ahead_m = rules.get("rejoin_ahead_m", REJOIN_AHEAD_M)
 	reference_splits = reference.get("splits", [])
 	reference_time = reference.get("time", 0.0)
 	splits = []
@@ -45,6 +55,7 @@ func begin(t: TrackData, c: Car, reference: Dictionary) -> void:
 	_last_count = 4
 	_idx = -1
 	off_course = false
+	cut = false
 	_tick = 0
 	last_delta = NAN
 	last_delta_age = 99.0
@@ -115,23 +126,30 @@ func _track_progress() -> void:
 		if d < best_d:
 			best_d = d
 			best = i
-	off_course = best_d > OFF_COURSE_M * OFF_COURSE_M or absf(track.points[best].y - pos.y) > 15.0
-	if off_course:
+	off_course = best_d > off_course_m * off_course_m or absf(track.points[best].y - pos.y) > off_course_height_m
+	if not off_course:
+		cut = false
+	else:
 		# The car may come back to the road well away from where it left, for example after
 		# reversing or turning round. Look for it anywhere behind, and a short way ahead (so a
-		# shortcut across a headland still does not count).
+		# shortcut across a headland still does not count). Where the road is stacked in hairpins the
+		# track makes that short way shorter still: a driver who drops down the slope to the next leg
+		# has to go back to where the road was left.
 		_seek_tick += 1
 		if _seek_tick % 12 != 0:
 			return
-		var ahead := track.index_at(dist + REJOIN_AHEAD_M) if dist > 0.0 else _idx + 25
+		var ahead := track.index_at(dist + rejoin_ahead_m) if dist > 0.0 else _idx + 25
 		best_d = INF
 		for i in range(0, mini(maxi(ahead, _idx + 25), track.count() - 1) + 1):
 			var p := track.points[i]
 			var d := Vector2(p.x - pos.x, p.z - pos.z).length_squared()
-			if d < best_d and absf(p.y - pos.y) <= 15.0:
+			if d < best_d and absf(p.y - pos.y) <= off_course_height_m:
 				best_d = d
 				best = i
-		if best_d > OFF_COURSE_M * OFF_COURSE_M:
+		if best_d > off_course_m * off_course_m:
+			var there := track.nearest_index(pos)
+			var p := track.points[there]
+			cut = there > ahead and Vector2(p.x - pos.x, p.z - pos.z).length() < 6.0 and absf(p.y - pos.y) < 2.0
 			return
 		off_course = false
 	_idx = best

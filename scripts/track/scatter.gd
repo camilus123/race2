@@ -9,7 +9,7 @@ const KINDS := ["bush", "tree", "rock", "tuft"]
 const CANDIDATES := {"bush": 520, "tree": 82, "rock": 420, "tuft": 3200}
 const RANGE := {"bush": 520.0, "tree": 1100.0, "rock": 520.0, "tuft": 130.0}
 const SOLID := "#solid"     # key under which a chunk's tree trunks and big rocks are handed over
-const ROAD_CLEAR := 12.5   # metres from the centreline kept free of everything
+const ROAD_CLEAR := 12.5   # metres from the centreline kept free of everything, unless the track says otherwise
 # Scanned models (Poly Haven, CC0) in data/props/<name>/<name>.gltf: [name, size in metres, sink].
 # Sized by width. Every mesh in a file becomes its own variant.
 const MODELS := {"rock": [["rock_07", 2.2, 0.18], ["rock_09", 2.2, 0.18]]}
@@ -26,6 +26,8 @@ var _own_trees := true          # the trees are the generated species, not a mod
 var shadows := true
 var raster: TerrainRaster
 var sea_level := 0.0
+var kinds: Array = KINDS        # what grows and lies on this track
+var road_clear := ROAD_CLEAR
 var meshes: Dictionary = {}
 var mask := PackedByteArray()   # 1 = road corridor or building, per near-terrain cell
 var beside := PackedByteArray() # 1 = within 40 m of the road (cut banks and the foot of them)
@@ -41,6 +43,8 @@ var _mask_job := -1
 func begin(track: TrackData) -> void:
 	raster = track.near
 	sea_level = float(track.info.get("sea_level", 0.0))
+	kinds = track.scenery("plants", KINDS)
+	road_clear = track.scenery("road_clear_m", ROAD_CLEAR)
 	_noise.seed = 11
 	_noise.frequency = 0.012
 	_groves.seed = 29
@@ -71,7 +75,7 @@ func setup(track: TrackData) -> void:
 
 
 func _mark_road(points: PackedVector3Array) -> void:
-	var reach := int(ceil(ROAD_CLEAR / raster.res))
+	var reach := int(ceil(road_clear / raster.res))
 	var wide := int(ceil(40.0 / raster.res))
 	for p in points:
 		block(p.x, p.z, reach)
@@ -109,7 +113,7 @@ func build_chunk(key: Vector2i, origin: Vector3, size: float) -> Dictionary:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(key) + 977
 	var solid := PackedFloat32Array()     # trunks and big rocks a car cannot pass: x, y, z, radius, height (0: a ball)
-	for kind: String in KINDS:
+	for kind: String in kinds:
 		var bufs: Dictionary = {}
 		var nvar: int = (variants[kind] as Array).size() if variants.has(kind) else 0
 		if kind == "tree" and _own_trees:

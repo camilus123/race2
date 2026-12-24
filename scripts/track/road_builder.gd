@@ -3,12 +3,6 @@ extends RefCounted
 ## Turns the centreline into road meshes with collision, in sections so they cull well.
 
 const SECTION_POINTS := 100
-const SHOULDER_WIDTH := 3.0   # gravel beside the lanes, almost level
-const SHOULDER_DROP := 0.10
-const VERGE_WIDTH := 4.0      # gentle ramp down into the terrain so there is never a lip
-const VERGE_DROP := 1.1
-const SKIRT_WIDTH := 1.2      # hidden strip below the verge edge so no gap can open under it
-const SKIRT_DROP := 1.0
 const FIT_CLEARANCE := 0.3    # the ground is kept at least this far below the road's edges
 # Concrete barrier on bridges, as (metres out from the deck edge, metres up).
 const BARRIER := [[0.0, 0.0], [0.05, 0.09], [0.19, 0.34], [0.25, 0.86], [0.45, 0.86], [0.50, -0.3]]
@@ -17,9 +11,12 @@ const BARRIER := [[0.0, 0.0], [0.05, 0.09], [0.19, 0.34], [0.25, 0.86], [0.45, 0
 ## Lowers the terrain where it would poke up through the shoulder or verge. The ground data only
 ## has a point every few metres, so without this it cuts the verge edge into a zigzag.
 static func fit_terrain(track: TrackData) -> void:
+	if track.stacked:
+		_fit_by_leg(track)
+		return
 	var r := track.near
 	var hw := track.road_width * 0.5
-	var edge := hw + SHOULDER_WIDTH + VERGE_WIDTH
+	var edge := hw + track.shoulder + track.verge
 	var reach := edge + 26.0
 	for i in track.count():
 		if track.is_bridge(i):
@@ -35,11 +32,11 @@ static func fit_terrain(track: TrackData) -> void:
 				# Beyond the verge the ground may rise again, gently at first and then steeply, so a
 				# hillside is cut back into a bank instead of a wall.
 				var x := a - edge
-				drop = SHOULDER_DROP + VERGE_DROP - x * 0.3 - x * x * 0.07
-			elif a > hw + SHOULDER_WIDTH:
-				drop = SHOULDER_DROP + VERGE_DROP * (a - hw - SHOULDER_WIDTH) / VERGE_WIDTH
+				drop = track.shoulder_drop + track.verge_drop - x * 0.3 - x * x * 0.07
+			elif a > hw + track.shoulder:
+				drop = track.shoulder_drop + track.verge_drop * (a - hw - track.shoulder) / track.verge
 			elif a > hw:
-				drop = SHOULDER_DROP * (a - hw) / SHOULDER_WIDTH
+				drop = track.shoulder_drop * (a - hw) / track.shoulder
 			var q := p + right * s
 			var cap := p.y + clampf(s, -hw, hw) * bank - drop - FIT_CLEARANCE
 			var c := int(floor((q.x - r.x) / r.res))
@@ -49,6 +46,76 @@ static func fit_terrain(track: TrackData) -> void:
 			r.lower_to(w + 1, c, cap)
 			r.lower_to(w + 1, c + 1, cap)
 			s += 1.0 if a < edge + 2.0 else 2.0
+
+
+## The same where legs of the road lie above each other: every piece of ground goes with the leg it
+## is beside, so the lower leg does not dig the bank away under the upper one. The numbers come from
+## the track's "fit" block: how far below the road's edges the ground is kept, and how steeply it may
+## rise beyond them.
+static func _fit_by_leg(track: TrackData) -> void:
+	var r := track.near
+	var f: Dictionary = track.info.get("fit", {})
+	var clearance := float(f.get("clearance", FIT_CLEARANCE))
+	var rise := float(f.get("rise", 0.3))
+	var curve := float(f.get("curve", 0.07))
+	var beyond := float(f.get("reach", 26.0))
+	var owner := PackedInt32Array()
+	owner.resize(r.rows * r.cols)
+	owner.fill(-1)
+	var apart := PackedFloat32Array()
+	apart.resize(r.rows * r.cols)
+	apart.fill(INF)
+	var touched := PackedInt32Array()
+	for i in range(0, track.count(), 2):
+		var p := track.points[i]
+		var hw := track.width_at(i) * 0.5
+		var reach := hw + track.shoulder + track.verge + beyond
+		var c0 := maxi(int(ceil((p.x - reach - r.x) / r.res)), 0)
+		var c1 := mini(int(floor((p.x + reach - r.x) / r.res)), r.cols - 1)
+		for row in range(maxi(int(ceil((p.z - reach - r.z) / r.res)), 0), mini(int(floor((p.z + reach - r.z) / r.res)), r.rows - 1) + 1):
+			var dz := r.z + row * r.res - p.z
+			var k := row * r.cols + c0
+			var x := r.x + c0 * r.res - p.x
+			for col in range(c0, c1 + 1):
+				var d := x * x + dz * dz
+				if d < apart[k]:
+					if owner[k] < 0:
+						touched.append(k)
+					apart[k] = d
+					owner[k] = i
+				k += 1
+				x += r.res
+	# A corner of the ground shapes everything up to its neighbours, so it is held down to the lowest
+	# the road's own cross-section gets within that reach.
+	var half := r.res * 0.75
+	for k in touched:
+		var i := owner[k]
+		if track.is_bridge(i):
+			continue
+		var p := track.points[i]
+		var right := track.tangent(i).cross(Vector3.UP).normalized()
+		var row := k / r.cols
+		var col := k % r.cols
+		var s := (r.x + col * r.res - p.x) * right.x + (r.z + row * r.res - p.z) * right.z
+		# Off the end of a leg's normal, as round the outside of a hairpin, the true distance counts.
+		s = sqrt(apart[k]) * (1.0 if s >= 0.0 else -1.0)
+		var hw := track.width_at(i) * 0.5
+		var tilt := tan(track.bank[i])
+		var cap := INF
+		for at: float in [s - half, s, s + half]:
+			var side := 1.0 if at >= 0.0 else -1.0
+			var e := track.edges_at(i, side)
+			var a := absf(at)
+			var y := p.y + clampf(at, -hw, hw) * tilt
+			if a > e.y:
+				var x := a - e.y
+				y += x * rise + x * x * curve - track.shoulder_drop - track.verge_drop
+			elif a > e.x:
+				y -= track.shoulder_drop + track.verge_drop * (a - e.x) / maxf(e.y - e.x, 0.01)
+			elif a > hw:
+				y -= track.shoulder_drop * (a - hw) / maxf(e.x - hw, 0.01)
+			cap = minf(cap, y)
+		r.lower_to(row, col, cap - clearance)
 
 
 static func concrete_material() -> StandardMaterial3D:
@@ -75,12 +142,15 @@ static func build(track: TrackData) -> Node3D:
 	road_material = road_mat
 	road_mat.shader = load("res://shaders/road.gdshader")
 	road_mat.set_shader_parameter("road_width", track.road_width)
+	var own_widths := not track.widths.is_empty()
+	road_mat.set_shader_parameter("own_widths", own_widths)
+	var paint: Dictionary = track.info.get("paint", {})
+	var centre_line := 1.0 if paint.get("centre", true) else 0.0
 	Tex.bind(road_mat, {"asphalt_d": "asphalt_02_diff", "asphalt_n": "asphalt_02_nor", "asphalt_r": "asphalt_02_rough",
 		"gravel_d": "gravel_floor_02_diff", "gravel_n": "gravel_floor_02_nor", "grass_d": "sparse_grass_diff", "macro_d": "aerial_grass_rock_diff"})
 	var wall_mat := concrete_material()
 
 	var n := track.count()
-	var hw := track.road_width * 0.5
 	var start := 0
 	while start < n - 1:
 		var end := mini(start + SECTION_POINTS, n - 1)
@@ -96,26 +166,51 @@ static func build(track: TrackData) -> Node3D:
 			var p := track.points[i]
 			var t := track.tangent(i)
 			var right := t.cross(Vector3.UP).normalized()
+			var hw := track.width_at(i) * 0.5
 			var tilt := hw * tan(track.bank[i])
 			var l := p - right * hw - Vector3.UP * tilt
 			var r := p + right * hw + Vector3.UP * tilt
 			var bridge := track.is_bridge(i)
-			var sw := 0.6 if bridge else SHOULDER_WIDTH
-			var drop := 0.0 if bridge else SHOULDER_DROP
-			var sl := l - right * sw - Vector3.UP * drop
-			var sr := r + right * sw - Vector3.UP * drop
-			var vw := 0.01 if bridge else VERGE_WIDTH
-			var vd := 0.0 if bridge else VERGE_DROP
-			var vl := sl - right * vw - Vector3.UP * vd
-			var vr := sr + right * vw - Vector3.UP * vd
+			var sw := 0.6 if bridge else track.shoulder
+			var drop := 0.0 if bridge else track.shoulder_drop
+			var vw := 0.01 if bridge else track.verge
+			var vd := 0.0 if bridge else track.verge_drop
+			var kw := 0.01 if bridge else track.skirt
+			var kd := 0.0 if bridge else track.skirt_drop
 			var v := i * track.spacing
-			var kw := 0.01 if bridge else SKIRT_WIDTH
-			var kd := 0.0 if bridge else SKIRT_DROP
-			var row := [vl - right * kw - Vector3.UP * kd, vl, sl, l, r, sr, vr, vr + right * kw - Vector3.UP * kd]
-			var us := [-1.05, -0.9, -0.3, 0.0, 1.0, 1.3, 1.9, 2.05]
-			for k in 8:
-				st.set_uv(Vector2(us[k], v))
-				st.add_vertex(row[k])
+			var row: Array
+			if own_widths:
+				var el := track.edges_at(i, -1.0) if not bridge else Vector3(hw + sw, hw + sw + vw, hw + sw + vw + kw)
+				var er := track.edges_at(i, 1.0) if not bridge else el
+				var sl := l - right * (el.x - hw) - Vector3.UP * drop
+				var sr := r + right * (er.x - hw) - Vector3.UP * drop
+				var vl := l - right * (el.y - hw) - Vector3.UP * (drop + vd)
+				var vr := r + right * (er.y - hw) - Vector3.UP * (drop + vd)
+				row = [l - right * (el.z - hw) - Vector3.UP * (drop + vd + kd), vl, sl, l, r, sr, vr, r + right * (er.z - hw) - Vector3.UP * (drop + vd + kd)]
+				# UV.x in metres here, UV2 the road's width and how far the verge has folded down.
+				# Colour: red cobbles, green edge lines, blue centre line.
+				var w := hw * 2.0
+				var us := [-el.z, -el.y, -el.x, 0.0, w, er.x + hw, er.y + hw, er.z + hw]
+				us[0] += hw
+				us[1] += hw
+				us[2] += hw
+				var fold := [1.0, 0.75, 0.0, 0.0, 0.0, 0.0, 0.75, 1.0]
+				var marks := Color(1.0 if track.surface_at(i) == "sett" else 0.0, 1.0 if _painted(paint, v) else 0.0, centre_line)
+				for k in 8:
+					st.set_color(marks)
+					st.set_uv(Vector2(us[k], v))
+					st.set_uv2(Vector2(w, fold[k]))
+					st.add_vertex(row[k])
+			else:
+				var sl := l - right * sw - Vector3.UP * drop
+				var sr := r + right * sw - Vector3.UP * drop
+				var vl := sl - right * vw - Vector3.UP * vd
+				var vr := sr + right * vw - Vector3.UP * vd
+				row = [vl - right * kw - Vector3.UP * kd, vl, sl, l, r, sr, vr, vr + right * kw - Vector3.UP * kd]
+				var us := [-1.05, -0.9, -0.3, 0.0, 1.0, 1.3, 1.9, 2.05]
+				for k in 8:
+					st.set_uv(Vector2(us[k], v))
+					st.add_vertex(row[k])
 			if i > start:
 				var base := (i - start - 1) * 8
 				for k in 7:
@@ -174,6 +269,17 @@ static func build(track: TrackData) -> Node3D:
 	return root
 
 
+## Whether there are lines along the road's edges at a distance along it.
+static func _painted(paint: Dictionary, d: float) -> bool:
+	var where: Variant = paint.get("edges", true)
+	if where is Array:
+		for part: Array in where:
+			if d >= float(part[0]) and d <= float(part[1]):
+				return true
+		return false
+	return bool(where)
+
+
 ## Deck slab and piers so a bridge is not a floating ribbon. Simple concrete for now.
 static func _bridge_structure(track: TrackData, root: Node3D, d0: float, d1: float) -> void:
 	const DECK := 1.3
@@ -181,16 +287,17 @@ static func _bridge_structure(track: TrackData, root: Node3D, d0: float, d1: flo
 	var mat := concrete_material()
 	var i0 := track.index_at(d0)
 	var i1 := track.index_at(d1)
-	var half := track.road_width * 0.5 + 0.6
+	var half := track.width_at((i0 + i1) / 2) * 0.5 + 0.6
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var prev: Array = []
 	for i in range(i0, i1 + 1):
 		var p := track.points[i]
 		var right := track.tangent(i).cross(Vector3.UP).normalized()
-		var tilt := Vector3.UP * (track.road_width * 0.5 * tan(track.bank[i]))
-		var tl := p - right * half - tilt
-		var tr := p + right * half + tilt
+		var out := track.width_at(i) * 0.5 + 0.6
+		var tilt := Vector3.UP * (track.width_at(i) * 0.5 * tan(track.bank[i]))
+		var tl := p - right * out - tilt
+		var tr := p + right * out + tilt
 		var row := [tl, tl - Vector3.UP * DECK, tr - Vector3.UP * DECK, tr]
 		if not prev.is_empty():
 			for k in 3:
@@ -204,6 +311,8 @@ static func _bridge_structure(track: TrackData, root: Node3D, d0: float, d1: flo
 	root.add_child(deck)
 
 	var span := (i1 - i0) * track.spacing
+	if span < float(track.info.get("pier_from_m", 0.0)):
+		return
 	var piers := maxi(int(span / PIER_EVERY), 1)
 	for k in range(1, piers + 1):
 		var i := i0 + int((i1 - i0) * float(k) / float(piers + 1))

@@ -4,7 +4,7 @@ extends RefCounted
 ## chevrons, speed signs, telephone poles with wires, timber fences, viewpoints with parked cars and
 ## a car outside some houses. Everything is placed from the track and terrain, the same every run.
 
-const POST_EVERY := 25          # centreline points between reflector posts (50 m)
+const POST_EVERY := 50.0        # metres between reflector posts
 const POLE_EVERY := 23          # centreline points between telephone poles (46 m)
 const SIGN_LATERAL := 3.4       # metres beyond the lane edge
 const BEND := 1.0 / 130.0       # curvature that earns a warning sign
@@ -22,14 +22,24 @@ static func build(track: TrackData, scatter: Scatter, house_spots: Array) -> Nod
 	root.name = "RoadFurniture"
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 60606
-	_reflector_posts(track, root)
-	_km_boards(track, root)
-	_bend_signs(track, root)
-	_speed_signs(track, root)
-	_poles(track, root)
-	_fences(track, root, rng)
-	_viewpoints(track, root, scatter, rng)
-	_house_cars(track, root, house_spots, rng)
+	# Which of these stand beside a road is the track's to say; the coast has them all.
+	var kinds: Array = track.scenery("furniture", ["posts", "km_boards", "bend_signs", "speed_signs", "poles", "fences", "viewpoints", "house_cars"])
+	if kinds.has("posts"):
+		_reflector_posts(track, root)
+	if kinds.has("km_boards"):
+		_km_boards(track, root)
+	if kinds.has("bend_signs"):
+		_bend_signs(track, root)
+	if kinds.has("speed_signs"):
+		_speed_signs(track, root)
+	if kinds.has("poles"):
+		_poles(track, root)
+	if kinds.has("fences"):
+		_fences(track, root, rng)
+	if kinds.has("viewpoints"):
+		_viewpoints(track, root, scatter, rng)
+	if kinds.has("house_cars"):
+		_house_cars(track, root, house_spots, rng)
 	return root
 
 
@@ -41,18 +51,18 @@ static func _right(track: TrackData, i: int, side: float) -> Vector3:
 ## A point on the road structure `lateral` metres from the centreline (follows banking and the
 ## shoulder and verge slopes).
 static func _on_road(track: TrackData, i: int, side: float, lateral: float) -> Vector3:
-	var hw := track.road_width * 0.5
+	var hw := track.width_at(i) * 0.5
 	var y := track.points[i].y + side * minf(lateral, hw) * tan(track.bank[i])
 	var beyond := lateral - hw
 	if beyond > 0.0:
-		y -= RoadBuilder.SHOULDER_DROP * minf(beyond / RoadBuilder.SHOULDER_WIDTH, 1.0)
-		y -= RoadBuilder.VERGE_DROP * clampf((beyond - RoadBuilder.SHOULDER_WIDTH) / RoadBuilder.VERGE_WIDTH, 0.0, 1.0)
+		y -= track.shoulder_drop * minf(beyond / track.shoulder, 1.0)
+		y -= track.verge_drop * clampf((beyond - track.shoulder) / track.verge, 0.0, 1.0)
 	var p := track.points[i] + _right(track, i, side) * lateral
 	return Vector3(p.x, y, p.z)
 
 
 static func _edge(track: TrackData) -> float:
-	return track.road_width * 0.5 + RoadBuilder.SHOULDER_WIDTH + RoadBuilder.VERGE_WIDTH
+	return track.road_width * 0.5 + track.shoulder + track.verge
 
 
 static func _mat(color: Color, rough := 0.8, metal := 0.0) -> StandardMaterial3D:
@@ -262,14 +272,17 @@ static func _reflector_posts(track: TrackData, root: Node3D) -> void:
 	glow.emission_energy_multiplier = 0.6
 	_commit(eye, glow, mesh)
 	var xfs: Array[Transform3D] = []
-	var lateral := track.road_width * 0.5 + 1.7
-	for i in range(POST_EVERY, track.count() - 5, POST_EVERY):
+	var out := minf(1.7, track.shoulder + track.verge * 0.35)
+	var every := track.steps(POST_EVERY)
+	for i in range(every, track.count() - 5, every):
 		if track.is_bridge(i):
 			continue
 		var t := track.tangent(i)
 		var b := Basis.looking_at(Vector3(t.x, 0, t.z).normalized(), Vector3.UP)
 		for side: float in [-1.0, 1.0]:
-			xfs.append(Transform3D(b, _on_road(track, i, side, lateral)))
+			var lateral := track.width_at(i) * 0.5 + out
+			if track.edges_at(i, side).y >= lateral:
+				xfs.append(Transform3D(b, _on_road(track, i, side, lateral)))
 	_multimesh(root, mesh, xfs, 16, 320.0, false, 1.1)
 
 
@@ -619,7 +632,7 @@ static func _viewpoints(track: TrackData, root: Node3D, scatter: Scatter, rng: R
 			var apron := _new_tool()
 			var half := int(LENGTH * 0.5 / track.spacing) - 1
 			var hw := track.road_width * 0.5
-			var lats := [hw + 0.7, hw + RoadBuilder.SHOULDER_WIDTH, _edge(track), _edge(track) + 0.3]
+			var lats := [hw + 0.7, hw + track.shoulder, _edge(track), _edge(track) + 0.3]
 			var lift := Vector3.UP * 0.06
 			for k in range(i - half, i + half):
 				for s in lats.size() - 1:

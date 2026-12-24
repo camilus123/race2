@@ -20,6 +20,21 @@ var bridges: Array = []
 var near: TerrainRaster
 var far: TerrainRaster
 
+# The road's shape beside the lanes. A track names what differs under "edges".
+var shoulder := 3.0             # gravel beside the lanes, almost level
+var shoulder_drop := 0.10
+var verge := 4.0                # gentle ramp down into the terrain so there is never a lip
+var verge_drop := 1.1
+var skirt := 1.2                # hidden strip below the verge edge so no gap can open under it
+var skirt_drop := 1.0
+var widths := PackedFloat32Array()       # of the road at each point; empty = road_width everywhere
+var room := [PackedFloat32Array(), PackedFloat32Array()]    # how far the ground to the left and right belongs to a point; empty = no limit
+var stacked := false            # legs of the road lie above each other: a place is told by its height too
+var surfaces: Array = []        # [name, from, to] in metres, where the road is not asphalt
+
+const CELL := 16.0              # metres, of the grid that finds a place on a stacked road
+var _cells := {}                # Vector2i -> PackedInt32Array of points
+
 
 static func load_track(track_id: String) -> TrackData:
 	var t := TrackData.new()
@@ -58,6 +73,24 @@ static func load_track(track_id: String) -> TrackData:
 		var seg := maxf((v1.length() + v2.length()) * 0.5, 0.01)
 		t.curvature[i] = absf(v1.angle_to(v2)) / seg
 
+	var e: Dictionary = t.info.get("edges", {})
+	t.shoulder = e.get("shoulder", t.shoulder)
+	t.shoulder_drop = e.get("shoulder_drop", t.shoulder_drop)
+	t.verge = e.get("verge", t.verge)
+	t.verge_drop = e.get("verge_drop", t.verge_drop)
+	t.skirt = e.get("skirt", t.skirt)
+	t.skirt_drop = e.get("skirt_drop", t.skirt_drop)
+	t.surfaces = t.info.get("surfaces", [])
+	t.widths = PackedFloat32Array(c.get("width", []))
+	t.room = [PackedFloat32Array(c.get("room_left", [])), PackedFloat32Array(c.get("room_right", []))]
+	t.stacked = t.info.get("stacked", false)
+	if t.stacked:
+		for i in n:
+			var key := Vector2i((Vector2(t.points[i].x, t.points[i].z) / CELL).floor())
+			if not t._cells.has(key):
+				t._cells[key] = PackedInt32Array()
+			t._cells[key].append(i)
+
 	t.near = TerrainRaster.load_raster(t.folder, t.info["terrain_near"])
 	t.far = TerrainRaster.load_raster(t.folder, t.info["terrain_far"])
 	return t
@@ -77,6 +110,41 @@ func tangent(i: int) -> Vector3:
 	return (b - a).normalized()
 
 
+## Centreline points in so many metres, at least one.
+func steps(metres: float) -> int:
+	return maxi(roundi(metres / spacing), 1)
+
+
+func width_at(i: int) -> float:
+	return road_width if widths.is_empty() else widths[i]
+
+
+## Metres from the centreline to the outer edges of the shoulder, the verge and the skirt on one side
+## (-1 left, 1 right). On the inside of a hairpin, and between two legs, they stop where the ground
+## belongs to another part of the road.
+func edges_at(i: int, side: float) -> Vector3:
+	var hw := width_at(i) * 0.5
+	var out := Vector3(hw + shoulder, hw + shoulder + verge, hw + shoulder + verge + skirt)
+	var limit: PackedFloat32Array = room[0 if side < 0.0 else 1]
+	if not limit.is_empty():
+		var most := limit[i]
+		out = Vector3(minf(out.x, most - 0.35), minf(out.y, most - 0.15), minf(out.z, most - 0.05))
+	return out
+
+
+## What the scenery block of the track says about a thing, or `fallback` where it says nothing.
+func scenery(what: String, fallback: Variant) -> Variant:
+	return (info.get("scenery", {}) as Dictionary).get(what, fallback)
+
+
+func surface_at(i: int) -> String:
+	var d := i * spacing
+	for s: Array in surfaces:
+		if d >= float(s[1]) and d <= float(s[2]):
+			return s[0]
+	return "asphalt"
+
+
 ## Transform sitting on the road at a distance, -Z along the direction of travel.
 func frame_at(dist: float, lift := 0.0) -> Transform3D:
 	var i := index_at(dist)
@@ -87,7 +155,11 @@ func frame_at(dist: float, lift := 0.0) -> Transform3D:
 
 
 ## Closest centreline index to a position. Pass the previous result as hint for a fast local search.
+## Where legs of the road lie above each other the height counts too, and from a hint the search goes
+## step by step along the road, so it stays on the leg it was on until that is really left.
 func nearest_index(pos: Vector3, hint := -1) -> int:
+	if stacked:
+		return _nearest_stacked(pos, hint)
 	var n := points.size()
 	var lo := 0
 	var hi := n - 1
@@ -107,6 +179,53 @@ func nearest_index(pos: Vector3, hint := -1) -> int:
 		i += step
 	if step > 1:
 		return nearest_index(pos, best)
+	return best
+
+
+func _apart(i: int, pos: Vector3) -> float:
+	var d := points[i] - pos
+	return d.x * d.x + d.z * d.z + d.y * d.y * 4.0
+
+
+const NEAR_BY := 12.0           # metres along the road looked at from a hint
+const LEFT_AT := 9.0            # metres from the road beyond which the whole road is searched again
+
+func _nearest_stacked(pos: Vector3, hint: int) -> int:
+	if hint >= 0 and hint < points.size():
+		var k := steps(NEAR_BY)
+		var i := hint
+		var best_d := _apart(hint, pos)
+		for j in range(maxi(hint - k, 0), mini(hint + k, points.size() - 1) + 1):
+			var d := _apart(j, pos)
+			if d < best_d:
+				best_d = d
+				i = j
+		if best_d < LEFT_AT * LEFT_AT:
+			return i
+	# The cells around the place, and further out until one has road in it.
+	var c := Vector2i((Vector2(pos.x, pos.z) / CELL).floor())
+	var best := -1
+	var least := INF
+	for ring in 8:
+		for x in range(-ring, ring + 1):
+			for y in range(-ring, ring + 1):
+				if maxi(absi(x), absi(y)) != ring or not _cells.has(c + Vector2i(x, y)):
+					continue
+				for j: int in _cells[c + Vector2i(x, y)]:
+					var d := _apart(j, pos)
+					if d < least:
+						least = d
+						best = j
+		# Nothing in the rings still to come can be nearer than this.
+		if best >= 0 and least <= (ring * CELL) * (ring * CELL):
+			return best
+	if best >= 0:
+		return best
+	for j in points.size():
+		var d := _apart(j, pos)
+		if d < least:
+			least = d
+			best = j
 	return best
 
 
