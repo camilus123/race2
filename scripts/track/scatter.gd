@@ -53,7 +53,7 @@ func begin(track: TrackData) -> void:
 	_groves.frequency = 0.004
 	mask.resize(raster.rows * raster.cols)
 	beside.resize(raster.rows * raster.cols)
-	_mask_job = WorkerThreadPool.add_task(_mark_road.bind(track.points))
+	_mask_job = WorkerThreadPool.add_task(_mark_road.bind(track.points, track.steps(2.0) if track.stacked else 1, track.steps(8.0) if track.stacked else 1))
 
 
 func setup(track: TrackData) -> void:
@@ -76,11 +76,15 @@ func setup(track: TrackData) -> void:
 					_sway_mesh(pair[which], tall, 0.5 if kind == "bush" else 0.09, 0.7 if kind == "bush" else 1.0)
 
 
-func _mark_road(points: PackedVector3Array) -> void:
+## `every` and `wide_every`: points to go on by, where they lie closer together than the ground's own.
+func _mark_road(points: PackedVector3Array, every: int, wide_every: int) -> void:
 	var reach := int(ceil(road_clear / raster.res))
 	var wide := int(ceil(40.0 / raster.res))
-	for p in points:
+	for i in range(0, points.size(), every):
+		var p := points[i]
 		block(p.x, p.z, reach)
+		if i % wide_every != 0:
+			continue
 		var c0 := int((p.x - raster.x) / raster.res)
 		var r0 := int((p.z - raster.z) / raster.res)
 		for r in range(maxi(r0 - wide, 0), mini(r0 + wide + 1, raster.rows), 2):

@@ -17,6 +17,9 @@ const LAMP := Color(1.0, 0.62, 0.27)
 var info: Dictionary
 var building_count := 0
 var car_count := 0
+var _pad_shapes: Array = []
+var _pads_kept: Array = []
+var _job := -1
 var stream_points: Array[PackedVector3Array] = []   # for the sound of water; only streams that always run
 var _track: TrackData
 var _placed: Array[Vector3] = []     # the parked cars, so that none stands in another
@@ -113,6 +116,28 @@ static func _fill(cover: GroundCover, outline: PackedVector2Array, box: Rect2, m
 		z += 1.0
 
 
+## Works out the paved grounds on worker threads. Call once the ground has its final shape.
+func begin() -> void:
+	_pad_shapes.resize(_parks.size())
+	_pads_kept = _track.kept("pads", [_track.info["terrain_near"]["file"], _track.info["places"]], [get_script(), RoadBuilder])
+	var known: Variant = TrackData.load_kept(_pads_kept)
+	if known is Array and (known as Array).size() == _parks.size():
+		_pad_shapes = known
+	elif not _parks.is_empty():
+		_job = WorkerThreadPool.add_group_task(func(k: int) -> void: _pad_shapes[k] = _pad_shape(_parks[k]), _parks.size())
+
+
+func _exit_tree() -> void:
+	_finish_pads()
+
+
+func _finish_pads() -> void:
+	if _job >= 0:
+		WorkerThreadPool.wait_for_group_task_completion(_job)
+		_job = -1
+		TrackData.keep(_pads_kept, _pad_shapes)
+
+
 func build(scatter: Scatter) -> void:
 	_wall_mat = ShaderMaterial.new()
 	_wall_mat.shader = load("res://shaders/building.gdshader")
@@ -125,8 +150,9 @@ func build(scatter: Scatter) -> void:
 		for part: Dictionary in b["parts"]:
 			scatter.block(part["x"], part["z"], int(ceil(maxf(part["along"], part["across"]) * 0.6 / scatter.raster.res)))
 	building_count = number
-	for park: Array in _parks:
-		_pad(park, scatter)
+	_finish_pads()
+	for k in _parks.size():
+		_pad(_parks[k], _pad_shapes[k], scatter)
 	for bridge: Dictionary in info.get("bridges", []):
 		_steel_bridge(bridge)
 	if DisplayServer.get_name() != "headless":
@@ -511,7 +537,8 @@ func _pad_height(x: float, z: float, i: int) -> float:
 	return lerpf(y, g, share)
 
 
-func _pad(park: Array, scatter: Scatter) -> void:
+## The numbers of one: middle, arrays of the mesh, triangles to drive on, and where along the road it lies.
+func _pad_shape(park: Array) -> Array:
 	var outline: PackedVector2Array = park[0]
 	var box: Rect2 = (park[1] as Rect2).grow(5.0)
 	var entry: Dictionary = park[2]
@@ -569,7 +596,20 @@ func _pad(park: Array, scatter: Scatter) -> void:
 			indices.append_array([a, a + 1, a + nx + 1, a, a + nx + 1, a + nx])
 			for k: int in [a, a + 1, a + nx + 1, a, a + nx + 1, a + nx]:
 				faces.append(verts[k])
-	if indices.is_empty():
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	arrays[Mesh.ARRAY_NORMAL] = normals
+	arrays[Mesh.ARRAY_COLOR] = colours
+	arrays[Mesh.ARRAY_INDEX] = indices
+	return [centre, arrays, faces, hint, reach]
+
+
+func _pad(park: Array, made: Array, scatter: Scatter) -> void:
+	var outline: PackedVector2Array = park[0]
+	var centre: Vector3 = made[0]
+	var faces: PackedVector3Array = made[2]
+	if faces.is_empty():
 		return
 	var body := StaticBody3D.new()
 	body.position = centre
@@ -581,25 +621,19 @@ func _pad(park: Array, scatter: Scatter) -> void:
 	var cs := CollisionShape3D.new()
 	cs.shape = shape
 	body.add_child(cs)
-	var arrays := []
-	arrays.resize(Mesh.ARRAY_MAX)
-	arrays[Mesh.ARRAY_VERTEX] = verts
-	arrays[Mesh.ARRAY_NORMAL] = normals
-	arrays[Mesh.ARRAY_COLOR] = colours
-	arrays[Mesh.ARRAY_INDEX] = indices
 	var mesh := ArrayMesh.new()
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, made[1])
 	mesh.surface_set_material(0, _pad_material())
 	var mi := MeshInstance3D.new()
 	mi.mesh = mesh
-	mi.visibility_range_end = PAD_TO + box.size.length() * 0.5
+	mi.visibility_range_end = PAD_TO + (park[1] as Rect2).grow(5.0).size.length() * 0.5
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	body.add_child(mi)
 	add_child(body)
 	for q in range(0, outline.size()):
 		scatter.block(outline[q].x, outline[q].y, 2)
 	scatter.block(centre.x, centre.z, int(minf((park[1] as Rect2).size.x, (park[1] as Rect2).size.y) * 0.4 / scatter.raster.res))
-	_park_cars(park, hint, reach)
+	_park_cars(park, made[3], made[4])
 
 
 static var _pad_mat: ShaderMaterial

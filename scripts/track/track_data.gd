@@ -258,3 +258,33 @@ func is_bridge(i: int) -> bool:
 		if d >= float(b[0]) and d <= float(b[1]):
 			return true
 	return false
+
+
+## What was worked out from the track's files is kept from one start to the next in user://cache. This is the
+## place of such a file and a key that changes with the files it came from and with the code that made it.
+func kept(what: String, files: Array, scripts: Array) -> Array:
+	var parts: Array = [str(info.get("fit", {})), str(info.get("edges", {})), points.size(), road_width]
+	for file: String in files + ["track.json", String(info.get("centerline", "centerline.json"))]:
+		var path := Data.resolve(folder.path_join(file))
+		parts.append([file, FileAccess.get_modified_time(path), FileAccess.get_size(path)])
+	for script: Script in scripts:
+		parts.append(script.source_code.hash())
+	return ["user://cache/%s_%s" % [id, what], str(parts).md5_text()]
+
+
+static func load_kept(place: Array) -> Variant:
+	if OS.get_cmdline_user_args().has("--no-cache") or not FileAccess.file_exists(place[0]):
+		return null
+	var f := FileAccess.open(place[0], FileAccess.READ)
+	if f == null or f.get_pascal_string() != place[1]:
+		return null
+	return f.get_var()
+
+
+static func keep(place: Array, value: Variant) -> void:
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("user://cache"))
+	var f := FileAccess.open(place[0], FileAccess.WRITE)
+	if f == null:
+		return
+	f.store_pascal_string(place[1])
+	f.store_var(value)

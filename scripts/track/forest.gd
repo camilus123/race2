@@ -34,6 +34,7 @@ var _lock := Mutex.new()
 var _job := -1
 var _cards: Array[MultiMeshInstance3D] = []
 var _card_mat: ShaderMaterial
+var _place_kept: Array = []
 var _models := {}               # name -> Mesh
 var _cells := {}                # layer -> {Vector2i: Array of nodes}
 var _busy := {}                 # [layer, cell] -> true
@@ -72,6 +73,15 @@ static func open(track: TrackData, ground: GroundCover) -> Forest:
 ## Works out all trees on worker threads. Call once the ground has its final shape.
 func begin() -> void:
 	if DisplayServer.get_name() == "headless":
+		return
+	var files: Array = [cover.info["trees"]["file"], _track.info["terrain_near"]["file"], _track.info.get("places", "track.json")]
+	_place_kept = _track.kept("trees", files, [get_script(), GroundCover, Places, RoadBuilder])
+	var known: Variant = TrackData.load_kept(_place_kept)
+	if known is Dictionary and (known as Dictionary).size() == _nx * _nz:
+		_trees = known
+		_place_kept = []
+		for piece: Vector2i in _trees:
+			tree_count += (_trees[piece] as PackedFloat32Array).size() / 16
 		return
 	_job = WorkerThreadPool.add_group_task(func(i: int) -> void: trees_of(Vector2i(i % _nx, i / _nx)), _nx * _nz, 6)
 
@@ -171,8 +181,10 @@ func setup(swap_radius: float) -> void:
 	a[Mesh.ARRAY_INDEX] = PackedInt32Array([0, 1, 2, 0, 2, 3])
 	quad.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
 	quad.surface_set_material(0, _card_mat)
-	WorkerThreadPool.wait_for_group_task_completion(_job)
-	_job = -1
+	if _job >= 0:
+		WorkerThreadPool.wait_for_group_task_completion(_job)
+		_job = -1
+		TrackData.keep(_place_kept, _trees)
 	for piece: Vector2i in _trees:
 		var t: PackedFloat32Array = _trees[piece]
 		if t.is_empty():

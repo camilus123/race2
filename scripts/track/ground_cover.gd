@@ -88,6 +88,11 @@ func paint(x: float, z: float, col: Color) -> void:
 func measure_road() -> void:
 	var r := _track.near
 	_road_w = r.cols - 1
+	var place := _track.kept("road", [], [get_script()])
+	var known: Variant = TrackData.load_kept(place)
+	if known is PackedByteArray and (known as PackedByteArray).size() == _road_w * (r.rows - 1):
+		road_dm = known
+		return
 	road_dm.resize(_road_w * (r.rows - 1))
 	road_dm.fill(255)
 	for i in range(0, _track.count(), _track.steps(2.0)):
@@ -104,6 +109,7 @@ func measure_road() -> void:
 				var k := row * _road_w + col
 				if v < road_dm[k]:
 					road_dm[k] = v
+	TrackData.keep(place, road_dm)
 
 
 # ---------------------------------------------------------------- for the shaders

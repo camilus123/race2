@@ -79,6 +79,11 @@ func setup(track_id: String, sync := false) -> bool:
 		RoadBuilder.fit_terrain(track)
 		_save_fitted()
 	lap("fit terrain to road")
+	if places != null:
+		places.begin()
+	var wall_job := -1
+	if track.scenery("walls", false):
+		wall_job = WorkerThreadPool.add_task(Walls.plan.bind(track))
 	if gap_job >= 0:
 		WorkerThreadPool.wait_for_task_completion(gap_job)
 		forest = Forest.open(track, cover)
@@ -87,8 +92,8 @@ func setup(track_id: String, sync := false) -> bool:
 		if forest != null:
 			add_child(forest)
 			forest.begin()
-	if track.scenery("walls", false):
-		Walls.plan(track)
+	if wall_job >= 0:
+		WorkerThreadPool.wait_for_task_completion(wall_job)
 		if cover != null:
 			Walls.mark(track, cover)
 	add_child(RoadBuilder.build(track, cover))
