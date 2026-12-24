@@ -92,7 +92,7 @@ func _run() -> void:
 					strangers += 1
 			_check("nothing is left over from the track before", strangers == 0 and KnockableCar.player == m.car, "%d gone nodes" % strangers)
 			_check("sea, boats and traffic follow the track", (m.track_world.sea != null) == m.track_world.has_sea()
-					and (m.traffic != null) == bool(t.scenery("traffic", true)), "sea %s, traffic %s" % [m.track_world.sea != null, m.traffic != null])
+					and (m.traffic != null) == (t.scenery("traffic", true) is Dictionary or t.scenery("traffic", true) == true), "sea %s, traffic %s" % [m.track_world.sea != null, m.traffic != null])
 			await _go_to("Start")
 			m.start_race()
 			for k in 120 * 5:
