@@ -35,6 +35,7 @@ var _body_mi: MeshInstance3D
 var _arrays: Array = []         # the body's surfaces as built, kept so that dents can be pressed in
 var _array_keys: Array = []     # which part each of those surfaces is ("glass", "paint", ...)
 var _cabin_shape: Array = []    # half width at the belt line and at the roof, height of the belt line and of the roof
+static var european := false    # plates white at both ends, with a blue strip; set with the track
 var _pristine: Array = []       # the same before any damage, while there is damage
 
 
@@ -62,7 +63,7 @@ func build(def: CarDefinition, extras := true) -> void:
 	_mats["clear"] = _lens(_mat(Color(0.82, 0.82, 0.8), 0.2, 0.2), "grid", 14.0)
 	_mats["reflector"] = _lens(_mat(Color(0.30, 0.02, 0.02), 0.2, 0.0), "grid", 22.0)
 	_mats["plate_f"] = _mat(Color(0.88, 0.88, 0.86), 0.4, 0.0)
-	_mats["plate_r"] = _mat(Color(0.88, 0.72, 0.12), 0.4, 0.0)
+	_mats["plate_r"] = _mat(Color(0.88, 0.88, 0.86) if european else Color(0.88, 0.72, 0.12), 0.4, 0.0)
 	_mats["trim"] = _mat(Color(0.035, 0.035, 0.04), 0.65, 0.0)
 	_mats["chrome"] = _mat(Color(0.8, 0.8, 0.82), 0.25, 1.0)
 	_mats["grille"] = _lens(_mat(Color(0.5, 0.5, 0.52), 0.6, 0.3), "mesh", 26.0)
@@ -852,8 +853,21 @@ func _build_extras(def: CarDefinition) -> void:
 	var hl := def.collision_size.z * 0.5
 	# Number plates with made-up numbers: white at the front, yellow at the back.
 	var number := "%d %s%s %02d" % [randi_range(1000, 9999), char(65 + randi() % 26), char(65 + randi() % 26), randi_range(1, 95)]
+	if european:
+		var parts := number.split(" ")
+		number = "%s  %s-%s" % [["KR", "GO", "LJ", "KP"][int(parts[0]) % 4], parts[1], parts[0].right(3)]
 	for rear: bool in [false, true]:
 		var label := Label3D.new()
+		if european:
+			var strip := MeshInstance3D.new()
+			var blue := QuadMesh.new()
+			blue.size = Vector2(0.045, 0.108)
+			blue.material = _mat(Color(0.02, 0.09, 0.42), 0.4, 0.0)
+			strip.mesh = blue
+			strip.position = Vector3(-0.227, 0.40, hl + 0.0535) if rear else Vector3(0.227, 0.41, -hl - 0.0175)
+			strip.rotation.y = 0.0 if rear else PI
+			strip.visibility_range_end = 60.0
+			add_child(strip)
 		label.text = number
 		label.font_size = 96
 		label.pixel_size = 0.00082

@@ -47,6 +47,15 @@ var pace := 1.0                # the weather slows everyone down
 var beams := true               # whether their headlights light the road
 var wind: Wind                  # a gale pushes them about in their lane as it does the player
 
+# What a narrow road changes, from the track's "traffic" scenery block; these are a two-lane road's.
+var amounts: Array = AMOUNTS
+var lane_share := 0.0           # the middle of a lane as a share of the road's width from the centreline; 0 = LANE
+var body_room := 2.15           # metres between the middles of two cars that can pass each other
+var cruise_oncoming := Vector2(16.0, 24.0)      # metres a second, slowest and fastest
+var cruise_same := Vector2(12.0, 18.0)
+var bend_grip := 0.0            # sideways pull drivers accept in a bend, m/s2; 0 = they keep their speed
+var _slow: Array = []           # with bend_grip: for each direction the fastest speed at every point of the road
+
 var _hint := -1
 var honks := 0                 # horns sounded so far, for the tests
 var _rng := RandomNumberGenerator.new()
@@ -59,11 +68,13 @@ func setup(track_data: TrackData, player: Node3D, sky_env: SkyEnv) -> void:
 	KnockableCar.player = player
 	sky = sky_env
 	_rng.seed = 99
+	if track.scenery("traffic", true) is Dictionary:
+		_read(track.scenery("traffic", {}))
 	var kinds := KnockableCar.variants()
 	if kinds.is_empty():
 		return
 	for dir: int in [-1, 1]:
-		for k in int(AMOUNTS[AMOUNTS.size() - 1][0 if dir < 0 else 1]):
+		for k in int(amounts[amounts.size() - 1][0 if dir < 0 else 1]):
 			var kind: Dictionary = kinds[_rng.randi() % kinds.size()]
 			for arg in OS.get_cmdline_user_args():     # --traffic-style=van: all of one shape, for looking at it
 				if arg.begins_with("--traffic-style="):
@@ -81,15 +92,48 @@ func setup(track_data: TrackData, player: Node3D, sky_env: SkyEnv) -> void:
 	set_amount(amount)
 
 
+func _read(own: Dictionary) -> void:
+	amounts = own.get("amounts", amounts)
+	lane_share = own.get("lane_share", lane_share)
+	body_room = own.get("body_room", body_room)
+	var o: Array = own.get("oncoming_speed", [cruise_oncoming.x, cruise_oncoming.y])
+	cruise_oncoming = Vector2(o[0], o[1])
+	var s: Array = own.get("same_way_speed", [cruise_same.x, cruise_same.y])
+	cruise_same = Vector2(s[0], s[1])
+	bend_grip = own.get("bend_grip", bend_grip)
+	if bend_grip <= 0.0:
+		return
+	# As fast as each bend allows, braking for it in time.
+	const BRAKING := 1.8
+	var n := track.count()
+	var most := PackedFloat32Array()
+	most.resize(n)
+	for i in n:
+		most[i] = clampf(sqrt(bend_grip / maxf(track.curvature[i], 0.0005)), 3.5, 40.0)
+	for dir: int in [-1, 1]:
+		var v := most.duplicate()
+		var i := 0 if dir < 0 else n - 1
+		for k in n - 1:
+			var j := i - dir
+			v[j] = minf(v[j], sqrt(v[i] * v[i] + 2.0 * BRAKING * track.spacing))
+			i = j
+		_slow.append(v)
+
+
+## Metres from the centreline to the middle of a lane at a point of the road.
+func lane_at(i: int) -> float:
+	return LANE if lane_share <= 0.0 else track.width_at(i) * lane_share
+
+
 func set_enabled(on: bool) -> void:
 	enabled = on
 	set_amount(amount)
 
 
 func set_amount(value: int) -> void:
-	amount = clampi(value, 0, AMOUNTS.size() - 1)
+	amount = clampi(value, 0, amounts.size() - 1)
 	for dr in drivers:
-		dr.active = enabled and dr.slot <= int(AMOUNTS[amount][0 if dr.dir < 0 else 1])
+		dr.active = enabled and dr.slot <= int(amounts[amount][0 if dr.dir < 0 else 1])
 		dr.car.process_mode = Node.PROCESS_MODE_INHERIT if dr.active else Node.PROCESS_MODE_DISABLED
 		if not dr.active or not enabled:
 			_park(dr.car)
@@ -127,21 +171,39 @@ func _road_coords(pos: Vector3, hint: int) -> Array:
 	return [i * track.spacing + off.dot(t), off.dot(right), i]
 
 
+const OUT_OF_SIGHT := 190.0     # metres through the air, on a road whose legs lie above each other
+
+
+## Whether a car the player has left behind may be used again further on.
+func _left_behind(dr: Driver, me: float) -> bool:
+	if dr.d < 0.0 or dr.d > me + 2600.0:
+		return true
+	if dr.d >= me - 160.0:
+		return false
+	return not track.stacked or dr.d < me - 900.0 or dr.car.global_position.distance_to(target.global_position) > OUT_OF_SIGHT
+
+
 func _respawn(dr: Driver, me: float) -> void:
-	var count := float(AMOUNTS[amount][0 if dr.dir < 0 else 1])
+	var count := float(amounts[amount][0 if dr.dir < 0 else 1])
 	if dr.dir < 0:
 		# Well out of sight ahead and spaced from the others.
 		dr.d = me + 320.0 + 1680.0 / count * dr.slot + _rng.randf_range(0.0, 260.0)
-		dr.cruise = _rng.randf_range(16.0, 24.0)
+		dr.cruise = _rng.randf_range(cruise_oncoming.x, cruise_oncoming.y)
 	else:
 		dr.d = me + 420.0 + 1500.0 / count * (dr.slot - 1) + _rng.randf_range(0.0, 300.0)
-		dr.cruise = _rng.randf_range(12.0, 18.0)     # slow enough to be caught and passed
+		dr.cruise = _rng.randf_range(cruise_same.x, cruise_same.y)     # slow enough to be caught and passed
 	if _near_first:
 		dr.d = me + (20.0 + 45.0 * dr.slot) * (1.0 if dr.dir < 0 else 0.8)   # --traffic-near: for tests and screenshots
+	elif track.stacked:
+		# The road ahead may lie just across the slope: not where the player would see it appear.
+		for k in 12:
+			if track.points[track.index_at(dr.d)].distance_to(target.global_position) > OUT_OF_SIGHT:
+				break
+			dr.d += 70.0
 	if OS.get_cmdline_user_args().has("--traffic-still"):
 		dr.cruise = 0.0      # standing still, for looking at them
 	dr.speed = dr.cruise
-	dr.lat = dr.dir * LANE
+	dr.lat = dr.dir * lane_at(track.index_at(dr.d))
 	dr.slide = 0.0
 	dr.steer = 0.0
 	dr.recover = 0.0
@@ -218,7 +280,7 @@ func _physics_process(dt: float) -> void:
 				car.crashed = false
 			else:
 				continue
-		if dr.d < 0.0 or dr.d < me - 160.0 or dr.d > me + 2600.0:
+		if _left_behind(dr, me):
 			_respawn(dr, me)
 		var d := dr.d
 		var speed := dr.speed
@@ -231,7 +293,12 @@ func _physics_process(dt: float) -> void:
 
 		# Look ahead. Pick the first of its own lane, the other lane and the shoulder that is clear;
 		# if none is, stop short of the blockage.
-		var home := s * LANE
+		var at_i := clampi(int(d / track.spacing), 0, track.count() - 1)
+		var home := s * lane_at(at_i)
+		var tries: Array = [home, -home * 0.85, home + s * 2.3]
+		if lane_share > 0.0:
+			# Half on the shoulder, clear of what stands beside it, or all the way over to go round something.
+			tries = [home, s * (track.width_at(at_i) * 0.5 - 0.25), -home]
 		var look := 30.0 + speed * 3.5
 		var want_lat := home
 		var limit := INF             # the fastest it may go because of what is in front
@@ -240,9 +307,9 @@ func _physics_process(dt: float) -> void:
 			# Anything directly in front is something to slow for: a car going the same way down
 			# to its speed, anything else to a stop.
 			var ahead: float = (float(h[0]) - d) * s
-			if h[2] != car and ahead > 3.0 and ahead < look and absf(float(h[1]) - lat) < 2.0:
+			if h[2] != car and ahead > 3.0 and ahead < look and absf(float(h[1]) - lat) < body_room - 0.15:
 				limit = minf(limit, maxf(float(h[4]) * s, 0.0) + sqrt(maxf(2.0 * 5.0 * (ahead - 7.0), 0.0)))
-		for choice: float in [home, -home * 0.85, home + s * 2.3]:
+		for choice: float in tries:
 			var blocked := false
 			for h: Array in hazards:
 				if h[2] == car or int(h[3]) == dr.dir:
@@ -257,7 +324,7 @@ func _physics_process(dt: float) -> void:
 					reach = look * 2.2
 				if ahead < -5.0 or ahead > reach:
 					continue
-				if absf(float(h[1]) - choice) < 2.15:
+				if absf(float(h[1]) - choice) < body_room:
 					blocked = true
 					# The player coming at it in its own lane: it leans on the horn.
 					if h[2] == target and choice == home and dr.dir < 0 and dr.honk_wait <= 0.0 and ahead < 70.0 and float(h[4]) * s < -8.0:
@@ -274,6 +341,8 @@ func _physics_process(dt: float) -> void:
 			want_lat = lat
 		if absf(want_lat - lat) > 0.3 or want_lat != home:
 			want_speed *= 0.6           # ease off while going round something
+		if not _slow.is_empty():
+			want_speed = minf(want_speed, (_slow[0 if dr.dir < 0 else 1] as PackedFloat32Array)[at_i])
 		if dr.recover > 0.0:
 			dr.recover -= dt
 			want_speed = minf(want_speed, 3.5 if dr.askew < 0.35 else 0.7)   # barely moving until it faces the right way

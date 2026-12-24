@@ -53,6 +53,7 @@ func setup(track_id: String, sync := false) -> bool:
 	lap("track data")
 	if track == null:
 		return false
+	CarVisual.european = String(track.info.get("plates", "")) == "european"
 	places = Places.open(track)
 	sky = SkyEnv.new(0.00026, 650.0)
 	sky.ground_level = float(track.info.get("ground_level", 0.0))
