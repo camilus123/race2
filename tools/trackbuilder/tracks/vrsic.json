@@ -59,6 +59,7 @@
     "far_res_m": 20.0,
     "far_margin_m": 8000
   },
+  "ground": {"reach_m": 14, "steep_reach_m": 38, "clearance": 0.25, "rise": 0.85, "rise_varies": 0.4, "curve": 0.07, "relief": 2.1},
   "sea": null,
   "cover": {
     "points": {
@@ -92,8 +93,8 @@
       "993410836": {"kind": "house", "ground_floor": "white", "height": [3.2, 7.4]}
     },
     "car_parks": {
-      "232480608": {"name": "Vršič", "surface": "asphalt", "cars": 18},
-      "144912084": {"surface": "asphalt", "cars": 14},
+      "232480608": {"name": "Vršič", "surface": "asphalt", "cars": 42, "rows": true},
+      "144912084": {"surface": "asphalt", "cars": 14, "lengthwise": true},
       "1303780007": {"surface": "asphalt", "cars": 6, "lengthwise": true},
       "1303780006": {"surface": "asphalt", "cars": 3},
       "439851948": {"cars": 6},
@@ -188,6 +189,7 @@
     "edges": {"shoulder": 0.7, "shoulder_drop": 0.07, "verge": 1.1, "verge_drop": 0.45, "skirt": 0.9, "skirt_drop": 1.6},
     "fit": {"clearance": 0.25, "rise": 0.55, "curve": 0.05, "reach": 9.0},
     "pier_from_m": 40,
+    "bridge_posts": true,
     "places": "places.json", "plates": "european", "sounds": {"low_m": 800, "high_m": 1600}, "corners": {"up_to_radius_m": 60, "sharp_radius_m": 34, "hairpin_radius_m": 20, "within_m": 250, "map_reach_m": 260}, "race": {"rejoin_ahead_m": 25, "off_course_m": 9, "off_course_height_m": 3},
     "paint": {"centre": false, "edges": [[6870, 16000]]},
     "scenery": {

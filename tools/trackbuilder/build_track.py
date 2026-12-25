@@ -479,6 +479,9 @@ def main():
         extra = [out_dir] if "--out" in sys.argv else []
         subprocess.check_call([sys.executable, os.path.join(here, "build_places.py"), cfg_path, *extra])
         subprocess.check_call([sys.executable, os.path.join(here, "..", "signbuilder", "build_signs.py"), out_dir])
+    if "ground" in cfg:     # the ground beside the road, in detail: last, as it goes round the car parks
+        print("[ground]", flush=True)
+        subprocess.check_call([sys.executable, os.path.join(here, "build_ground.py"), cfg_path, *(["--out", out_dir] if "--out" in sys.argv else [])])
     print("done:", out_dir)
 
 

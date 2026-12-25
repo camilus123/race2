@@ -197,7 +197,9 @@
   "description": "The mountain road over the Vršič pass in Slovenia: 600 m up from Kranjska Gora on cobbled hairpins and 800 m down to Trenta. Narrow and steep all the way.",
   "loading_text": "Loading the mountain pass...",
   "stacked": true,
-  "ground_level": 1100, "latitude": 46.4, "shade_light": 0.55,
+  "ground_level": 1100,
+  "latitude": 46.4,
+  "shade_light": 0.55,
   "edges": {
     "shoulder": 0.7,
     "shoulder_drop": 0.07,
@@ -213,7 +215,20 @@
     "reach": 9.0
   },
   "pier_from_m": 40,
-  "places": "places.json", "plates": "european", "sounds": {"low_m": 800, "high_m": 1600}, "corners": {"up_to_radius_m": 60, "sharp_radius_m": 34, "hairpin_radius_m": 20, "within_m": 250, "map_reach_m": 260}, "race": {
+  "places": "places.json",
+  "plates": "european",
+  "sounds": {
+    "low_m": 800,
+    "high_m": 1600
+  },
+  "corners": {
+    "up_to_radius_m": 60,
+    "sharp_radius_m": 34,
+    "hairpin_radius_m": 20,
+    "within_m": 250,
+    "map_reach_m": 260
+  },
+  "race": {
     "rejoin_ahead_m": 25,
     "off_course_m": 9,
     "off_course_height_m": 3
@@ -229,12 +244,43 @@
   },
   "scenery": {
     "sea": false,
-    "traffic": {"amounts": [[2, 1], [3, 2], [5, 2]], "lane_share": 0.25, "body_room": 1.95, "oncoming_speed": [10, 15], "same_way_speed": [8, 11], "bend_grip": 3.0},
+    "traffic": {
+      "amounts": [
+        [
+          2,
+          1
+        ],
+        [
+          3,
+          2
+        ],
+        [
+          5,
+          2
+        ]
+      ],
+      "lane_share": 0.25,
+      "body_room": 1.95,
+      "oncoming_speed": [
+        10,
+        15
+      ],
+      "same_way_speed": [
+        8,
+        11
+      ],
+      "bend_grip": 3.0
+    },
     "houses": false,
-    "plants": ["rock"], "walls": true, "hairpin_stones": true,
+    "plants": [
+      "rock"
+    ],
+    "walls": true,
+    "hairpin_stones": true,
     "road_clear_m": 6.0,
     "furniture": [
-      "marker_posts", "signs"
+      "marker_posts",
+      "signs"
     ]
   },
   "cover": {
@@ -262,5 +308,9 @@
         "beech"
       ]
     }
-  }
+  },
+  "ground": {
+    "file": "ground.bin"
+  },
+  "bridge_posts": true
 }

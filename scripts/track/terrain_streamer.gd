@@ -8,6 +8,7 @@ var material: Material
 var load_radius := 1000.0
 var synchronous := false   # build on the main thread (tests, first frame)
 var scatter: Scatter
+var blocks: GroundBlocks      # finer ground beside the road, on tracks that ship it
 
 var _chunks: Dictionary = {}    # Vector2i -> Node3D
 var _pending: Dictionary = {}   # Vector2i -> true
@@ -17,6 +18,7 @@ var _tasks: Array[int] = []
 var _indices := PackedInt32Array()
 var _coarse := PackedInt32Array()      # the same for the half-detail mesh; empty = this track has none
 var _focus := Vector3.ZERO
+var _waiting: Array = []       # finer ground still to be made solid: [piece of terrain, what GroundBlocks.solids gave]
 var _size := 256.0
 var _nx := 0
 var _nz := 0
@@ -60,14 +62,14 @@ func _coarse_indices(cells: int) -> PackedInt32Array:
 			out.append_array([a, a + 1, a + n + 1, a, a + n + 1, a + n])
 	for edge in 4:
 		for j in cells:
-			var a := _edge_point(edge, j, n)
-			var b := _edge_point(edge, j + 1, n)
+			var a := edge_point(edge, j, n)
+			var b := edge_point(edge, j + 1, n)
 			var c := n * n + edge * n + j
 			out.append_array([a, b, c + 1, a, c + 1, c, a, c + 1, b, a, c, c + 1])     # seen from both sides
 	return out
 
 
-func _edge_point(edge: int, j: int, n: int) -> int:
+static func edge_point(edge: int, j: int, n: int) -> int:
 	return [j, (n - 1) * n + j, j * n, j * n + n - 1][edge]
 
 
@@ -98,7 +100,7 @@ func _build_coarse(r0: int, c0: int, normals: PackedVector3Array) -> Array:
 			k += 1
 	for edge in 4:
 		for j in n:
-			var a := _edge_point(edge, j, n)
+			var a := edge_point(edge, j, n)
 			verts[k] = verts[a] - Vector3(0, HEM, 0)
 			norms[k] = norms[a]
 			hang[k] = Vector2(0, HEM)
@@ -126,6 +128,7 @@ func prime(pos: Vector3) -> void:
 		if not _chunks.has(key) and not _pending.has(key):
 			keys.append(key)
 	if keys.is_empty():
+		_settle(1 << 30)
 		return
 	# The pieces are worked out on a few worker threads, then put into the world here.
 	var built: Array = []
@@ -138,8 +141,24 @@ func prime(pos: Vector3) -> void:
 	WorkerThreadPool.wait_for_group_task_completion(job)
 	for data: Dictionary in built:
 		_finish(data)
+	_settle(1 << 30)
 	if scatter != null:
 		scatter.pump(1 << 30)
+
+
+const SOLID_TIME := 500     # microseconds a frame spent making finer ground solid
+
+
+func _settle(budget: int) -> void:
+	var started := Time.get_ticks_usec()
+	while not _waiting.is_empty():
+		var w: Array = _waiting.pop_front()
+		if is_instance_valid(w[0]):
+			var ground := blocks.solid(w[1])
+			ground.position -= (w[0] as Node3D).position
+			(w[0] as Node3D).add_child(ground)
+		if Time.get_ticks_usec() - started >= budget:
+			break
 
 
 const PLANT_TIME := 800     # microseconds a frame spent adding plants to new terrain
@@ -172,6 +191,7 @@ func _process(_dt: float) -> void:
 		var t0 := Perf.begin()
 		_finish(data)
 		Perf.end("terrain piece", t0)
+	_settle(1 << 30 if synchronous else SOLID_TIME)
 	if _pending.is_empty() and not _tasks.is_empty():
 		for id in _tasks:
 			WorkerThreadPool.wait_for_task_completion(id)
@@ -256,11 +276,50 @@ func _build(key: Vector2i) -> Dictionary:
 				normals[k] = Vector3(dx / 9.0, 4.0 * res, dz / 9.0).normalized()
 			k += 1
 	var out := {"key": key, "verts": verts, "normals": normals, "heights": heights}
+	if blocks != null:
+		_cut(out, r0, c0)
+		out["solids"] = blocks.solids(key, cells)
 	if not _coarse.is_empty():
 		out["coarse"] = _build_coarse(r0, c0, normals)
 	if scatter != null:
 		out["scatter"] = scatter.build_chunk(key, Vector3(raster.x + key.x * _size, 0.0, raster.z + key.y * _size), _size)
 	return out
+
+
+## Leaves the ground out where finer blocks lie.
+func _cut(out: Dictionary, r0: int, c0: int) -> void:
+	var cells := raster.chunk_cells
+	var each := raster.fine_cells
+	var any := false
+	for r in range(r0, r0 + cells, each):
+		for c in range(c0, c0 + cells, each):
+			any = any or raster.is_fine(r, c)
+	if not any:
+		return
+	var whole := PackedInt32Array()
+	var half := PackedInt32Array()
+	for row in range(0, cells, each):
+		for k in each:
+			for col in range(0, cells, each):
+				if raster.is_fine(r0 + row, c0 + col):
+					continue
+				var a := ((row + k) * cells + col) * 6
+				whole.append_array(_indices.slice(a, a + each * 6))
+				if k % 2 == 0:
+					a = ((row + k) / 2 * (cells / 2) + col / 2) * 6
+					half.append_array(_coarse.slice(a, a + each * 3))
+	half.append_array(_coarse.slice(cells / 2 * (cells / 2) * 6))
+	out["indices"] = whole
+	out["coarse_indices"] = half
+	# A point with blocks all round it holds no ground up.
+	var heights: PackedFloat32Array = out["heights"]
+	for row in cells + 1:
+		for col in cells + 1:
+			var r := r0 + row
+			var c := c0 + col
+			if raster.is_fine(r, c) and raster.is_fine(r - 1, c - 1) and raster.is_fine(r, c - 1) and raster.is_fine(r - 1, c):
+				heights[row * (cells + 1) + col] = NAN
+	out["heights"] = heights
 
 
 func _finish(data: Dictionary) -> void:
@@ -272,10 +331,11 @@ func _finish(data: Dictionary) -> void:
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = data["verts"]
 	arrays[Mesh.ARRAY_NORMAL] = data["normals"]
-	arrays[Mesh.ARRAY_INDEX] = _indices
+	arrays[Mesh.ARRAY_INDEX] = data.get("indices", _indices)
 	var mesh := ArrayMesh.new()
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-	mesh.surface_set_material(0, material)
+	if not (arrays[Mesh.ARRAY_INDEX] as PackedInt32Array).is_empty():
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		mesh.surface_set_material(0, material)
 
 	var body := StaticBody3D.new()
 	body.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF   # it never moves
@@ -295,7 +355,7 @@ func _finish(data: Dictionary) -> void:
 		plain[Mesh.ARRAY_VERTEX] = data["coarse"][0]
 		plain[Mesh.ARRAY_NORMAL] = data["coarse"][1]
 		plain[Mesh.ARRAY_TEX_UV] = data["coarse"][2]
-		plain[Mesh.ARRAY_INDEX] = _coarse
+		plain[Mesh.ARRAY_INDEX] = data.get("coarse_indices", _coarse)
 		var far_mesh := ArrayMesh.new()
 		far_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, plain)
 		far_mesh.surface_set_material(0, material)
@@ -314,6 +374,8 @@ func _finish(data: Dictionary) -> void:
 	cs.scale = Vector3(raster.res, 1.0, raster.res)
 	body.add_child(cs)
 	add_child(body)
+	for made: Array in data.get("solids", []):
+		_waiting.append([body, made])
 	if scatter != null and data.has("scatter"):
 		scatter.finish_chunk(body, data["scatter"], _size)
 	_chunks[key] = body

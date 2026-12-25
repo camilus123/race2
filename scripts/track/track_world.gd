@@ -12,6 +12,7 @@ var sky: SkyEnv
 var scatter: Scatter
 var cover: GroundCover       # what grows and lies on the ground, on tracks that ship a map of it
 var forest: Forest
+var blocks: GroundBlocks      # the ground beside the road in detail, on tracks that ship it
 var places: Places           # the real buildings, car parks and streams beside the road, on tracks that list them
 var synchronous := false
 
@@ -32,6 +33,7 @@ func _exit_tree() -> void:
 		_far_group = -1
 var _far_material: ShaderMaterial
 var _near_material: ShaderMaterial
+var _block_material: ShaderMaterial
 
 
 static var _lap_at := 0
@@ -75,7 +77,10 @@ func setup(track_id: String, sync := false) -> bool:
 	var mask_job := -1
 	if DisplayServer.get_name() != "headless" and cover == null:
 		mask_job = WorkerThreadPool.add_task(func() -> void: mask_bytes[0] = _road_mask_bytes())
-	if not _load_fitted():
+	blocks = GroundBlocks.open(track)
+	if blocks != null:
+		pass                # the track tool has fitted it already
+	elif not _load_fitted():
 		RoadBuilder.fit_terrain(track)
 		_save_fitted()
 	lap("fit terrain to road")
@@ -157,9 +162,17 @@ func setup(track_id: String, sync := false) -> bool:
 	lap("road furniture")
 	streamer = TerrainStreamer.new()
 	streamer.scatter = scatter
+	streamer.blocks = blocks
 	streamer.synchronous = sync
 	add_child(streamer)
 	streamer.setup(track.near, near_mat, SWAP_RADIUS + 60.0)
+	if blocks != null:
+		add_child(blocks)
+		if cover != null:
+			_block_material = near_mat.duplicate()
+			_block_material.shader = load("res://shaders/terrain_alpine_blocks.gdshader")
+			blocks.show_with(_block_material)
+		lap("ground beside the road")
 	streamer.prime(spawn_transform().origin)
 	lap("first terrain")
 	if forest != null:
@@ -312,8 +325,9 @@ func apply_graphics(s: Dictionary) -> void:
 	scatter.shadows = sh >= 3
 	if forest != null:
 		forest.set_plants(clampi(int(s["gfx_plants"]), 0, 3))
-		for m: ShaderMaterial in [_near_material, _far_material, RoadBuilder.road_material]:
-			m.set_shader_parameter("tree_range", forest.tree_range())
+		for m: ShaderMaterial in [_near_material, _far_material, _block_material, RoadBuilder.road_material]:
+			if m != null:
+				m.set_shader_parameter("tree_range", forest.tree_range())
 
 var _shadow_soft := RenderingServer.SHADOW_QUALITY_SOFT_LOW
 var _shadow_soft_now := -1
@@ -592,9 +606,11 @@ func finish_mountains() -> void:
 	_far_strips.clear()
 	var grid := Vector4(r.x, r.z, r.res, 0.0)
 	var ground := ImageTexture.create_from_image(Image.create_from_data(r.cols, r.rows, false, Image.FORMAT_RGF, bytes))
-	_near_material.set_shader_parameter("far_height", ground)
-	_near_material.set_shader_parameter("far_grid", grid)
-	_near_material.set_shader_parameter("has_far", true)
+	for m: ShaderMaterial in [_near_material, _block_material]:
+		if m != null:
+			m.set_shader_parameter("far_height", ground)
+			m.set_shader_parameter("far_grid", grid)
+			m.set_shader_parameter("has_far", true)
 	if forest != null:
 		forest.set_far(ground, grid)
 	lap("mountains")

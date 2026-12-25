@@ -28,6 +28,25 @@ vec3 bump(vec4 t) {
 	return vec3(t.xy * 2.0 - 1.0, 1.0);
 }
 
+// Limestone looked at from one side: a wide picture of it for the beds, and near the viewer two finer ones for
+// the cracks and the grain. Adds its share w of colour and of the relief.
+void cliff_from(vec2 uv, float w, float near_w, inout vec3 colour, inout vec2 relief) {
+	vec2 gx = dFdx(uv);
+	vec2 gy = dFdy(uv);
+	vec3 t = textureGrad(cliff_d, uv / 47.0, gx / 47.0, gy / 47.0).rgb;
+	vec2 b = bump(textureGrad(cliff_n, uv / 47.0, gx / 47.0, gy / 47.0)).xy;
+	if (near_w > 0.0) {
+		vec2 q = uv.yx * vec2(1.0, -1.0) / 2.3 + 0.37;          // turned, so that the two never line up
+		vec3 close = textureGrad(cliff_d, uv / 7.3, gx / 7.3, gy / 7.3).rgb;
+		float grain = grey(textureGrad(cliff_d, q, gx.yx * vec2(1.0, -1.0) / 2.3, gy.yx * vec2(1.0, -1.0) / 2.3).rgb) * 3.65;
+		vec2 bq = bump(textureGrad(cliff_n, q, gx.yx * vec2(1.0, -1.0) / 2.3, gy.yx * vec2(1.0, -1.0) / 2.3)).xy;
+		t = mix(t, close * (0.4 + t * 2.1) * (0.45 + 0.55 * grain), near_w);
+		b = mix(b, (bump(textureGrad(cliff_n, uv / 7.3, gx / 7.3, gy / 7.3)).xy + vec2(-bq.y, bq.x) * 0.8) * 1.3, near_w);
+	}
+	colour += t * w;
+	relief += b * w;
+}
+
 // p a place in the world, N the ground's normal there, d metres from the viewer.
 // near_road scales how much the road's own strip of grass counts (1 on the terrain).
 void alpine_ground(vec3 p, vec3 N, float d, out vec3 colour, out vec3 normal, out float rough, out float stone) {
@@ -38,11 +57,10 @@ void alpine_ground(vec3 p, vec3 N, float d, out vec3 colour, out vec3 normal, ou
 	vec4 broad = texture(noise_tex, p.xz / 610.0);
 	vec4 mid = texture(noise_tex, p.xz / 97.0 + 0.37);
 	float near_w = 1.0 - smoothstep(25.0, 130.0, d);
-	// How the ground really leans here, which the smoothed normal hides on short banks. What is steep is
-	// looked at from the side it faces, or everything on it would be drawn out into streaks.
-	vec3 lean_n = d < 130.0 ? normalize(cross(dFdx(p), dFdy(p))) : N;
-	float upright = 1.0 - smoothstep(0.62, 0.82, abs(lean_n.y));
-	bool east = abs(lean_n.x) > abs(lean_n.z);
+	// What is steep is looked at from the side it faces, or everything on it would be drawn out into streaks.
+	// The change from one side to the other wanders about, so that it does not show as a line.
+	float upright = 1.0 - smoothstep(0.62, 0.82, abs(N.y) + (mid.w - 0.5) * 0.10);
+	bool east = abs(N.x) > abs(N.z) * (0.75 + 0.5 * mid.x);
 	vec4 fine = vec4(0.5);
 	if (near_w > 0.0) {
 		vec2 fp = upright > 0.5 ? (east ? p.zy : p.xy) : p.xz;
@@ -83,7 +101,9 @@ void alpine_ground(vec3 p, vec3 N, float d, out vec3 colour, out vec3 normal, ou
 	normal = vec3(0.0);
 
 	// --- What grows: meadow, forest floor, and from far away the plants themselves.
-	if (bare < 0.99) {
+	float sod = 1.0;              // how high the grass stands here, about 1
+	vec3 turf = vec3(0.060, 0.080, 0.024);
+	if (bare < 0.99 || near_w > 0.0) {
 		// Seen from above, or from the side where a bank is too steep for that.
 		vec2 uv = p.xz;
 		vec2 gx = dx;
@@ -98,10 +118,12 @@ void alpine_ground(vec3 p, vec3 N, float d, out vec3 colour, out vec3 normal, ou
 			vec3 blade = textureGrad(meadow_d, uv / 1.9, gx / 1.9, gy / 1.9).rgb;
 			a = mix(a, grey(blade) * 4.0 * (0.6 + 0.4 * a), near_w);
 		}
+		sod = clamp(a, 0.3, 1.8);
 		float dry = clamp((broad.x - 0.5) * 2.2 + (mid.z - 0.5) * 1.6 + 0.38 + (p.y - 1250.0) * 0.0004, 0.0, 1.0);
 		vec3 meadow = mix(vec3(0.046, 0.082, 0.018), vec3(0.098, 0.106, 0.034), dry) * clamp(pow(a, 1.0 + 0.9 * near_w), 0.25, 2.2);
 		meadow *= 0.75 + 0.5 * mid.x;
 		vec3 plants = meadow;
+		turf = mix(turf, meadow, near_w);
 		float under = clamp(trees * 1.5 + scrub * 0.6, 0.0, 1.0);
 		under = smoothstep(0.25, 0.75, under + (mid.x - 0.5) * 0.5 + (fine.z - 0.5) * 0.4);
 		if (under > 0.01) {
@@ -135,6 +157,7 @@ void alpine_ground(vec3 p, vec3 N, float d, out vec3 colour, out vec3 normal, ou
 	rough = 0.93;
 
 	// --- Loose stone: scree fans, gravel beds, the edges of paths.
+	float high = 1.0;             // how far the stone stands out here, about 1
 	if (bare > 0.01) {
 		vec3 rock = vec3(0.0);
 		vec3 n_rock = N;
@@ -150,38 +173,31 @@ void alpine_ground(vec3 p, vec3 N, float d, out vec3 colour, out vec3 normal, ou
 			vec3 c = mix(vec3(0.34, 0.33, 0.31), vec3(0.23, 0.224, 0.21), smoothstep(0.35, 0.7, mid.x));
 			rock = c * clamp(s * s * 0.8 + 0.15, 0.1, 2.0) * (0.8 + 0.4 * broad.z);
 			n_rock = vec3(sn.x + N.x, sn.z * N.y, -sn.y + N.z);
+			high = s;
 		}
 		// --- Solid limestone, from the two sides: thick beds, dark streaks where water runs, rust here and there.
 		if (loose < 0.99) {
-			vec3 bw = abs(N);
-			float wx = smoothstep(0.35, 0.65, bw.x / max(bw.x + bw.z, 0.001));
+			// From above too: on a slope half way to level the sides alone would draw it out into streaks.
+			vec3 bw = pow(abs(N), vec3(5.0));
+			bw /= bw.x + bw.y + bw.z;
+			bw = max(bw - 0.08, 0.0);
+			bw /= bw.x + bw.y + bw.z;
 			vec3 r = vec3(0.0);
-			vec3 nr = vec3(0.0);
-			if (wx < 0.99) {
-				vec2 uv = vec2(p.x, -p.y);
-				vec2 gx = dFdx(uv);
-				vec2 gy = dFdy(uv);
-				vec3 t = textureGrad(cliff_d, uv / 47.0, gx / 47.0, gy / 47.0).rgb;
-				vec3 b = bump(textureGrad(cliff_n, uv / 47.0, gx / 47.0, gy / 47.0));
-				if (near_w > 0.0) {
-					t = mix(t, textureGrad(cliff_d, uv / 7.3, gx / 7.3, gy / 7.3).rgb * (0.4 + t * 2.1), near_w);
-					b = mix(b, bump(textureGrad(cliff_n, uv / 7.3, gx / 7.3, gy / 7.3)), near_w);
-				}
-				r += t * (1.0 - wx);
-				nr += vec3(b.x + N.x, b.y + N.y, N.z) * (1.0 - wx);
+			vec3 nr = N;
+			if (bw.z > 0.0) {
+				vec2 b = vec2(0.0);
+				cliff_from(vec2(p.x, -p.y), bw.z, near_w, r, b);
+				nr += vec3(b.x, b.y, 0.0);
 			}
-			if (wx > 0.01) {
-				vec2 uv = vec2(p.z, -p.y);
-				vec2 gx = dFdx(uv);
-				vec2 gy = dFdy(uv);
-				vec3 t = textureGrad(cliff_d, uv / 47.0, gx / 47.0, gy / 47.0).rgb;
-				vec3 b = bump(textureGrad(cliff_n, uv / 47.0, gx / 47.0, gy / 47.0));
-				if (near_w > 0.0) {
-					t = mix(t, textureGrad(cliff_d, uv / 7.3, gx / 7.3, gy / 7.3).rgb * (0.4 + t * 2.1), near_w);
-					b = mix(b, bump(textureGrad(cliff_n, uv / 7.3, gx / 7.3, gy / 7.3)), near_w);
-				}
-				r += t * wx;
-				nr += vec3(N.x, b.y + N.y, b.x + N.z) * wx;
+			if (bw.x > 0.0) {
+				vec2 b = vec2(0.0);
+				cliff_from(vec2(p.z, -p.y), bw.x, near_w, r, b);
+				nr += vec3(0.0, b.y, b.x);
+			}
+			if (bw.y > 0.0) {
+				vec2 b = vec2(0.0);
+				cliff_from(p.xz + 3.1, bw.y, near_w, r, b);
+				nr += vec3(b.x, 0.0, -b.y);
 			}
 			float g = grey(r) * 3.65;
 			vec3 c = mix(vec3(g), r / vec3(0.301, 0.272, 0.237), 0.35) * vec3(0.265, 0.260, 0.250);
@@ -196,10 +212,14 @@ void alpine_ground(vec3 p, vec3 N, float d, out vec3 colour, out vec3 normal, ou
 			c = mix(c, c * vec3(1.16, 1.0, 0.80), smoothstep(0.60, 0.80, mid.w) * 0.6);
 			// Grass holds on to every ledge that is not quite upright.
 			float tuft = smoothstep(0.44, 0.56, mid.y + (fine.x - 0.5) * 0.5) * smoothstep(0.45, 0.72, N.y) * (1.0 - smoothstep(1750.0, 2150.0, p.y));
-			c = mix(c, vec3(0.060, 0.080, 0.024), tuft * 0.8);
+			tuft = mix(tuft * 0.8, smoothstep(0.42, 0.56, tuft + (sod - g) * 0.30), near_w);
+			c = mix(c, turf, tuft);
+			high = g;
 			rock = mix(c, rock, loose);
 			n_rock = mix(nr, n_rock, loose);
 		}
+		// Near by one of the two lies on top: stones stand out of the turf, turf fills the cracks between them.
+		bare = mix(bare, smoothstep(0.38, 0.62, bare + (high - sod) * 0.30), near_w * step(bare, 0.99));
 		colour = mix(colour, rock, bare);
 		normal = mix(normal, n_rock, bare);
 		rough = mix(rough, 0.86, bare);

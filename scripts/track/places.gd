@@ -526,6 +526,9 @@ func _road_by(x: float, z: float, hint: int, reach: int) -> int:
 ## Height of the paved ground at a place: the land's, but level with the road where it joins it.
 func _pad_height(x: float, z: float, i: int) -> float:
 	var g := _track.near.height_at(x, z) + 0.11
+	if _track.near.fine_cols > 0:       # finer than the pavement is: none of it may come through
+		for q: Vector2 in [Vector2(0.5, 0), Vector2(-0.5, 0), Vector2(0, 0.5), Vector2(0, -0.5), Vector2(0.5, 0.5), Vector2(-0.5, 0.5), Vector2(0.5, -0.5), Vector2(-0.5, -0.5)]:
+			g = maxf(g, _track.near.height_at(x + q.x, z + q.y) + 0.06)
 	if i < 0:
 		return g
 	var p := _track.points[i]
@@ -533,8 +536,10 @@ func _pad_height(x: float, z: float, i: int) -> float:
 	var s := Vector2(x - p.x, z - p.z).dot(Vector2(right.x, right.z))
 	var hw := _track.width_at(i) * 0.5
 	var y := p.y + clampf(s, -hw, hw) * tan(_track.bank[i]) - 0.03
-	var share := smoothstep(hw + 0.4, hw + 5.5, Vector2(x - p.x, z - p.z).length())
-	return lerpf(y, g, share)
+	# Ground that comes with the track in detail has been brought up to the road already.
+	var share := smoothstep(hw + 0.4, hw + (2.0 if _track.near.fine_cols > 0 else 5.5), Vector2(x - p.x, z - p.z).length())
+	y = lerpf(y, g, share)
+	return maxf(y, g - 0.02) if _track.near.fine_cols > 0 and share > 0.0 else y
 
 
 ## The numbers of one: middle, arrays of the mesh, triangles to drive on, and where along the road it lies.
@@ -568,10 +573,9 @@ func _pad_shape(park: Array) -> Array:
 				under = clampf(0.9 - gap, 0.0, 3.0) * 0.25
 				if gap < -2.0:
 					depth = 0.0
-				elif not within and edge < 4.5 and gap < 5.0:
-					depth = (4.5 - edge) * 0.8      # the strip that joins it to the road
-				elif within and gap < 5.0:
-					depth = maxf(depth, 2.0)
+				elif gap < 5.0 and (within or edge < 4.5):
+					# The strip that joins it to the road.
+					depth = maxf(depth, minf(_between(q, near, outline), 2.0 if within else (4.5 - edge) * 0.8))
 			inside[iz * nx + ix] = depth
 			heights[iz * nx + ix] = _pad_height(q.x, q.y, near) - under
 	var centre := Vector3(box.get_center().x, _track.near.height_at(box.get_center().x, box.get_center().y), box.get_center().y)
@@ -605,6 +609,21 @@ func _pad_shape(park: Array) -> Array:
 	arrays[Mesh.ARRAY_COLOR] = colours
 	arrays[Mesh.ARRAY_INDEX] = indices
 	return [centre, arrays, faces, hint, reach]
+
+
+## How far a place lies in the strip between the road and a car park, 0 beside the two.
+func _between(q: Vector2, near: int, outline: PackedVector2Array) -> float:
+	var p := _track.points[near]
+	var out := (q - Vector2(p.x, p.z)).normalized()
+	var most := 0.0
+	for k in 6:
+		var at := q + out * (k + 0.6)
+		if Geometry2D.is_point_in_polygon(at, outline):
+			var edge := INF
+			for j in outline.size():
+				edge = minf(edge, at.distance_to(Geometry2D.get_closest_point_to_segment(at, outline[j], outline[(j + 1) % outline.size()])))
+			most = maxf(most, edge)
+	return most
 
 
 func _pad(park: Array, made: Array, scatter: Scatter) -> void:
@@ -697,13 +716,18 @@ func _park_cars(park: Array, hint: int, reach: int) -> void:
 				if gap > 3.6 and Geometry2D.is_point_in_polygon(c, outline):
 					slots.append([Vector3(c.x, 0, c.y), Vector3(-inward.x, 0, -inward.y) * (1.0 if rng.randf() < 0.75 else -1.0)])
 				x += 2.7
+		if entry.get("rows", false):
+			_rows(outline, slots, rng)
 	while want > 0 and not slots.is_empty():
 		var s: Array = slots.pop_at(rng.randi() % slots.size())
 		var at: Vector3 = s[0]
 		at.y = 0.0
 		var free := true
 		for q in _placed:
+			# Side by side they need 2.5 m, one behind another 5.6, across each other something between.
 			if q.distance_to(at) < (2.5 if not entry.get("lengthwise", false) else 5.6):
+				free = false
+			elif entry.get("rows", false) and q.distance_to(at) < 5.0 and absf((q - at).dot(s[1])) > 1.0:
 				free = false
 		var nose: Vector3 = (s[1] as Vector3).rotated(Vector3.UP, rng.randf_range(-0.05, 0.05))
 		var i := _road_by(at.x, at.z, hint, reach)
@@ -726,6 +750,35 @@ func _park_cars(park: Array, hint: int, reach: int) -> void:
 		RoadFurniture._parked_car(holder, Transform3D.IDENTITY, rng)
 		car_count += 1
 		want -= 1
+
+
+## Rows across the middle of a wide car park, two and two nose to nose, along its longest side.
+func _rows(outline: PackedVector2Array, slots: Array, rng: RandomNumberGenerator) -> void:
+	var a := Vector2.ZERO
+	var along := Vector2.RIGHT
+	var longest := 0.0
+	for k in outline.size():
+		var b := outline[(k + 1) % outline.size()]
+		if outline[k].distance_to(b) > longest:
+			longest = outline[k].distance_to(b)
+			a = outline[k]
+			along = (b - a) / longest
+	var inward := Vector2(-along.y, along.x)
+	if not Geometry2D.is_point_in_polygon(a + along * longest * 0.5 + inward, outline):
+		inward = -inward
+	for row in 6:
+		var deep := 13.6 + (row / 2) * 16.4 + (row % 2) * 5.2
+		var x := -60.0
+		while x < longest + 60.0:
+			var c := a + along * x + inward * deep
+			x += 2.7
+			var room := true
+			for q: Vector2 in [c, c + inward * 3.4, c - inward * 3.4, c + along * 2.0, c - along * 2.0]:
+				room = room and Geometry2D.is_point_in_polygon(q, outline)
+			var n := _track.nearest_index(Vector3(c.x, _track.near.height_at(c.x, c.y), c.y))
+			if room and Vector2(_track.points[n].x - c.x, _track.points[n].z - c.y).length() - _track.width_at(n) * 0.5 > 3.6:
+				var nose := inward * (1.0 if row % 2 == 0 else -1.0) * (1.0 if rng.randf() < 0.8 else -1.0)
+				slots.append([Vector3(c.x, 0, c.y), Vector3(nose.x, 0, nose.y)])
 
 
 # ---------------------------------------------------------------- the second bridge

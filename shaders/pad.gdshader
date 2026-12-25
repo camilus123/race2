@@ -19,7 +19,8 @@ void fragment() {
 	vec4 mid = texture(noise_tex, p / 31.0);
 	vec4 fine = texture(noise_tex, p / 5.3);
 	float edge = COLOR.g * 3.0;
-	if (edge < 0.15 + 1.1 * fine.x * mid.y) {
+	// Asphalt ends in a cleaner line than gravel does.
+	if (edge < 0.15 + mix(1.1, 0.35, COLOR.r) * fine.x * mid.y) {
 		discard;
 	}
 	vec3 g = texture(gravel_d, p / 2.3).rgb;

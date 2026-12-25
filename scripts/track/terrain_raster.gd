@@ -13,6 +13,14 @@ var offset := -20.0
 var scale := 0.02
 var chunk_cells := 64
 
+# Beside the road some tracks have the ground much finer, in blocks (see GroundBlocks).
+var fine := PackedFloat32Array()        # heights, block after block
+var fine_index := PackedInt32Array()    # which block lies where, -1 = none
+var fine_cols := 0                      # blocks from west to east
+var fine_cells := 8                     # cells of this grid along a block
+var fine_side := 33                     # points along a block, both edges counted
+var fine_step := 0.5
+
 
 static func load_raster(folder: String, meta: Dictionary) -> TerrainRaster:
 	var r := TerrainRaster.new()
@@ -41,9 +49,33 @@ func height_at(wx: float, wz: float) -> float:
 	var fr := clampf((wz - z) / res, 0.0, rows - 1.001)
 	var c := int(fc)
 	var r := int(fr)
+	if fine_cols > 0:
+		var b := fine_index[r / fine_cells * fine_cols + c / fine_cells]
+		if b >= 0:
+			fc = (fc - c / fine_cells * fine_cells) * res / fine_step
+			fr = (fr - r / fine_cells * fine_cells) * res / fine_step
+			c = mini(int(fc), fine_side - 2)
+			r = mini(int(fr), fine_side - 2)
+			var k := b * fine_side * fine_side + r * fine_side + c
+			# On the very triangle that is drawn and driven on.
+			var u := fc - c
+			var v := fr - r
+			var east := fine[k + 1]
+			var south := fine[k + fine_side]
+			if u + v <= 1.0:
+				return fine[k] + (east - fine[k]) * u + (south - fine[k]) * v
+			var far := fine[k + fine_side + 1]
+			return far + (south - far) * (1.0 - u) + (east - far) * (1.0 - v)
 	var tc := fc - c
 	var tr := fr - r
 	return lerpf(lerpf(h(r, c), h(r, c + 1), tc), lerpf(h(r + 1, c), h(r + 1, c + 1), tc), tr)
+
+
+## Whether the ground of a cell comes from a block.
+func is_fine(row: int, col: int) -> bool:
+	if fine_cols == 0 or row < 0 or col < 0 or row >= rows - 1 or col >= cols - 1:
+		return false
+	return fine_index[row / fine_cells * fine_cols + col / fine_cells] >= 0
 
 
 ## Lower one sample to at most `y` (used to tuck the ground under the road's edges).

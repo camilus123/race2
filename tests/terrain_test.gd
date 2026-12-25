@@ -1,8 +1,9 @@
 extends Node
 ## Walks the whole track and looks at what lies beside it:
 ##   godot --headless --path . --fixed-fps 120 -- --track=vrsic --terrain-test
-## Every piece of ground shows one of its meshes, never none and never both; the ground or a wall meets
-## the road's edge everywhere; no tree stands on the road; and no car fits across the inside of a hairpin
+## Every piece of ground shows one of its meshes, never none and never both, and is either in the near
+## terrain or in a finer block beside the road; what cars stand on lies where the ground is drawn; the ground
+## or a wall meets the road's edge everywhere, and nowhere does the ground stand up beside it like teeth; no tree stands on the road; and no car fits across the inside of a hairpin
 ## that has boundary stones.
 
 const EVERY := 40.0             # metres between the places looked at
@@ -10,6 +11,7 @@ const BODY := 0.80              # metres, half a narrow car's width
 
 var main: Node
 var _failures := 0
+var _seen := {}
 var _lines := PackedStringArray()       # the ways found through hairpins
 
 
@@ -38,6 +40,11 @@ func _run() -> void:
 	var hairpins := _hairpins(t)
 	var next := 0
 	var d := 0.0
+	var rays := 0
+	var off := 0
+	var on_grid := 0
+	var most_off := 0.0
+	var holes := 0
 	while d < (t.count() - 1) * t.spacing:
 		var eye := t.frame_at(d, 1.5).origin
 		w.streamer.prime(eye)
@@ -53,6 +60,8 @@ func _run() -> void:
 					var far := eye.distance_to(mi.global_transform * box.get_center())
 					if far >= mi.visibility_range_begin and (mi.visibility_range_end <= 0.0 or far < mi.visibility_range_end):
 						shown += 1
+			if t.near.fine_cols > 0:
+				holes += _uncovered(w, body)
 			looks += 1
 			pairs += 1 if meshes > 1 else 0
 			if shown == 0:
@@ -61,6 +70,27 @@ func _run() -> void:
 			elif shown > 1:
 				both += 1
 		await get_tree().physics_frame
+		if t.stacked:
+			for i in range(t.index_at(d), mini(t.index_at(d + EVERY), t.count() - 1), t.steps(4.0)):
+				for side: float in [-1.0, 1.0]:
+					for out: float in [0.7, 2.2, 4.1, 6.3, 9.4]:
+						var q := t.points[i] + t.tangent(i).cross(Vector3.UP).normalized() * side * (t.edges_at(i, side).z + out)
+						q.y = t.near.height_at(q.x, q.z)
+						var ray := PhysicsRayQueryParameters3D.create(q + Vector3.UP * 0.3, q - Vector3.UP * 1.0, Breakables.GROUND)
+						ray.hit_back_faces = false
+						var hit: Dictionary = main.car.get_world_3d().direct_space_state.intersect_ray(ray)
+						rays += 1
+						# Something paved may lie on the ground, but nothing under it.
+						var low := 1.0 if hit.is_empty() else q.y - (hit["position"] as Vector3).y
+						most_off = maxf(most_off, low)
+						# On the 2 m grid farther out a height is taken from between four points, but a car stands on
+						# one of two triangles: a twisted cell makes up to a quarter of its twist of difference.
+						var fine := t.near.is_fine(int((q.z - t.near.z) / t.near.res), int((q.x - t.near.x) / t.near.res))
+						on_grid += 0 if fine else 1
+						var most := 0.06 if fine else 0.15
+						off += 1 if low > most else 0
+						if low > most and off <= 5:
+							print("    %.0f m, %.1f m out on the %s: %.2f m too low, at %s" % [i * t.spacing, out, "right" if side > 0.0 else "left", low, q])
 		while next < hairpins.size() and hairpins[next].y * t.spacing < d + EVERY:
 			await get_tree().physics_frame
 			var saved := _way_through(t, hairpins[next])
@@ -71,7 +101,14 @@ func _run() -> void:
 		d += EVERY
 	_check("ground always drawn", bad == 0 and both == 0, "%d looks at pieces, %d of them with two meshes; none shown %d times%s, both %d times" % [looks, pairs, bad, (" (last at %s)" % where) if where != "" else "", both])
 
+	if t.near.fine_cols > 0:
+		_check("near terrain and finer ground fit together", holes == 0, "%d cells in neither or in both" % holes)
 	if t.stacked:
+		_check("cars stand on the ground that is seen", off == 0, "%d places tried, %d of them on the 2 m grid, %d too low, %.2f m at most" % [rays, on_grid, off, most_off])
+		var close := _teeth(t, [0.3, 0.6, 1.2, 1.8], 0.5, 2)
+		var wide := _teeth(t, [2.5, 3.5, 4.5, 5.5], 0.8, 3)
+		_check("no teeth beside the road", close.is_empty() and wide.is_empty(), "%d m walked on both sides; within 2 m of the verge %d%s, out to 5.5 m %d%s" % [int(t.count() * t.spacing),
+				close.size(), " (%s)" % ", ".join(close.slice(0, 8)) if not close.is_empty() else "", wide.size(), " (%s)" % ", ".join(wide.slice(0, 8)) if not wide.is_empty() else ""])
 		var open := PackedStringArray()
 		var worst := 0.0
 		var walled := 0
@@ -109,6 +146,62 @@ func _run() -> void:
 		print("    ", line)
 	print("TERRAIN TEST %s" % ("PASSED" if _failures == 0 else "FAILED: %d" % _failures))
 	get_tree().quit(0 if _failures == 0 else 1)
+
+
+## Cells of a piece of near terrain that are drawn both there and in a finer block, or in neither.
+func _uncovered(w: TrackWorld, body: Node3D) -> int:
+	if _seen.has(body.get_instance_id()):
+		return 0
+	_seen[body.get_instance_id()] = true
+	var r := w.track.near
+	var row0 := roundi((body.position.z - r.z) / r.res)
+	var col0 := roundi((body.position.x - r.x) / r.res)
+	var drawn := {}
+	for c in body.get_children():
+		if c is MeshInstance3D and (c as MeshInstance3D).mesh is ArrayMesh and (c as MeshInstance3D).visibility_range_begin <= 0.0:
+			var mesh := (c as MeshInstance3D).mesh as ArrayMesh
+			if mesh.get_surface_count() == 0:
+				continue
+			var arrays := mesh.surface_get_arrays(0)
+			var at: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+			var ix: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+			for k in range(0, ix.size(), 3):
+				var m := (at[ix[k]] + at[ix[k + 1]] + at[ix[k + 2]]) / 3.0
+				# A hem hangs straight down: all its points lie in one line.
+				var a := at[ix[k + 1]] - at[ix[k]]
+				var b := at[ix[k + 2]] - at[ix[k]]
+				if absf(a.x * b.z - a.z * b.x) > 0.1:
+					drawn[Vector2i(floori(m.x / r.res), floori(m.z / r.res))] = true
+	var wrong := 0
+	for row in r.chunk_cells:
+		for col in r.chunk_cells:
+			wrong += 1 if drawn.has(Vector2i(col, row)) == r.is_fine(row0 + row, col0 + col) else 0
+	return wrong
+
+
+## Where the ground beside the road rises and falls again within two metres, several times in a row: what a
+## grid does that is too coarse for the edge of a wall or a cutting. `outs` are metres beyond the verge.
+func _teeth(t: TrackData, outs: Array, high: float, in_a_row: int) -> PackedStringArray:
+	var found := PackedStringArray()
+	var step := t.steps(1.0)
+	for side: float in [-1.0, 1.0]:
+		for out: float in outs:
+			var peaks: Array[float] = []
+			for i in range(3 * step, t.count() - 3 * step, step):
+				if t.is_bridge(i):
+					continue
+				var e := t.edges_at(i, side).y + out
+				var h: Array[float] = []
+				for q in range(-2, 3):
+					var p := t.points[i + q * step] + t.tangent(i + q * step).cross(Vector3.UP).normalized() * side * e
+					h.append(t.near.height_at(p.x, p.z))
+				if h[2] - maxf(minf(h[0], h[1]), minf(h[3], h[4])) < high:
+					continue
+				if peaks.is_empty() or i * t.spacing - peaks[-1] > 2.5:
+					peaks.append(i * t.spacing)
+					if peaks.size() >= in_a_row and peaks[-1] - peaks[-in_a_row] <= 7.0 * (in_a_row - 1):
+						found.append("%d %s" % [int(peaks[-1]), "left" if side < 0.0 else "right"])
+	return found
 
 
 ## The hairpins as [first, last] points.

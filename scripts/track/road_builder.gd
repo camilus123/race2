@@ -154,106 +154,28 @@ static func build(track: TrackData, cover: GroundCover = null) -> Node3D:
 		Tex.bind(road_mat, {"grass_d": "sparse_grass_diff", "macro_d": "aerial_grass_rock_diff"})
 	var wall_mat := concrete_material()
 
+	# The sections are worked out side by side on worker threads and put together here.
 	var n := track.count()
-	var start := 0
-	while start < n - 1:
-		var end := mini(start + SECTION_POINTS, n - 1)
-		var st := SurfaceTool.new()
-		st.begin(Mesh.PRIMITIVE_TRIANGLES)
-		var walls := SurfaceTool.new()
-		walls.begin(Mesh.PRIMITIVE_TRIANGLES)
-		var wall_count := 0
-		var faces := PackedVector3Array()
-		var prev: Array = []
-		var prev_right := Vector3.ZERO
-		for i in range(start, end + 1):
-			var p := track.points[i]
-			var t := track.tangent(i)
-			var right := t.cross(Vector3.UP).normalized()
-			var hw := track.width_at(i) * 0.5
-			var tilt := hw * tan(track.bank[i])
-			var l := p - right * hw - Vector3.UP * tilt
-			var r := p + right * hw + Vector3.UP * tilt
-			var bridge := track.is_bridge(i)
-			var sw := 0.6 if bridge else track.shoulder
-			var drop := 0.0 if bridge else track.shoulder_drop
-			var vw := 0.01 if bridge else track.verge
-			var vd := 0.0 if bridge else track.verge_drop
-			var kw := 0.01 if bridge else track.skirt
-			var kd := 0.0 if bridge else track.skirt_drop
-			var v := i * track.spacing
-			var row: Array
-			if own_widths:
-				var el := track.edges_at(i, -1.0) if not bridge else Vector3(hw + sw, hw + sw + vw, hw + sw + vw + kw)
-				var er := track.edges_at(i, 1.0) if not bridge else el
-				var sl := l - right * (el.x - hw) - Vector3.UP * drop
-				var sr := r + right * (er.x - hw) - Vector3.UP * drop
-				var vl := l - right * (el.y - hw) - Vector3.UP * (drop + vd)
-				var vr := r + right * (er.y - hw) - Vector3.UP * (drop + vd)
-				row = [l - right * (el.z - hw) - Vector3.UP * (drop + vd + kd), vl, sl, l, r, sr, vr, r + right * (er.z - hw) - Vector3.UP * (drop + vd + kd)]
-				# UV.x in metres here, UV2 the road's width and how far the verge has folded down.
-				# Colour: red cobbles, green edge lines, blue centre line.
-				var w := hw * 2.0
-				var us := [-el.z, -el.y, -el.x, 0.0, w, er.x + hw, er.y + hw, er.z + hw]
-				us[0] += hw
-				us[1] += hw
-				us[2] += hw
-				var fold := [1.0, 0.75, 0.0, 0.0, 0.0, 0.0, 0.75, 1.0]
-				var marks := Color(1.0 if track.surface_at(i) == "sett" else 0.0, 1.0 if _painted(paint, v) else 0.0, centre_line)
-				for k in 8:
-					st.set_color(marks)
-					st.set_uv(Vector2(us[k], v))
-					st.set_uv2(Vector2(w, fold[k]))
-					st.add_vertex(row[k])
-			else:
-				var sl := l - right * sw - Vector3.UP * drop
-				var sr := r + right * sw - Vector3.UP * drop
-				var vl := sl - right * vw - Vector3.UP * vd
-				var vr := sr + right * vw - Vector3.UP * vd
-				row = [vl - right * kw - Vector3.UP * kd, vl, sl, l, r, sr, vr, vr + right * kw - Vector3.UP * kd]
-				var us := [-1.05, -0.9, -0.3, 0.0, 1.0, 1.3, 1.9, 2.05]
-				for k in 8:
-					st.set_uv(Vector2(us[k], v))
-					st.add_vertex(row[k])
-			if i > start:
-				var base := (i - start - 1) * 8
-				for k in 7:
-					var a := base + k
-					var b := base + k + 8
-					st.add_index(a); st.add_index(b); st.add_index(b + 1)
-					st.add_index(a); st.add_index(b + 1); st.add_index(a + 1)
-					faces.append_array([prev[k], row[k], row[k + 1], prev[k], row[k + 1], prev[k + 1]])
-				if bridge:
-					for side: int in [2, 5]:
-						var a0: Vector3 = prev[side]
-						var a1: Vector3 = row[side]
-						var out0: Vector3 = prev_right * (-1.0 if side == 2 else 1.0)
-						var out1: Vector3 = right * (-1.0 if side == 2 else 1.0)
-						for k in BARRIER.size() - 1:
-							var b0: Array = BARRIER[k]
-							var b1: Array = BARRIER[k + 1]
-							var q0: Vector3 = a0 + out0 * float(b0[0]) + Vector3.UP * float(b0[1])
-							var q1: Vector3 = a1 + out1 * float(b0[0]) + Vector3.UP * float(b0[1])
-							var q2: Vector3 = a1 + out1 * float(b1[0]) + Vector3.UP * float(b1[1])
-							var q3: Vector3 = a0 + out0 * float(b1[0]) + Vector3.UP * float(b1[1])
-							for q: Vector3 in [q0, q1, q2, q0, q2, q3]:
-								walls.add_vertex(q)
-						# Collision: two tall sheets, so a fast or tilted car cannot get through or over.
-						for off: float in [0.04, 0.3]:
-							var c0: Vector3 = a0 + out0 * off
-							var c1: Vector3 = a1 + out1 * off
-							var up := Vector3.UP * 1.7
-							faces.append_array([c0, c1, c1 + up, c0, c1 + up, c0 + up])
-						wall_count += 1
-			prev = row
-			prev_right = right
-		st.generate_normals()
-		st.generate_tangents()
-		var mesh := st.commit()
+	var starts: Array[int] = []
+	var first := 0
+	while first < n - 1:
+		starts.append(first)
+		first = mini(first + SECTION_POINTS, n - 1)
+	var made: Array = []
+	made.resize(starts.size())
+	var lock := Mutex.new()
+	var job := WorkerThreadPool.add_group_task(func(k: int) -> void:
+		var section := _section(track, starts[k], mini(starts[k] + SECTION_POINTS, n - 1), own_widths, paint, centre_line)
+		lock.lock()
+		made[k] = section
+		lock.unlock(), starts.size(), 6)
+	WorkerThreadPool.wait_for_group_task_completion(job)
+	for section: Array in made:
+		var mesh := ArrayMesh.new()
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, section[0])
 		mesh.surface_set_material(0, road_mat)
-		if wall_count > 0:
-			walls.generate_normals()
-			walls.commit(mesh)
+		if not (section[1] as Array).is_empty():
+			mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, section[1])
 			mesh.surface_set_material(1, wall_mat)
 		var body := StaticBody3D.new()
 		body.collision_layer = 1 | Breakables.GROUND
@@ -262,15 +184,139 @@ static func build(track: TrackData, cover: GroundCover = null) -> Node3D:
 		body.add_child(mi)
 		var shape := ConcavePolygonShape3D.new()
 		shape.backface_collision = true
-		shape.set_faces(faces)
+		shape.set_faces(section[2])
 		var cs := CollisionShape3D.new()
 		cs.shape = shape
 		body.add_child(cs)
 		root.add_child(body)
-		start = end
 	for b: Array in track.bridges:
+		if track.info.get("bridge_posts", false):
+			_bridge_posts(track, root, wall_mat, track.index_at(float(b[0])), track.index_at(float(b[1])))
 		_bridge_structure(track, root, float(b[0]), float(b[1]))
 	return root
+
+
+## One section of the road: arrays of its surface, of the walls of bridges in it, and what cars drive on.
+static func _section(track: TrackData, start: int, end: int, own_widths: bool, paint: Dictionary, centre_line: float) -> Array:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var walls := SurfaceTool.new()
+	walls.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var wall_count := 0
+	var faces := PackedVector3Array()
+	var prev: Array = []
+	var prev_right := Vector3.ZERO
+	for i in range(start, end + 1):
+		var p := track.points[i]
+		var t := track.tangent(i)
+		var right := t.cross(Vector3.UP).normalized()
+		var hw := track.width_at(i) * 0.5
+		var tilt := hw * tan(track.bank[i])
+		var l := p - right * hw - Vector3.UP * tilt
+		var r := p + right * hw + Vector3.UP * tilt
+		var bridge := track.is_bridge(i)
+		var sw := 0.6 if bridge else track.shoulder
+		var drop := 0.0 if bridge else track.shoulder_drop
+		var vw := 0.01 if bridge else track.verge
+		var vd := 0.0 if bridge else track.verge_drop
+		var kw := 0.01 if bridge else track.skirt
+		var kd := 0.0 if bridge else track.skirt_drop
+		var v := i * track.spacing
+		var row: Array
+		if own_widths:
+			var el := track.edges_at(i, -1.0) if not bridge else Vector3(hw + sw, hw + sw + vw, hw + sw + vw + kw)
+			var er := track.edges_at(i, 1.0) if not bridge else el
+			var sl := l - right * (el.x - hw) - Vector3.UP * drop
+			var sr := r + right * (er.x - hw) - Vector3.UP * drop
+			var vl := l - right * (el.y - hw) - Vector3.UP * (drop + vd)
+			var vr := r + right * (er.y - hw) - Vector3.UP * (drop + vd)
+			row = [l - right * (el.z - hw) - Vector3.UP * (drop + vd + kd), vl, sl, l, r, sr, vr, r + right * (er.z - hw) - Vector3.UP * (drop + vd + kd)]
+			# UV.x in metres here, UV2 the road's width and how far the verge has folded down.
+			# Colour: red cobbles, green edge lines, blue centre line.
+			var w := hw * 2.0
+			var us := [-el.z, -el.y, -el.x, 0.0, w, er.x + hw, er.y + hw, er.z + hw]
+			us[0] += hw
+			us[1] += hw
+			us[2] += hw
+			var fold := [1.0, 0.75, 0.0, 0.0, 0.0, 0.0, 0.75, 1.0]
+			var marks := Color(1.0 if track.surface_at(i) == "sett" else 0.0, 1.0 if _painted(paint, v) else 0.0, centre_line)
+			for k in 8:
+				st.set_color(marks)
+				st.set_uv(Vector2(us[k], v))
+				st.set_uv2(Vector2(w, fold[k]))
+				st.add_vertex(row[k])
+		else:
+			var sl := l - right * sw - Vector3.UP * drop
+			var sr := r + right * sw - Vector3.UP * drop
+			var vl := sl - right * vw - Vector3.UP * vd
+			var vr := sr + right * vw - Vector3.UP * vd
+			row = [vl - right * kw - Vector3.UP * kd, vl, sl, l, r, sr, vr, vr + right * kw - Vector3.UP * kd]
+			var us := [-1.05, -0.9, -0.3, 0.0, 1.0, 1.3, 1.9, 2.05]
+			for k in 8:
+				st.set_uv(Vector2(us[k], v))
+				st.add_vertex(row[k])
+		if i > start:
+			var base := (i - start - 1) * 8
+			for k in 7:
+				var a := base + k
+				var b := base + k + 8
+				st.add_index(a); st.add_index(b); st.add_index(b + 1)
+				st.add_index(a); st.add_index(b + 1); st.add_index(a + 1)
+				faces.append_array([prev[k], row[k], row[k + 1], prev[k], row[k + 1], prev[k + 1]])
+			if bridge:
+				for side: int in [2, 5]:
+					var a0: Vector3 = prev[side]
+					var a1: Vector3 = row[side]
+					var out0: Vector3 = prev_right * (-1.0 if side == 2 else 1.0)
+					var out1: Vector3 = right * (-1.0 if side == 2 else 1.0)
+					for k in BARRIER.size() - 1:
+						var b0: Array = BARRIER[k]
+						var b1: Array = BARRIER[k + 1]
+						var q0: Vector3 = a0 + out0 * float(b0[0]) + Vector3.UP * float(b0[1])
+						var q1: Vector3 = a1 + out1 * float(b0[0]) + Vector3.UP * float(b0[1])
+						var q2: Vector3 = a1 + out1 * float(b1[0]) + Vector3.UP * float(b1[1])
+						var q3: Vector3 = a0 + out0 * float(b1[0]) + Vector3.UP * float(b1[1])
+						for q: Vector3 in [q0, q1, q2, q0, q2, q3]:
+							walls.add_vertex(q)
+					# Collision: two tall sheets, so a fast or tilted car cannot get through or over.
+					for off: float in [0.04, 0.3]:
+						var c0: Vector3 = a0 + out0 * off
+						var c1: Vector3 = a1 + out1 * off
+						var up := Vector3.UP * 1.7
+						faces.append_array([c0, c1, c1 + up, c0, c1 + up, c0 + up])
+					wall_count += 1
+		prev = row
+		prev_right = right
+	st.generate_normals()
+	st.generate_tangents()
+	var bridge_walls := []
+	if wall_count > 0:
+		walls.generate_normals()
+		bridge_walls = walls.commit_to_arrays()
+	return [st.commit_to_arrays(), bridge_walls, faces]
+
+
+## A square post at each end of a bridge's walls, so that one does not look into them from their ends.
+static func _bridge_posts(track: TrackData, root: Node3D, mat: Material, i0: int, i1: int) -> void:
+	while i0 < i1 and not track.is_bridge(i0):
+		i0 += 1
+	while i1 > i0 and not track.is_bridge(i1):
+		i1 -= 1
+	for i: int in [maxi(i0 - 1, 0), i1]:
+		var t := track.tangent(i)
+		var right := t.cross(Vector3.UP).normalized()
+		for side: float in [-1.0, 1.0]:
+			var hw := track.width_at(i) * 0.5
+			var foot := track.points[i] + right * side * (hw + 0.6 + 0.27) + Vector3.UP * side * hw * tan(track.bank[i])
+			for part: Array in [[Vector3(0.66, 2.3, 0.80), -0.17], [Vector3(0.78, 0.10, 0.92), 1.03]]:
+				var box := BoxMesh.new()
+				box.size = part[0]
+				var mi := MeshInstance3D.new()
+				mi.mesh = box
+				mi.material_override = mat
+				mi.visibility_range_end = 500.0
+				mi.transform = Transform3D(Basis.looking_at(Vector3(t.x, 0.0, t.z), Vector3.UP), foot + Vector3.UP * float(part[1]))
+				root.add_child(mi)
 
 
 ## Whether there are lines along the road's edges at a distance along it.
