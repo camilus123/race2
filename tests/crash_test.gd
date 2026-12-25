@@ -204,8 +204,7 @@ func _run() -> void:
 		_failures += 1
 	print("  [%s] crash effects: %d hits shown, player's car dented and repaired=%s" % ["ok" if shown else "FAIL", fx.hits if fx != null else -1, shown])
 	await _bits_on_a_hill(t, car, fx)
-	if t.stacked:
-		await _camera_on_a_hill(t, car)
+	await _camera_on_a_hill(t, car)
 	print("CRASH TEST %s (%d failed)" % ["PASSED" if _failures == 0 else "FAILED", _failures])
 	get_tree().quit(0 if _failures == 0 else 1)
 

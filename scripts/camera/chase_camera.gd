@@ -7,7 +7,7 @@ var modes: Array = []
 var mode_index := 0
 var look_back := false
 
-var land: TerrainRaster     # set on steep ground: the camera tilts with the road, and comes closer where a bank stands between it and the car
+var land: TerrainRaster     # set on steep ground: the camera comes closer where a bank stands between it and the car
 
 var _dir := Vector3.FORWARD
 var _lift := 0.0            # how far it has been raised to stay above the ground
@@ -53,7 +53,7 @@ func snap() -> void:
 
 ## The slope of ground that faces this way.
 func _climb(up: Vector3) -> Vector3:
-	if land == null or up.y < 0.7:
+	if up.y < 0.7:
 		return Vector3.ZERO
 	return (Vector3(-up.x, 0.0, -up.z) / up.y).limit_length(STEEPEST)
 
@@ -61,7 +61,7 @@ func _climb(up: Vector3) -> Vector3:
 ## Tilts slowly with the road. It goes by where the wheels touch it and not by the body, which dips
 ## under the brakes; with a wheel in the air it stays as it was.
 func _follow_slope(dt: float) -> void:
-	if land == null or target.grounded_wheels < target.wheels.size():
+	if target.grounded_wheels < target.wheels.size():
 		return
 	var ahead := Vector3.ZERO
 	var across := Vector3.ZERO
