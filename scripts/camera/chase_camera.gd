@@ -7,13 +7,16 @@ var modes: Array = []
 var mode_index := 0
 var look_back := false
 
-var land: TerrainRaster     # set on steep ground: the camera comes closer where a bank stands between it and the car
+var land: TerrainRaster     # set on steep ground: the camera tilts with the road, and comes closer where a bank stands between it and the car
 
 var _dir := Vector3.FORWARD
 var _lift := 0.0            # how far it has been raised to stay above the ground
+var _slope := Vector3.ZERO  # how much the ground under the car climbs per metre along x and z
 
 const CLEAR_OF_BODY := 0.2 # metres a camera fixed to the car keeps in front of its nose or behind its tail
 const CLEARANCE := 0.55    # metres kept between the camera and the ground
+const SLOPE_RATE := 3.0    # how fast it tilts with the road: slow enough to leave out bumps
+const STEEPEST := 0.3
 
 
 func setup(car: Car, cfg: Dictionary) -> void:
@@ -44,7 +47,28 @@ func snap() -> void:
 	f.y = 0.0
 	_dir = f.normalized() if f.length() > 0.01 else Vector3.FORWARD
 	fov = float(modes[mode_index].get("fov", 65.0))
+	_slope = _climb(target.global_transform.basis.y)
 	_update(1.0)
+
+
+## The slope of ground that faces this way.
+func _climb(up: Vector3) -> Vector3:
+	if land == null or up.y < 0.7:
+		return Vector3.ZERO
+	return (Vector3(-up.x, 0.0, -up.z) / up.y).limit_length(STEEPEST)
+
+
+## Tilts slowly with the road. It goes by where the wheels touch it and not by the body, which dips
+## under the brakes; with a wheel in the air it stays as it was.
+func _follow_slope(dt: float) -> void:
+	if land == null or target.grounded_wheels < target.wheels.size():
+		return
+	var ahead := Vector3.ZERO
+	var across := Vector3.ZERO
+	for w in target.wheels:
+		ahead += w.contact if w.front else -w.contact
+		across += w.contact if w.origin.x > 0.0 else -w.contact
+	_slope = _slope.lerp(_climb(across.cross(ahead).normalized()), 1.0 - exp(-dt * SLOPE_RATE))
 
 
 func _process(dt: float) -> void:
@@ -84,11 +108,18 @@ func _update(dt: float) -> void:
 		_dir = _dir.rotated(Vector3.UP, 0.2)
 	_dir = _dir.slerp(want, 1.0 - exp(-dt * float(m.get("stiffness", 5.0)))).normalized()
 
+	_follow_slope(dt)
 	var d := -_dir if look_back else _dir
+	var up := Vector3.UP
+	if not _slope.is_zero_approx():
+		# Seen from the car, everything stays where it is on a level road.
+		var side := d.cross(Vector3.UP)
+		d = (d + Vector3.UP * _slope.dot(d)).normalized()
+		up = side.cross(d)
 	var look_h := float(m.get("look_height", 1.0))
 	var dist := float(m.get("distance", 5.0)) * (1.0 + float(m.get("speed_pull", 0.0)) * sr)
-	var pivot := xf.origin + Vector3.UP * look_h
-	var pos := pivot - d * dist + Vector3.UP * (float(m.get("height", 1.6)) - look_h)
+	var pivot := xf.origin + up * look_h
+	var pos := pivot - d * dist + up * (float(m.get("height", 1.6)) - look_h)
 	# On a slope the ground can rise to where the camera wants to be. Go up over it, quickly, and
 	# come back down gently once it is clear.
 	var need := 0.0

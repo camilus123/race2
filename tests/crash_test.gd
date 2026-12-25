@@ -204,6 +204,8 @@ func _run() -> void:
 		_failures += 1
 	print("  [%s] crash effects: %d hits shown, player's car dented and repaired=%s" % ["ok" if shown else "FAIL", fx.hits if fx != null else -1, shown])
 	await _bits_on_a_hill(t, car, fx)
+	if t.stacked:
+		await _camera_on_a_hill(t, car)
 	print("CRASH TEST %s (%d failed)" % ["PASSED" if _failures == 0 else "FAILED", _failures])
 	get_tree().quit(0 if _failures == 0 else 1)
 
@@ -248,3 +250,45 @@ func _bits_on_a_hill(t: TrackData, car: Car, fx: CrashFx) -> void:
 			_failures += 1
 		print("  [%s] bits on a %.0f %% slope at %.0f m, thrown %s: %d lying, up to %.0f m away, %d off the ground, worst %.2f m" % [
 			"ok" if ok else "FAIL", steepest * 100.0, best, "on along the road" if way > 0.0 else "back", bits.size(), far, off, worst])
+
+
+## The chase camera looks at the car from the same angle on a hill as on a level road.
+func _camera_on_a_hill(t: TrackData, car: Car) -> void:
+	var spots := {"level": 0.0, "steepest down": 0.0, "steepest up": 0.0}
+	var least := INF
+	var low := INF
+	var high := -INF
+	var d := t.start_dist + 30.0
+	while d + 60.0 < t.finish_dist:
+		var i := t.index_at(d)
+		var climb := t.tangent(i).y
+		if t.tangent(t.index_at(d - 12.0)).dot(t.tangent(t.index_at(d + 12.0))) > 0.995:
+			if absf(climb) < least:
+				least = absf(climb)
+				spots["level"] = d
+			if climb < low:
+				low = climb
+				spots["steepest down"] = d
+			if climb > high:
+				high = climb
+				spots["steepest up"] = d
+		d += 5.0
+	var level := 0.0
+	for what: String in spots:
+		var at: float = spots[what]
+		var xf := t.frame_at(at, 0.0)
+		main.track_world.streamer.prime(xf.origin)
+		car.reset_to(Transform3D(xf.basis, xf.origin + Vector3.UP * 0.5))
+		main.controls.handbrake = true
+		main.camera.snap()
+		for k in 360:
+			await get_tree().physics_frame
+		var along := t.tangent(t.index_at(at))
+		var seen: float = rad_to_deg(asin(clampf(-(-main.camera.global_transform.basis.z).dot(car.global_transform.basis.y), -1.0, 1.0)))
+		if what == "level":
+			level = seen
+		var ok := absf(seen - level) < 1.5
+		if not ok:
+			_failures += 1
+		print("  [%s] camera on the %s stretch, %.0f m, %.0f %%: looks down on the car by %.1f degrees (level road %.1f)" % ["ok" if ok else "FAIL", what, at, along.y * 100.0, seen, level])
+	main.controls.handbrake = false
