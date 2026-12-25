@@ -7,6 +7,8 @@ var main: Node
 var _tap: AudioEffectRecord
 var _failures := 0
 var _db := {}
+var _loud := {}                 # the loudest twentieth of a second in each second of a recording, middle of them, in dB
+var _rung := {}                 # bells rung in each recording
 
 
 func _ready() -> void:
@@ -28,6 +30,27 @@ static func _loudness(wav: AudioStreamWAV) -> float:
 		sum += v * v
 		n += 1
 	return linear_to_db(sqrt(sum / maxf(n, 1.0)) + 1e-9)
+
+
+## How loud the short sounds in a recording are: of the loudest twentieth of each second, the middle one.
+static func _strokes(wav: AudioStreamWAV) -> float:
+	var data := wav.data
+	var part := int(wav.mix_rate / 20.0) * (4 if wav.stereo else 2)
+	var tops: Array[float] = []
+	var top := 0.0
+	for k in data.size() / part:
+		var sum := 0.0
+		var n := 0
+		for i in range(k * part, (k + 1) * part - 1, 6):
+			var v := data.decode_s16(i & ~1) / 32768.0
+			sum += v * v
+			n += 1
+		top = maxf(top, sum / n)
+		if k % 20 == 19:
+			tops.append(top)
+			top = 0.0
+	tops.sort()
+	return linear_to_db(sqrt(tops[tops.size() / 2]) + 1e-9) if not tops.is_empty() else -180.0
 
 
 func _record(what: String, folder: String, d: float, hour: float, weather: int, speed: float, seconds: float) -> void:
@@ -55,8 +78,10 @@ func _record(what: String, folder: String, d: float, hour: float, weather: int, 
 	var wav := _tap.get_recording()
 	wav.save_to_wav(folder.path_join(what + ".wav"))
 	_db[what] = _loudness(wav)
+	_loud[what] = _strokes(wav)
 	var m: MountainSounds = main.mountain_sounds
 	print("  %-14s %6.1f dB  bare %.2f  %s  calls %s  cobbles %.0f (%.0f dB)" % [what, _db[what], m.bare, str(m.levels), str(m.calls), main.car_audio.cobbles, main.car_audio.sett_db])
+	_rung[what] = int(m.calls.get("bell", 0))
 	m.calls.clear()
 
 
@@ -107,8 +132,17 @@ func _run() -> void:
 	await _record("forest_day", folder, dry_at, 11.0, 0, 0.0, 12.0)
 	await _record("forest_night", folder, dry_at, 23.5, 0, 0.0, 8.0)
 	await _record("stream", folder, wet_at, 23.5, 0, 0.0, 8.0)
-	await _record("meadow", folder, t.nearest_index(herd), 11.0, 0, 0.0, 12.0)
-	var bells: bool = _db.has("meadow")
+	# The meadow with its cows and without them, and no birds in either: the bells have to make the difference.
+	var by_herd := t.nearest_index(herd) * t.spacing
+	m._next_call = INF
+	await _record("meadow", folder, by_herd, 11.0, 0, 0.0, 12.0)
+	var herds := m._herds
+	m._herds = []
+	for p in m._voices:
+		p.stop()
+	await _record("meadow_empty", folder, by_herd, 11.0, 0, 0.0, 12.0)
+	m._herds = herds
+	m._next_call = 2.0
 	await _record("pass_day", folder, top, 11.0, 0, 0.0, 12.0)
 	await _record("pass_night", folder, top, 23.5, 0, 0.0, 8.0)
 	await _record("pass_storm", folder, top, 11.0, 3, 0.0, 8.0)
@@ -123,6 +157,8 @@ func _run() -> void:
 	_check("a stream is heard over the quiet of the night", _db["stream"] > _db["forest_night"] + 6.0)
 	_check("night in the forest is quieter than day", _db["forest_night"] < _db["forest_day"] - 2.0)
 	_check("a storm on the pass is loud", _db["pass_storm"] > _db["pass_day"] + 8.0)
-	_check("cobbles rumble", _db["cobbles"] > _db["asphalt"] + 6.0 and bells)
+	_check("cobbles rumble", _db["cobbles"] > _db["asphalt"] + 6.0)
+	_check("cowbells are heard over the meadow: %d strokes, %.1f dB louder than without the cows" % [_rung["meadow"], _loud["meadow"] - _loud["meadow_empty"]],
+			_rung["meadow"] >= 4 and _rung["meadow_empty"] == 0 and _loud["meadow"] > _loud["meadow_empty"] + 3.0)
 	print("PLACE RECORD %s (%d failed)" % ["PASSED" if _failures == 0 else "FAILED", _failures])
 	get_tree().quit(0 if _failures == 0 else 1)
