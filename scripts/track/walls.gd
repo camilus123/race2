@@ -27,6 +27,20 @@ static func _ground(track: TrackData, i: int, side: float, out: float) -> float:
 	return low
 
 
+## What plan(), mark() and shape() found on an earlier start with the same files: true if it is there. Then the walls'
+## places are set and `shaped[0]` holds their shapes.
+static func recall(track: TrackData, place: Array, shaped: Array, cover: GroundCover) -> bool:
+	var known: Variant = TrackData.load_kept(place)
+	if not (known is Array) or (known as Array).size() != 4:
+		return false
+	track.walled[0] = known[0]
+	track.walled[1] = known[1]
+	shaped[0] = known[2]
+	if cover != null:
+		cover.built = known[3]
+	return true
+
+
 ## Decides where walls stand. Call after the ground is fitted and before the road is built.
 static func plan(track: TrackData) -> void:
 	var n := track.count()

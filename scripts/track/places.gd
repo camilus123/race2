@@ -18,6 +18,8 @@ var info: Dictionary
 var building_count := 0
 var car_count := 0
 var _pad_shapes: Array = []
+var _stream_shapes: Array = []
+var _stream_job := -1
 var _pads_kept: Array = []
 var _job := -1
 var stream_points: Array[PackedVector3Array] = []   # for the sound of water; only streams that always run
@@ -116,8 +118,12 @@ static func _fill(cover: GroundCover, outline: PackedVector2Array, box: Rect2, m
 		z += 1.0
 
 
-## Works out the paved grounds on worker threads. Call once the ground has its final shape.
+## Works out the paved grounds and the streams on worker threads. Call once the ground has its final shape.
 func begin() -> void:
+	var streams: Array = info.get("streams", [])
+	_stream_shapes.resize(streams.size())
+	if not streams.is_empty():
+		_stream_job = WorkerThreadPool.add_group_task(func(k: int) -> void: _stream_shapes[k] = _stream_shape(streams[k]), streams.size())
 	_pad_shapes.resize(_parks.size())
 	_pads_kept = _track.kept("pads", [_track.info["terrain_near"]["file"], _track.info["places"]], [get_script(), RoadBuilder])
 	var known: Variant = TrackData.load_kept(_pads_kept)
@@ -129,6 +135,9 @@ func begin() -> void:
 
 func _exit_tree() -> void:
 	_finish_pads()
+	if _stream_job >= 0:
+		WorkerThreadPool.wait_for_group_task_completion(_stream_job)
+		_stream_job = -1
 
 
 func _finish_pads() -> void:
@@ -155,12 +164,15 @@ func build(scatter: Scatter) -> void:
 		_pad(_parks[k], _pad_shapes[k], scatter)
 	for bridge: Dictionary in info.get("bridges", []):
 		_steel_bridge(bridge)
-	if DisplayServer.get_name() != "headless":
-		for s: Dictionary in info.get("streams", []):
-			_stream(s)
-	else:
-		for s: Dictionary in info.get("streams", []):
-			_stream_line(s)
+	if _stream_job >= 0:
+		WorkerThreadPool.wait_for_group_task_completion(_stream_job)
+		_stream_job = -1
+	for made: Array in _stream_shapes:
+		if made[0]:
+			stream_points.append(made[1])
+		if made.size() > 2:
+			_stream(made[2], made[3])
+	_stream_shapes.clear()
 
 
 ## Lamps behind the windows come on at dusk. `dark` is 0 by day and 1 at night.
@@ -867,15 +879,16 @@ func _stream_line(s: Dictionary) -> PackedVector3Array:
 			if y < best.y:
 				best = Vector3(q.x, y, q.y)
 		line.append(best)
-	if bool(s["always"]):
-		stream_points.append(line)
 	return line
 
 
-func _stream(s: Dictionary) -> void:
+## Whether it always runs, its line, and where it is seen the middle and the mesh of its water. Runs on a
+## worker thread.
+func _stream_shape(s: Dictionary) -> Array:
 	var line := _stream_line(s)
-	if line.size() < 4:
-		return
+	var known := [bool(s["always"]), line.duplicate()]
+	if line.size() < 4 or DisplayServer.get_name() == "headless":
+		return known
 	if line[0].y < line[line.size() - 1].y:
 		line.reverse()
 	var always := bool(s["always"])
@@ -915,7 +928,7 @@ func _stream(s: Dictionary) -> void:
 			for e in 2:
 				indices.append_array([b + e, b + e + 1, b + e + 4, b + e, b + e + 4, b + e + 3])
 	if indices.is_empty():
-		return
+		return known
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = verts
@@ -924,6 +937,10 @@ func _stream(s: Dictionary) -> void:
 	arrays[Mesh.ARRAY_TEX_UV] = uvs
 	arrays[Mesh.ARRAY_COLOR] = colours
 	arrays[Mesh.ARRAY_INDEX] = indices
+	return known + [centre, arrays]
+
+
+func _stream(centre: Vector3, arrays: Array) -> void:
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	mesh.surface_set_material(0, _stream_material())

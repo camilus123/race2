@@ -15,6 +15,8 @@ var _pending: Dictionary = {}   # Vector2i -> true
 var _results: Array = []
 var _mutex := Mutex.new()
 var _tasks: Array[int] = []
+var first := {}                # Vector2i -> the ground of a piece, kept from an earlier start for the first prime()
+var keep_first := false        # whether the next prime() shall leave its ground in `first`
 var _indices := PackedInt32Array()
 var _coarse := PackedInt32Array()      # the same for the half-detail mesh; empty = this track has none
 var _focus := Vector3.ZERO
@@ -139,6 +141,13 @@ func prime(pos: Vector3) -> void:
 		built[i] = data
 		_mutex.unlock(), keys.size(), 4)    # four at a time measured fastest; more get in each other's way
 	WorkerThreadPool.wait_for_group_task_completion(job)
+	first = {}
+	if keep_first:
+		for data: Dictionary in built:
+			var ground := data.duplicate()
+			ground.erase("scatter")
+			first[data["key"]] = ground
+		keep_first = false
 	for data: Dictionary in built:
 		_finish(data)
 	_settle(1 << 30)
@@ -247,6 +256,15 @@ func _thread_build(key: Vector2i) -> void:
 
 
 func _build(key: Vector2i) -> Dictionary:
+	var known: Variant = first.get(key)
+	var out: Dictionary = (known as Dictionary).duplicate() if known != null else _shape(key)
+	if scatter != null:
+		out["scatter"] = scatter.build_chunk(key, Vector3(raster.x + key.x * _size, 0.0, raster.z + key.y * _size), _size)
+	return out
+
+
+## The ground of a piece, without what grows on it.
+func _shape(key: Vector2i) -> Dictionary:
 	var cells := raster.chunk_cells
 	var n := cells + 1
 	var res := raster.res
@@ -285,8 +303,6 @@ func _build(key: Vector2i) -> Dictionary:
 		out["solids"] = blocks.solids(key, cells)
 	if not _coarse.is_empty():
 		out["coarse"] = _build_coarse(r0, c0, normals)
-	if scatter != null:
-		out["scatter"] = scatter.build_chunk(key, Vector3(raster.x + key.x * _size, 0.0, raster.z + key.y * _size), _size)
 	return out
 
 

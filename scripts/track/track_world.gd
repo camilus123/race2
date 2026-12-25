@@ -87,9 +87,15 @@ func setup(track_id: String, sync := false) -> bool:
 	if places != null:
 		places.begin()
 	var walls_shaped: Array = [[]]
+	var walls_kept: Array = []
+	var walls_known: Array = [false]
 	var wall_job := -1
 	if track.scenery("walls", false):
-		wall_job = WorkerThreadPool.add_task(Walls.plan.bind(track))
+		walls_kept = track.kept("walls", [track.info["terrain_near"]["file"], track.info.get("ground", {}).get("file", "track.json")], [Walls, Roadside, RoadBuilder])
+		wall_job = WorkerThreadPool.add_task(func() -> void:
+			walls_known[0] = Walls.recall(track, walls_kept, walls_shaped, cover)
+			if not walls_known[0]:
+				Walls.plan(track), true)
 	var rails_shaped: Array = [[]]
 	var rail_job := -1
 	if track.scenery("rails", true):
@@ -106,14 +112,31 @@ func setup(track_id: String, sync := false) -> bool:
 		lap("forest opened")
 	if wall_job >= 0:
 		WorkerThreadPool.wait_for_task_completion(wall_job)
-		if cover != null:
+		if cover != null and not walls_known[0]:
 			Walls.mark(track, cover)
-		wall_job = WorkerThreadPool.add_task(func() -> void: walls_shaped[0] = Walls.shape(track))
+		if walls_known[0]:
+			wall_job = -1
+		else:
+			wall_job = WorkerThreadPool.add_task(func() -> void:
+				walls_shaped[0] = Walls.shape(track)
+				TrackData.keep(walls_kept, [track.walled[0], track.walled[1], walls_shaped[0], cover.built if cover != null else {}]), true)
 		lap("walls planned")
+	# The ground and the plants around the start take longest of all, so they are kept as well.
+	var first_kept: Array = []
+	var first_known: Array = [null]
+	var first_job := -1
+	if forest != null and blocks != null and DisplayServer.get_name() != "headless":
+		forest.set_plants(int(Save.settings["gfx_plants"]))
+		var files: Array = [track.info["terrain_near"]["file"], track.info["ground"]["file"], track.info["cover"]["near"]["file"], track.info["cover"]["trees"]["file"], track.info["places"]]
+		first_kept = track.kept("start%d" % forest.plants, files, [TerrainStreamer, TerrainRaster, GroundBlocks, GroundCover, Forest, Scatter, Places, Walls, RoadBuilder])
+		first_job = WorkerThreadPool.add_task(func() -> void: first_known[0] = TrackData.load_kept(first_kept), true)
 	add_child(RoadBuilder.build(track, cover))
 	lap("road mesh")
-	if wall_job >= 0:
-		WorkerThreadPool.wait_for_task_completion(wall_job)
+	if cover != null and not sync and walls_known[0]:        # nobody else needs the worker threads now, or they would be in each other's way
+		_start_mountains()
+	if not walls_kept.is_empty():
+		if wall_job >= 0:
+			WorkerThreadPool.wait_for_task_completion(wall_job)
 		var walls := Walls.build(walls_shaped[0])
 		Mirror.tag(walls)
 		add_child(walls)
@@ -184,19 +207,32 @@ func setup(track_id: String, sync := false) -> bool:
 			_block_material.shader = load("res://shaders/terrain_alpine_blocks.gdshader")
 			blocks.show_with(_block_material)
 		lap("ground beside the road")
+	var first: Variant = null
+	if first_job >= 0:
+		WorkerThreadPool.wait_for_task_completion(first_job)
+		first = first_known[0]
+		if first is Array:
+			streamer.first = first[0]
+			forest.first = first[1]
+		else:
+			streamer.keep_first = true
+			forest.keep_first = true
 	streamer.prime(spawn_transform().origin)
 	lap("first terrain")
 	if forest != null:
 		forest.setup(SWAP_RADIUS)
 		forest.prime(spawn_transform().origin)
+	if first_job >= 0 and not first is Array:
+		TrackData.keep(first_kept, [streamer.first, forest.first])
+		streamer.first = {}
+		forest.first = {}
 	lap("forest")
 
 	if not sync:   # the far backdrop has no collision, so tests skip it
 		if cover == null:
 			_far_task = WorkerThreadPool.add_task(_build_far)
-		else:
-			_far_strips.resize(ceili((track.far.rows - 1) / float(FAR_CELLS)))
-			_far_group = WorkerThreadPool.add_group_task(_build_far_strip, _far_strips.size(), 6)
+		elif _far_group < 0:
+			_start_mountains()
 
 	if has_sea():
 		var plane := PlaneMesh.new()
@@ -598,6 +634,11 @@ func _build_far_strip(strip: int) -> void:
 	_far_mutex.lock()
 	_far_strips[strip] = [ground, pieces]
 	_far_mutex.unlock()
+
+
+func _start_mountains() -> void:
+	_far_strips.resize(ceili((track.far.rows - 1) / float(FAR_CELLS)))
+	_far_group = WorkerThreadPool.add_group_task(_build_far_strip, _far_strips.size(), 6)
 
 
 ## Waits for the mountains of a track with a cover map and puts them up. Called while the loading screen

@@ -40,6 +40,10 @@ var _trees := {}                # Vector2i piece -> PackedFloat32Array, 16 numbe
 var _clear_of := {}             # Vector2i of 8 m -> Array of [x, z, half width, lowest and highest metre no branch may be at]
 var _lock := Mutex.new()
 var _job := -1
+var _was_kept := false
+var first := {}                 # [layer, cell] -> what grows there, kept from an earlier start for the first prime()
+var keep_first := false         # whether the next prime() shall leave its cells in `first`
+var _far: Array = []             # for each piece its trees as pictures, until they are put up
 var _cards: Array[MultiMeshInstance3D] = []
 var _card_mat: ShaderMaterial
 var _place_kept: Array = []
@@ -149,11 +153,18 @@ func begin() -> void:
 	var known: Variant = TrackData.load_kept(_place_kept)
 	if known is Dictionary and (known as Dictionary).size() == _nx * _nz:
 		_trees = known
-		_place_kept = []
+		_was_kept = true
 		for piece: Vector2i in _trees:
 			tree_count += (_trees[piece] as PackedFloat32Array).size() / 16
-		return
-	_job = WorkerThreadPool.add_group_task(func(i: int) -> void: trees_of(Vector2i(i % _nx, i / _nx)), _nx * _nz, 6)
+	_far.resize(_nx * _nz)
+	_job = WorkerThreadPool.add_group_task(func(i: int) -> void:
+		var piece := Vector2i(i % _nx, i / _nx)
+		var t := trees_of(piece)
+		if not t.is_empty():
+			var made := _centred(t, _middle(piece))
+			_lock.lock()
+			_far[i] = made
+			_lock.unlock(), _nx * _nz, 6)
 
 
 ## The trees of a piece of terrain: transform (4 by 3 numbers), tint, and in the last number which picture.
@@ -208,8 +219,9 @@ func trees_of(piece: Vector2i) -> PackedFloat32Array:
 			k += 16
 		out.resize(k)
 	_lock.lock()
+	if not _trees.has(piece):           # another thread may have been as quick
+		tree_count += out.size() / 16
 	_trees[piece] = out
-	tree_count += out.size() / 16
 	_lock.unlock()
 	return out
 
@@ -270,13 +282,12 @@ func setup(swap_radius: float) -> void:
 	if _job >= 0:
 		WorkerThreadPool.wait_for_group_task_completion(_job)
 		_job = -1
-		TrackData.keep(_place_kept, _trees)
-	for piece: Vector2i in _trees:
-		var t: PackedFloat32Array = _trees[piece]
-		if t.is_empty():
-			continue
-		var node := _batch(quad, t, Vector2(_origin.x + (piece.x + 0.5) * PIECE, _origin.y + (piece.y + 0.5) * PIECE), PIECE, 45.0, false)
-		_cards.append(node)
+		if not _was_kept:
+			TrackData.keep(_place_kept, _trees)
+	for i in _far.size():
+		if _far[i] != null:
+			_cards.append(_batch(quad, _far[i], _middle(Vector2i(i % _nx, i / _nx)), PIECE, 45.0, false))
+	_far.clear()
 	set_plants(plants)
 
 
@@ -307,12 +318,13 @@ func set_plants(level: int) -> void:
 		_looked.x = INF
 
 
-func _batch(mesh: Mesh, buf: PackedFloat32Array, centre: Vector2, size: float, tall: float, shadow: bool) -> MultiMeshInstance3D:
-	var mm := MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.use_colors = true
-	mm.mesh = mesh
-	mm.instance_count = buf.size() / 16
+func _middle(piece: Vector2i) -> Vector2:
+	return _origin + (Vector2(piece) + Vector2(0.5, 0.5)) * PIECE
+
+
+## Plants as a batch wants them: placed from its middle, with the lowest and the highest of them. This takes
+## longer than putting them into the world, so it is done on the worker threads.
+static func _centred(buf: PackedFloat32Array, centre: Vector2) -> Array:
 	var lo := INF
 	var hi := -INF
 	var b := buf.duplicate()
@@ -321,7 +333,18 @@ func _batch(mesh: Mesh, buf: PackedFloat32Array, centre: Vector2, size: float, t
 		b[i + 11] -= centre.y
 		lo = minf(lo, b[i + 7])
 		hi = maxf(hi, b[i + 7])
-	mm.buffer = b
+	return [b, lo, hi]
+
+
+func _batch(mesh: Mesh, made: Array, centre: Vector2, size: float, tall: float, shadow: bool) -> MultiMeshInstance3D:
+	var lo: float = made[1]
+	var hi: float = made[2]
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	mm.mesh = mesh
+	mm.instance_count = (made[0] as PackedFloat32Array).size() / 16
+	mm.buffer = made[0]
 	mm.custom_aabb = AABB(Vector3(-size * 0.5 - 4.0, lo - 25.0, -size * 0.5 - 4.0), Vector3(size + 8.0, hi - lo + 25.0 + tall, size + 8.0))
 	var mi := MultiMeshInstance3D.new()
 	mi.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
@@ -338,8 +361,22 @@ func prime(pos: Vector3) -> void:
 		return
 	_wait()
 	_collect(1000)
-	for want: Array in _wanted(pos):
-		_place(want[0], want[1], _grow(want[0], want[1]))
+	var wanted := _wanted(pos)
+	var grown: Array = []
+	grown.resize(wanted.size())
+	WorkerThreadPool.wait_for_group_task_completion(WorkerThreadPool.add_group_task(func(i: int) -> void:
+		var g: Variant = first.get(wanted[i])
+		if g == null:
+			g = _cell(wanted[i][0], wanted[i][1])
+		_lock.lock()
+		grown[i] = g
+		_lock.unlock(), wanted.size(), 8))
+	first = {}
+	for i in wanted.size():
+		if keep_first:
+			first[wanted[i]] = grown[i]
+		_place(wanted[i][0], wanted[i][1], grown[i])
+	keep_first = false
 
 
 func follow(pos: Vector3) -> void:
@@ -360,7 +397,7 @@ func follow(pos: Vector3) -> void:
 		var cell: Vector2i = want[1]
 		_busy[want] = true
 		_tasks.append(WorkerThreadPool.add_task(func() -> void:
-			var grown := _grow(layer, cell)
+			var grown := _cell(layer, cell)
 			_lock.lock()
 			_done.append([layer, cell, grown])
 			_lock.unlock()))
@@ -453,6 +490,14 @@ func _place(layer: String, cell: Vector2i, grown: Dictionary) -> void:
 				n.visibility_range_end = GRASS_TO + CELL * 0.75
 			nodes.append(n)
 	_cells[layer][cell] = nodes
+
+
+## The same as its batches want it. Runs on a worker thread.
+func _cell(layer: String, cell: Vector2i) -> Dictionary:
+	var grown := _grow(layer, cell)
+	for name: String in grown:
+		grown[name] = _centred(grown[name], _centre(cell))
+	return grown
 
 
 ## What stands in a cell: name of the model -> instances. Runs on a worker thread.

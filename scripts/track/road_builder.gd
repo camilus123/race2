@@ -168,7 +168,7 @@ static func build(track: TrackData, cover: GroundCover = null) -> Node3D:
 		var section := _section(track, starts[k], mini(starts[k] + SECTION_POINTS, n - 1), own_widths, paint, centre_line)
 		lock.lock()
 		made[k] = section
-		lock.unlock(), starts.size(), 6)
+		lock.unlock(), starts.size(), 6, true)
 	WorkerThreadPool.wait_for_group_task_completion(job)
 	for section: Array in made:
 		var mesh := ArrayMesh.new()
