@@ -86,25 +86,35 @@ func setup(track_id: String, sync := false) -> bool:
 	lap("fit terrain to road")
 	if places != null:
 		places.begin()
+	var walls_shaped: Array = [[]]
 	var wall_job := -1
 	if track.scenery("walls", false):
 		wall_job = WorkerThreadPool.add_task(Walls.plan.bind(track))
+	var rails_shaped: Array = [[]]
+	var rail_job := -1
+	if track.scenery("rails", true):
+		rail_job = WorkerThreadPool.add_task(func() -> void: rails_shaped[0] = Roadside.shape_rails(track))
 	if gap_job >= 0:
 		WorkerThreadPool.wait_for_task_completion(gap_job)
+		lap("distances from the road")
 		forest = Forest.open(track, cover)
 		scatter.cover = cover
 		scatter.forest = forest
 		if forest != null:
 			add_child(forest)
 			forest.begin()
+		lap("forest opened")
 	if wall_job >= 0:
 		WorkerThreadPool.wait_for_task_completion(wall_job)
 		if cover != null:
 			Walls.mark(track, cover)
+		wall_job = WorkerThreadPool.add_task(func() -> void: walls_shaped[0] = Walls.shape(track))
+		lap("walls planned")
 	add_child(RoadBuilder.build(track, cover))
 	lap("road mesh")
-	if track.scenery("walls", false):
-		var walls := Walls.build(track)
+	if wall_job >= 0:
+		WorkerThreadPool.wait_for_task_completion(wall_job)
+		var walls := Walls.build(walls_shaped[0])
 		Mirror.tag(walls)
 		add_child(walls)
 	lap("walls")
@@ -142,8 +152,9 @@ func setup(track_id: String, sync := false) -> bool:
 			m.set_shader_parameter("grove_rect", Vector4(track.near.x, track.near.z, track.near.cols * track.near.res, track.near.rows * track.near.res))
 			m.set_shader_parameter("has_grove", true)
 	lap("grove texture")
-	if track.scenery("rails", true):
-		var rails := Roadside.build_rails(track)
+	if rail_job >= 0:
+		WorkerThreadPool.wait_for_task_completion(rail_job)
+		var rails := Roadside.build_rails(rails_shaped[0])
 		Mirror.tag(rails)
 		add_child(rails)
 	lap("rails")

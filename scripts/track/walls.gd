@@ -78,7 +78,7 @@ static func mark(track: TrackData, cover: GroundCover) -> void:
 					cover.built[Vector2i(floori(q.x), floori(q.z))] = true
 
 
-static func build(track: TrackData) -> Node3D:
+static func build(shaped: Array) -> Node3D:
 	var root := Node3D.new()
 	root.name = "Walls"
 	var mat := StandardMaterial3D.new()
@@ -90,6 +90,18 @@ static func build(track: TrackData) -> Node3D:
 	mat.roughness = 0.92
 	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	for piece: Array in shaped:
+		var body := _solid(piece[0], piece[1], mat)
+		if piece[2]:
+			body.add_to_group("hairpin_stones")
+		root.add_child(body)
+	return root
+
+
+## The shapes of all walls and rows of stones, as [mesh arrays, what cars hit, whether they are stones]. Reads
+## the track and the fitted ground only, so it can be done on a worker thread. Call after plan().
+static func shape(track: TrackData) -> Array:
+	var out := []
 	for k in 2:
 		var need: PackedByteArray = track.walled[k]
 		var i := 0
@@ -100,14 +112,14 @@ static func build(track: TrackData) -> Node3D:
 			var j := i
 			while j + 1 < need.size() and need[j + 1] == 1 and j - i < 120:
 				j += 1
-			root.add_child(_run(track, i, mini(j + 1, need.size() - 1), -1.0 if k == 0 else 1.0, mat))
+			out.append(_run(track, i, mini(j + 1, need.size() - 1), -1.0 if k == 0 else 1.0))
 			i = j + 1
 	if track.scenery("hairpin_stones", false):
-		_stones(track, root, mat)
-	return root
+		_stones(track, out)
+	return out
 
 
-static func _run(track: TrackData, i0: int, i1: int, side: float, mat: Material) -> Node3D:
+static func _run(track: TrackData, i0: int, i1: int, side: float) -> Array:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var faces := PackedVector3Array()
@@ -145,12 +157,13 @@ static func _run(track: TrackData, i0: int, i1: int, side: float, mat: Material)
 				faces.append_array([a, b, c, a, c, d])
 		prev = [row, u, vs]
 	st.generate_tangents()
-	var mesh := st.commit()
+	return [st.commit_to_arrays(), faces, false]
+
+
+static func _solid(arrays: Array, faces: PackedVector3Array, mat: Material) -> StaticBody3D:
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	mesh.surface_set_material(0, mat)
-	return _solid(mesh, faces)
-
-
-static func _solid(mesh: Mesh, faces: PackedVector3Array) -> StaticBody3D:
 	var body := StaticBody3D.new()
 	body.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	body.collision_layer = 1
@@ -172,7 +185,7 @@ static func inside_of(track: TrackData, i: int) -> float:
 	return signf(turn) if absf(turn) > TIGHT else 0.0
 
 
-static func _stones(track: TrackData, root: Node3D, mat: Material) -> void:
+static func _stones(track: TrackData, out: Array) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 19
 	for side: float in [-1.0, 1.0]:
@@ -208,11 +221,7 @@ static func _stones(track: TrackData, root: Node3D, mat: Material) -> void:
 					_stone(st, faces, at, track.tangent(j), rng)      # none missing beside a bridge
 				j += 1
 			st.generate_tangents()
-			var mesh := st.commit()
-			mesh.surface_set_material(0, mat)
-			var body := _solid(mesh, faces)
-			body.add_to_group("hairpin_stones")
-			root.add_child(body)
+			out.append([st.commit_to_arrays(), faces, true])
 			i = j
 
 

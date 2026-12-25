@@ -9,7 +9,7 @@ const RAIL_INSET := 0.5   # metres in from the outer edge of the verge, so the w
 
 
 # ---------------------------------------------------------------- guard rails
-static func build_rails(track: TrackData) -> Node3D:
+static func build_rails(shaped: Array) -> Node3D:
 	var root := Node3D.new()
 	root.name = "Rails"
 	var steel := StandardMaterial3D.new()
@@ -17,6 +17,15 @@ static func build_rails(track: TrackData) -> Node3D:
 	steel.metallic = 0.35
 	steel.roughness = 0.5
 	steel.cull_mode = BaseMaterial3D.CULL_DISABLED
+	for run: Array in shaped:
+		root.add_child(_rail_run(run, steel))
+	return root
+
+
+## Where the rails go and their shapes, as [beam, posts, what cars hit] for every run. Reads the track and the
+## fitted ground only, so it can be done on a worker thread while other things are built.
+static func shape_rails(track: TrackData) -> Array:
+	var out := []
 	var n := track.count()
 	for side: float in [-1.0, 1.0]:
 		var need := PackedByteArray()
@@ -56,9 +65,9 @@ static func build_rails(track: TrackData) -> Node3D:
 			while j + 1 < n and wide[j + 1] == 1:
 				j += 1
 			if j - i >= track.steps(24.0):
-				root.add_child(_rail_run(track, i, j, side, steel))
+				out.append(_shape_rail(track, i, j, side))
 			i = j + 1
-	return root
+	return out
 
 
 # W-beam cross-section as (metres up, metres bulging towards the road).
@@ -67,7 +76,7 @@ const BEAM := [[0.44, 0.0], [0.455, 0.035], [0.49, 0.075], [0.535, 0.075], [0.57
 const FLARE := [0.9, 0.4, 0.1]   # the ends swing away from the road, one value every 2 m
 
 
-static func _rail_run(track: TrackData, i0: int, i1: int, side: float, mat: Material) -> Node3D:
+static func _shape_rail(track: TrackData, i0: int, i1: int, side: float) -> Array:
 	var beam := SurfaceTool.new()
 	beam.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var posts := SurfaceTool.new()
@@ -107,18 +116,22 @@ static func _rail_run(track: TrackData, i0: int, i1: int, side: float, mat: Mate
 		prev_right = right
 	beam.index()
 	beam.generate_normals()
-	var mesh := beam.commit()
-	mesh.surface_set_material(0, mat)
 	posts.generate_normals()
-	posts.commit(mesh)
-	mesh.surface_set_material(1, mat)
+	return [beam.commit_to_arrays(), posts.commit_to_arrays(), faces]
+
+
+static func _rail_run(shaped: Array, mat: Material) -> Node3D:
+	var mesh := ArrayMesh.new()
+	for k in 2:
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, shaped[k])
+		mesh.surface_set_material(k, mat)
 	var body := StaticBody3D.new()
 	var mi := MeshInstance3D.new()
 	mi.mesh = mesh
 	body.add_child(mi)
 	var shape := ConcavePolygonShape3D.new()
 	shape.backface_collision = true
-	shape.set_faces(faces)
+	shape.set_faces(shaped[2])
 	var cs := CollisionShape3D.new()
 	cs.shape = shape
 	body.add_child(cs)

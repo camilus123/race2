@@ -21,6 +21,7 @@ var _hl := 2.23
 var _warp_on := false
 static var _wheel_cache: Dictionary = {}
 static var _tex_cache: Dictionary = {}
+static var _shape_cache: Dictionary = {}     # body shape -> what _build_body() makes of it
 var _section_shade := PackedFloat32Array()
 var contact_shadow: MeshInstance3D
 var style := "saloon"           # body shape: saloon, estate, hatch or van. Set before build().
@@ -95,7 +96,20 @@ func build(def: CarDefinition, extras := true) -> void:
 			add_child(scene)
 			_adopt_paint(scene)
 	if get_child_count() == 0:
-		_build_body(def)
+		# There are a few shapes only and many cars of each: a shape is worked out once.
+		var kind := "%s %s %s %s %s" % [style, def.collision_size, def.front_z, def.rear_z, def.wheel_radius]
+		if _shape_cache.has(kind):
+			var known: Array = _shape_cache[kind]
+			_hw = known[0]
+			_hl = known[1]
+			_warp_on = known[2]
+			_cabin_shape = (known[3] as Array).duplicate()
+			_array_keys = (known[4] as Array).duplicate()
+			_arrays = (known[5] as Array).duplicate(true)     # its own, for dents
+			_show_body()
+		else:
+			_build_body(def)
+			_shape_cache[kind] = [_hw, _hl, _warp_on, _cabin_shape.duplicate(), _array_keys.duplicate(), _arrays.duplicate(true)]
 	_build_wheels(def)
 	_build_beams(def)
 	if extras and DisplayServer.get_name() != "headless":
@@ -713,20 +727,24 @@ func _boxm(size: Vector3, pos: Vector3, key: String) -> void:
 
 
 func _commit() -> void:
-	var mesh := ArrayMesh.new()
 	for key: String in _tools:
 		if key == "body":
 			(_tools[key] as SurfaceTool).generate_normals()
-		var arrays := (_tools[key] as SurfaceTool).commit_to_arrays()
-		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-		mesh.surface_set_material(mesh.get_surface_count() - 1, _mats[key])
-		_arrays.append(arrays)
+		_arrays.append((_tools[key] as SurfaceTool).commit_to_arrays())
 		_array_keys.append(key)
+	_tools.clear()
+	_show_body()
+
+
+func _show_body() -> void:
+	var mesh := ArrayMesh.new()
+	for s in _arrays.size():
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, _arrays[s])
+		mesh.surface_set_material(s, _mats[_array_keys[s]])
 	var mi := MeshInstance3D.new()
 	mi.mesh = mesh
 	add_child(mi)
 	_body_mi = mi
-	_tools.clear()
 
 
 # ---------------------------------------------------------------- textures, plates, contact shadow

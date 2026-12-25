@@ -668,6 +668,22 @@ static func _pad_material() -> ShaderMaterial:
 	return _pad_mat
 
 
+var _road_here := PackedInt32Array()     # the points of the road around the car park being filled
+
+
+## Metres from the edge of the road to a place in that car park.
+func _off_road(c: Vector2) -> float:
+	var at := Vector3(c.x, _track.near.height_at(c.x, c.y), c.y)
+	var best := -1
+	var least := INF
+	for i in _road_here:
+		var d := at.distance_squared_to(_track.points[i])
+		if d < least:
+			least = d
+			best = i
+	return INF if best < 0 else Vector2(_track.points[best].x - c.x, _track.points[best].z - c.y).length() - _track.width_at(best) * 0.5
+
+
 ## Cars in a car park: a row along its far edges, noses out, or behind each other where it is only a strip.
 func _park_cars(park: Array, hint: int, reach: int) -> void:
 	var entry: Dictionary = park[2]
@@ -675,6 +691,11 @@ func _park_cars(park: Array, hint: int, reach: int) -> void:
 	if want <= 0:
 		return
 	var outline: PackedVector2Array = park[0]
+	var around := (park[1] as Rect2).grow(16.0)
+	_road_here.clear()
+	for i in _track.count():
+		if around.has_point(Vector2(_track.points[i].x, _track.points[i].z)):
+			_road_here.append(i)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = int(entry["at_m"]) + 5
 	var slots: Array = []           # [place, direction the nose points]
@@ -711,9 +732,7 @@ func _park_cars(park: Array, hint: int, reach: int) -> void:
 			var x := 1.5
 			while x < long - 1.2:
 				var c := a + along * x + inward * 2.7
-				var n := _track.nearest_index(Vector3(c.x, _track.near.height_at(c.x, c.y), c.y))
-				var gap := Vector2(_track.points[n].x - c.x, _track.points[n].z - c.y).length() - _track.width_at(n) * 0.5
-				if gap > 3.6 and Geometry2D.is_point_in_polygon(c, outline):
+				if _off_road(c) > 3.6 and Geometry2D.is_point_in_polygon(c, outline):
 					slots.append([Vector3(c.x, 0, c.y), Vector3(-inward.x, 0, -inward.y) * (1.0 if rng.randf() < 0.75 else -1.0)])
 				x += 2.7
 		if entry.get("rows", false):
@@ -775,8 +794,7 @@ func _rows(outline: PackedVector2Array, slots: Array, rng: RandomNumberGenerator
 			var room := true
 			for q: Vector2 in [c, c + inward * 3.4, c - inward * 3.4, c + along * 2.0, c - along * 2.0]:
 				room = room and Geometry2D.is_point_in_polygon(q, outline)
-			var n := _track.nearest_index(Vector3(c.x, _track.near.height_at(c.x, c.y), c.y))
-			if room and Vector2(_track.points[n].x - c.x, _track.points[n].z - c.y).length() - _track.width_at(n) * 0.5 > 3.6:
+			if room and _off_road(c) > 3.6:
 				var nose := inward * (1.0 if row % 2 == 0 else -1.0) * (1.0 if rng.randf() < 0.8 else -1.0)
 				slots.append([Vector3(c.x, 0, c.y), Vector3(nose.x, 0, nose.y)])
 

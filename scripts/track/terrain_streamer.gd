@@ -264,7 +264,7 @@ func _build(key: Vector2i) -> Dictionary:
 			verts[k] = Vector3(col * res, h, row * res)
 			heights[k] = h
 			normals[k] = Vector3(raster.h(r, c - 1) - raster.h(r, c + 1), 2.0 * res, raster.h(r - 1, c) - raster.h(r + 1, c)).normalized()
-			if smooth and scatter.near_road(r, c):
+			if smooth and scatter.near_road(r, c) and not (raster.is_fine(r, c) and raster.is_fine(r - 1, c - 1) and raster.is_fine(r, c - 1) and raster.is_fine(r - 1, c)):
 				# On a bank as steep as a wall every other point leans the other way; its slope is taken over
 				# a wider piece of it, or it would show in stripes of rock and grass.
 				var dx := 0.0
