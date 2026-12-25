@@ -83,6 +83,11 @@ func setup(track_data: TrackData, player: Node3D, sky_env: SkyEnv) -> void:
 							kind = other
 			var dr := Driver.new()
 			dr.car = KnockableCar.create(kind["def"], PAINTS[_rng.randi() % PAINTS.size()], true, kind["style"])
+			if lane_share > 0.0:
+				# Clear of the road underneath, which twists and bulges in a hairpin.
+				var body := dr.car.get_child(1) as CollisionShape3D
+				(body.shape as BoxShape3D).size.y -= 0.18
+				body.position.y += 0.09
 			dr.dir = dir
 			dr.slot = k + 1
 			dr.caution = fposmod(dr.slot * 0.618 + (0.5 if dir > 0 else 0.0), 1.0)
@@ -183,6 +188,69 @@ func _left_behind(dr: Driver, me: float) -> bool:
 	return not track.stacked or dr.d < me - 900.0 or dr.car.global_position.distance_to(target.global_position) > OUT_OF_SIGHT
 
 
+# ---------------------------------------------------------------- the way past something, on a narrow road
+const SIDE_ROOM := 0.35         # metres a driver keeps from what stands in the road
+const STOP_SHORT := 2.2         # and how far before it the car stops
+
+
+## Two bodies as they lie on the ground: whether they come closer to each other than `room`.
+static func _touch(at: Vector3, nose: Vector3, size: Vector3, other: Transform3D, middle: Vector3, other_size: Vector3, room: float) -> bool:
+	if absf(at.y - other.origin.y) > 2.0:
+		return false
+	var o := other * middle
+	var off := Vector2(o.x - at.x, o.z - at.z)
+	var f := Vector2(nose.x, nose.z).normalized()
+	var g := Vector2(other.basis.z.x, other.basis.z.z).normalized()
+	for n: Vector2 in [f, f.orthogonal(), g, g.orthogonal()]:
+		var reach := absf(f.dot(n)) * size.z + absf(f.orthogonal().dot(n)) * size.x + absf(g.dot(n)) * other_size.z + absf(g.orthogonal().dot(n)) * other_size.x
+		if absf(off.dot(n)) > reach * 0.5 + room:
+			return false
+	return true
+
+
+## How far a car can drive along the road, moving over to `to` metres right of the centreline as it goes,
+## before it would touch something that stands there. In a hairpin the distance along the road and the
+## place across it say little about that, because the two cars stand at an angle and swing their corners out.
+func _clear_way(dr: Driver, d: float, lat: float, to: float, far: float, standing: Array) -> float:
+	# How quickly it comes over depends on its speed, so both the slow way over and the quick one must be free.
+	return minf(_clear_path(dr, d, lat, to, far, standing, 0.12), _clear_path(dr, d, lat, to, far, standing, 0.18) if absf(to - lat) > 0.1 else INF)
+
+
+## The same for one path, which moves over by `rate` metres for each metre driven.
+func _clear_path(dr: Driver, d: float, lat: float, to: float, far: float, standing: Array, rate: float) -> float:
+	const STEP := 0.7
+	var size := dr.car.def.collision_size
+	var s := float(dr.dir)
+	var room := SIDE_ROOM
+	var x := 0.0
+	while x < far:
+		var f := (d + s * x) / track.spacing
+		var i := clampi(int(f), 1, track.count() - 3)
+		var t := track.tangent(i).lerp(track.tangent(i + 1), clampf(f - i, 0.0, 1.0)).normalized()
+		var right := Vector3(t.x, 0, t.z).normalized().cross(Vector3.UP)
+		var over := clampf(to - lat, -rate * maxf(x - 1.0, 0.0), rate * maxf(x - 1.0, 0.0))
+		var at := track.points[i].lerp(track.points[i + 1], clampf(f - i, 0.0, 1.0)) + right * (lat + over + (0.0 if dr.car.live else dr.blown))
+		var nose := t * s + right * (rate * signf(to - lat) if absf(over) < absf(to - lat) - 0.05 and x > 1.0 else 0.0)
+		for q: Array in standing:
+			if _touch(at, nose, size, q[0], q[1], q[2], room):
+				if x > 0.0:
+					return x
+				room = 0.15         # it is this close already, so a little less has to do
+				if _touch(at, nose, size, q[0], q[1], q[2], room):
+					return 0.0
+		x += STEP
+	return INF
+
+
+## The road's surface `lat` metres right of the centreline, at a place given in points of the track.
+func _surface(f: float, lat: float) -> Vector3:
+	var i := clampi(int(f), 1, track.count() - 3)
+	var part := clampf(f - i, 0.0, 1.0)
+	var t := track.tangent(i).lerp(track.tangent(i + 1), part)
+	var right := Vector3(t.x, 0, t.z).normalized().cross(Vector3.UP)
+	return track.points[i].lerp(track.points[i + 1], part) + right * lat + Vector3.UP * (lat * tan(lerpf(track.bank[i], track.bank[i + 1], part)))
+
+
 func _respawn(dr: Driver, me: float) -> void:
 	var count := float(amounts[amount][0 if dr.dir < 0 else 1])
 	if dr.dir < 0:
@@ -195,9 +263,14 @@ func _respawn(dr: Driver, me: float) -> void:
 	if _near_first:
 		dr.d = me + (20.0 + 45.0 * dr.slot) * (1.0 if dr.dir < 0 else 0.8)   # --traffic-near: for tests and screenshots
 	elif track.stacked:
-		# The road ahead may lie just across the slope: not where the player would see it appear.
+		# The road ahead may lie just across the slope: not where the player would see it appear, nor on top
+		# of another car.
 		for k in 12:
-			if track.points[track.index_at(dr.d)].distance_to(target.global_position) > OUT_OF_SIGHT:
+			var free := track.points[track.index_at(dr.d)].distance_to(target.global_position) > OUT_OF_SIGHT
+			for other in drivers:
+				if other != dr and other.active and other.d >= 0.0 and absf(other.d - dr.d) < 30.0:
+					free = false
+			if free:
 				break
 			dr.d += 70.0
 	if OS.get_cmdline_user_args().has("--traffic-still"):
@@ -251,6 +324,15 @@ func _physics_process(dt: float) -> void:
 		if absf(rc[1]) < 7.0:
 			hazards.append([rc[0], rc[1], other, 0, 0.0])
 
+	# On a narrow road also exactly where everything stands that does not move: [place, middle, size, who].
+	var standing: Array = []
+	if lane_share > 0.0:
+		for h: Array in hazards:
+			if int(h[3]) == 0 and absf(float(h[4])) < 2.5 and h[2] is Node3D:
+				var def: CarDefinition = h[2].get("def")
+				if def != null:
+					standing.append([(h[2] as Node3D).global_transform, def.collision_center if h[2] == target else Vector3.ZERO, def.collision_size, h[2]])
+
 	for dr in drivers:
 		if not dr.active:
 			continue
@@ -296,10 +378,22 @@ func _physics_process(dt: float) -> void:
 		var at_i := clampi(int(d / track.spacing), 0, track.count() - 1)
 		var home := s * lane_at(at_i)
 		var tries: Array = [home, -home * 0.85, home + s * 2.3]
+		var aside := INF              # how far to its own side it may go
 		if lane_share > 0.0:
 			# Half on the shoulder, clear of what stands beside it, or all the way over to go round something.
-			tries = [home, s * (track.width_at(at_i) * 0.5 - 0.25), -home]
+			for ahead: float in [-14.0, -9.0, -4.0, 0.0, 4.0, 9.0, 14.0, 19.0, 24.0]:      # their row runs on past the bend
+				var there := clampi(at_i + int(s * ahead / track.spacing), 0, track.count() - 1)
+				aside = minf(aside, track.width_at(there) * 0.5 - 0.25)      # the road may get narrower
+				if Walls.inside_of(track, there) == s:      # boundary stones stand on this side
+					aside = minf(aside, track.edges_at(there, s).x - 1.25)
+			aside = maxf(aside, absf(home))
+			tries = [home, s * aside, -home]
+		var across := lane_share > 0.0 and lat * s < 0.0      # on the other side, going round something
 		var look := 30.0 + speed * 3.5
+		var by_me: Array = []        # what stands close enough to work out the way past it
+		for q: Array in standing:
+			if q[3] != car and (q[0] as Transform3D).origin.distance_to(car.global_position) < 45.0:
+				by_me.append(q)
 		var want_lat := home
 		var limit := INF             # the fastest it may go because of what is in front
 		var found := false
@@ -307,17 +401,26 @@ func _physics_process(dt: float) -> void:
 			# Anything directly in front is something to slow for: a car going the same way down
 			# to its speed, anything else to a stop.
 			var ahead: float = (float(h[0]) - d) * s
+			if lane_share > 0.0 and h[2] != car:
+				if by_me.any(func(q: Array) -> bool: return q[3] == h[2]):
+					continue
+				if int(h[3]) == dr.dir and ahead > 0.0 and ahead < 9.0:
+					limit = minf(limit, maxf(float(h[4]) * s - 1.0, 0.0))     # bunched up, whichever lane it is in
+				if int(h[3]) == -dr.dir and not across and ahead > 0.0 and ahead < look and float(h[1]) * s > 0.0:
+					# Someone is coming round something on this side: wait far enough back for them to finish.
+					limit = minf(limit, sqrt(maxf(2.0 * 4.0 * (ahead - 17.0), 0.0)))
 			if h[2] != car and ahead > 3.0 and ahead < look and absf(float(h[1]) - lat) < body_room - 0.15:
 				limit = minf(limit, maxf(float(h[4]) * s, 0.0) + sqrt(maxf(2.0 * 5.0 * (ahead - 7.0), 0.0)))
+		var stands := lane_share <= 0.0         # whether what is in its lane stands still
 		for choice: float in tries:
-			var blocked := false
+			var blocked: bool = not stands and choice == float(tries[2])      # nobody crosses over for a car that is moving
 			for h: Array in hazards:
-				if h[2] == car or int(h[3]) == dr.dir:
+				if h[2] == car or int(h[3]) == dr.dir or (not by_me.is_empty() and by_me.any(func(q: Array) -> bool: return q[3] == h[2])):
 					continue    # drivers going the same way keep moving: queue behind, do not go round
 				var ahead: float = (float(h[0]) - d) * s
 				var reach := look
 				if int(h[3]) != 0:
-					reach = look * 2.2      # coming towards it: closes fast
+					reach = 14.0 if across else look * 2.2      # coming towards it: closes fast; once across, they wait
 				elif h[2] == target:
 					if speed - float(h[4]) * s < 1.0:
 						continue            # the player is pulling away
@@ -326,19 +429,26 @@ func _physics_process(dt: float) -> void:
 					continue
 				if absf(float(h[1]) - choice) < body_room:
 					blocked = true
+					stands = stands or int(h[3]) == 0
 					# The player coming at it in its own lane: it leans on the horn.
 					if h[2] == target and choice == home and dr.dir < 0 and dr.honk_wait <= 0.0 and ahead < 70.0 and float(h[4]) * s < -8.0:
 						dr.honk_wait = 7.0
 						honks += 1
 						honked.emit(car)
+			if not blocked and not by_me.is_empty():
+				blocked = _clear_way(dr, d, lat, choice, 42.0, by_me) < INF
+				stands = stands or blocked
 			if not blocked:
 				want_lat = choice
 				found = true
 				break
+		if not found and not by_me.is_empty():
+			var way := _clear_way(dr, d, lat, lat, 42.0, by_me)
+			limit = minf(limit, sqrt(maxf(2.0 * 4.0 * (way - STOP_SHORT), 0.0)) if way < INF else 3.0)
 		dr.honk_wait -= dt
 		var want_speed := dr.cruise * pace
 		if not found:
-			want_lat = lat
+			want_lat = s * minf(lat * s, aside)
 		if absf(want_lat - lat) > 0.3 or want_lat != home:
 			want_speed *= 0.6           # ease off while going round something
 		if not _slow.is_empty():
@@ -373,6 +483,18 @@ func _physics_process(dt: float) -> void:
 		var heading := (t * s * maxf(speed, 2.0) + right * dr.slide).normalized()
 		var bank := lerpf(track.bank[i], track.bank[i + 1], frac)
 		var basis := Basis.looking_at(heading, Vector3.UP).rotated(t, -bank)
+		var level := 0.0              # how far the road under the car lies above where the centreline puts it
+		if lane_share > 0.0:
+			# In a hairpin the inner lane climbs much more steeply than the middle of the road, so the car
+			# takes its pitch from the road under its own two axles, or its nose would run into the asphalt.
+			var front := _surface(f + s * 1.35 / track.spacing, lat)
+			var back := _surface(f - s * 1.35 / track.spacing, lat)
+			var under := front - back
+			var climb := under.y / maxf(Vector2(under.x, under.z).length(), 0.5)
+			var nose := Vector3(heading.x, 0, heading.z).normalized() + Vector3.UP * climb
+			basis = Basis.looking_at(nose, Vector3.UP).rotated(nose.normalized(), -bank * s)
+			level = maxf((front.y + back.y) * 0.5 - _surface(f, lat).y, 0.0)
+			car.cruise.y = climb * maxf(speed, 0.05)
 		if dr.recover > 0.0:
 			# Turning back to face down the road after a crash.
 			dr.basis = dr.basis.slerp(basis, 1.0 - exp(-1.6 * dt)).orthonormalized()
@@ -401,8 +523,10 @@ func _physics_process(dt: float) -> void:
 		if wind != null:
 			# Held against the gust by the driver, a little late: up to about half a metre off line.
 			var shove := wind.side_push(car.global_position, right, Weather.side_area(car.def), car.def.mass, speed)
+			if not by_me.is_empty():
+				shove *= 0.25           # both hands on the wheel while squeezing past something
 			dr.blown = lerpf(dr.blown, shove * 0.42, 1.0 - exp(-1.4 * dt))
-		var pos := p + right * (lat + dr.blown) + Vector3.UP * (lat * tan(bank))
+		var pos := p + right * (lat + dr.blown) + Vector3.UP * (lat * tan(bank) + level)
 		if car.live:
 			# Physics is moving it and it holds the velocity set here, which also keeps it just
 			# clear of the road surface.

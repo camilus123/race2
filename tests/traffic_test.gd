@@ -132,6 +132,115 @@ func _meetings(t: TrackData, traffic: Traffic) -> void:
 	_say(met.size() > 0 and touching.is_empty() and not crashed, "cars meeting where the road twists most, at %.0f m" % at, "%d meetings in 60 s, middles %.1f m apart at least, bodies overlap at %s, crash=%s" % [met.size(), least, touching.keys(), crashed])
 
 
+## The player stands in every hairpin, in its middle and at one of its ends, in either lane. Whoever comes,
+## from either side, goes round where there is room and stops short where there is not, but touches nobody.
+## `--hairpin=5176,1301` tries only those places and nothing else, `--hairpin=all` only the hairpins.
+func _hairpins(t: TrackData, traffic: Traffic) -> void:
+	var only := PackedFloat64Array()
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--hairpin=") and not a.ends_with("=all"):
+			only = a.get_slice("=", 1).split_floats(",")
+	var places: Array = []          # [metres, lane]
+	var i := 0
+	var found := 0
+	while i < t.count():
+		var j := i
+		while j + 1 < t.count() and Walls.inside_of(t, i) != 0.0 and Walls.inside_of(t, j + 1) == Walls.inside_of(t, i):
+			j += 1
+		if j > i and absf(t.tangent(i).signed_angle_to(t.tangent(j), Vector3.UP)) > 1.6 and i * t.spacing > 200.0 and j * t.spacing < (t.count() - 1) * t.spacing - 200.0:
+			# Its middle in one lane and one of its ends in the other, by turns.
+			var lane := 1.0 if found % 2 == 0 else -1.0
+			places.append([lerpf(i, j, 0.5) * t.spacing, lane])
+			places.append([lerpf(i, j, 0.0 if found % 4 < 2 else 1.0) * t.spacing, -lane])
+			found += 1
+		i = j + 1
+	# Where it went wrong before.
+	places.append_array([[1301.0, -1.0], [3302.0, -1.0], [5176.0, -1.0], [7603.0, -1.0], [5087.0, 1.0], [9795.0, 1.0]])
+	if not only.is_empty():
+		places = []
+		for d in only:
+			places.append_array([[d, 1.0], [d, -1.0]])
+	var car: Car = main.car
+	var bad := PackedStringArray()
+	var came := 0
+	var went := 0
+	var stopped := 0
+	var near_first := traffic._near_first
+	traffic._near_first = true
+	for place: Array in places:
+		var at := t.index_at(place[0])
+		var xf := _pose(t, at, 1.0, traffic.lane_at(at) * float(place[1]))
+		main.track_world.streamer.prime(xf.origin)
+		car.freeze = false
+		# The cars of the place before are taken off the road first, or the player may be put down inside one.
+		traffic.set_enabled(false)
+		await get_tree().physics_frame
+		await get_tree().physics_frame
+		car.reset_to(Transform3D(xf.basis, xf.origin + Vector3.UP * 0.5))
+		traffic.reset()
+		traffic.set_enabled(true)
+		# Some come from in front and one from behind, close enough to arrive soon.
+		for tick in 120 * 2:
+			await get_tree().physics_frame
+			if tick == 1:
+				for dr in traffic.drivers:
+					if dr.dir > 0 and dr.active and dr.slot == 1:
+						dr.d = place[0] - 70.0
+						dr.lat = traffic.lane_at(t.index_at(dr.d))
+		car.linear_velocity = Vector3.ZERO
+		var from := car.global_position
+		var wrong := ""
+		var side := {}
+		for dr in traffic.drivers:
+			if dr.active and absf(dr.d - float(place[0])) < 200.0:
+				side[dr] = signf(dr.d - float(place[0]))
+		var waits := 0
+		var trail := {}          # where each car was lately, to tell why something went wrong
+		for tick in 120 * 15:
+			await get_tree().physics_frame
+			for dr in traffic.drivers:
+				if tick % 24 == 0 and dr.active:
+					var been: PackedStringArray = trail.get(dr, PackedStringArray())
+					been.append("%.1f:%.2f/%.1f" % [dr.d, dr.lat, dr.speed])
+					trail[dr] = been.slice(-15)
+			if not only.is_empty() and tick % 30 == 0:
+				var line := "%5.2f s player %s, tilt %.2f, moved %.2f m" % [tick / 120.0, str(t.nearest_index(car.global_position) * t.spacing), car.global_basis.y.y, car.global_position.distance_to(from)]
+				for dr in traffic.drivers:
+					if dr.active and absf(dr.d - float(place[0])) < 60.0:
+						line += " | %s%d d %+.1f lat %.1f v %.1f%s" % ["<" if dr.dir < 0 else ">", dr.slot, dr.d - float(place[0]), dr.lat, dr.speed, " CRASHED" if dr.car.crashed else ""]
+				print(line)
+			for dr in traffic.drivers:
+				if wrong == "" and dr.active and dr.car.visible:
+					if dr.car.crashed:
+						wrong = "%d m %s lane: crash, %.1f m from the player" % [int(place[0]), "own" if place[1] > 0.0 else "other", dr.car.global_position.distance_to(car.global_position)]
+						wrong += ", at %.1f m going %s, %.2f m to the right of the middle, %.1f m/s, blown %.2f m, slide %.2f" % [dr.d, "back" if dr.dir < 0 else "ahead", dr.lat, dr.speed, dr.blown, dr.slide]
+						wrong += ", metres:side/speed every 0.2 s " + " ".join(trail.get(dr, PackedStringArray()))
+						for body in dr.car.get_colliding_bodies():
+							wrong += ", touching %s of %s" % [body.name, body.get_parent().name]
+						for q in traffic.drivers:
+							if q != dr and q.active and q.car.global_position.distance_to(dr.car.global_position) < 9.0:
+								wrong += ", %.1f m from a car going the %s way" % [q.car.global_position.distance_to(dr.car.global_position), "same" if q.dir == dr.dir else "other"]
+					elif dr.car.global_position.distance_to(car.global_position) < 6.0 and _overlap(dr.car.global_transform, car.global_transform, dr.car.def.collision_size.min(car.def.collision_size)):
+						wrong = "%d m %s lane: bodies overlap" % [int(place[0]), "own" if place[1] > 0.0 else "other"]
+						wrong += ", at %.1f m going %s, %.2f m to the right of the middle, %.1f m/s, blown %.2f m, slide %.2f, %s, %.1f m long, live %s; the player %.2f m to the right" % [dr.d, "back" if dr.dir < 0 else "ahead", dr.lat, dr.speed, dr.blown, dr.slide, dr.car.visual.style, dr.car.def.collision_size.z, dr.car.live, traffic._road_coords(car.global_position, at)[1]]
+						wrong += ", metres:side/speed every 0.2 s " + " ".join(trail.get(dr, PackedStringArray()))
+		for dr: Traffic.Driver in side:
+			came += 1
+			if absf(dr.d - float(place[0])) < 300.0 and signf(dr.d - float(place[0])) == side[dr]:
+				waits += 1
+			else:
+				went += 1
+		stopped += waits
+		if car.global_position.distance_to(from) > 1.0 and wrong == "":
+			wrong = "%d m: the player was pushed %.1f m" % [int(place[0]), car.global_position.distance_to(from)]
+		if wrong != "":
+			bad.append(wrong)
+			print("    ", wrong)
+	traffic._near_first = near_first
+	_say(bad.is_empty() and came > places.size() and went > 0, "nobody touches a player standing in a hairpin", "%d places in %d hairpins, %d cars came, %d went round, %d waited%s" % [places.size(), found, came, went, stopped,
+			"" if bad.is_empty() else "; " + ", ".join(bad)])
+
+
 func _say(ok: bool, what: String, detail: String) -> void:
 	if not ok:
 		_failures += 1
@@ -154,6 +263,12 @@ func _run() -> void:
 	var def := CarDefinition.load_car("saloon_t4")
 	c.scripted = true
 	c.handbrake = true
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--hairpin="):
+			await _hairpins(t, traffic)
+			print("TRAFFIC TEST, HAIRPINS ONLY: %s" % ("PASSED" if _failures == 0 else "FAILED"))
+			get_tree().quit(0 if _failures == 0 else 1)
+			return
 	for case: Array in [["parked in the oncoming lane", 2600.0, false], ["road fully blocked", 6400.0, true]]:
 		var d0 := _even(t, case[1])
 		var xf := t.frame_at(d0, 0.0)
@@ -275,6 +390,8 @@ func _run() -> void:
 		_failures += 1
 	print("  [%s] passing cars in 25 s: %d drops and sheets of water thrown up in heavy rain, %d on a dry day" % ["ok" if wet_ok else "FAIL", thrown[0], thrown[1]])
 	main.weather.apply(0)
+	if t.stacked:
+		await _hairpins(t, traffic)
 	if t.stacked:           # on the coast the cars that are only drawn have always been able to pass through each other
 		await _meetings(t, traffic)
 	car.freeze = false

@@ -89,6 +89,24 @@ It adds to the package:
 
 A track with these maps is drawn with `shaders/alpine.gdshaderinc` and `scripts/track/forest.gd` in place of the coast's ground and plants. The pictures on the plants come from `python tools\plantbuilder\build_plants.py`, and the pictures of whole trees for the distance from `tools\plantbuilder\bake_trees.gd` (run it after a change to `scripts/track/plant_models.gd`).
 
+### The ground beside the road
+
+A bank or a wall's foot is steeper than a grid of 2 m can show: its points lie at the top and at the foot by turns, which looks like teeth. A config with a `ground` block gets the ground near the road worked out every half metre as well, by `build_ground.py`. `build_track.py` runs it as part of the build; after a change to that block only, or to a car park, run it by itself:
+
+```powershell
+python tools\trackbuilder\build_ground.py tools\trackbuilder\tracks\vrsic.json
+```
+
+| Key | Meaning |
+|---|---|
+| `reach_m`, `steep_reach_m` | How far from the road the fine ground goes, and how far where it is steep |
+| `clearance` | Metres the ground is kept below the road and its shoulders |
+| `rise`, `curve` | How steeply it may rise beyond them, and how much more so with every metre |
+| `rise_varies` | Share by which `rise` changes along the road, so that cuttings are not all alike |
+| `relief` | Metres of ledges, hollows and ribs put into steep ground |
+
+It writes `ground.bin`: `GRND`, then version (1), number of blocks, cells along a block's side (32) and metres between points (0.5), then three parts, each with its length and packed with deflate: each block's row and column (uint16), its heights (float32), and four bytes a point for its looks. The points of `terrain_near.r16` that lie in a block are written anew from it, so both agree. The game draws the blocks from a height texture and makes solid ground of the same numbers (`scripts/track/ground_blocks.gd`).
+
 ### Buildings, car parks, streams and signs
 
 ```powershell
@@ -104,7 +122,7 @@ A building whose roof is not in the scan (built since, or a ruin) is left out un
 |---|---|
 | `bbox`, `reach_m`, `stream_reach_m` | Where to ask the map, and how far from the road buildings and streams are kept |
 | `buildings` | By OpenStreetMap number: `kind` (`house`, `lodge`, `hut`, `shed`, `chapel`, `roof`), `ground_floor` and `upper_floor` (`white`, `stone`), `sign` (its name over the door), `height` `[eaves, ridge]` in metres above the ground where the scan has none |
-| `car_parks` | By number: `surface` (`asphalt`, otherwise gravel), `cars` how many are parked, `lengthwise` |
+| `car_parks` | By number: `surface` (`asphalt`, otherwise gravel), `cars` how many are parked, `lengthwise`, `rows`: in rows over the whole of it instead of along its edge |
 | `bridges` | Bridges beside the road: `kind`, `from`, `to`, `width`, and `level_at_m`, the metres of the road whose height they share |
 | `meadows` | `[metres along the road, x, z]` of meadows, where cowbells are heard |
 | `signs` | `[face, metres along the road, text, arrow]` |
@@ -119,6 +137,7 @@ Everything in the config's `game` block is copied into `track.json`. All of it i
 | `stacked` | Legs of the road lie above each other: places are found by height too, and the ground goes with the leg it is beside |
 | `edges` | `shoulder`, `verge`, `skirt` widths and their drops, in metres |
 | `fit` | How the ground is kept below the road: `clearance`, and beyond the edge `rise` and `curve` over `reach` metres |
+| `bridge_posts` | Posts at the open ends of bridge walls |
 | `pier_from_m` | Shorter bridges have no piers |
 | `race` | `rejoin_ahead_m` how far past the furthest point reached progress may go on, `off_course_m` and `off_course_height_m` how far from the road it stops |
 | `paint` | `centre` line, and `edges` lines: true, false or a list of `[from, to]` in metres |
