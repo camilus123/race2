@@ -335,7 +335,6 @@ func _add_solid(parent: Node3D, buf: PackedFloat32Array) -> void:
 	body.collision_layer = 1        # cars only: the camera and things that look for the ground pass them by
 	body.collision_mask = 0
 	body.set_meta("solid", true)
-	parent.add_child(body)
 	var rid := body.get_rid()
 	for i in buf.size() / 5:
 		var r := snappedf(buf[i * 5 + 3], 0.05)
@@ -352,6 +351,9 @@ func _add_solid(parent: Node3D, buf: PackedFloat32Array) -> void:
 				ball.radius = r
 				_solid_shapes[key] = ball
 		PhysicsServer3D.body_add_shape(rid, (_solid_shapes[key] as Shape3D).get_rid(), Transform3D(Basis.IDENTITY, Vector3(buf[i * 5], buf[i * 5 + 1], buf[i * 5 + 2])))
+	# Only now into the world: there the physics engine would put the whole body together again for every
+	# single trunk, which held a frame up by 15 ms where the forest is dense.
+	parent.add_child(body)
 	solid_count += buf.size() / 5
 	if trunks.size() < 4000:
 		for i in buf.size() / 5:

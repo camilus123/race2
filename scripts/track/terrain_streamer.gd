@@ -154,9 +154,11 @@ func _settle(budget: int) -> void:
 	while not _waiting.is_empty():
 		var w: Array = _waiting.pop_front()
 		if is_instance_valid(w[0]):
+			var t0 := Perf.begin()
 			var ground := blocks.solid(w[1])
 			ground.position -= (w[0] as Node3D).position
 			(w[0] as Node3D).add_child(ground)
+			Perf.end("solid ground", t0)
 		if Time.get_ticks_usec() - started >= budget:
 			break
 
@@ -198,7 +200,9 @@ func _process(_dt: float) -> void:
 		_tasks.clear()
 	if scatter != null:
 		# Plants go in a little each frame, faster when many are waiting.
+		var t0 := Perf.begin()
 		scatter.pump(1 << 30 if synchronous else (PLANT_TIME if scatter.waiting() < 600 else PLANT_TIME * 3))
+		Perf.end("plants of the terrain", t0)
 	# Unload chunks well outside the radius.
 	var limit := load_radius + _size * 2.0
 	for key: Vector2i in _chunks.keys():

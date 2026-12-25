@@ -23,6 +23,11 @@ var _slow_steps := 0.0
 var _last_tick := 0
 var _mirror_gpu := 0.0
 var _mirror_cpu := 0.0
+const WATCHED := {"pipelines for the canvas": Performance.PIPELINE_COMPILATIONS_CANVAS, "for meshes": Performance.PIPELINE_COMPILATIONS_MESH,
+	"for surfaces": Performance.PIPELINE_COMPILATIONS_SURFACE, "for drawing": Performance.PIPELINE_COMPILATIONS_DRAW,
+	"specialised": Performance.PIPELINE_COMPILATIONS_SPECIALIZATION, "nodes": Performance.OBJECT_NODE_COUNT,
+	"collision pairs": Performance.PHYSICS_3D_COLLISION_PAIRS, "active bodies": Performance.PHYSICS_3D_ACTIVE_OBJECTS}
+var _before := {}
 
 
 func _ready() -> void:
@@ -36,11 +41,25 @@ func _process(dt: float) -> void:
 	var costs := Perf.frame
 	Perf.frame = {}
 	_elapsed += dt
+	# What may have held a frame up: drawing methods made in it, things added to the world, physics steps.
+	var now := {}
+	for what: String in WATCHED:
+		now[what] = Performance.get_monitor(WATCHED[what])
+	var news := PackedStringArray()
+	for what: String in now:
+		if _before.has(what) and now[what] != _before[what]:
+			news.append("%s %+d" % [what, now[what] - _before[what]])
+	_before = now
 	if _elapsed < 4.0:   # let loading settle
 		return
 	_times.append(dt)
 	if dt > 0.02:
-		for node in get_tree().root.find_children("*", "Weather", true, false):
+		var main: Node = get_tree().current_scene
+		var at: float = main.track_world.track.nearest_index(main.car.global_position) * main.track_world.track.spacing if main != null and main.get("car") != null else -1.0
+		print("BENCH hitch at %.0f m: scripts %.1f ms, physics %.1f ms, %s, %s" % [at, Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0, Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0, ", ".join(news), str(costs)])
+		# Looking through the whole tree for it here would hold up the next frame as well.
+		var node: Weather = main.get("weather") if main != null else null
+		if node != null:
 			print("BENCH hitch  %.1f ms at %.1f s, weather clock %.0f s, overcast %.2f, wetness %.2f, puddles %.3f" % [dt * 1000.0, _elapsed, node.clock, node.overcast, node.wetness, node.puddles])
 	_since_piece = 0 if costs.has("terrain piece") else _since_piece + 1
 	var tick := Engine.get_physics_frames()

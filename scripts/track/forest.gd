@@ -333,7 +333,10 @@ func follow(pos: Vector3) -> void:
 	if Vector2(pos.x - _looked.x, pos.z - _looked.z).length() < 6.0 and _busy.is_empty():
 		return
 	_looked = pos
-	for want: Array in _wanted(pos):
+	var t0 := Perf.begin()
+	var wanted := _wanted(pos)
+	Perf.end("looking for plants", t0)
+	for want: Array in wanted:
 		if _busy.size() >= 4:
 			_looked.x = INF
 			break
