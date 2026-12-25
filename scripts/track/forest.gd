@@ -9,8 +9,11 @@ const CELL := 64.0              # of the batches of everything near
 const FULL := 46.0              # metres to which trees are drawn in full
 const LIGHT := 150.0            # and then in a lighter version, before the pictures take over
 const TREES_TO: Array[float] = [1300.0, 2200.0, 3400.0, 3400.0]     # by the plants setting
-const SCRUB_FULL := 60.0
-const SCRUB_HALF := 170.0       # from here on half as many, and wider: it is only a few pixels each
+const SCRUB_KINDS := 2
+const SCRUB_FULL := 44.0
+const SCRUB_HALF := 130.0       # from here on half as many, and wider: it is only a few pixels each
+const SCRUB_STEP := 2.0         # metres between the places a dwarf pine may stand
+const SCRUB_STEEP := 0.40       # how much of upright the ground may lean and still carry one (1 is a wall; this is 53 degrees)
 const SCRUB_TO := 380.0
 const GRASS_TO := 62.0
 const GRASS_SHARE: Array[float] = [0.3, 0.6, 1.0, 1.25]
@@ -230,10 +233,13 @@ func setup(swap_radius: float) -> void:
 					_: mesh = PlantModels.beech(v, fine, mat)
 				_models["%d%s" % [k * 2 + v, "" if fine else "-"]] = mesh
 			_models["%d#" % (k * 2 + v)] = PlantModels.shade(kind, v, _shade_material(tall[kind][1]))
-	_models["pine#"] = PlantModels.dome(_shade_material(0.25))
-	_models["pine"] = PlantModels.dwarf_pine(true, _material(0.25, 0.6, 0.0, SCRUB_FULL, 0.0, 8.0))
-	_models["pine-"] = PlantModels.dwarf_pine(false, _material(0.25, 0.6, SCRUB_FULL, SCRUB_HALF, 8.0, 14.0))
-	_models["pine~"] = PlantModels.dwarf_pine(false, _material(0.25, 0.6, SCRUB_HALF, SCRUB_TO - 60.0, 14.0, 55.0), false)
+	var pine: Array[ShaderMaterial] = [_material(0.12, 0.5, SCRUB_HALF, SCRUB_TO - 60.0, 14.0, 55.0, true),
+			_material(0.12, 0.5, SCRUB_FULL, SCRUB_HALF, 7.0, 14.0, true), _material(0.12, 0.5, 0.0, SCRUB_FULL, 0.0, 7.0, true)]
+	for v in SCRUB_KINDS:
+		_models["pine%d" % v] = PlantModels.dwarf_pine(v, 2, pine[2])
+		_models["pine%d-" % v] = PlantModels.dwarf_pine(v, 1, pine[1])
+		_models["pine%d#" % v] = PlantModels.pine_shade(v, _shade_material(0.12))
+	_models["pine~"] = PlantModels.dwarf_pine(0, 0, pine[0])
 	for g: Array in [["grass", PlantModels.Pic.GRASS], ["flowers", PlantModels.Pic.FLOWERS], ["tall", PlantModels.Pic.TALL]]:
 		_models[g[0]] = PlantModels.tuft(g[1], _material(1.4, 0.3, 0.0, GRASS_TO - 16.0, 0.0, 15.0))
 
@@ -459,28 +465,30 @@ func _grow(layer: String, cell: Vector2i) -> Dictionary:
 	var x0 := _origin.x + cell.x * CELL
 	var z0 := _origin.y + cell.y * CELL
 	if layer == "scrub":
-		const STEP := 1.6
-		var n := int(CELL / STEP)
-		var buf := PackedFloat32Array()
+		var n := int(CELL / SCRUB_STEP)
+		var far := PackedFloat32Array()
 		for i in n * n:
-			var x := x0 + (i % n + rng.randf()) * STEP
-			var z := z0 + (i / n + rng.randf()) * STEP
+			var x := x0 + (i % n + rng.randf()) * SCRUB_STEP
+			var z := z0 + (i / n + rng.randf()) * SCRUB_STEP
 			var roll := rng.randf()
 			var own := rng.randf()
-			if cover.at(x, z).g < 0.18 + 0.55 * roll or cover.road_gap(x, z) < 1.1 + 1.05 * lerpf(1.15, 1.95, own) or cover.taken_at(x, z):
+			var tint := rng.randf()
+			if cover.at(x, z).g < 0.18 + 0.55 * roll or cover.taken_at(x, z):
 				continue
-			_lay(buf, x, z, own * 40.0, lerpf(1.15, 1.95, own), lerpf(0.9, 1.7, roll), Color(1.22 + 0.36 * own, 1.10 + 0.24 * roll, 1.12))
-		if not buf.is_empty():
-			out["pine"] = buf
-			var half := PackedFloat32Array()
-			for i in range(0, buf.size(), 16):
-				if fposmod(buf[i + 3] * 12.99 + buf[i + 11] * 78.23, 1.0) < 0.5:
-					var at := half.size()
-					half.append_array(buf.slice(i, i + 16))
-					for k: int in [0, 2, 4, 6, 8, 10]:
-						half[at + k] *= 1.36
-			if not half.is_empty():
-				out["pine~"] = half
+			# Beside the road only the small ones have room.
+			var wide := minf(lerpf(1.05, 2.15, own), (cover.road_gap(x, z) - 1.0) / 1.15)
+			if wide < 0.75:
+				continue
+			var buf: PackedFloat32Array = out.get("pine%d" % (i % SCRUB_KINDS), PackedFloat32Array())
+			if not _lay(buf, x, z, roll * 40.0, wide, wide * lerpf(0.44, 0.74, tint), Color(1.05 + 0.40 * tint, 1.10 + 0.26 * roll, 1.02)):
+				continue
+			out["pine%d" % (i % SCRUB_KINDS)] = buf
+			if fposmod(x * 12.99 + z * 78.23, 1.0) < 0.5:
+				far.append_array(buf.slice(buf.size() - 16))
+				for k: int in [0, 2, 4, 5, 6, 8, 10]:
+					far[far.size() - 16 + k] *= 1.18 if k == 5 else 1.34
+		if not far.is_empty():
+			out["pine~"] = far
 		return out
 	var many := int(15000.0 * GRASS_SHARE[plants])
 	var bufs := {"grass": PackedFloat32Array(), "flowers": PackedFloat32Array(), "tall": PackedFloat32Array()}
@@ -526,17 +534,30 @@ func _steep(x: float, z: float) -> float:
 			_raster.height_at(x, z - e) - _raster.height_at(x, z + e)).normalized().y
 
 
-## Lays a mat of plants along the ground, whichever way that leans.
-func _lay(buf: PackedFloat32Array, x: float, z: float, yaw: float, wide: float, tall: float, col: Color) -> void:
+## Sets a bush on the ground: upright, its foot following the slope both ways, its +X side down the slope. False
+## where the ground is too steep for it.
+func _lay(buf: PackedFloat32Array, x: float, z: float, yaw: float, wide: float, tall: float, col: Color) -> bool:
 	var e := wide * 0.6
-	var up := Vector3(_raster.height_at(x - e, z) - _raster.height_at(x + e, z), 2.0 * e,
-			_raster.height_at(x, z - e) - _raster.height_at(x, z + e)).normalized()
-	# On a steep place it grows out of the slope and then upwards, so it is thinner there.
-	var t := Basis(Quaternion(Vector3.UP, up)) * Basis(Vector3.UP, yaw)
-	var y := minf(_raster.height_at(x, z), (_raster.height_at(x - e, z) + _raster.height_at(x + e, z) + _raster.height_at(x, z - e) + _raster.height_at(x, z + e)) * 0.25)
-	var h := tall * lerpf(0.7, 1.0, up.y)
-	buf.append_array([t.x.x * wide, t.y.x * h, t.z.x * wide, x, t.x.y * wide, t.y.y * h, t.z.y * wide, y - 0.04,
-			t.x.z * wide, t.y.z * h, t.z.z * wide, z, col.r, col.g, col.b, 1.0])
+	var west := _raster.height_at(x - e, z)
+	var east := _raster.height_at(x + e, z)
+	var north := _raster.height_at(x, z - e)
+	var south := _raster.height_at(x, z + e)
+	var fall := Vector2(west - east, north - south) / (2.0 * e)     # down the slope, metres a metre
+	if 1.0 - 1.0 / sqrt(1.0 + fall.length_squared()) > SCRUB_STEEP or _steep(x, z) > SCRUB_STEEP:
+		return false
+	if fall.length() > 0.12:
+		yaw = -fall.angle() + sin(yaw) * 0.7
+	# As long down the slope as on the level, so shorter seen from above.
+	var way := fall.normalized()
+	var less := 1.0 - 1.0 / sqrt(1.0 + fall.length_squared())
+	var i := Vector2(cos(yaw), -sin(yaw)) * wide
+	var k := Vector2(sin(yaw), cos(yaw)) * wide
+	i -= way * way.dot(i) * less
+	k -= way * way.dot(k) * less
+	var y := minf(_raster.height_at(x, z), (west + east + north + south) * 0.25)
+	buf.append_array([i.x, 0.0, k.x, x, -fall.dot(i), tall, -fall.dot(k), y - 0.03,
+			i.y, 0.0, k.y, z, col.r, col.g, col.b, 1.0])
+	return true
 
 
 func _add(buf: PackedFloat32Array, x: float, z: float, yaw: float, wide: float, tall: float, sink: float, col: Color) -> void:
@@ -546,7 +567,7 @@ func _add(buf: PackedFloat32Array, x: float, z: float, yaw: float, wide: float, 
 
 
 # ---------------------------------------------------------------- the plants' material
-static var _shader: Shader
+static var _shaders := {}
 static var _shade: Shader
 
 const CODE := """shader_type spatial;
@@ -555,6 +576,7 @@ render_mode cull_disabled, specular_disabled;
 uniform sampler2D picture : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
 uniform sampler2D bark : source_color, filter_linear_mipmap, repeat_enable;
 varying vec3 normal_v;
+//PUFFS
 %s
 void vertex() {
 	float d = distance(MODEL_MATRIX[3].xz, view_origin.xz);
@@ -563,9 +585,28 @@ void vertex() {
 		VERTEX = vec3(0.0);
 	} else {
 		float tall = length(MODEL_MATRIX[1].xyz);      // the models are one unit tall
+#ifdef PUFFS
+		// The end of a twig: a picture that stands on its foot, points where the twig points and turns about
+		// that to whoever looks; seen from its tip it leans over, so one never looks along it.
+		mat3 m = mat3(MODEL_MATRIX);
+		mat3 back = inverse(m);
+		float wide = max(length(m[0].xz), length(m[2].xz));
+		if (CUSTOM0.w > 0.0) {
+			vec3 to = normalize(view_origin - (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz);
+			vec3 axis = normalize(m * CUSTOM0.xyz);
+			vec3 side = normalize(cross(axis, to) + vec3(1e-4, 0.0, 0.0));
+			vec3 up = normalize(axis + 0.8 * cross(to, side));
+			VERTEX += back * ((side * UV2.x * 0.5 + up * UV2.y) * CUSTOM0.w * wide);
+		}
+		NORMAL = normalize(vec3(NORMAL.x, NORMAL.y * tall / wide, NORMAL.z) * back);
+#endif
 %s
 	}
+#ifdef PUFFS
+	normal_v = (VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz;
+#else
 	normal_v = (MODELVIEW_MATRIX * vec4(NORMAL, 0.0)).xyz;
+#endif
 }
 
 void fragment() {
@@ -607,12 +648,12 @@ static func _sway_code() -> String:
 			.replace("sway_height", "tall").replace("float leaf = VERTEX.x * 2.3 + VERTEX.z * 1.9 + VERTEX.y * 1.1", "float leaf = (VERTEX.x * 2.3 + VERTEX.z * 1.9 + VERTEX.y * 1.1) * tall")
 
 
-func _material(bend: float, flutter: float, from: float, to: float, band_from: float, band_to: float) -> ShaderMaterial:
-	if _shader == null:
-		_shader = Shader.new()
-		_shader.code = CODE % [Scatter.SWAY_UNIFORMS, _sway_code()]
+func _material(bend: float, flutter: float, from: float, to: float, band_from: float, band_to: float, puffs := false) -> ShaderMaterial:
+	if not _shaders.has(puffs):
+		_shaders[puffs] = Shader.new()
+		_shaders[puffs].code = (CODE % [Scatter.SWAY_UNIFORMS, _sway_code()]).replace("//PUFFS", "#define PUFFS" if puffs else "")
 	var m := ShaderMaterial.new()
-	m.shader = _shader
+	m.shader = _shaders[puffs]
 	Tex.bind(m, {"picture": "alpine_plants", "bark": "pine_bark_diff"})
 	for p: Array in [["sway_bend", bend], ["sway_flutter", flutter], ["shown_from", from], ["shown_to", to],
 			["band_from", band_from], ["band_to", maxf(band_to, 0.01)]]:

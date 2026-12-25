@@ -228,38 +228,172 @@ static func shade(kind: String, variant: int, mat: Material) -> ArrayMesh:
 	return m.commit(mat)
 
 
-## Dwarf pine: a low tangled mat about two metres across, to be laid along the slope it grows on. Its branches
-## creep outwards over the ground and bend up at their ends; tufts of needles close it down to the ground on
-## every side. What little shows between them is a dark hollow that never reaches the outside.
-static func dwarf_pine(fine: bool, mat: Material, core := true) -> ArrayMesh:
+## Dwarf pine: a bush wider than tall, made of several rounded heaps of unequal height. The ends of its twigs stand
+## all over them, each a picture that turns to whoever looks (see PUFFS in Forest), so none is ever seen edge-on.
+## A few stems creep out over the ground on one side, +X, which is laid down the slope, and turn up at their ends.
+## One unit is the bush's half width across, and its full height upwards. `detail`: 2 near, 1 further off, 0 far.
+const PINE_TALL := 0.62      # its usual height as a share of its half width; the shape below is worked out with that
+
+
+## A bush's shape: its outline, and the heaps its crown is made of, as [x, z, reach, height].
+class PineShape:
+	var heaps := []
+	var turn := PackedFloat32Array()
+
+	func _init(variant: int) -> void:
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 107 + variant * 13
+		turn = PackedFloat32Array([rng.randf() * TAU, rng.randf() * TAU, rng.randf() * TAU])
+		var many := 8 + variant
+		for k in many:
+			var a := TAU * (k + rng.randf_range(-0.3, 0.3)) / many
+			var far := rng.randf_range(0.38, 0.66)
+			heaps.append([cos(a) * far, sin(a) * far, rng.randf_range(0.24, 0.36), rng.randf_range(0.06, 0.20)])
+		heaps.append([rng.randf_range(-0.15, 0.10), rng.randf_range(-0.12, 0.12), 0.34, 0.17])
+
+	## Metres to the edge that way; longer on the side that lies down the slope.
+	func edge(a: float) -> float:
+		return 0.84 + 0.07 * sin(a * 2.0 + turn[0]) + 0.08 * sin(a * 3.0 + turn[1]) + 0.05 * sin(a * 5.0 + turn[2]) + 0.10 * maxf(cos(a), 0.0)
+
+	func top(x: float, z: float) -> float:
+		var t := Vector2(x, z).length() / edge(atan2(z, x))
+		if t >= 1.0:
+			return 0.0
+		var up := 0.40 * sqrt(1.0 - t * t)
+		for h: Array in heaps:
+			up += float(h[3]) * smoothstep(1.0, 0.0, Vector2(x - h[0], z - h[1]).length() / float(h[2])) * minf(1.0, (1.0 - t) * 5.0)
+		return up
+
+
+## A closed skin `share` of the way out to the bush's surface, with its foot in the ground. It wears the needles
+## from the middle of the widest tuft, where the picture has no holes.
+func _pine_skin(shape: PineShape, share: float, sides: int, colour: Color) -> void:
+	var steps := [[1.0, -0.30], [0.96, 0.0], [0.70, 0.0], [0.36, 0.0], [0.0, 0.0]]
+	var at := func(ring: int, s: int) -> Vector3:
+		var a := TAU * (s % sides) / sides
+		var r := shape.edge(a) * float(steps[ring][0])
+		return Vector3(cos(a) * r * share, float(steps[ring][1]) if ring == 0 else shape.top(cos(a) * r, sin(a) * r) * share, sin(a) * r * share)
+	for ring in steps.size() - 1:
+		for s in sides:
+			var q: Array = [at.call(ring, s), at.call(ring, s + 1), at.call(ring + 1, s + 1), at.call(ring + 1, s)]
+			for k: int in [0, 1, 2, 0, 2, 3]:
+				var p: Vector3 = q[k]
+				verts.append(Vector3(p.x, p.y / PINE_TALL, p.z))
+				normals.append((Vector3(p.x, 0.0, p.z) + Vector3.UP * 0.55).normalized())
+				uvs.append(_uv(Pic.PINE, 0.655 + 0.225 * float((s + int(k == 1 or k == 2)) % 2), 0.94 - 0.225 * float((ring + int(k >= 2)) % 2)))
+				colours.append(colour)
+
+
+static func dwarf_pine(variant: int, detail: int, mat: Material) -> ArrayMesh:
 	var m := PlantModels.new()
 	var rng := RandomNumberGenerator.new()
-	rng.seed = 7
-	var dark := Color(0.022, 0.034, 0.014)
-	if core:
-		m.tube([[Vector3(0, -0.50, 0), 0.30, dark], [Vector3(0, -0.06, 0), 0.40, dark], [Vector3(0, 0.08, 0), 0.24, dark * 1.3], [Vector3(0, 0.12, 0), 0.0, dark * 1.4]], 8 if fine else 5, 0.5)
-	# Like shingles, from the rim, where they lie almost flat and dip into the ground, to the middle, where they
-	# stand up: seen from above as from the side one looks at their faces. How many, metres from the middle to
-	# the foot, metres above the ground there, how far they lean (0 upright, 1 flat), half width, length.
-	for ring: Array in ([[9, 0.30, -0.06, 0.80, 0.40, 0.72], [9, 0.58, -0.26, 0.58, 0.38, 0.72], [8, 0.16, 0.06, 0.58, 0.40, 0.72], [6, 0.10, 0.02, 0.28, 0.40, 0.78], [3, 0.02, 0.24, 0.92, 0.42, 0.60]] if fine
-			else [[6, 0.24, -0.04, 0.70, 0.56, 0.78], [4, 0.10, 0.0, 0.30, 0.55, 0.80], [2, 0.0, 0.24, 0.92, 0.55, 0.60]]):
-		var turn := rng.randf() * TAU
-		for k in int(ring[0]):
-			var a := turn + TAU * (k + rng.randf_range(-0.3, 0.3)) / int(ring[0])
+	rng.seed = 7 + variant * 5
+	var shape := PineShape.new(variant)
+	m._pine_skin(shape, 0.74, [6, 8, 10][detail], Color(0.36, 0.36, 0.36))
+	var bark := Color(0.150, 0.118, 0.092)
+	var twigs := []             # foot, axis, height, light
+	if detail == 2:
+		for k in 5:
+			var a := (k - 2) * 0.42 + rng.randf_range(-0.12, 0.12)
 			var out := Vector3(cos(a), 0, sin(a))
-			var foot := out * float(ring[1]) * rng.randf_range(0.82, 1.12) + Vector3.UP * float(ring[2])
-			var lean := float(ring[3]) * rng.randf_range(0.82, 1.10) * PI * 0.5
-			var up := (Vector3.UP * cos(lean) + out * sin(lean)) * float(ring[5]) * rng.randf_range(0.82, 1.18)
-			var across := a + PI * 0.5 + rng.randf_range(-0.35, 0.35)
-			var light := rng.randf_range(0.80, 1.12)
-			m.upright(foot, Vector3(cos(across), rng.randf_range(-0.2, 0.2), sin(across)) * float(ring[4]) * rng.randf_range(0.85, 1.15), up, Pic.PINE,
-					(out * float(ring[1]) * 1.2 + Vector3.UP * 0.8).normalized(), Color(0.62, 0.62, 0.62) * light, Color.WHITE * light)
-	return m.commit(mat)
+			var root := Vector3(-0.30, 0.02, 0.05 * (k - 2))
+			var far := rng.randf_range(0.88, 1.06)
+			var line := [root, root.lerp(out * far * 0.75, 0.55) + Vector3.UP * 0.05, out * far * 0.80 + Vector3.UP * 0.02, out * far * 0.94 + Vector3.UP * 0.07, out * far + Vector3.UP * 0.17]
+			var thick := [0.024, 0.020, 0.015, 0.011, 0.006]
+			for j in 4:
+				var p: Vector3 = line[j]
+				var q: Vector3 = line[j + 1]
+				var side := (q - p).cross(Vector3.UP).normalized()
+				var up := side.cross((q - p).normalized())
+				for s in 3:
+					var d0 := side * cos(TAU * s / 3.0) + up * sin(TAU * s / 3.0)
+					var d1 := side * cos(TAU * (s + 1) / 3.0) + up * sin(TAU * (s + 1) / 3.0)
+					for v: Array in [[p, d0, j], [p, d1, j], [q, d1, j + 1], [p, d0, j], [q, d1, j + 1], [q, d0, j + 1]]:
+						var w: Vector3 = v[0] + (v[1] as Vector3) * float(thick[v[2]])
+						m.verts.append(Vector3(w.x, w.y / PINE_TALL, w.z))
+						m.normals.append(v[1])
+						m.uvs.append(Vector2(2.0 + s / 3.0, float(v[2]) * 0.1))
+						m.colours.append(bark)
+			twigs.append([line[3], (out * 0.45 + Vector3.UP).normalized(), 0.25, 0.80])
+			twigs.append([line[2] as Vector3 + Vector3.UP * 0.02, (out * 0.7 + Vector3.UP).normalized(), 0.21, 0.66])
+	# All over the bush, evenly spread, each with its end at the surface and pointing out of it and upwards.
+	var many: int = [16, 42, 128][detail]
+	var tall: float = [0.58, 0.39, 0.29][detail]
+	for k in many:
+		var a := k * 2.399963 + rng.randf_range(-0.10, 0.10)
+		var t := pow((k + 0.5) / many, 0.52) * 0.985
+		var r := shape.edge(a) * t
+		var x := cos(a) * r
+		var z := sin(a) * r
+		var y := shape.top(x, z)
+		const E := 0.07
+		var out := Vector3(shape.top(x - E, z) - shape.top(x + E, z), 2.0 * E, shape.top(x, z - E) - shape.top(x, z + E)).normalized()
+		out = out.lerp(Vector3(cos(a), 0.25, sin(a)), smoothstep(0.80, 1.0, t))
+		var axis := (out + Vector3.UP * 0.55 + Vector3(rng.randf_range(-0.25, 0.25), 0, rng.randf_range(-0.25, 0.25))).normalized()
+		var size := tall * rng.randf_range(0.80, 1.22)
+		var foot := Vector3(x, y, z) - axis * size * 0.72
+		foot.y = maxf(foot.y, -0.03)
+		# Hollows between the heaps lie in the shade of their neighbours, and so does the foot.
+		var around := (shape.top(x - 0.2, z) + shape.top(x + 0.2, z) + shape.top(x, z - 0.2) + shape.top(x, z + 0.2)) * 0.25
+		twigs.append([foot, axis, size, clampf(0.62 + 0.62 * y + 1.5 * (y - around), 0.42, 1.18)])
+	# And low down round its sides, or one would look under its skirts into the dark.
+	var round_it: int = [0, 10, 30][detail]
+	for k in round_it:
+		var a := TAU * (k + rng.randf_range(-0.35, 0.35)) / round_it
+		var r := shape.edge(a) * rng.randf_range(0.70, 0.84)
+		var axis := Vector3(cos(a), rng.randf_range(0.25, 0.70), sin(a)).normalized()
+		twigs.append([Vector3(cos(a) * r, rng.randf_range(-0.02, 0.10), sin(a) * r), axis, tall * rng.randf_range(0.80, 1.10), 0.60])
+	return m._puffs(twigs, rng, detail, mat)
 
 
-static func dome(mat: Material) -> ArrayMesh:
+## Puts the twigs' ends on the mesh and closes it: four corners each, all of them at the twig's foot, and in
+## CUSTOM0 where it points and its size, in UV2 which corner it is.
+func _puffs(twigs: Array, rng: RandomNumberGenerator, detail: int, mat: Material) -> ArrayMesh:
+	var index := PackedInt32Array(range(verts.size()))
+	var corner := PackedVector2Array()
+	var way := PackedFloat32Array()
+	corner.resize(verts.size())
+	way.resize(verts.size() * 4)
+	for t: Array in twigs:
+		var foot: Vector3 = t[0]
+		var axis: Vector3 = t[1]
+		var light: float = float(t[3]) * rng.randf_range(0.88, 1.12)
+		var pic := Vector2i(rng.randi() % 2, 0) if rng.randf() < 0.7 else Vector2i(0, 1)
+		if detail == 0 or (detail == 1 and rng.randf() < 0.5):
+			pic = Vector2i(1, 1)
+		var flip := rng.randf() < 0.5
+		var tip := foot + axis * float(t[2])
+		var n := (Vector3(tip.x, 0.0, tip.z) * 0.9 + axis * 0.7 + Vector3.UP * 0.35).normalized()
+		var tint := Color(rng.randf_range(0.92, 1.10), 1.0, rng.randf_range(0.88, 1.04))
+		var first := verts.size()
+		for q: Vector2 in [Vector2(-1, 0), Vector2(1, 0), Vector2(1, 1), Vector2(-1, 1)]:
+			verts.append(Vector3(foot.x, foot.y / PINE_TALL, foot.z))
+			normals.append(n)
+			var u := (0.5 - 0.5 * q.x if flip else 0.5 + 0.5 * q.x) * 0.98 + 0.01
+			uvs.append(_uv(Pic.PINE, (pic.x + u) * 0.5, (pic.y + 0.99 - 0.98 * q.y) * 0.5))
+			colours.append(tint * light * (0.50 if q.y == 0.0 else 1.08))
+			corner.append(q)
+			way.append_array([axis.x, axis.y, axis.z, t[2]])
+		index.append_array([first, first + 1, first + 2, first, first + 2, first + 3])
+	var a := []
+	a.resize(Mesh.ARRAY_MAX)
+	a[Mesh.ARRAY_VERTEX] = verts
+	a[Mesh.ARRAY_NORMAL] = normals
+	a[Mesh.ARRAY_TEX_UV] = uvs
+	a[Mesh.ARRAY_TEX_UV2] = corner
+	a[Mesh.ARRAY_COLOR] = colours
+	a[Mesh.ARRAY_CUSTOM0] = way
+	a[Mesh.ARRAY_INDEX] = index
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a, [], {}, Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT)
+	mesh.surface_set_material(0, mat)
+	return mesh
+
+
+## What throws a dwarf pine's shadow, on the ground and on the bush itself.
+static func pine_shade(variant: int, mat: Material) -> ArrayMesh:
 	var m := PlantModels.new()
-	m.tube([[Vector3(0, -0.2, 0), 0.75, Color.WHITE], [Vector3(0, 0.3, 0), 0.80, Color.WHITE], [Vector3(0, 0.62, 0), 0.0, Color.WHITE]], 7)
+	m._pine_skin(PineShape.new(variant), 0.86, 8, Color.WHITE)
 	return m.commit(mat)
 
 

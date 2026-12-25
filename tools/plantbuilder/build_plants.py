@@ -3,7 +3,7 @@
     python tools/plantbuilder/build_plants.py
 
 writes data/textures/alpine_plants.png (2048 x 1024, eight squares: two spruce boughs, a larch bough, a spray
-of beech leaves; a shoot of dwarf pine, a tuft of grass, a tuft with flowers, a tall grass) and
+of beech leaves; four twig ends of dwarf pine, a tuft of grass, a tuft with flowers, a tall grass) and
 data/textures/noise_mix.png (four kinds of tiling noise). Everything is drawn from nothing: no photographs.
 A bough grows from the middle of its square's left edge to the right; tufts stand on the bottom edge.
 Needs numpy, opencv-python and Pillow.
@@ -136,36 +136,60 @@ def beech(seed):
     return s.done((78, 104, 40))
 
 
-def brush(sheet, rng, at, ang, size, colour, light):
-    """The end of a pine twig: a round tuft of long needles, densest and darkest in its middle."""
-    for ring, reach in ((0, 1.0), (1, 0.85), (2, 0.62)):
-        n = (34, 30, 22)[ring]
-        for k in range(n):
-            a = ang + math.radians(rng.uniform(-118, 118)) * (1.0 - 0.25 * ring)
-            l = size * reach * rng.uniform(0.72, 1.12) * (0.72 + 0.28 * math.cos((a - ang) * 0.8))
-            foot = at - np.array([math.cos(ang), math.sin(ang)]) * size * rng.uniform(0.0, 0.55)
-            shade = light * rng.uniform(0.66, 1.16) * (0.62 + 0.22 * ring)
-            sheet.line(foot, foot + l * np.array([math.cos(a), math.sin(a)]), [c * shade for c in colour], 2.1)
+def candle(sheet, rng, p, q, needle, colour, tip, light):
+    """The end of a pine twig from p to q: long needles all round it, pointing forward, paler towards the tip."""
+    p, q = np.array(p, float), np.array(q, float)
+    u = (q - p) / np.hypot(*(q - p))
+    base = math.atan2(u[1], u[0])
+    sheet.line(p, q, [c * light for c in (74, 58, 40)], 2.2)
+    for layer in range(3):                  # the ones behind first, dark; then the ones at the sides; then those in front
+        for k in range((40, 46, 30)[layer]):
+            t = rng.uniform(0.0, 1.0) ** 0.85
+            at = p + (q - p) * t
+            open_ = (74, 58, 34)[layer] * (1.0 - 0.45 * t)
+            a = base + math.radians(rng.uniform(-1, 1) * open_)
+            l = needle * rng.uniform(0.72, 1.12) * (0.80 + 0.20 * math.cos(a - base))
+            mix = [c + (d - c) * (0.15 + 0.85 * t) * rng.uniform(0.3, 1.0) for c, d in zip(colour, tip)]
+            shade = light * (0.52, 0.80, 1.06)[layer] * rng.uniform(0.78, 1.16) * (0.70 + 0.34 * t)
+            sheet.line(at, at + l * np.array([math.cos(a), math.sin(a)]), [c * shade for c in mix], 1.5)
 
 
-def shoot(seed):
-    """Dwarf pine: bent twigs, one behind another, all ending in bushy tufts; closed from edge to edge."""
+def shoots(seed):
+    """Dwarf pine, four squares of 256: three twig ends that fork from their foot and bend upwards, each fork with
+    a brush of needles, with a loose outline and gaps to look through; and a wider, closer one for further off."""
     rng = np.random.default_rng(seed)
-    s = Sheet((40, 58, 30))
-    spots = []
-    for row, (y, many, light) in enumerate(((150, 7, 0.52), (215, 7, 0.64), (285, 8, 0.78), (355, 8, 0.90), (425, 8, 0.82), (478, 8, 0.62))):
+    s = Sheet((60, 82, 42))
+    colour, tip = (56, 80, 40), (104, 124, 62)
+    for cell, (many, fan, spread) in enumerate(((14, 62, 0.62), (17, 74, 0.56), (13, 54, 0.66), (26, 84, 0.52))):
+        ox, oy = (cell % 2) * 256.0, (cell // 2) * 256.0
+        foot = np.array([ox + 128.0, oy + 250.0])
+        ends = []
         for k in range(many):
-            x = 256 + (k - (many - 1) / 2) * 420 / many + rng.uniform(-22, 22)
-            spots.append((row, np.array([x, y + 0.0016 * (x - 256) ** 2 + rng.uniform(-34, 26)]), light * rng.uniform(0.85, 1.15)))
-    for row, at, light in spots:
-        foot = np.array([256 + (at[0] - 256) * 0.45, min(at[1] + 150, 508)])
-        bend = np.array([at[0], (at[1] + foot[1]) / 2 + 20])
-        line = [foot * (1 - t) ** 2 + bend * 2 * t * (1 - t) + at * t * t for t in np.linspace(0, 1, 9)]
-        for a, b in zip(line[:-1], line[1:]):
-            s.line(a, b, (66 * light, 52 * light, 38 * light), 4.0)
-        ang = math.atan2(*(line[-1] - line[-3])[::-1])
-        brush(s, rng, np.clip(at, 58, N - 58), ang, 54 * rng.uniform(0.85, 1.12), (58, 84, 40), light * 1.15)
-    return s.done((40, 58, 30))
+            f = (k + 0.5 + rng.uniform(-0.3, 0.3)) / many * 2 - 1
+            depth = rng.uniform(0, 1)
+            a = math.radians(-90 + f * fan)
+            far = 1.0 - 0.72 * depth * rng.uniform(0.55, 1.0)            # the short ones stand in front
+            ends.append((depth, f, a, far))
+        ends.sort()
+        for depth, f, a, far in ends:
+            reach = 178.0 * far * rng.uniform(0.86, 1.04) * (1.0 - 0.10 * f * f)
+            q = foot + reach * np.array([math.cos(a) * spread, math.sin(a)])
+            turn = a * 0.35 + math.radians(-90) * 0.65          # they bend up at their ends
+            tip_at = q + 44.0 * np.array([math.cos(turn), math.sin(turn)])
+            mid = (foot + q) / 2 + np.array([f * 20.0, 14.0])
+            light = 0.52 + 0.52 * depth
+            line = [foot * (1 - t) ** 2 + mid * 2 * t * (1 - t) + q * t * t for t in np.linspace(0, 1, 9)]
+            for i, (b, c) in enumerate(zip(line[:-1], line[1:])):
+                s.line(b, c, (78 * light, 60 * light, 44 * light), 3.2 - 0.2 * i)
+            candle(s, rng, line[2], line[5], 22.0, colour, tip, light * 0.60)
+            candle(s, rng, line[5], q, 25.0, colour, tip, light * 0.86)
+            candle(s, rng, q, tip_at, 27.0, colour, tip, light)
+        # Nothing may run over into the next square.
+        n, m = 256 * S, 5 * S
+        x0, y0 = int(ox) * S, int(oy) * S
+        for cut in (np.s_[y0:y0 + m, x0:x0 + n], np.s_[y0 + n - m // 2:y0 + n, x0:x0 + n], np.s_[y0:y0 + n, x0:x0 + m], np.s_[y0:y0 + n, x0 + n - m:x0 + n]):
+            s.a[cut] = 0.0
+    return s.done((56, 78, 40))
 
 
 def larch(seed):
@@ -260,7 +284,7 @@ def noise(size, cycles, octaves, seed, sharp=False):
 def main():
     cells = [bough(3, (70, 90, 52), (98, 120, 66), 0.25, 13, twigs=19), bough(8, (64, 84, 50), (92, 114, 62), 0.4, 13, twigs=16),
              larch(21), beech(4),
-             shoot(6), tuft(11, 120, 300, [(92, 112, 48), (118, 128, 60), (74, 98, 40), (146, 140, 84)]),
+             shoots(6), tuft(11, 120, 300, [(92, 112, 48), (118, 128, 60), (74, 98, 40), (146, 140, 84)]),
              tuft(12, 80, 270, [(88, 110, 46), (104, 122, 52), (74, 98, 40)],
                   flowers=(((236, 206, 62), 9, 10), ((238, 236, 228), 8, 11), ((112, 96, 190), 6, 9), ((208, 96, 150), 4, 9))),
              tuft(13, 70, 470, [(110, 124, 58), (138, 136, 76), (86, 106, 46), (160, 150, 96)], seedheads=26)]
