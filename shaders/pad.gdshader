@@ -1,6 +1,7 @@
 shader_type spatial;
 // Car parks beside a mountain road: gravel or worn asphalt laid over the ground, frayed along its edge.
-// COLOR.r: 0 gravel .. 1 asphalt, COLOR.g: metres in from the edge / 3.
+// COLOR.r: 0 gravel .. 1 asphalt, COLOR.g: metres in from the edge / 3, COLOR.b: metres from the road's
+// asphalt, -2 to 4 as 0 to 1, 1 where there is no road.
 
 uniform sampler2D asphalt_d : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D gravel_d : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
@@ -19,12 +20,14 @@ void fragment() {
 	vec4 mid = texture(noise_tex, p / 31.0);
 	vec4 fine = texture(noise_tex, p / 5.3);
 	float edge = COLOR.g * 3.0;
-	// Asphalt ends in a cleaner line than gravel does.
-	if (edge < 0.15 + mix(1.1, 0.35, COLOR.r) * fine.x * mid.y) {
-		discard;
-	}
 	vec3 g = texture(gravel_d, p / 2.3).rgb;
 	float grey_g = dot(g, vec3(0.3, 0.55, 0.15));
+	// The gravel thins out towards its edge, down to single stones; asphalt ends in a cleaner line. Beside the
+	// road it stops where the shoulder's own gravel begins.
+	float thin = (grey_g - 0.36) * 1.6 + (texture(noise_tex, p / 1.7).y - 0.5) * 0.9;
+	if (edge < mix(0.45, 0.25, COLOR.r) + (mid.y - 0.5) * 0.5 - thin * mix(0.42, 0.12, COLOR.r) || COLOR.b * 6.0 - 2.0 < 0.50 - thin * 0.10) {
+		discard;
+	}
 	vec3 gravel = mix(vec3(0.17, 0.162, 0.148), vec3(0.245, 0.235, 0.215), mid.x) * clamp((grey_g - 0.36) * 4.2 + 0.95, 0.35, 1.7) * (0.82 + 0.36 * fine.z);
 	vec3 a = texture(asphalt_d, p / 3.1).rgb;
 	vec3 tar = vec3(dot(a, vec3(0.33))) * (0.62 + 0.4 * mid.z);

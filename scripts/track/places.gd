@@ -564,6 +564,9 @@ func _pad_shape(park: Array) -> Array:
 	var nz := int(box.size.y / PAD_STEP) + 1
 	var inside := PackedFloat32Array()      # metres in from the edge, 0 outside
 	inside.resize(nx * nz)
+	var gaps := PackedFloat32Array()        # metres from the road's asphalt
+	gaps.resize(nx * nz)
+	gaps.fill(4.0)
 	var heights := PackedFloat32Array()
 	heights.resize(nx * nz)
 	var hint := _track.nearest_index(Vector3(box.get_center().x, _track.near.height_at(box.get_center().x, box.get_center().y), box.get_center().y))
@@ -581,8 +584,10 @@ func _pad_shape(park: Array) -> Array:
 			if near >= 0:
 				var right := _track.tangent(near).cross(Vector3.UP).normalized()
 				var gap := absf((q.x - _track.points[near].x) * right.x + (q.y - _track.points[near].z) * right.z) - _track.width_at(near) * 0.5
-				# It slopes under the road's shoulder evenly, so that the two meet in a clean line.
-				under = clampf(0.9 - gap, 0.0, 3.0) * 0.25
+				# It goes on over the shoulder and just under the asphalt, and further down only from more than
+				# one step in, or its triangles would dip below the shoulder. The shader ends it in a clean line.
+				under = clampf(-1.45 * PAD_STEP - gap, 0.0, 3.0) * 0.25
+				gaps[iz * nx + ix] = clampf(gap, -2.0, 4.0)
 				if gap < -2.0:
 					depth = 0.0
 				elif gap < 5.0 and (within or edge < 4.5):
@@ -603,7 +608,7 @@ func _pad_shape(park: Array) -> Array:
 			var q := box.position + Vector2(ix, iz) * PAD_STEP
 			verts[k] = Vector3(q.x, heights[k], q.y) - centre
 			normals[k] = Vector3(heights[iz * nx + maxi(ix - 1, 0)] - heights[iz * nx + mini(ix + 1, nx - 1)], 2.0 * PAD_STEP, heights[maxi(iz - 1, 0) * nx + ix] - heights[mini(iz + 1, nz - 1) * nx + ix]).normalized()
-			colours[k] = Color(hard, minf(inside[k] / 3.0, 1.0), 0)
+			colours[k] = Color(hard, minf(inside[k] / 3.0, 1.0), (gaps[k] + 2.0) / 6.0)
 	var indices := PackedInt32Array()
 	var faces := PackedVector3Array()
 	for iz in nz - 1:

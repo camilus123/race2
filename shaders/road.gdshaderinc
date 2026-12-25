@@ -84,6 +84,13 @@ void fragment() {
 	vec3 up_world = vec3(0.0, 1.0, 0.0);
 	vec3 grass_n = up_world;
 	if (verge > 0.0) {
+		// Over the drop beside a bridge the verge stands as steep as a wall and has to be painted from its side.
+		if (own_widths && UV2.y > 0.0) {
+			vec3 face = cross(dFdx(wpos), dFdy(wpos));
+			face /= max(length(face), 1e-9);
+			face *= face.y < 0.0 ? -1.0 : 1.0;
+			up_world = normalize(mix(up_world, face, 1.0 - smoothstep(0.35, 0.6, face.y)));
+		}
 		vec3 grass;
 		float grass_rough;
 		float bare;

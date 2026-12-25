@@ -201,6 +201,7 @@
   "latitude": 46.4,
   "shade_light": 0.55,
   "bounced_light": 0.35,
+  "corner_shade": 0.45,
   "edges": {
     "shoulder": 0.7,
     "shoulder_drop": 0.07,

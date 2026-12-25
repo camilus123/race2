@@ -5,6 +5,7 @@ extends Node3D
 
 const DECLINATION := 10.0     # degrees, late summer
 const SOLAR_NOON := 13.0      # clock time of the highest sun
+const CORNER_SHADE := 2.6     # strength of the ambient occlusion
 
 # Keyed by the height of the sun in degrees.
 const ZENITH := [[-12.0, Color(0.012, 0.02, 0.05)], [-5.0, Color(0.02, 0.035, 0.11)], [0.0, Color(0.09, 0.16, 0.38)],
@@ -88,7 +89,7 @@ func _init(fog_density := 0.0006, shadow_distance := 300.0) -> void:
 	# Ambient occlusion: wide enough to ground trees, rocks, rails and houses, and allowed to
 	# darken sunlit surfaces a little, or it would only show in the shade.
 	environment.ssao_radius = 2.2
-	environment.ssao_intensity = 2.6
+	environment.ssao_intensity = CORNER_SHADE
 	environment.ssao_power = 1.6
 	environment.ssao_detail = 0.6
 	environment.ssao_light_affect = 0.4

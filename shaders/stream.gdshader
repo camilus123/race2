@@ -21,11 +21,26 @@ void fragment() {
 	}
 	float quick = mix(1.1, 3.0, COLOR.r);
 	float t = TIME * quick;
-	float a = texture(noise_tex, vec2(UV.x * 0.55, (UV.y - t) / 3.1)).y;
-	float b = texture(noise_tex, vec2(UV.x * 0.9 + 0.4, (UV.y - t * 1.35) / 1.7)).z;
-	float foam = smoothstep(0.62 - 0.24 * COLOR.r, 0.86 - 0.24 * COLOR.r, a * 0.6 + b * 0.55);
-	ALBEDO = mix(vec3(0.030, 0.050, 0.048), vec3(0.70, 0.70, 0.67), foam);
-	NORMAL = normalize(NORMAL + TANGENT * (a - 0.5) * 0.9 + BINORMAL * (b - 0.5) * 0.9);
-	ROUGHNESS = mix(0.08, 0.7, foam);
+	// In metres, so that waves are as wide as they are long. What stands still is the bed: stones the water
+	// breaks over, with foam below each. What moves is small.
+	vec2 m = vec2(UV.x * mix(1.6, 2.6, COLOR.g), UV.y);
+	float bed = texture(noise_tex, m / 3.7).x;
+	float below = texture(noise_tex, (m - vec2(0.0, 0.25)) / 3.7).x;
+	float a = texture(noise_tex, vec2(m.x, m.y - t) / 1.9).y;
+	float b = texture(noise_tex, vec2(m.x + 0.7, m.y - t * 1.35) / 0.83).z;
+	float broken = smoothstep(0.52, 0.72, below) + 0.55 * COLOR.r;
+	float foam = smoothstep(0.62, 0.92, broken * 0.55 + (a - 0.5) * 0.7 + (b - 0.5) * 0.9 + 0.12);
+	// Rounded stones, none in line with another.
+	vec2 g = m / 0.55;
+	g.x += 0.5 * mod(floor(g.y), 2.0);
+	vec2 cell = floor(g);
+	vec4 own = texture(noise_tex, (cell + 0.5) * vec2(0.137, 0.219));
+	vec2 off = fract(g) - 0.5 - (own.xy - 0.5) * 0.5;
+	float size = 0.36 * smoothstep(0.50, 0.75, own.z * 0.5 + bed * 0.5 + 0.08);
+	float stone = 1.0 - smoothstep(size * 0.85, size, length(off * vec2(1.0, 0.8)) + (texture(noise_tex, m / 0.7).w - 0.5) * 0.12 + (size < 0.05 ? 1.0 : 0.0));
+	vec3 water = mix(vec3(0.030, 0.050, 0.044), vec3(0.085, 0.098, 0.080), texture(noise_tex, m / 0.9).x);
+	ALBEDO = mix(mix(water, vec3(0.62, 0.64, 0.62), foam), vec3(0.17, 0.17, 0.155), stone);
+	NORMAL = normalize(NORMAL + (TANGENT * (a - 0.5) + BINORMAL * (b - 0.5)) * 0.35);
+	ROUGHNESS = mix(mix(0.22, 0.8, foam), 0.55, stone);
 	SPECULAR = 0.25;
 }

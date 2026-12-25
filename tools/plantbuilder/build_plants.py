@@ -193,41 +193,45 @@ def shoots(seed):
 
 
 def larch(seed):
-    """A larch bough: a thin bent twig with thinner ones hanging loosely from it, set with small tufts of soft
-    needles and with air between them."""
+    """A larch bough: a thin bent twig with thinner ones hanging loosely from it that fork again, set with small
+    tufts of soft needles, each a little apart from the next, and with air between them."""
     rng = np.random.default_rng(seed)
-    colour, tip = (108, 134, 64), (138, 162, 84)
+    colour, tip = (98, 126, 57), (132, 160, 76)
     s = Sheet(colour)
     axis = [np.array([4.0 + 500.0 * t, 250.0 + 22 * math.sin(t * 4.2 + seed)]) for t in np.linspace(0, 1, 40)]
 
     def rosette(at, size, light):
-        for k in range(17):
+        for k in range(13):
             a = rng.uniform(0, 2 * math.pi)
-            l = size * rng.uniform(0.6, 1.15)
+            l = size * rng.uniform(0.55, 1.2)
             mix = [p + (q - p) * rng.random() for p, q in zip(colour, tip)]
-            s.line(at, at + l * np.array([math.cos(a), math.sin(a)]), [c * light * rng.uniform(0.78, 1.12) for c in mix], 1.7)
+            s.line(at, at + l * np.array([math.cos(a), math.sin(a)]), [c * light * rng.uniform(0.70, 1.15) for c in mix], 1.25)
 
-    for layer, light in ((0, 0.66), (1, 1.0)):
+    def twig(p, ang, reach, turn, light, forks):
+        steps = max(int(reach / 7), 2)
+        q = np.array(p)
+        for m in range(steps):
+            b = ang + turn * m / steps
+            e = q + 7 * np.array([math.cos(b), math.sin(b)])
+            if not (12 < e[0] < N - 12 and 12 < e[1] < N - 12):
+                return
+            s.line(q, e, (104 * light, 82 * light, 54 * light), 1.8 if forks else 1.3)
+            q = e
+            if forks and m > 1 and m % 3 == 0:
+                side = 1 if rng.random() < 0.5 else -1
+                twig(q, b + side * rng.uniform(0.6, 1.0), reach * rng.uniform(0.22, 0.42), -side * 0.4, light * rng.uniform(0.8, 1.05), False)
+            rosette(q + rng.uniform(-2, 2, 2), 8.5, light * (0.72 + 0.40 * m / steps) * rng.uniform(0.85, 1.12))
+
+    for layer, light in ((0, 0.52), (1, 0.98)):
         for k in range(15):
             t = (k + 0.5 + rng.uniform(-0.3, 0.3)) / 15
             p = axis[min(int(t * 39), 38)]
-            reach = (205.0 * (1 - t) ** 0.6 + 34.0) * rng.uniform(0.6, 1.08) * min(1.0, 0.5 + t * 2.5)
+            reach = (205.0 * (1 - t) ** 0.6 + 34.0) * rng.uniform(0.55, 1.10) * min(1.0, 0.5 + t * 2.5)
             for side in (-1, 1):
-                ang = side * math.radians(rng.uniform(52, 84))
-                turn = -side * rng.uniform(0.1, 0.7)
-                steps = max(int(reach / 8), 2)
-                q = np.array(p)
-                for m in range(steps):
-                    b = ang + turn * m / steps
-                    e = q + 8 * np.array([math.cos(b), math.sin(b)])
-                    if not (12 < e[0] < N - 12 and 12 < e[1] < N - 12):
-                        break
-                    s.line(q, e, (112 * light, 90 * light, 58 * light), 1.9)
-                    q = e
-                    rosette(q + rng.uniform(-3, 3, 2), 12.5, light * (0.82 + 0.25 * m / steps))
+                twig(p, side * math.radians(rng.uniform(48, 84)), reach, -side * rng.uniform(0.1, 0.7), light, True)
     for a, b in zip(axis[:-1], axis[1:]):
-        s.line(a, b, (96, 76, 52), 3.0)
-        rosette(b, 13, 0.95)
+        s.line(a, b, (90, 70, 48), 3.0)
+        rosette(b, 9, 0.90)
     return s.done(colour)
 
 

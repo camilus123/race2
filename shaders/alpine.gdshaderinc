@@ -81,6 +81,12 @@ void alpine_ground(vec3 p, vec3 N, float d, float drawn, out vec3 colour, out ve
 	// The change from one side to the other wanders about, so that it does not show as a line.
 	float upright = 1.0 - smoothstep(0.62, 0.82, abs(N.y) + (mid.w - 0.5) * 0.10);
 	bool east = abs(N.x) > abs(N.z) * (0.75 + 0.5 * mid.x);
+	if (upright > 0.0) {
+		// N is smoothed over the points around. Where the face itself looks quite another way, on a drop as steep
+		// as a wall, the picture would still be drawn out.
+		vec2 face = abs(cross(dFdx(p), dFdy(p)).xz);
+		east = east ? face.x > face.y * 0.3 : face.x * 0.3 > face.y;
+	}
 	vec4 fine = vec4(0.5);
 	if (near_w > 0.0) {
 		vec2 fp = upright > 0.5 ? (east ? p.zy : p.xy) : p.xz;

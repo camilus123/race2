@@ -340,6 +340,7 @@ func apply_graphics(s: Dictionary) -> void:
 	var env := sky.environment
 	var ao := clampi(int(s["gfx_ao"]), 0, 2)
 	env.ssao_enabled = ao > 0
+	env.ssao_intensity = SkyEnv.CORNER_SHADE * float(track.info.get("corner_shade", 1.0))
 	if ao > 0:
 		RenderingServer.environment_set_ssao_quality(RenderingServer.ENV_SSAO_QUALITY_MEDIUM if ao == 1 else RenderingServer.ENV_SSAO_QUALITY_HIGH, ao == 1, 0.5, 2, 50.0, 300.0)
 	env.ssil_enabled = bool(s["gfx_ssil"])
