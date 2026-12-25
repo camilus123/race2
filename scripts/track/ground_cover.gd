@@ -17,6 +17,8 @@ var road_dm := PackedByteArray()  # tenths of a metre from the road's edge, one 
 var built := {}                 # Vector2i in metres -> true where a wall or a house stands and nothing grows
 var taken := PackedByteArray()    # like road_dm: 1 where a car park or a building stands
 var _near: Image
+var _lean := PackedByteArray()  # how far from level the ground lies, for the shaders; empty: the track has no map of it
+var _lean_size := Vector2i.ZERO
 var _images := {}               # file -> Image
 var _px := Vector2.ONE
 var _road_w := 0
@@ -42,9 +44,22 @@ static func open(track: TrackData) -> GroundCover:
 				return null
 			c._images[file] = img
 	c._near = c._images[c.info["near"]["file"]]
+	c._read_lean()
 	c._near.convert(Image.FORMAT_RGBA8)
 	c._px = Vector2(c._near.get_width(), c._near.get_height()) / c.rect.size
 	return c
+
+
+func _read_lean() -> void:
+	var file := String((_track.info.get("ground", {}) as Dictionary).get("lean", ""))
+	if file == "" or DisplayServer.get_name() == "headless":
+		return
+	var bytes := FileAccess.get_file_as_bytes(Data.resolve(_track.folder.path_join(file)))
+	if bytes.size() < 16 or bytes.slice(0, 4).get_string_from_ascii() != "LEAN" or bytes.decode_u32(4) != 1:
+		push_error("GroundCover: cannot read %s" % file)
+		return
+	_lean_size = Vector2i(bytes.decode_u32(8), bytes.decode_u32(12))
+	_lean = bytes.slice(16).decompress(_lean_size.x * _lean_size.y, FileAccess.COMPRESSION_DEFLATE)
 
 
 static func _rect_of(d: Dictionary) -> Rect2:
@@ -128,6 +143,10 @@ func bind(mat: ShaderMaterial) -> void:
 			_shared[part + "_rect"] = Vector4(q.position.x, q.position.y, q.size.x, q.size.y)
 		var road := Image.create_from_data(_road_w, _track.near.rows - 1, false, Image.FORMAT_R8, road_dm)
 		_shared["road_near_tex"] = ImageTexture.create_from_image(road)
+		if not _lean.is_empty():
+			_shared["lean_tex"] = ImageTexture.create_from_image(Image.create_from_data(_lean_size.x, _lean_size.y, false, Image.FORMAT_R8, _lean))
+			_shared["has_lean"] = true
+			_lean = PackedByteArray()
 	for key: String in _shared:
 		mat.set_shader_parameter(key, _shared[key])
 	Tex.bind(mat, {"noise_tex": "noise_mix", "meadow_d": "leafy_grass_diff", "floor_d": "forest_leaves_02_diff", "scree_d": "rocks_ground_01_diff",

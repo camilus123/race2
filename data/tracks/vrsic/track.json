@@ -311,7 +311,8 @@
     }
   },
   "ground": {
-    "file": "ground.bin"
+    "file": "ground.bin",
+    "lean": "lean.bin"
   },
   "bridge_posts": true
 }

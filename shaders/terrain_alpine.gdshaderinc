@@ -59,7 +59,7 @@ void fragment() {
 	vec3 n;
 	float rough;
 	float stone;
-	alpine_ground(wpos, normalize(wnrm), d, c, n, rough, stone);
+	alpine_ground(wpos, normalize(wnrm), d, is_far ? 1.0 : (has_far ? far_share(d, swap_radius) : 0.0), c, n, rough, stone);
 	ALBEDO = c * mix(1.0, mix(0.68, 0.60, stone), smoothstep(0.0, 0.6, wetness));
 	NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
 	ROUGHNESS = rough - mix(0.08, 0.26, stone) * smoothstep(0.0, 0.6, wetness);

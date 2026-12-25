@@ -11,6 +11,8 @@ uniform vec4 near_rect = vec4(0.0, 0.0, 1.0, 1.0);                     // corner
 uniform vec4 far_rect = vec4(0.0, 0.0, 1.0, 1.0);
 uniform sampler2D noise_tex : filter_linear_mipmap, repeat_enable;     // four kinds of tiling noise, 0.5 on average
 uniform sampler2D road_near_tex : filter_linear, repeat_disable;       // tenths of a metre from the road's edge / 255
+uniform sampler2D lean_tex : filter_linear, repeat_disable;           // how far from level the ground lies, 0 to 1, smoothed
+uniform bool has_lean = false;
 uniform sampler2D meadow_d : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D floor_d : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D scree_d : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
@@ -47,9 +49,27 @@ void cliff_from(vec2 uv, float w, float near_w, inout vec3 colour, inout vec2 re
 	relief += b * w;
 }
 
-// p a place in the world, N the ground's normal there, d metres from the viewer.
-// near_road scales how much the road's own strip of grass counts (1 on the terrain).
-void alpine_ground(vec3 p, vec3 N, float d, out vec3 colour, out vec3 normal, out float rough, out float stone) {
+// How far from level the ground lies at a place, on a smooth surface through the map's points (their spacing would
+// show as corners in every edge drawn from it otherwise).
+float lean_at(vec2 uv) {
+	vec2 size = vec2(textureSize(lean_tex, 0));
+	vec2 q = uv * size - 0.5;
+	vec2 i = floor(q);
+	vec2 f = q - i;
+	vec2 w0 = (1.0 - f) * (1.0 - f) * (1.0 - f) / 6.0;
+	vec2 w1 = (4.0 - 6.0 * f * f + 3.0 * f * f * f) / 6.0;
+	vec2 w3 = f * f * f / 6.0;
+	vec2 a = w0 + w1;
+	vec2 b = 1.0 - a;
+	vec2 at0 = (i - 0.5 + w1 / a) / size;
+	vec2 at1 = (i + 1.5 + w3 / b) / size;
+	return (textureLod(lean_tex, at0, 0.0).r * a.x + textureLod(lean_tex, vec2(at1.x, at0.y), 0.0).r * b.x) * a.y
+			+ (textureLod(lean_tex, vec2(at0.x, at1.y), 0.0).r * a.x + textureLod(lean_tex, at1, 0.0).r * b.x) * b.y;
+}
+
+// p a place in the world, N the ground's normal there, d metres from the viewer. `drawn` 0 to 1: how much what is
+// steep is told from N, the shape that is drawn, instead of from the map of it.
+void alpine_ground(vec3 p, vec3 N, float d, float drawn, out vec3 colour, out vec3 normal, out float rough, out float stone) {
 	vec2 dx = dFdx(p.xz);
 	vec2 dy = dFdy(p.xz);
 	vec2 nuv = (p.xz - near_rect.xy) / near_rect.zw;
@@ -88,8 +108,11 @@ void alpine_ground(vec3 p, vec3 N, float d, out vec3 colour, out vec3 normal, ou
 	float trees = cover.r * (1.0 - 0.55 * beside);
 	float scrub = cover.g;
 	float slope = 1.0 - N.y;
+	if (has_lean && inside && drawn < 1.0) {
+		slope = mix(lean_at(nuv), slope, drawn);
+	}
 	// Nothing grows on ground this steep: it is rock, whatever the map says.
-	float steep = smoothstep(0.27, 0.42, slope + (mid.y - 0.5) * 0.22 + (fine.y - 0.5) * 0.10);
+	float steep = smoothstep(0.27, 0.42, slope + (mid.y - 0.5) * 0.22 + (fine.y - 0.5) * 0.30 + (fine.w - 0.5) * 0.12);
 	float bare = clamp(cover.b * (1.0 - 0.8 * beside), 0.0, 1.0);
 	bare = smoothstep(0.22, 0.62, bare + (mid.w - 0.5) * 0.45 + (fine.w - 0.5) * 0.35);
 	float loose = clamp(cover.a * 1.2 - 0.1, 0.0, 1.0) * (1.0 - smoothstep(0.20, 0.30, slope + (fine.x - 0.5) * 0.06));
@@ -211,7 +234,7 @@ void alpine_ground(vec3 p, vec3 N, float d, out vec3 colour, out vec3 normal, ou
 			c *= 1.0 - 0.45 * smoothstep(0.55, 0.75, run);
 			c = mix(c, c * vec3(1.16, 1.0, 0.80), smoothstep(0.60, 0.80, mid.w) * 0.6);
 			// Grass holds on to every ledge that is not quite upright.
-			float tuft = smoothstep(0.44, 0.56, mid.y + (fine.x - 0.5) * 0.5) * smoothstep(0.45, 0.72, N.y) * (1.0 - smoothstep(1750.0, 2150.0, p.y));
+			float tuft = smoothstep(0.44, 0.56, mid.y + (fine.x - 0.5) * 0.5) * smoothstep(0.45, 0.72, 1.0 - slope) * (1.0 - smoothstep(1750.0, 2150.0, p.y));
 			tuft = mix(tuft * 0.8, smoothstep(0.42, 0.56, tuft + (sod - g) * 0.30), near_w);
 			c = mix(c, turf, tuft);
 			high = g;

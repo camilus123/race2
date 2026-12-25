@@ -87,7 +87,7 @@ void fragment() {
 		vec3 grass;
 		float grass_rough;
 		float bare;
-		alpine_ground(wpos, up_world, distance(wpos.xz, view_origin.xz), grass, grass_n, grass_rough, bare);
+		alpine_ground(wpos, up_world, distance(wpos.xz, view_origin.xz), 1.0, grass, grass_n, grass_rough, bare);
 		gravel = mix(gravel, grass, verge);
 	}
 #else

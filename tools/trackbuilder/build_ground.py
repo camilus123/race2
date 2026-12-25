@@ -15,7 +15,8 @@ What happens to the ground on the way:
 2. Where it falls away beside the road, and a wall will stand (scripts/track/walls.gd), it runs along the
    wall's foot in an even line and goes on under the road above, so nothing sticks out in front of the wall.
 3. Car parks are made even, and level with the road where they join it.
-4. Steep ground gets ledges, hollows and ribs, which the scan's own points are too far apart to show.
+4. Steep ground gets ledges, hollows and ribs, which the scan's own points are too far apart to show. Brinks
+   too sharp for half a metre are rounded.
 """
 import json, os, struct, sys, zlib
 
@@ -28,6 +29,7 @@ from elevation import open_source
 FINE = 0.5            # metres between points
 BLOCK = 32            # of them along the side of a block
 DECIMALS = 128.0      # heights are kept to 1/128 m
+LEAN = 0.6            # metres over which `lean` is smoothed
 JUMP = 25             # points along the road from which another leg begins
 
 
@@ -320,6 +322,10 @@ class Ground:
         quiet *= smooth(0.0, 3.0, nd.distance_transform_edt(~self.flat) * FINE)
         room = 1.1 * smooth(0.6, 3.0, self.gap)         # what stands out of a cut bank may stand out of its limit
         self.h = np.minimum(self.h + bumps * quiet * c["relief"], np.where(self.flat, np.maximum(self.cap, self.h), self.cap + room))
+        # A brink sharper than the points can follow stands as a row of teeth against what is behind it.
+        free = smooth(0.4, 1.4, self.gap) * smooth(0.4, 1.4, self.wall_gap) * ~self.flat
+        soft = nd.gaussian_filter(self.h, 1.0)
+        self.h += (soft - self.h) * smooth(0.16, 0.34, np.abs(self.h - soft)) * free
 
     # ------------------------------------------------------------ the files
     def write(self):
@@ -365,16 +371,40 @@ class Ground:
         for k, (bz, bx) in enumerate(where):
             s = (slice(bz * BLOCK, bz * BLOCK + side), slice(bx * BLOCK, bx * BLOCK + side))
             heights[k], looks[k] = self.h[s], look[s]
+        self.lean(inner)
         ids = (where + [self.b0[1], self.b0[0]]).astype("<u2")
         body = [zlib.compress(b, 9) for b in (ids.tobytes(), heights.tobytes(), looks.tobytes())]
         with open(os.path.join(self.folder, "ground.bin"), "wb") as f:
             f.write(b"GRND" + struct.pack("<IIIf", 1, len(where), BLOCK, FINE))
             for b in body:
                 f.write(struct.pack("<I", len(b)) + b)
-        self.info["ground"] = {"file": "ground.bin"}
+        self.info["ground"] = {"file": "ground.bin", "lean": "lean.bin"}
         with open(os.path.join(self.folder, "track.json"), "w", encoding="utf-8") as f:
             json.dump(self.info, f, indent=2, ensure_ascii=False)
         print(f"  {len(where)} blocks, {sum(map(len, body)) / 1e6:.1f} MB")
+
+
+    def lean(self, inner):
+        """How far from level the ground lies around each point of the near terrain, 0 to 1: where rock ends and
+        turf begins. It is smoothed until it changes slowly from one point to the next, and says the same for the
+        fine and the coarse ground: taken from the slope of the drawn triangles, the edge ran in teeth along them."""
+        # What is smoothed loses the short steep places, so the rest counts for more, or walls of rock turn brown.
+        def lies(h, step, sigma, more):
+            gz, gx = np.gradient(h, step)
+            return nd.gaussian_filter(1.0 - 1.0 / np.sqrt(1.0 + gx * gx + gz * gz), sigma) * more
+        out = lies(nd.gaussian_filter(self.coarse.astype(np.float32), 0.6), self.res, 0.6, 1.10)
+        per = self.per
+        r0, c0 = self.b0[1] * self.cells, self.b0[0] * self.cells
+        rows, cols = self.bz * self.cells, self.bx * self.cells
+        fine = lies(self.h, FINE, LEAN / FINE, 1.30)[0:rows * per:per, 0:cols * per:per]
+        w = smooth(0.0, 4.0, nd.distance_transform_edt(inner)[0:rows * per:per, 0:cols * per:per] * FINE)
+        part = out[r0:r0 + rows, c0:c0 + cols]
+        part += (fine - part) * w
+        data = (np.clip(np.round(out[:-1, :-1] * 127.5), 0, 127) * 2).astype(np.uint8)     # every other step: a third smaller
+        body = zlib.compress(data.tobytes(), 9)
+        with open(os.path.join(self.folder, "lean.bin"), "wb") as f:
+            f.write(b"LEAN" + struct.pack("<III", 1, data.shape[1], data.shape[0]) + body)
+        print(f"  lean.bin {len(body) / 1e6:.1f} MB")
 
 
 def main():
