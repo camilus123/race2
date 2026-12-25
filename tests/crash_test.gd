@@ -203,5 +203,48 @@ func _run() -> void:
 	if not shown:
 		_failures += 1
 	print("  [%s] crash effects: %d hits shown, player's car dented and repaired=%s" % ["ok" if shown else "FAIL", fx.hits if fx != null else -1, shown])
+	await _bits_on_a_hill(t, car, fx)
 	print("CRASH TEST %s (%d failed)" % ["PASSED" if _failures == 0 else "FAILED", _failures])
 	get_tree().quit(0 if _failures == 0 else 1)
+
+
+## Bits thrown off where the road is steepest must come down on the ground, downhill and uphill.
+func _bits_on_a_hill(t: TrackData, car: Car, fx: CrashFx) -> void:
+	var best := t.start_dist + 50.0
+	var steepest := 0.0
+	var d := best
+	while d + 50.0 < t.finish_dist:
+		var climb := absf(t.points[t.index_at(d + 20.0)].y - t.points[t.index_at(d)].y) / 20.0
+		if climb > steepest:
+			steepest = climb
+			best = d
+		d += 10.0
+	for way: float in [1.0, -1.0]:
+		fx.clear()
+		var xf := t.frame_at(best + 10.0, 0.0)
+		main.track_world.streamer.prime(xf.origin)
+		car.reset_to(Transform3D(xf.basis, xf.origin + Vector3.UP * 0.5))
+		for k in 30:
+			await get_tree().physics_frame
+		car.linear_velocity = -xf.basis.z * 16.0 * way
+		fx.hit(xf.origin + Vector3.UP * 0.6, 9.0, car, null)
+		car.linear_velocity = Vector3.ZERO
+		for k in 720:
+			await get_tree().physics_frame
+		var bits := fx.bits()
+		var off := 0
+		var worst := 0.0
+		var far := 0.0
+		for p in bits:
+			var q := PhysicsRayQueryParameters3D.create(p + Vector3.UP * 20.0, p + Vector3.DOWN * 60.0, Breakables.GROUND)
+			var ground := car.get_world_3d().direct_space_state.intersect_ray(q)
+			var gap: float = absf(p.y - ground.position.y) if not ground.is_empty() else 99.0
+			worst = maxf(worst, gap)
+			far = maxf(far, p.distance_to(xf.origin))
+			if gap > 0.08:
+				off += 1
+		var ok := bits.size() >= 20 and off == 0
+		if not ok:
+			_failures += 1
+		print("  [%s] bits on a %.0f %% slope at %.0f m, thrown %s: %d lying, up to %.0f m away, %d off the ground, worst %.2f m" % [
+			"ok" if ok else "FAIL", steepest * 100.0, best, "on along the road" if way > 0.0 else "back", bits.size(), far, off, worst])

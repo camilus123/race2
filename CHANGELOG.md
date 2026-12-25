@@ -543,3 +543,8 @@ Checks and cost of the fourth round.
 - Ultra, FSR 4, heavy rain at 23:00, busy traffic, 3440x1440, one after the other with the PC in use: Vršič 118 to 122 fps (slowest 1 %: 80 to 93), the coast 112 to 114 (65 to 78). Before this round Vršič had 129 in the same test: the finer ground and the plants cost about 7 %. On the pass, the slowest part, 112 fps.
 - To the first picture 7.8 to 8.6 s on Vršič instead of 9.8 to 10.9, and 6.3 to 6.4 s on the coast instead of 7.3 to 7.8. Without the kept files of an earlier start: 9.8 and 7.1 s.
 - Not done: one frame of about 65 ms near the start of the coast's benchmark, which was there before this round. High walls in the shade still have a dark strip at the very edge of the picture, moss ends in small jagged steps on some rock faces, and walls look speckled under glancing headlights. Judged from pictures and measurements only.
+
+Found by driving it:
+
+- Bits thrown off in a crash hung in the air when the road went downhill, and sank into the ground uphill. All of them came down to the height of the road under the crash. Each one now looks for the ground on its own way, on both tracks. `--crash-test` checks it on the steepest stretch: before, 44 of 45 bits were off the ground on Vršič, by up to 2.7 m, and 43 of 45 on the coast, by up to 1.2 m; now none.
+- Not done: past a rail above a cliff (9430 m), 2 of 45 bits still ended 0.4 m off the ground, about 50 m below the road.

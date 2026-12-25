@@ -116,7 +116,7 @@ The sounds of a track that asks for its own (`sounds` in its `track.json`) are r
 .\.tools\concept-engine\editor\godot.windows.editor.x86_64.console.exe --display-driver headless --audio-driver WASAPI --path . --max-fps 120 -- --track=vrsic --place-record=C:/temp/vrsic
 ```
 
-Crashes into a parked car and an oncoming car are checked for sane results (both cars pushed, speed lost, nothing thrown into the air):
+Crashes into a parked car and an oncoming car are checked for sane results (both cars pushed, speed lost, nothing thrown into the air), and the bits thrown off on the steepest stretch must come to lie on the ground:
 
 ```powershell
 .\.tools\concept-engine\editor\godot.windows.editor.x86_64.console.exe --headless --path . --fixed-fps 120 -- --crash-test

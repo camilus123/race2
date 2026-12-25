@@ -15,13 +15,15 @@ var _d_vel := PackedVector3Array()
 var _d_axis := PackedVector3Array()
 var _d_life := PackedFloat32Array()
 var _d_size := PackedVector3Array()
-var _d_floor := PackedFloat32Array()
+var _d_deep := PackedFloat32Array()     # a bit that has fallen this low has missed the ground: it goes
+var _d_up := PackedVector3Array()       # which way the ground faces under a bit that lies still, zero while it flies
 var _d_angle := PackedFloat32Array()
 var _d_next := 0
 var _s_pos := PackedVector3Array()
 var _s_vel := PackedVector3Array()
 var _s_life := PackedFloat32Array()
 var _s_next := 0
+var _look := PhysicsRayQueryParameters3D.create(Vector3.ZERO, Vector3.DOWN, Breakables.GROUND)
 var _players: Array[AudioStreamPlayer3D] = []
 var _scraper: AudioStreamPlayer3D
 var _scraping := 0.0           # seconds the scrape goes on sounding after the last report of one
@@ -58,10 +60,10 @@ func _ready() -> void:
 	spark_mat.emission_energy_multiplier = 9.0
 	streak.material = spark_mat
 	_sparks = _multi(streak, SPARKS, false)
-	for arr: PackedVector3Array in [_d_pos, _d_vel, _d_axis, _d_size]:
+	for arr: PackedVector3Array in [_d_pos, _d_vel, _d_axis, _d_size, _d_up]:
 		arr.resize(DEBRIS)
 	_d_life.resize(DEBRIS)
-	_d_floor.resize(DEBRIS)
+	_d_deep.resize(DEBRIS)
 	_d_angle.resize(DEBRIS)
 	_s_pos.resize(SPARKS)
 	_s_vel.resize(SPARKS)
@@ -147,14 +149,6 @@ func hit(at: Vector3, knock: float, a: RigidBody3D, b: RigidBody3D) -> void:
 		visual.dent(local, inward.normalized() + Vector3(0, -0.15, 0), clampf(knock * 0.05, 0.06, 0.38))
 		if knock > 4.5:
 			visual.set_cracked(true)
-	# Where the road is under the crash, so that the bits land on it.
-	var q := PhysicsRayQueryParameters3D.create(at + Vector3.UP * 0.5, at + Vector3.DOWN * 4.0)
-	var skip: Array[RID] = []
-	for body in bodies:
-		skip.append(body.get_rid())
-	q.exclude = skip
-	var ground := get_world_3d().direct_space_state.intersect_ray(q)
-	var floor_y: float = ground.position.y if not ground.is_empty() else at.y - 0.6
 	var amount := clampi(int(knock * 5.0), 8, 46)
 	for k in amount:
 		var i := _d_next
@@ -167,7 +161,8 @@ func hit(at: Vector3, knock: float, a: RigidBody3D, b: RigidBody3D) -> void:
 		_d_life[i] = _rng.randf_range(9.0, 16.0)
 		var glass := k % 3 == 0
 		_d_size[i] = Vector3.ONE * _rng.randf_range(0.015, 0.035) if glass else Vector3(_rng.randf_range(0.03, 0.16), _rng.randf_range(0.01, 0.03), _rng.randf_range(0.03, 0.09))
-		_d_floor[i] = floor_y + _d_size[i].y * 0.5
+		_d_deep[i] = at.y - 80.0
+		_d_up[i] = Vector3.ZERO
 		_debris.set_instance_color(i, Color(0.5, 0.6, 0.6) if glass else colours[_rng.randi() % colours.size()])
 	_burst(at, mean, clampi(int(knock * 6.0), 10, 60), 3.0 + knock)
 	_play(Sounds.stream("crash_%d" % (1 + hits % 3)), at, clampf(-16.0 + knock * 2.2, -14.0, 3.0), _rng.randf_range(0.88, 1.12))
@@ -229,6 +224,38 @@ func clear() -> void:
 		_sparks.set_instance_transform(i, Transform3D(Basis.IDENTITY.scaled(Vector3.ZERO), Vector3.ZERO))
 
 
+## Moves one bit through the air. It looks for the ground along its own way, because on a hill the
+## ground where a bit comes down is higher or lower than under the crash.
+func _fly(i: int, dt: float) -> void:
+	var half := _d_size[i].y * 0.5
+	var v := _d_vel[i] + Vector3.DOWN * 9.81 * dt
+	var p := _d_pos[i] + v * dt
+	_look.from = _d_pos[i] + Vector3.UP * 0.1
+	_look.to = p + Vector3.DOWN * half
+	var ground := get_world_3d().direct_space_state.intersect_ray(_look)
+	if not ground.is_empty():
+		var n: Vector3 = ground.normal
+		p = ground.position + n * half
+		var into := v.dot(n)
+		var along := v - n * into
+		v = along * 0.55 - n * (into * 0.28 if into < -1.0 else 0.0)
+		if v.length_squared() < 0.09 and n.y > 0.4:
+			v = Vector3.ZERO
+			_d_up[i] = n
+	_d_angle[i] += v.length() * 3.0 * dt
+	_d_pos[i] = p
+	_d_vel[i] = v
+
+
+## Where the bits are that have not faded yet, for the tests.
+func bits() -> PackedVector3Array:
+	var found := PackedVector3Array()
+	for i in DEBRIS:
+		if _d_life[i] > 1.0:
+			found.append(_d_pos[i])
+	return found
+
+
 func _process(dt: float) -> void:
 	var active := false
 	if _scraping > 0.0:
@@ -242,23 +269,19 @@ func _process(dt: float) -> void:
 		active = true
 		_d_life[i] -= dt
 		var p := _d_pos[i]
-		var v := _d_vel[i]
-		var moving := v.length_squared() > 0.01 or p.y > _d_floor[i] + 0.01
-		if moving:
-			v.y -= 9.81 * dt
-			p += v * dt
-			if p.y < _d_floor[i]:
-				p.y = _d_floor[i]
-				v = Vector3(v.x * 0.55, -v.y * 0.28 if v.y < -1.0 else 0.0, v.z * 0.55)
-				if v.length_squared() < 0.09:
-					v = Vector3.ZERO
-			_d_angle[i] += v.length() * 3.0 * dt
-			_d_pos[i] = p
-			_d_vel[i] = v
+		var still := _d_up[i] != Vector3.ZERO
+		if not still:
+			_fly(i, dt)
+			p = _d_pos[i]
+			if p.y < _d_deep[i]:
+				_d_life[i] = 0.0
 		elif _d_life[i] > 1.0:
 			continue    # lying still: nothing to update
 		var size := _d_size[i] * clampf(_d_life[i], 0.0, 1.0)
-		var basis := Basis(_d_axis[i], _d_angle[i]) if moving else Basis(Vector3.UP, _d_angle[i])
+		var up := _d_up[i]
+		var basis := Basis(_d_axis[i], _d_angle[i])
+		if up != Vector3.ZERO:
+			basis = Basis(Quaternion(Vector3.UP, up)) * Basis(Vector3.UP, _d_angle[i])
 		_debris.set_instance_transform(i, Transform3D(basis.scaled_local(size), p))
 	for i in SPARKS:
 		if _s_life[i] <= 0.0:

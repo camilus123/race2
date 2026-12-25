@@ -21,6 +21,7 @@ func _build_environment() -> void:
 
 func _build_ground() -> void:
 	var body := StaticBody3D.new()
+	body.collision_layer = 1 | Breakables.GROUND
 	var shape := CollisionShape3D.new()
 	var box := BoxShape3D.new()
 	box.size = Vector3(SIZE, 2.0, SIZE)
@@ -75,6 +76,7 @@ func _build_props() -> void:
 
 func _static_box(size: Vector3, pos: Vector3, rot_deg: Vector3, mat: Material) -> void:
 	var body := StaticBody3D.new()
+	body.collision_layer = 1 | Breakables.GROUND
 	var cs := CollisionShape3D.new()
 	var box := BoxShape3D.new()
 	box.size = size
