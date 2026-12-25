@@ -15,7 +15,7 @@ Status: **Milestone 5** (sound and polish: engine, turbo, tyres, crashes, traffi
 
 To open the project in the editor, add `--editor`. The game opens on the main menu. Add `-- --free` to drive the track without a race, `-- --free --at=13000` to start 13 km along the road, or `-- --track=test` for the flat test plane.
 
-There are two tracks: Cormorant Coast, 20 km of wide coast road, and Vršič Pass, 15 km of narrow mountain road over the pass in Slovenia, with 44 hairpins, some of them cobbled. Track in the main menu changes between them and shows where each one's map comes from; the choice is remembered. `-- --track=vrsic` or `-- --track=cormorant_coast` picks one for that start only.
+There are two tracks: Cormorant Coast, 20 km of wide coast road, and Vršič Pass, 15 km of narrow mountain road over the pass in Slovenia, with 46 numbered hairpins, some of them cobbled. Track in the main menu changes between them and shows where each one's map comes from; the choice is remembered. `-- --track=vrsic` or `-- --track=cormorant_coast` picks one for that start only.
 
 On Vršič legs of the road lie above each other, and dropping down the slope to a leg further on does not count: the clock runs on, but progress starts again only where you left the road, or at most 25 m further. Go back, or press X or T.
 

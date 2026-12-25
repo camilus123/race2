@@ -217,6 +217,13 @@ func _hairpins(t: TrackData) -> Array[Vector2i]:
 		if side != 0.0 and (turned > 1.6 or j - i > t.steps(30.0)):
 			out.append(Vector2i(i, j))
 		i = j + 1
+	# Some that carry a number are wider than what counts as a hairpin here: those too.
+	if main != null and main.track_world.places != null:
+		for board: Array in main.track_world.places.info.get("hairpins", []):
+			var at := t.index_at(board[1])
+			if not out.any(func(h: Vector2i) -> bool: return h.x - t.steps(25.0) < at and h.y + t.steps(25.0) > at):
+				out.append(Vector2i(maxi(at - t.steps(25.0), 0), mini(at + t.steps(25.0), t.count() - 1)))
+		out.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return a.x < b.x)
 	return out
 
 

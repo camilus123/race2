@@ -307,6 +307,7 @@ func apply_graphics(s: Dictionary) -> void:
 	if ao > 0:
 		RenderingServer.environment_set_ssao_quality(RenderingServer.ENV_SSAO_QUALITY_MEDIUM if ao == 1 else RenderingServer.ENV_SSAO_QUALITY_HIGH, ao == 1, 0.5, 2, 50.0, 300.0)
 	env.ssil_enabled = bool(s["gfx_ssil"])
+	env.ssil_intensity = float(track.info.get("bounced_light", 1.0))
 	# Reflections in the puddles and on the wet road. Only worth their cost when it is wet.
 	_reflect = bool(s.get("gfx_reflect", false))
 	env.ssr_enabled = _reflect and wet > REFLECT_FROM

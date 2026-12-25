@@ -129,6 +129,7 @@ Everything in the config's `game` block is copied into `track.json`. All of it i
 | `sounds` | `low_m`, `high_m`: mountain sounds in place of the sea and the coast's birds; the wind grows between these heights |
 | `latitude` | Degrees north, for the sun's and the moon's path |
 | `shade_light` | 0 to 1: how much of the light in the shade is an even light of its own. 0 or left out: all of it comes from the sky |
+| `bounced_light` | Strength of the bounced light in the Graphics settings, 1 when left out. It also darkens what lies in the shade, most of all high walls beside the road and at the edges of the picture; less keeps those light |
 | `scenery` | `walls`: stone walls where the ground falls away beside the road. `hairpin_stones`: boundary stones round the inside of hairpins. `sea`, `houses`, `rails`: true or false. `traffic`: true, false or how it drives, see below. `plants`: which of bush, tree, rock, tuft, kept `road_clear_m` from the road. `furniture`: which of posts, km_boards, bend_signs, speed_signs, poles, fences, viewpoints, house_cars (the coast's), marker_posts and signs (European posts, and the signs of the `places` file) |
 
 `scenery.traffic` for a narrow road:

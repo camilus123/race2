@@ -86,6 +86,7 @@ static func build(shaped: Array) -> Node3D:
 	mat.albedo_color = Color(1.0, 1.02, 1.04)
 	mat.normal_enabled = true
 	mat.normal_texture = Tex.get_tex("broken_wall_nor")
+	mat.normal_scale = 0.5            # at full strength a low sun lights the joints of a wall in the shade
 	mat.vertex_color_use_as_albedo = true
 	mat.roughness = 0.92
 	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
