@@ -519,3 +519,27 @@ Checks and cost of the third round.
 - Ultra, FSR 4, heavy rain at 23:00, busy traffic on both, 3440x1440, one after the other with the PC in use: Vršič 119 to 129 fps, the coast 109 to 114. Graphics card 7.3 to 7.6 ms against 8.4 to 8.5. The slowest 1 % moved about with what else the PC did: 78 to 98 fps against 45 to 85, and in one run on Vršič 26 because of 1.4 seconds of slow frames that did not come back in five more runs; the cause was not found.
 - To the first picture 9.3 to 10.6 s against 6.1 to 7.2 s; it was 9.5 s before this round. Trees, car parks and distances to the road are kept in `user://cache` after the first start, which takes about 3 s longer.
 - Not done: motorbikes (the game has no parts for them); seven buildings and ruins without a roof in the scan; the Russian chapel and Poštarski dom are there but trees or the slope hide them from the road. Speed limits and warning signs stand where they make sense, not where the real ones are known to be. Sounds were measured, not heard.
+
+Fourth round: the roadside.
+
+- The ground beside the road is worked out every half metre instead of every two. Banks and the foot of walls stood up in rows of teeth, because neighbouring points of the old grid lay at the top and at the foot of a step by turns. What a car touches is made of the same numbers as what is drawn. `ground.bin`, 14 MB, is new in the track's files.
+- Steep banks have ledges, hollows and ribs, rock that breaks through the turf, and moss and needles lying on it, in place of flat pale strips.
+- Dwarf pine is a low, dark, tangled mat that follows the slope, without the pot-like foot. Larches are light green and airy with drooping boughs. Spruces no longer show a smooth core between their boughs.
+- Trees keep clear of the start gate, the barrier at the end, rails, posts, bridges and the space above the road.
+- Car parks are level with the road where they join it: no more gravel over a mound at 1,750 m and no ragged edges on the pass. 70 parked cars instead of 47, 34 of them on the pass instead of 18.
+- The bridge between 5,814 and 5,900 m has posts at the ends of its walls.
+- High walls in the shade are no longer nearly black. New key `bounced_light` in `track.json`; the coast keeps its light.
+- Traffic no longer drives into a car that stands in a hairpin. Drivers looked at distances along the road, which say little where two cars stand at an angle; they now look at the ground each car covers on its way past, wait where there is no room, and wait for someone who is already coming round. They only cross over for something that stands still.
+- Traffic no longer digs its nose into the road in steep hairpins, which counted as a crash.
+- One frame of 21 to 31 ms, always at the same place on Vršič, is gone: the physics engine put all the tree trunks of a piece of ground together again for each single one.
+- Hairpins: 46 of them have a numbered board, 3 to 48. The 44 in the first round are the bends tighter than 24 m radius; four with a board (5, 9, 21, 31) are wider than that, and two tight bends have no board.
+
+Checks and cost of the fourth round.
+
+- `--terrain-test` walks both sides of all 15 km for teeth, compares what a car stands on with what is drawn at 38,430 places (0.09 m apart at most), and looks at 48 hairpins. On the state before this round it fails with 948 places where the ground was too low and 405 teeth.
+- `--traffic-test` puts the player into 94 places in hairpins, in both lanes: 470 cars came, none touched the player or another car. The code before this round fails it.
+- The cowbell check in `--place-record` compares the meadow with and without its cows (6.5 to 6.9 dB apart), so it can fail now.
+- All tests pass on both tracks. The automatic driver takes 16:25.358 on Vršič and 8:44.727 on the coast, as before. The coast's pictures differ from before by no more than two runs of the same version differ.
+- Ultra, FSR 4, heavy rain at 23:00, busy traffic, 3440x1440, one after the other with the PC in use: Vršič 118 to 122 fps (slowest 1 %: 80 to 93), the coast 112 to 114 (65 to 78). Before this round Vršič had 129 in the same test: the finer ground and the plants cost about 7 %. On the pass, the slowest part, 112 fps.
+- To the first picture 7.8 to 8.6 s on Vršič instead of 9.8 to 10.9, and 6.3 to 6.4 s on the coast instead of 7.3 to 7.8. Without the kept files of an earlier start: 9.8 and 7.1 s.
+- Not done: one frame of about 65 ms near the start of the coast's benchmark, which was there before this round. High walls in the shade still have a dark strip at the very edge of the picture, moss ends in small jagged steps on some rock faces, and walls look speckled under glancing headlights. Judged from pictures and measurements only.
