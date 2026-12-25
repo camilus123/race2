@@ -89,10 +89,14 @@ void alpine_ground(vec3 p, vec3 N, float d, float drawn, out vec3 colour, out ve
 	}
 	vec4 fine = vec4(0.5);
 	if (near_w > 0.0) {
-		vec2 fp = upright > 0.5 ? (east ? p.zy : p.xy) : p.xz;
-		vec2 fx = upright > 0.5 ? (east ? dFdx(p.zy) : dFdx(p.xy)) : dx;
-		vec2 fy = upright > 0.5 ? (east ? dFdy(p.zy) : dFdy(p.xy)) : dy;
-		fine = textureGrad(noise_tex, fp / 13.0 + 0.71, fx / 13.0, fy / 13.0);
+		// Turf and rock are told apart with this, so it runs on without a jump from one side to the next.
+		fine = textureGrad(noise_tex, p.xz / 13.0 + 0.71, dx / 13.0, dy / 13.0);
+		if (upright > 0.0) {
+			vec4 from_east = textureGrad(noise_tex, p.zy / 13.0 + 0.71, dFdx(p.zy) / 13.0, dFdy(p.zy) / 13.0);
+			vec4 from_south = textureGrad(noise_tex, p.xy / 13.0 + 0.71, dFdx(p.xy) / 13.0, dFdy(p.xy) / 13.0);
+			float south = N.z * N.z / (N.x * N.x + N.z * N.z + 1e-5);
+			fine = mix(fine, mix(from_east, from_south, smoothstep(0.3, 0.7, south)), upright);
+		}
 	}
 
 	// The map has a pixel every few metres. Looking it up a little off, by noise, frays its edges.

@@ -268,7 +268,7 @@ class PineShape:
 ## A closed skin `share` of the way out to the bush's surface, with its foot in the ground. It wears the needles
 ## from the middle of the widest tuft, where the picture has no holes.
 func _pine_skin(shape: PineShape, share: float, sides: int, colour: Color) -> void:
-	var steps := [[1.0, -0.30], [0.96, 0.0], [0.70, 0.0], [0.36, 0.0], [0.0, 0.0]]
+	var steps := [[1.0, -0.30], [0.96, 0.0], [0.70, 0.0], [0.36, 0.0], [0.0, 0.0]] if sides > 6 else [[1.0, -0.30], [0.90, 0.0], [0.42, 0.0], [0.0, 0.0]]
 	var at := func(ring: int, s: int) -> Vector3:
 		var a := TAU * (s % sides) / sides
 		var r := shape.edge(a) * float(steps[ring][0])
@@ -276,7 +276,7 @@ func _pine_skin(shape: PineShape, share: float, sides: int, colour: Color) -> vo
 	for ring in steps.size() - 1:
 		for s in sides:
 			var q: Array = [at.call(ring, s), at.call(ring, s + 1), at.call(ring + 1, s + 1), at.call(ring + 1, s)]
-			for k: int in [0, 1, 2, 0, 2, 3]:
+			for k: int in [0, 1, 2, 0, 2, 3] if ring < steps.size() - 2 else [0, 1, 2]:      # the last ring is a point
 				var p: Vector3 = q[k]
 				verts.append(Vector3(p.x, p.y / PINE_TALL, p.z))
 				normals.append((Vector3(p.x, 0.0, p.z) + Vector3.UP * 0.55).normalized())

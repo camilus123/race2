@@ -10,8 +10,8 @@ const FULL := 46.0              # metres to which trees are drawn in full
 const LIGHT := 150.0            # and then in a lighter version, before the pictures take over
 const TREES_TO: Array[float] = [1300.0, 2200.0, 3400.0, 3400.0]     # by the plants setting
 const SCRUB_KINDS := 2
-const SCRUB_FULL := 44.0
-const SCRUB_HALF := 130.0       # from here on half as many, and wider: it is only a few pixels each
+const SCRUB_FULL := 30.0
+const SCRUB_HALF := 95.0       # from here on half as many, and wider: it is only a few pixels each
 const SCRUB_STEP := 2.0         # metres between the places a dwarf pine may stand
 const SCRUB_STEEP := 0.40       # how much of upright the ground may lean and still carry one (1 is a wall; this is 53 degrees)
 const SCRUB_TO := 380.0
@@ -484,7 +484,7 @@ func _place(layer: String, cell: Vector2i, grown: Dictionary) -> void:
 					to = SCRUB_TO
 					n.visibility_range_begin = SCRUB_HALF - 14.0 - CELL * 0.75
 				elif not fine:
-					to = LIGHT if model.ends_with("#") else SCRUB_HALF + 14.0
+					to = SCRUB_HALF + 14.0
 				n.visibility_range_end = to + CELL * 0.75
 			else:
 				n.visibility_range_end = GRASS_TO + CELL * 0.75
