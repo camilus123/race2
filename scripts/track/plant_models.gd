@@ -41,6 +41,20 @@ func strip(line: Array, side: Vector3, pic: int, n0: Vector3, n1: Vector3, c0: C
 			colours.append(c0.lerp(c1, q[1]))
 
 
+## A bough: like a strip, but its two sides hang from its middle as a roof does, so it is no flat board.
+func roof(line: Array, side: Vector3, sag: Vector3, pic: int, n0: Vector3, n1: Vector3, c0: Color, c1: Color) -> void:
+	var m := line.size() - 1
+	for k in m:
+		var t0 := float(k) / m
+		var t1 := float(k + 1) / m
+		for half: float in [-1.0, 1.0]:
+			for q: Array in [[k, t0, 0.0], [k + 1, t1, 0.0], [k + 1, t1, 1.0], [k, t0, 0.0], [k + 1, t1, 1.0], [k, t0, 1.0]]:
+				verts.append((line[q[0]] as Vector3) + (side * half + sag) * float(q[2]))
+				normals.append((n0.lerp(n1, q[1]).normalized() + side.normalized() * half * 0.45 * float(q[2])).normalized())
+				uvs.append(_uv(pic, q[1], 0.5 + 0.5 * half * float(q[2])))
+				colours.append(c0.lerp(c1, q[1]) * lerpf(1.0, 0.88, q[2]))
+
+
 ## An upright picture standing on `foot`, `across` its half width, `up` its height.
 func upright(foot: Vector3, across: Vector3, up: Vector3, pic: int, n: Vector3, low: Color, high: Color) -> void:
 	for q: Array in [[-1.0, 0.0], [1.0, 0.0], [1.0, 1.0], [-1.0, 0.0], [1.0, 1.0], [-1.0, 1.0]]:
@@ -73,8 +87,37 @@ static func spruce(variant: int, fine: bool, mat: Material) -> ArrayMesh:
 			0.07 if variant == 0 else 0.16, 28, 7, 0.55, 0.36)
 
 
+## Larch: thin, light green and airy. Few boughs of very different length that bend down and up again at their
+## ends, with twigs hanging from them; the trunk shows between them.
 static func larch(variant: int, fine: bool, mat: Material) -> ArrayMesh:
-	return _conifer(mat, 60 + variant, fine, Pic.LARCH, 0.165 if variant == 0 else 0.14, 0.20 if variant == 0 else 0.12, 21, 6, 0.25, 0.16)
+	var m := PlantModels.new()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 60 + variant
+	var lean := Vector3(0.010, 0, 0.006) * (1.0 if variant == 0 else -1.0)
+	var bark := Color(0.215, 0.160, 0.120)
+	m.tube([[Vector3(0, -0.03, 0), 0.0150, bark * 0.8], [Vector3(0, 0.025, 0), 0.0100, bark], [lean + Vector3(0, 0.35, 0), 0.0074, bark],
+			[lean * 0.5 + Vector3(0, 0.70, 0), 0.0045, bark * 0.9], [Vector3(0, 0.98, 0), 0.0012, bark * 0.7]], 7 if fine else 4)
+	var foot := 0.22 if variant == 0 else 0.15
+	var many := 88 if fine else 27
+	for k in many:
+		var t := (k + rng.randf()) / many
+		var y := lerpf(foot, 0.975, pow(t, 0.95))
+		var a := k * 2.399963 + rng.randf_range(-0.5, 0.5)
+		var out := Vector3(cos(a), 0, sin(a))
+		var l := ((0.165 if variant == 0 else 0.145) * pow(1.0 - t, 0.80) * minf(1.0, 0.66 + t * 3.0) + 0.018) * rng.randf_range(0.55, 1.22)
+		var p := Vector3(0, y, 0) + lean * (1.0 - absf(y - 0.35))
+		var hang := l * rng.randf_range(0.30, 0.52) * (1.0 - t * 0.7)
+		var line := [p, p + out * l * 0.36 - Vector3.UP * hang * 0.55, p + out * l * 0.72 - Vector3.UP * hang, p + out * l - Vector3.UP * hang * 0.82] if fine \
+				else [p, p + out * l * 0.95 - Vector3.UP * hang * 0.9]
+		var side := Vector3(-sin(a), 0, cos(a)) * l * (0.34 if fine else 0.50)
+		var light := rng.randf_range(0.86, 1.12) * lerpf(0.88, 1.08, t)
+		var inner := Color(0.72, 0.72, 0.68) * light
+		var tip := Color(1.10, 1.12, 1.02) * light
+		m.roof(line, side, Vector3.DOWN * l * 0.16, Pic.LARCH, out * 0.35 + Vector3.UP, out + Vector3.UP * 0.7, inner, tip)
+		m.strip(line, Vector3.UP * l * (0.30 if fine else 0.42) + side * 0.2, Pic.LARCH, out + Vector3.UP * 0.4, out + Vector3.UP * 0.5, inner * 0.95, tip * 0.95)
+	for a: float in [0.3, 1.87]:
+		m.strip([Vector3(0, 0.91, 0), Vector3(0, 1.0, 0)], Vector3(cos(a), 0, sin(a)) * 0.016, Pic.LARCH, Vector3(0, 0.4, 0.6), Vector3.UP, Color.WHITE * 0.85, Color.WHITE)
+	return m.commit(mat)
 
 
 static func _conifer(mat: Material, seed_value: int, fine: bool, pic: int, wide: float, foot: float, levels: int, boughs: int, droop: float, core: float) -> ArrayMesh:
@@ -100,13 +143,18 @@ static func _conifer(mat: Material, seed_value: int, fine: bool, pic: int, wide:
 			var p := Vector3(0, y + rng.randf_range(-0.012, 0.012), 0)
 			var hang := l * droop * (1.0 - t * 0.9)
 			var line := [p, p + out * l * 0.55 - Vector3.UP * hang * 0.35, p + out * l - Vector3.UP * hang * 0.75]
-			var side := Vector3(-sin(a), 0, cos(a)) * l * (0.52 if fine else 0.85)
+			if fine:        # down from the trunk, and up again at the tip
+				line = [p, p + out * l * 0.36 - Vector3.UP * hang * 0.38, p + out * l * 0.72 - Vector3.UP * hang * 0.80, p + out * l - Vector3.UP * hang * 0.72]
+			var side := Vector3(-sin(a), 0, cos(a)) * l * (0.50 if fine else 0.85)
 			var light := rng.randf_range(0.80, 1.10) * lerpf(0.72, 1.08, t)
 			var inner := Color(0.42, 0.42, 0.42) * light
 			var tip := Color(1.12, 1.12, 1.08) * light
 			var n0 := out * 0.35 + Vector3.UP
 			var n1 := out + Vector3.UP * 0.65
-			m.strip(line if fine else [line[0], line[2]], side + Vector3.UP * l * 0.10, pic, n0, n1, inner, tip)
+			if fine:
+				m.roof(line, side, Vector3.DOWN * l * rng.randf_range(0.12, 0.30), pic, n0, n1, inner, tip)
+			else:
+				m.strip([line[0], line[2]], side + Vector3.UP * l * 0.10, pic, n0, n1, inner, tip)
 			# What hangs below the bough, which is what one sees from the side.
 			m.strip(line if fine else [line[0], line[2]], Vector3.UP * l * (0.30 if fine else 0.42) + side * 0.25, pic, out + Vector3.UP * 0.2, out + Vector3.UP * 0.3, inner * 0.85, tip * 0.86)
 	for a: float in [0.3, 1.87]:
@@ -166,8 +214,8 @@ static func shade(kind: String, variant: int, mat: Material) -> ArrayMesh:
 			var r: Vector3 = e[1]
 			m.tube([[at - Vector3(0, r.y * 0.95, 0), 0.0, c], [at - Vector3(0, r.y * 0.4, 0), r.x * 0.95, c], [at + Vector3(0, r.y * 0.4, 0), r.x * 0.9, c], [at + Vector3(0, r.y, 0), 0.0, c]], 6)
 		return m.commit(mat)
-	var foot: float = {"spruce": [0.07, 0.16], "larch": [0.20, 0.12]}[kind][variant]
-	var wide := 0.15 if variant == 0 else 0.13
+	var foot: float = {"spruce": [0.07, 0.16], "larch": [0.22, 0.15]}[kind][variant]
+	var wide := (0.15 if variant == 0 else 0.13) * (0.8 if kind == "larch" else 1.0)
 	var tiers := 9
 	for k in tiers:
 		var t := float(k) / tiers
@@ -177,29 +225,37 @@ static func shade(kind: String, variant: int, mat: Material) -> ArrayMesh:
 	return m.commit(mat)
 
 
-## Dwarf pine, a dense springy dome a metre across; many together make the thickets above the forest.
+## Dwarf pine: a low tangled mat about two metres across, to be laid along the slope it grows on. Its branches
+## creep outwards over the ground and bend up at their ends; tufts of needles close it down to the ground on
+## every side. What little shows between them is a dark hollow that never reaches the outside.
 static func dwarf_pine(fine: bool, mat: Material) -> ArrayMesh:
 	var m := PlantModels.new()
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 7
-	var dark := Color(0.030, 0.042, 0.016)
-	m.tube([[Vector3(0, -0.35, 0), 0.50, dark * 0.6], [Vector3(0, 0.25, 0), 0.45, dark], [Vector3(0, 0.5, 0), 0.0, dark * 1.3]], 7, 0.6)
-	var many := 20 if fine else 7
-	for k in many:
-		var a := k * 2.399963
-		var q := sqrt((k + 0.4) / many)
-		var out := Vector3(cos(a), 0, sin(a))
-		var foot := out * q * 0.62 + Vector3.UP * 0.02
-		var up := (Vector3.UP + out * q * 0.55).normalized() * rng.randf_range(0.70, 0.95) * (1.0 - 0.3 * q)
-		var turn := a + rng.randf_range(-0.9, 0.9) + PI * 0.5
-		m.upright(foot, Vector3(cos(turn), 0, sin(turn)) * (0.42 if fine else 0.72), up, Pic.PINE, (out * q + Vector3.UP * 0.9).normalized(),
-				Color(0.45, 0.45, 0.45), Color.WHITE * rng.randf_range(0.9, 1.1))
+	var dark := Color(0.022, 0.034, 0.014)
+	m.tube([[Vector3(0, -0.50, 0), 0.30, dark], [Vector3(0, -0.06, 0), 0.40, dark], [Vector3(0, 0.08, 0), 0.24, dark * 1.3], [Vector3(0, 0.12, 0), 0.0, dark * 1.4]], 8 if fine else 5, 0.5)
+	# Like shingles, from the rim, where they lie almost flat and dip into the ground, to the middle, where they
+	# stand up: seen from above as from the side one looks at their faces. How many, metres from the middle to
+	# the foot, metres above the ground there, how far they lean (0 upright, 1 flat), half width, length.
+	for ring: Array in ([[9, 0.30, -0.06, 0.80, 0.40, 0.72], [9, 0.58, -0.26, 0.58, 0.38, 0.72], [8, 0.16, 0.06, 0.58, 0.40, 0.72], [6, 0.10, 0.02, 0.28, 0.40, 0.78], [3, 0.02, 0.24, 0.92, 0.42, 0.60]] if fine
+			else [[6, 0.24, -0.04, 0.70, 0.56, 0.78], [4, 0.10, 0.0, 0.30, 0.55, 0.80], [2, 0.0, 0.24, 0.92, 0.55, 0.60]]):
+		var turn := rng.randf() * TAU
+		for k in int(ring[0]):
+			var a := turn + TAU * (k + rng.randf_range(-0.3, 0.3)) / int(ring[0])
+			var out := Vector3(cos(a), 0, sin(a))
+			var foot := out * float(ring[1]) * rng.randf_range(0.82, 1.12) + Vector3.UP * float(ring[2])
+			var lean := float(ring[3]) * rng.randf_range(0.82, 1.10) * PI * 0.5
+			var up := (Vector3.UP * cos(lean) + out * sin(lean)) * float(ring[5]) * rng.randf_range(0.82, 1.18)
+			var across := a + PI * 0.5 + rng.randf_range(-0.35, 0.35)
+			var light := rng.randf_range(0.80, 1.12)
+			m.upright(foot, Vector3(cos(across), rng.randf_range(-0.2, 0.2), sin(across)) * float(ring[4]) * rng.randf_range(0.85, 1.15), up, Pic.PINE,
+					(out * float(ring[1]) * 1.2 + Vector3.UP * 0.8).normalized(), Color(0.62, 0.62, 0.62) * light, Color.WHITE * light)
 	return m.commit(mat)
 
 
 static func dome(mat: Material) -> ArrayMesh:
 	var m := PlantModels.new()
-	m.tube([[Vector3(0, -0.2, 0), 0.6, Color.WHITE], [Vector3(0, 0.4, 0), 0.75, Color.WHITE], [Vector3(0, 0.75, 0), 0.0, Color.WHITE]], 7)
+	m.tube([[Vector3(0, -0.2, 0), 0.75, Color.WHITE], [Vector3(0, 0.3, 0), 0.80, Color.WHITE], [Vector3(0, 0.62, 0), 0.0, Color.WHITE]], 7)
 	return m.commit(mat)
 
 

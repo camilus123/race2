@@ -30,6 +30,7 @@ var _nz := 0
 var _kinds: Array = []
 var _beside := {}               # Vector2i of 16 m -> true near the road
 var _trees := {}                # Vector2i piece -> PackedFloat32Array, 16 numbers a tree, in world coordinates
+var _clear_of := {}             # Vector2i of 8 m -> Array of [x, z, half width, lowest and highest metre no branch may be at]
 var _lock := Mutex.new()
 var _job := -1
 var _cards: Array[MultiMeshInstance3D] = []
@@ -67,14 +68,76 @@ static func open(track: TrackData, ground: GroundCover) -> Forest:
 				f._beside[c + Vector2i(x, y)] = true
 	for layer: String in LAYERS:
 		f._cells[layer] = {}
+	f._keep_clear()
 	return f
+
+
+## Notes the room over the road with its rails and posts, the gates, the barrier at the end and the second
+## bridge, for no branch to grow into.
+func _keep_clear() -> void:
+	const RAILS := 1.0          # metres beside the road that rails and posts take
+	for i in range(0, _track.count(), _track.steps(3.0)):
+		_reserve(_track.points[i], _track.width_at(i) * 0.5 + RAILS, 5.2)
+	for d: float in [_track.start_dist, _track.finish_dist] + _track.checkpoints:
+		var i := _track.index_at(d)
+		_reserve(_track.points[i], _track.width_at(i) * 0.5 + 2.2, 7.5)
+	var last := _track.count() - 2
+	var right := _track.tangent(last).cross(Vector3.UP).normalized()
+	for k in range(-6, 7):
+		_reserve(_track.points[last] + right * (_track.road_width * 0.5 + 8.0) * k / 6.0, 1.6, 4.0)
+	var file := String(_track.info.get("places", ""))
+	if file != "":
+		for b: Dictionary in Data.load_json(_track.folder.path_join(file)).get("bridges", []):
+			var y := _track.points[_track.index_at(float(b["level_at_m"][0]))].y
+			var from := Vector3(b["from"][0], y, b["from"][1])
+			var to := Vector3(b["to"][0], y, b["to"][1])
+			var n := int(ceil(from.distance_to(to) / 3.0))
+			for k in n + 1:
+				_reserve(from.lerp(to, float(k) / n), float(b["width"]) * 0.5 + 0.5, 4.5)
+
+
+func _reserve(p: Vector3, half: float, tall: float) -> void:
+	var c := Vector2i(floori(p.x / 8.0), floori(p.z / 8.0))
+	if not _clear_of.has(c):
+		_clear_of[c] = []
+	(_clear_of[c] as Array).append([p.x, p.z, half, p.y - 1.5, p.y + tall])
+
+
+## Half the width of a tree one unit tall and wide, between two heights: the outermost tips of its boughs.
+static func crown(kind: String, variant: int, from: float, to: float) -> float:
+	var foot: float = {"spruce": [0.03, 0.12], "larch": [0.16, 0.10], "beech": [0.14, 0.18]}[kind][variant]
+	if to < foot or from > 1.0:
+		return 0.02
+	from = maxf(from, foot)
+	if kind == "beech":
+		return 0.27 if to > 0.24 else 0.19
+	return (0.200 if kind == "spruce" else 0.215) * pow(1.0 - (from - foot) / (1.0 - foot), 0.72) + 0.02
+
+
+## How much of its width a tree may keep where it stands: 1 all of it, 0 it cannot stand there.
+func room(x: float, z: float, y: float, tall: float, wide: float, kind: String, variant: int) -> float:
+	var share := 1.0
+	var c := Vector2i(floori(x / 8.0), floori(z / 8.0))
+	for cx in range(c.x - 2, c.x + 3):
+		for cz in range(c.y - 2, c.y + 3):
+			var list: Variant = _clear_of.get(Vector2i(cx, cz))
+			if list == null:
+				continue
+			for q: Array in list:
+				var gap := Vector2(x - float(q[0]), z - float(q[1])).length() - float(q[2])
+				if gap > 9.0 or float(q[4]) < y or float(q[3]) > y + tall:
+					continue
+				if gap <= 0.0:
+					return 0.0
+				share = minf(share, gap / (crown(kind, variant, (float(q[3]) - y) / tall, (float(q[4]) - y) / tall) * wide))
+	return share
 
 
 ## Works out all trees on worker threads. Call once the ground has its final shape.
 func begin() -> void:
 	if DisplayServer.get_name() == "headless":
 		return
-	var files: Array = [cover.info["trees"]["file"], _track.info["terrain_near"]["file"], _track.info.get("places", "track.json")]
+	var files: Array = ["track.json", cover.info["trees"]["file"], _track.info["terrain_near"]["file"], _track.info.get("places", "track.json")]
 	_place_kept = _track.kept("trees", files, [get_script(), GroundCover, Places, RoadBuilder])
 	var known: Variant = TrackData.load_kept(_place_kept)
 	if known is Dictionary and (known as Dictionary).size() == _nx * _nz:
@@ -114,11 +177,18 @@ func trees_of(piece: Vector2i) -> PackedFloat32Array:
 			var own := _bytes[p + 5] >> 3
 			var mix := (i * 7919 + own * 31) % 1000 / 1000.0       # another number of its own
 			var wide := tall * lerpf(0.82, 1.22, mix) * (1.25 if tall < 9.0 else 1.0)
+			var y := _raster.height_at(x, z) - 0.004 * tall
+			if _beside.has(Vector2i(floori(x / 16.0), floori(z / 16.0))):
+				# Trees by the road grow narrow, down to a point; those with still less room are not there.
+				var share := room(x, z, y, tall, wide, _kinds[kind], own & 1)
+				if share < 0.5:
+					continue
+				wide *= minf(share, 1.0)
 			var yaw := own * 0.2 + mix * 5.0
 			var c := cos(yaw) * wide
 			var s := sin(yaw) * wide
 			out[k] = c; out[k + 1] = 0.0; out[k + 2] = s; out[k + 3] = x
-			out[k + 4] = 0.0; out[k + 5] = tall; out[k + 6] = 0.0; out[k + 7] = _raster.height_at(x, z) - 0.004 * tall
+			out[k + 4] = 0.0; out[k + 5] = tall; out[k + 6] = 0.0; out[k + 7] = y
 			out[k + 8] = -s; out[k + 9] = 0.0; out[k + 10] = c; out[k + 11] = z
 			var light := 0.82 + 0.36 * own / 31.0
 			out[k + 12] = light * (0.94 + 0.16 * mix); out[k + 13] = light; out[k + 14] = light * (1.06 - 0.16 * mix)
@@ -151,7 +221,7 @@ func setup(swap_radius: float) -> void:
 		var kind: String = _kinds[k]
 		for v in 2:
 			for fine: bool in [true, false]:
-				var mat := _material(tall[kind][1], 1.0, 0.0 if fine else FULL, FULL if fine else LIGHT, 8.0, 8.0 if fine else 12.0)
+				var mat := _material(tall[kind][1], 1.0, 0.0 if fine else FULL, FULL if fine else LIGHT, 4.0, 4.0 if fine else 6.0)
 				var mesh: ArrayMesh
 				match kind:
 					"spruce": mesh = PlantModels.spruce(v, fine, mat)
@@ -169,7 +239,7 @@ func setup(swap_radius: float) -> void:
 	_card_mat.shader = load("res://shaders/tree_cards.gdshader")
 	Tex.bind(_card_mat, {"picture": "alpine_trees", "relief": "alpine_trees_nor"})
 	_card_mat.set_shader_parameter("shown_from", LIGHT)
-	_card_mat.set_shader_parameter("band_from", 12.0)
+	_card_mat.set_shader_parameter("band_from", 6.0)
 	_card_mat.set_shader_parameter("swap_radius", swap_radius)
 	_card_mat.set_shader_parameter("cells", Vector2(COLUMNS, 2))
 	var quad := ArrayMesh.new()
@@ -378,7 +448,7 @@ func _grow(layer: String, cell: Vector2i) -> Dictionary:
 	var x0 := _origin.x + cell.x * CELL
 	var z0 := _origin.y + cell.y * CELL
 	if layer == "scrub":
-		const STEP := 1.75
+		const STEP := 1.6
 		var n := int(CELL / STEP)
 		var buf := PackedFloat32Array()
 		for i in n * n:
@@ -386,10 +456,9 @@ func _grow(layer: String, cell: Vector2i) -> Dictionary:
 			var z := z0 + (i / n + rng.randf()) * STEP
 			var roll := rng.randf()
 			var own := rng.randf()
-			if cover.at(x, z).g < 0.18 + 0.55 * roll or cover.road_gap(x, z) < 2.2 or cover.taken_at(x, z):
+			if cover.at(x, z).g < 0.18 + 0.55 * roll or cover.road_gap(x, z) < 1.1 + 1.05 * lerpf(1.15, 1.95, own) or cover.taken_at(x, z):
 				continue
-			var s := lerpf(1.1, 1.9, own)
-			_add(buf, x, z, own * 40.0, s, s * lerpf(0.75, 1.25, roll), 0.12, Color(0.60 + 0.22 * own, 0.56 + 0.16 * roll, 0.60))
+			_lay(buf, x, z, own * 40.0, lerpf(1.15, 1.95, own), lerpf(0.9, 1.7, roll), Color(1.22 + 0.36 * own, 1.10 + 0.24 * roll, 1.12))
 		if not buf.is_empty():
 			out["pine"] = buf
 		return out
@@ -432,9 +501,22 @@ func _grow(layer: String, cell: Vector2i) -> Dictionary:
 
 
 func _steep(x: float, z: float) -> float:
-	var e := _raster.res
+	var e := _raster.res if _raster.fine_cols == 0 else 0.7
 	return 1.0 - Vector3(_raster.height_at(x - e, z) - _raster.height_at(x + e, z), 2.0 * e,
 			_raster.height_at(x, z - e) - _raster.height_at(x, z + e)).normalized().y
+
+
+## Lays a mat of plants along the ground, whichever way that leans.
+func _lay(buf: PackedFloat32Array, x: float, z: float, yaw: float, wide: float, tall: float, col: Color) -> void:
+	var e := wide * 0.6
+	var up := Vector3(_raster.height_at(x - e, z) - _raster.height_at(x + e, z), 2.0 * e,
+			_raster.height_at(x, z - e) - _raster.height_at(x, z + e)).normalized()
+	# On a steep place it grows out of the slope and then upwards, so it is thinner there.
+	var t := Basis(Quaternion(Vector3.UP, up)) * Basis(Vector3.UP, yaw)
+	var y := minf(_raster.height_at(x, z), (_raster.height_at(x - e, z) + _raster.height_at(x + e, z) + _raster.height_at(x, z - e) + _raster.height_at(x, z + e)) * 0.25)
+	var h := tall * lerpf(0.7, 1.0, up.y)
+	buf.append_array([t.x.x * wide, t.y.x * h, t.z.x * wide, x, t.x.y * wide, t.y.y * h, t.z.y * wide, y - 0.04,
+			t.x.z * wide, t.y.z * h, t.z.z * wide, z, col.r, col.g, col.b, 1.0])
 
 
 func _add(buf: PackedFloat32Array, x: float, z: float, yaw: float, wide: float, tall: float, sink: float, col: Color) -> void:
