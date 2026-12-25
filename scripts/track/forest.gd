@@ -23,6 +23,7 @@ const TRUNK_CLEAR := 1.5        # metres from the road's edge no trunk stands wi
 const FOOT_RING: Array[Vector2] = [Vector2(0.0165, 0), Vector2(0.0117, 0.0117), Vector2(0, 0.0165), Vector2(-0.0117, 0.0117),
 		Vector2(-0.0165, 0), Vector2(-0.0117, -0.0117), Vector2(0, -0.0165), Vector2(0.0117, -0.0117)]
 const LAYERS := {"trees": LIGHT + 12.0, "scrub": SCRUB_TO, "grass": GRASS_TO}
+const CARD_CUTS := 3            # parts the picture of a tree is cut into, one above the other
 const COLUMNS := 8              # of the sheet with the pictures of the trees
 
 var cover: GroundCover
@@ -270,14 +271,30 @@ func setup(swap_radius: float) -> void:
 	_card_mat.set_shader_parameter("band_from", 6.0)
 	_card_mat.set_shader_parameter("swap_radius", swap_radius)
 	_card_mat.set_shader_parameter("cells", Vector2(COLUMNS, 2))
-	_card_mat.set_shader_parameter("sway_bend", bends["spruce"])
+	var by_kind := Vector4.ZERO
+	for k in _kinds.size():
+		by_kind[k] = bends[_kinds[k]]
+	_card_mat.set_shader_parameter("bends", by_kind)
+	# Cut across in three, so that in the wind the picture bends in the curve its model does.
+	var at := PackedVector3Array()
+	var up := PackedVector3Array()
+	var uv := PackedVector2Array()
+	var tris := PackedInt32Array()
+	for i in CARD_CUTS + 1:
+		var y := float(i) / CARD_CUTS
+		at.append_array([Vector3(-0.5, y, 0), Vector3(0.5, y, 0)])
+		up.append_array([Vector3.UP, Vector3.UP])
+		uv.append_array([Vector2(0, 1.0 - y), Vector2(1, 1.0 - y)])
+		if i > 0:
+			var b := i * 2 - 2
+			tris.append_array([b, b + 1, b + 3, b, b + 3, b + 2])
 	var quad := ArrayMesh.new()
 	var a := []
 	a.resize(Mesh.ARRAY_MAX)
-	a[Mesh.ARRAY_VERTEX] = PackedVector3Array([Vector3(-0.5, 0, 0), Vector3(0.5, 0, 0), Vector3(0.5, 1, 0), Vector3(-0.5, 1, 0)])
-	a[Mesh.ARRAY_NORMAL] = PackedVector3Array([Vector3.UP, Vector3.UP, Vector3.UP, Vector3.UP])
-	a[Mesh.ARRAY_TEX_UV] = PackedVector2Array([Vector2(0, 1), Vector2(1, 1), Vector2(1, 0), Vector2(0, 0)])
-	a[Mesh.ARRAY_INDEX] = PackedInt32Array([0, 1, 2, 0, 2, 3])
+	a[Mesh.ARRAY_VERTEX] = at
+	a[Mesh.ARRAY_NORMAL] = up
+	a[Mesh.ARRAY_TEX_UV] = uv
+	a[Mesh.ARRAY_INDEX] = tris
 	quad.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
 	quad.surface_set_material(0, _card_mat)
 	if _job >= 0:

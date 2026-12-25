@@ -14,11 +14,14 @@ uniform vec4 far_grid = vec4(0.0, 0.0, 20.0, 0.0);
 uniform bool has_far = false;
 uniform float swap_radius = 980.0;
 
+uniform vec4 bends = vec4(0.14);              // sway_bend of each kind of tree, as its model has it
+
 varying vec3 side_v;
 varying vec3 up_v;
 varying vec3 out_v;
 
 void vertex() {
+	float n = floor(COLOR.a * 16.0 + 0.5);       // the picture's place in the sheet comes with the instance, as COLOR.a
 	vec3 foot = MODEL_MATRIX[3].xyz;
 	float d = distance(foot.xz, view_origin.xz);
 	shown = shown_at(d);
@@ -37,13 +40,11 @@ void vertex() {
 		vec3 side = normalize(vec3(to.z, 0.0, -to.x) + vec3(1e-4, 0.0, 0.0));
 		vec3 up = normalize(vec3(0.0, 1.0, 0.0) + 0.6 * cross(to, side));
 		VERTEX = foot + side * (UV.x - 0.5) * wide + up * (1.0 - UV.y) * tall - vec3(0.0, 0.02 * tall, 0.0)
-				+ trunk_sway(foot, 1.0 - UV.y, tall, d, TIME);      // only its top edge moves, so the picture leans
+				+ trunk_sway(foot, (1.0 - UV.y) * 1.04 - 0.02, tall / 1.04, d, TIME, bends[int(n) / 4]);      // as the model does
 		side_v = (VIEW_MATRIX * vec4(side, 0.0)).xyz;
 		up_v = (VIEW_MATRIX * vec4(up, 0.0)).xyz;
 		out_v = (VIEW_MATRIX * vec4(cross(side, up), 0.0)).xyz;
 	}
-	// The picture's place in the sheet comes with the instance, as COLOR.a.
-	float n = floor(COLOR.a * 16.0 + 0.5);
 	UV = (vec2(mod(n, cells.x), floor(n / cells.x)) + mix(vec2(0.004), vec2(0.996), UV)) / cells;
 }
 

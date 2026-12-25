@@ -15,13 +15,14 @@ float own_phase(vec3 foot) {
 }
 
 // Metres the trunk is moved at `up` (0 the foot, 1 the top) of a tree `tall` metres high, `d` metres from the viewer.
-vec3 trunk_sway(vec3 foot, float up, float tall, float d, float time) {
+// `bend`: its kind's sway_bend.
+vec3 trunk_sway(vec3 foot, float up, float tall, float d, float time, float bend) {
 	float share = 1.0 - smoothstep(TRUNKS_TO.x, TRUNKS_TO.y, d);
 	if (share <= 0.0 || up <= 0.0) {
 		return vec3(0.0);                     // the foot stays where it is
 	}
 	vec4 air = wind_at(time);
-	float force = pow(blowing(air, foot.xz) / 20.0, 1.5) * sway_bend * share;
+	float force = pow(blowing(air, foot.xz) / 20.0, 1.5) * bend * share;
 	float own = own_phase(foot);
 	float pace = time * 7.0 / sqrt(max(tall, 1.0));                // a tall tree rocks slowly
 	float along = 0.62 + 0.24 * sin(pace + own) + 0.10 * sin(pace * 1.73 + own * 1.9);
@@ -67,7 +68,7 @@ vec3 tree_sway(vec3 v, mat4 m, float d, float time) {
 	}
 	float tall = length(m[1].xyz);
 	vec3 foot = m[3].xyz;
-	vec3 to = trunk_sway(foot, clamp(v.y, 0.0, 1.0), tall, d, time)
+	vec3 to = trunk_sway(foot, clamp(v.y, 0.0, 1.0), tall, d, time, sway_bend)
 			+ bough_sway(foot, v, (m * vec4(v.x, 0.0, v.z, 0.0)).xz, tall, d, time);
 	// Back into the model, whose three axes stand at right angles.
 	return v + vec3(dot(m[0].xyz, to) / dot(m[0].xyz, m[0].xyz), to.y / tall, dot(m[2].xyz, to) / dot(m[2].xyz, m[2].xyz));

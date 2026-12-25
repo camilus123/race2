@@ -63,7 +63,7 @@ The project also still runs in official Godot 4.7.1, without FSR 4.
 python tools\package\package_windows.py
 ```
 
-makes `build\race2-fsr4\` (and `build\race2-fsr4-windows.zip`): `race2.exe` and `race2.pck` with the program, and next to them the whole `data\` folder as plain files (json, heightmaps, textures, sounds) and an empty `mods\`. It uses the release template from `get_engine.py` and puts AMD's two FSR files next to `race2.exe`.
+makes `build\race2-fsr4\` (and `build\race2-fsr4-windows.zip`): `race2.exe` and `race2.pck` with the program, and next to them the whole `data\` folder as plain files (json, heightmaps, textures, sounds) and an empty `mods\`. It uses the release template from `get_engine.py` and puts AMD's two FSR files next to `race2.exe`. The first start of a new build takes about 40 to 45 seconds, most of it with nothing new on the screen, while the graphics driver prepares the shaders; later ones take about 5.
 
 ## Test
 
