@@ -231,12 +231,13 @@ static func shade(kind: String, variant: int, mat: Material) -> ArrayMesh:
 ## Dwarf pine: a low tangled mat about two metres across, to be laid along the slope it grows on. Its branches
 ## creep outwards over the ground and bend up at their ends; tufts of needles close it down to the ground on
 ## every side. What little shows between them is a dark hollow that never reaches the outside.
-static func dwarf_pine(fine: bool, mat: Material) -> ArrayMesh:
+static func dwarf_pine(fine: bool, mat: Material, core := true) -> ArrayMesh:
 	var m := PlantModels.new()
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 7
 	var dark := Color(0.022, 0.034, 0.014)
-	m.tube([[Vector3(0, -0.50, 0), 0.30, dark], [Vector3(0, -0.06, 0), 0.40, dark], [Vector3(0, 0.08, 0), 0.24, dark * 1.3], [Vector3(0, 0.12, 0), 0.0, dark * 1.4]], 8 if fine else 5, 0.5)
+	if core:
+		m.tube([[Vector3(0, -0.50, 0), 0.30, dark], [Vector3(0, -0.06, 0), 0.40, dark], [Vector3(0, 0.08, 0), 0.24, dark * 1.3], [Vector3(0, 0.12, 0), 0.0, dark * 1.4]], 8 if fine else 5, 0.5)
 	# Like shingles, from the rim, where they lie almost flat and dip into the ground, to the middle, where they
 	# stand up: seen from above as from the side one looks at their faces. How many, metres from the middle to
 	# the foot, metres above the ground there, how far they lean (0 upright, 1 flat), half width, length.

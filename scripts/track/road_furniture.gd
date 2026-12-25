@@ -668,16 +668,17 @@ static func _viewpoints(track: TrackData, root: Node3D, scatter: Scatter, rng: R
 static var _car_def: CarDefinition
 
 
-static func _parked_car(parent: Node3D, xf: Transform3D, rng: RandomNumberGenerator) -> void:
+static func _parked_car(parent: Node3D, xf: Transform3D, rng: RandomNumberGenerator) -> KnockableCar:
 	if _car_def == null:
 		_car_def = CarDefinition.load_car("saloon_t4")
 	if _car_def == null:
-		return
+		return null
 	var kind := KnockableCar.next_variant()
 	var body := KnockableCar.create(kind.get("def", _car_def), PAINTS[rng.randi() % PAINTS.size()], false, kind.get("style", "saloon"))
 	body.transform = xf
 	_limit_range(body.visual, 450.0)
 	parent.add_child(body)
+	return body
 
 
 ## Parked cars need no headlights, and none of their parts need drawing from far away.

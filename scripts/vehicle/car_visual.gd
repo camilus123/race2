@@ -21,6 +21,7 @@ var _hl := 2.23
 var _warp_on := false
 static var _wheel_cache: Dictionary = {}
 static var _tex_cache: Dictionary = {}
+static var _one_cache: Dictionary = {}       # the same as one mesh, see draw_as_one()
 static var _shape_cache: Dictionary = {}     # body shape -> what _build_body() makes of it
 var _section_shade := PackedFloat32Array()
 var contact_shadow: MeshInstance3D
@@ -745,6 +746,91 @@ func _show_body() -> void:
 	mi.mesh = mesh
 	add_child(mi)
 	_body_mi = mi
+
+
+## For a car that stands somewhere: beyond `from` metres, up to `to`, it is drawn as its paint and the rest in
+## one piece, and one shape throws its shadow, instead of some twenty parts each time.
+func draw_as_one(from: float, to: float) -> void:
+	if _body_mi == null or _arrays.is_empty():
+		return
+	var kind := "%s %s %s %s" % [style, _hw, _hl, (wheel_nodes[0] as Node3D).position]
+	if not _one_cache.has(kind):
+		var parts := [[], []]           # the paint, everything else: [arrays, where, colour]
+		for s in _arrays.size():
+			var painted: bool = _mats[_array_keys[s]] == paint_material
+			var c: Color = Color.WHITE if painted else (_mats[_array_keys[s]] as StandardMaterial3D).albedo_color.srgb_to_linear()
+			(parts[0 if painted else 1] as Array).append([_arrays[s], Transform3D.IDENTITY, c])
+		for w in wheel_nodes:
+			for mi: MeshInstance3D in w.find_children("*", "MeshInstance3D", true, false):
+				for s in mi.mesh.get_surface_count():
+					var mat := mi.mesh.surface_get_material(s) as StandardMaterial3D
+					(parts[1] as Array).append([mi.mesh.surface_get_arrays(s), w.transform * (mi.get_parent() as Node3D).transform * mi.transform,
+							mat.albedo_color.srgb_to_linear() if mat != null else Color(0.02, 0.02, 0.02)])
+		var whole := ArrayMesh.new()
+		whole.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, _joined(parts[0]))
+		whole.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, _joined(parts[1]))
+		var plain := _mat(Color.WHITE, 0.4, 0.0)
+		plain.vertex_color_use_as_albedo = true
+		plain.cull_mode = BaseMaterial3D.CULL_DISABLED
+		whole.surface_set_material(1, plain)
+		var shape := ArrayMesh.new()
+		shape.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, _joined(parts[0] + parts[1]))
+		shape.surface_set_material(0, plain)
+		_one_cache[kind] = [whole, shape]
+	var near: Array = [_body_mi]
+	for w in wheel_nodes:
+		near.append_array(w.find_children("*", "MeshInstance3D", true, false))
+	for mi: MeshInstance3D in near:
+		mi.visibility_range_end = from
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var far := MeshInstance3D.new()
+	far.mesh = _one_cache[kind][0]
+	far.set_surface_override_material(0, paint_material)
+	far.visibility_range_begin = from
+	far.visibility_range_end = to
+	far.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(far)
+	var shade := MeshInstance3D.new()
+	shade.mesh = _one_cache[kind][1]
+	shade.visibility_range_end = to
+	shade.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+	add_child(shade)
+
+
+## Several surfaces as one, each with its colour put into its corners.
+static func _joined(parts: Array) -> Array:
+	var verts := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var colors := PackedColorArray()
+	var ix := PackedInt32Array()
+	for p: Array in parts:
+		var at: Transform3D = p[1]
+		var v: PackedVector3Array = p[0][Mesh.ARRAY_VERTEX]
+		var first := verts.size()
+		verts.append_array(at * v)
+		if p[0][Mesh.ARRAY_NORMAL] != null:
+			normals.append_array(Transform3D(at.basis, Vector3.ZERO) * (p[0][Mesh.ARRAY_NORMAL] as PackedVector3Array))
+		else:
+			var up := PackedVector3Array()
+			up.resize(v.size())
+			up.fill(Vector3.UP)
+			normals.append_array(up)
+		var own: Variant = p[0][Mesh.ARRAY_COLOR]
+		for k in v.size():
+			colors.append((own[k] as Color) * (p[2] as Color) if own != null else p[2])
+		if p[0][Mesh.ARRAY_INDEX] != null:
+			for k: int in p[0][Mesh.ARRAY_INDEX]:
+				ix.append(first + k)
+		else:
+			for k in v.size():
+				ix.append(first + k)
+	var out := []
+	out.resize(Mesh.ARRAY_MAX)
+	out[Mesh.ARRAY_VERTEX] = verts
+	out[Mesh.ARRAY_NORMAL] = normals
+	out[Mesh.ARRAY_COLOR] = colors
+	out[Mesh.ARRAY_INDEX] = ix
+	return out
 
 
 # ---------------------------------------------------------------- textures, plates, contact shadow

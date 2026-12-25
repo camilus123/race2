@@ -766,7 +766,9 @@ func _park_cars(park: Array, hint: int, reach: int) -> void:
 		var holder := Node3D.new()
 		holder.transform = Transform3D(Basis.looking_at(tilted, Vector3.UP), Vector3(at.x, (y0 + y1) * 0.5 + 0.02, at.z))
 		add_child(holder)
-		RoadFurniture._parked_car(holder, Transform3D.IDENTITY, rng)
+		var car := RoadFurniture._parked_car(holder, Transform3D.IDENTITY, rng)
+		if car != null:
+			car.visual.draw_as_one(60.0, 450.0)      # full car parks are a lot of small parts
 		car_count += 1
 		want -= 1
 

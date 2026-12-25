@@ -10,6 +10,7 @@ const FULL := 46.0              # metres to which trees are drawn in full
 const LIGHT := 150.0            # and then in a lighter version, before the pictures take over
 const TREES_TO: Array[float] = [1300.0, 2200.0, 3400.0, 3400.0]     # by the plants setting
 const SCRUB_FULL := 60.0
+const SCRUB_HALF := 170.0       # from here on half as many, and wider: it is only a few pixels each
 const SCRUB_TO := 380.0
 const GRASS_TO := 62.0
 const GRASS_SHARE: Array[float] = [0.3, 0.6, 1.0, 1.25]
@@ -231,7 +232,8 @@ func setup(swap_radius: float) -> void:
 			_models["%d#" % (k * 2 + v)] = PlantModels.shade(kind, v, _shade_material(tall[kind][1]))
 	_models["pine#"] = PlantModels.dome(_shade_material(0.25))
 	_models["pine"] = PlantModels.dwarf_pine(true, _material(0.25, 0.6, 0.0, SCRUB_FULL, 0.0, 8.0))
-	_models["pine-"] = PlantModels.dwarf_pine(false, _material(0.25, 0.6, SCRUB_FULL, SCRUB_TO - 60.0, 8.0, 55.0))
+	_models["pine-"] = PlantModels.dwarf_pine(false, _material(0.25, 0.6, SCRUB_FULL, SCRUB_HALF, 8.0, 14.0))
+	_models["pine~"] = PlantModels.dwarf_pine(false, _material(0.25, 0.6, SCRUB_HALF, SCRUB_TO - 60.0, 14.0, 55.0), false)
 	for g: Array in [["grass", PlantModels.Pic.GRASS], ["flowers", PlantModels.Pic.FLOWERS], ["tall", PlantModels.Pic.TALL]]:
 		_models[g[0]] = PlantModels.tuft(g[1], _material(1.4, 0.3, 0.0, GRASS_TO - 16.0, 0.0, 15.0))
 
@@ -426,7 +428,13 @@ func _place(layer: String, cell: Vector2i, grown: Dictionary) -> void:
 			if layer == "trees":
 				n.visibility_range_end = (FULL + 8.0 if fine else LIGHT + 12.0) + CELL * 0.75
 			elif layer == "scrub":
-				n.visibility_range_end = (SCRUB_FULL + 8.0 if fine else (LIGHT if model.ends_with("#") else SCRUB_TO)) + CELL * 0.75
+				var to := SCRUB_FULL + 8.0
+				if model == "pine~":
+					to = SCRUB_TO
+					n.visibility_range_begin = SCRUB_HALF - 14.0 - CELL * 0.75
+				elif not fine:
+					to = LIGHT if model.ends_with("#") else SCRUB_HALF + 14.0
+				n.visibility_range_end = to + CELL * 0.75
 			else:
 				n.visibility_range_end = GRASS_TO + CELL * 0.75
 			nodes.append(n)
@@ -464,6 +472,15 @@ func _grow(layer: String, cell: Vector2i) -> Dictionary:
 			_lay(buf, x, z, own * 40.0, lerpf(1.15, 1.95, own), lerpf(0.9, 1.7, roll), Color(1.22 + 0.36 * own, 1.10 + 0.24 * roll, 1.12))
 		if not buf.is_empty():
 			out["pine"] = buf
+			var half := PackedFloat32Array()
+			for i in range(0, buf.size(), 16):
+				if fposmod(buf[i + 3] * 12.99 + buf[i + 11] * 78.23, 1.0) < 0.5:
+					var at := half.size()
+					half.append_array(buf.slice(i, i + 16))
+					for k: int in [0, 2, 4, 6, 8, 10]:
+						half[at + k] *= 1.36
+			if not half.is_empty():
+				out["pine~"] = half
 		return out
 	var many := int(15000.0 * GRASS_SHARE[plants])
 	var bufs := {"grass": PackedFloat32Array(), "flowers": PackedFloat32Array(), "tall": PackedFloat32Array()}
