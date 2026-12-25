@@ -387,7 +387,7 @@ func _show() -> void:
 	# The gusts move on with the physics, 120 times a second; frames fall between those steps, so
 	# what is drawn is carried on by the part of a step that has passed, and moves evenly.
 	var between := Engine.get_physics_interpolation_fraction() / Engine.physics_ticks_per_second
-	RenderingServer.global_shader_parameter_set("wind", Vector4(blows.x, blows.y, wind.speed, wind.travel + wind.speed * 0.8 * between))
+	WindClock.show_wind(Vector4(blows.x, blows.y, wind.speed, wind.travel + wind.speed * 0.8 * between))
 	RenderingServer.global_shader_parameter_set("wind_gust", wind.gustiness)
 	var falling := rain > 0.004
 	var fall := smoothstep(0.0, 0.15, rain)    # the first drops are few and quiet

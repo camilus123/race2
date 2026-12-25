@@ -4,6 +4,7 @@ render_mode cull_disabled, world_vertex_coords, specular_disabled;
 
 #include "res://shaders/plants.gdshaderinc"
 #include "res://shaders/far_height.gdshaderinc"
+#include "res://shaders/tree_sway.gdshaderinc"
 
 uniform sampler2D picture : source_color, filter_linear_mipmap, repeat_disable;
 uniform sampler2D relief : filter_linear_mipmap, repeat_disable;
@@ -35,7 +36,8 @@ void vertex() {
 		vec3 to = IN_SHADOW_PASS ? INV_VIEW_MATRIX[2].xyz : normalize(view_origin - foot);
 		vec3 side = normalize(vec3(to.z, 0.0, -to.x) + vec3(1e-4, 0.0, 0.0));
 		vec3 up = normalize(vec3(0.0, 1.0, 0.0) + 0.6 * cross(to, side));
-		VERTEX = foot + side * (UV.x - 0.5) * wide + up * (1.0 - UV.y) * tall - vec3(0.0, 0.02 * tall, 0.0);
+		VERTEX = foot + side * (UV.x - 0.5) * wide + up * (1.0 - UV.y) * tall - vec3(0.0, 0.02 * tall, 0.0)
+				+ trunk_sway(foot, 1.0 - UV.y, tall, d, TIME);      // only its top edge moves, so the picture leans
 		side_v = (VIEW_MATRIX * vec4(side, 0.0)).xyz;
 		up_v = (VIEW_MATRIX * vec4(up, 0.0)).xyz;
 		out_v = (VIEW_MATRIX * vec4(cross(side, up), 0.0)).xyz;

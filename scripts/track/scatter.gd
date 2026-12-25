@@ -637,8 +637,7 @@ static var _swaying := {}     # material and settings -> its swaying twin
 static var _sway_shaders := {} # shader text -> Shader, so equal materials share one
 
 const SWAY_UNIFORMS := """
-global uniform vec4 wind;          // xy: the way it blows (x east, y south), z: metres a second, w: metres the gusts have travelled
-global uniform float wind_gust;
+#include "res://shaders/wind.gdshaderinc"
 uniform float sway_height = 1.0;   // metres from the foot of the plant to its top
 uniform float sway_bend = 0.3;     // how far the top leans in a gale, as a share of the height
 uniform float sway_flutter = 1.0;  // how much the leaves shake on their own
@@ -647,13 +646,13 @@ uniform float sway_flutter = 1.0;  // how much the leaves shake on their own
 const SWAY_CODE := """
 	{
 		// Wind: the whole plant leans with the gusts, most at the top and not at all at the foot;
-		// leaves shake on top of that. The gust pattern is the one in scripts/world/wind.gd.
+		// leaves shake on top of that. The gust pattern is the one in shaders/wind.gdshaderinc.
+		vec4 air = wind_at(TIME);
 		vec3 foot = MODEL_MATRIX[3].xyz;
 		float up = clamp(VERTEX.y / sway_height, 0.0, 1.3);
-		float s = wind.w - dot(foot.xz, wind.xy);
-		float across = dot(foot.xz, vec2(-wind.y, wind.x));
-		float gust = 0.5 + 0.25 * sin(s * 0.021 + 1.3 + sin(across * 0.013) * 1.7) + 0.15 * sin(s * 0.057 + 4.1 + across * 0.02) + 0.10 * sin(s * 0.13 + 0.7);
-		float blow = wind.z * (1.0 + wind_gust * (2.0 * gust - 1.0));
+		float s = air.w - dot(foot.xz, air.xy);
+		float across = dot(foot.xz, vec2(-air.y, air.x));
+		float blow = blowing(air, foot.xz);
 		float force = pow(blow / 20.0, 1.5);                       // 1 in a 20 m/s gale, and a breeze still shows
 		// Each plant whips back and forth on its own in the gusts; a wave of bending also runs downwind
 		// through all of them, which is what shows on a slope of grass.
@@ -674,7 +673,7 @@ const SWAY_CODE := """
 		float leaf = VERTEX.x * 2.3 + VERTEX.z * 1.9 + VERTEX.y * 1.1 + foot.x;
 		float shake = (sin(TIME * 6.1 + leaf) + 0.5 * sin(TIME * 9.7 + leaf * 1.7))
 				* min(0.0025 * blow, 0.05) * sway_flutter * smoothstep(0.15, 0.6, up);
-		vec3 moved = vec3(wind.x, 0.0, wind.y) * (lean + shake) + vec3(-wind.y, 0.0, wind.x) * shake * 0.6;
+		vec3 moved = vec3(air.x, 0.0, air.y) * (lean + shake) + vec3(-air.y, 0.0, air.x) * shake * 0.6;
 		moved.y = -sink;
 		VERTEX += inverse(mat3(MODEL_MATRIX)) * moved;
 	}

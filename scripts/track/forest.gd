@@ -240,21 +240,21 @@ func solids(piece: Vector2i, origin: Vector3) -> PackedFloat32Array:
 func setup(swap_radius: float) -> void:
 	if DisplayServer.get_name() == "headless":
 		return
-	var tall := {"spruce": [20.0, 0.05], "larch": [18.0, 0.06], "beech": [18.0, 0.06]}
+	var bends := {"spruce": 0.14, "larch": 0.17, "beech": 0.15}      # see sway_bend in tree_sway.gdshaderinc
 	for k in _kinds.size():
 		var kind: String = _kinds[k]
 		for v in 2:
 			for fine: bool in [true, false]:
-				var mat := _material(tall[kind][1], 1.0, 0.0 if fine else FULL, FULL if fine else LIGHT, 4.0, 4.0 if fine else 6.0)
+				var mat := _material(bends[kind], 0.0, 0.0 if fine else FULL, FULL if fine else LIGHT, 4.0, 4.0 if fine else 6.0, "TREE")
 				var mesh: ArrayMesh
 				match kind:
 					"spruce": mesh = PlantModels.spruce(v, fine, mat)
 					"larch": mesh = PlantModels.larch(v, fine, mat)
 					_: mesh = PlantModels.beech(v, fine, mat)
 				_models["%d%s" % [k * 2 + v, "" if fine else "-"]] = mesh
-			_models["%d#" % (k * 2 + v)] = PlantModels.shade(kind, v, _shade_material(tall[kind][1]))
-	var pine: Array[ShaderMaterial] = [_material(0.12, 0.5, SCRUB_HALF, SCRUB_TO - 60.0, 14.0, 55.0, true),
-			_material(0.12, 0.5, SCRUB_FULL, SCRUB_HALF, 7.0, 14.0, true), _material(0.12, 0.5, 0.0, SCRUB_FULL, 0.0, 7.0, true)]
+			_models["%d#" % (k * 2 + v)] = PlantModels.shade(kind, v, _shade_material(bends[kind], true))
+	var pine: Array[ShaderMaterial] = [_material(0.12, 0.5, SCRUB_HALF, SCRUB_TO - 60.0, 14.0, 55.0, "PUFFS"),
+			_material(0.12, 0.5, SCRUB_FULL, SCRUB_HALF, 7.0, 14.0, "PUFFS"), _material(0.12, 0.5, 0.0, SCRUB_FULL, 0.0, 7.0, "PUFFS")]
 	for v in SCRUB_KINDS:
 		_models["pine%d" % v] = PlantModels.dwarf_pine(v, 2, pine[2])
 		_models["pine%d-" % v] = PlantModels.dwarf_pine(v, 1, pine[1])
@@ -270,6 +270,7 @@ func setup(swap_radius: float) -> void:
 	_card_mat.set_shader_parameter("band_from", 6.0)
 	_card_mat.set_shader_parameter("swap_radius", swap_radius)
 	_card_mat.set_shader_parameter("cells", Vector2(COLUMNS, 2))
+	_card_mat.set_shader_parameter("sway_bend", bends["spruce"])
 	var quad := ArrayMesh.new()
 	var a := []
 	a.resize(Mesh.ARRAY_MAX)
@@ -621,7 +622,7 @@ func _add(buf: PackedFloat32Array, x: float, z: float, yaw: float, wide: float, 
 
 # ---------------------------------------------------------------- the plants' material
 static var _shaders := {}
-static var _shade: Shader
+static var _shades := {}
 
 const CODE := """shader_type spatial;
 render_mode cull_disabled, specular_disabled;
@@ -629,7 +630,7 @@ render_mode cull_disabled, specular_disabled;
 uniform sampler2D picture : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
 uniform sampler2D bark : source_color, filter_linear_mipmap, repeat_enable;
 varying vec3 normal_v;
-//PUFFS
+//KIND
 %s
 void vertex() {
 	float d = distance(MODEL_MATRIX[3].xz, view_origin.xz);
@@ -653,7 +654,11 @@ void vertex() {
 		}
 		NORMAL = normalize(vec3(NORMAL.x, NORMAL.y * tall / wide, NORMAL.z) * back);
 #endif
+#ifdef TREE
+		VERTEX = tree_sway(VERTEX, MODEL_MATRIX, d, TIME);
+#else
 %s
+#endif
 	}
 #ifdef PUFFS
 	normal_v = (VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz;
@@ -685,30 +690,37 @@ void fragment() {
 
 
 ## For the shapes that only throw shadows.
-func _shade_material(bend: float) -> ShaderMaterial:
-	if _shade == null:
-		_shade = Shader.new()
-		_shade.code = "shader_type spatial;\n%s\nvoid vertex() {\n\tfloat tall = length(MODEL_MATRIX[1].xyz);\n%s\n}\n" % [Scatter.SWAY_UNIFORMS, _sway_code()]
+func _shade_material(bend: float, tree := false) -> ShaderMaterial:
+	if not _shades.has(tree):
+		_shades[tree] = Shader.new()
+		_shades[tree].code = """shader_type spatial;
+#include "res://shaders/tree_sway.gdshaderinc"
+global uniform vec3 view_origin;
+void vertex() {
+	VERTEX = tree_sway(VERTEX, MODEL_MATRIX, distance(MODEL_MATRIX[3].xz, view_origin.xz), TIME);
+}
+""" if tree else "shader_type spatial;\n%s\nvoid vertex() {\n\tfloat tall = length(MODEL_MATRIX[1].xyz);\n%s\n}\n" % [Scatter.SWAY_UNIFORMS, _sway_code()]
 	var m := ShaderMaterial.new()
-	m.shader = _shade
+	m.shader = _shades[tree]
 	m.set_shader_parameter("sway_bend", bend)
 	return m
 
 
-## The wind that moves the other plants, for models whose height comes with the instance.
+## The wind that moves the plants that are no trees, for models whose height comes with the instance.
 static func _sway_code() -> String:
 	return Scatter.SWAY_CODE.replace("VERTEX.y / sway_height", "VERTEX.y").replace("float tall =", "float slow =").replace("tall)", "slow)") \
 			.replace("sway_height", "tall").replace("float leaf = VERTEX.x * 2.3 + VERTEX.z * 1.9 + VERTEX.y * 1.1", "float leaf = (VERTEX.x * 2.3 + VERTEX.z * 1.9 + VERTEX.y * 1.1) * tall")
 
 
-func _material(bend: float, flutter: float, from: float, to: float, band_from: float, band_to: float, puffs := false) -> ShaderMaterial:
-	if not _shaders.has(puffs):
-		_shaders[puffs] = Shader.new()
-		_shaders[puffs].code = (CODE % [Scatter.SWAY_UNIFORMS, _sway_code()]).replace("//PUFFS", "#define PUFFS" if puffs else "")
+func _material(bend: float, flutter: float, from: float, to: float, band_from: float, band_to: float, kind := "") -> ShaderMaterial:
+	if not _shaders.has(kind):
+		_shaders[kind] = Shader.new()
+		_shaders[kind].code = (CODE % ['#include "res://shaders/tree_sway.gdshaderinc"' if kind == "TREE" else Scatter.SWAY_UNIFORMS,
+				_sway_code()]).replace("//KIND", "#define " + kind if kind != "" else "")
 	var m := ShaderMaterial.new()
-	m.shader = _shaders[puffs]
+	m.shader = _shaders[kind]
 	Tex.bind(m, {"picture": "alpine_plants", "bark": "pine_bark_diff"})
-	for p: Array in [["sway_bend", bend], ["sway_flutter", flutter], ["shown_from", from], ["shown_to", to],
+	for p: Array in ([["sway_bend", bend]] if kind == "TREE" else [["sway_bend", bend], ["sway_flutter", flutter]]) + [["shown_from", from], ["shown_to", to],
 			["band_from", band_from], ["band_to", maxf(band_to, 0.01)]]:
 		m.set_shader_parameter(p[0], p[1])
 	return m

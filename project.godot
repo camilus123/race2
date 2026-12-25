@@ -14,6 +14,7 @@ Data="*res://scripts/core/data.gd"
 InputSetup="*res://scripts/input/input_setup.gd"
 Save="*res://scripts/core/save.gd"
 Sounds="*res://scripts/audio/sounds.gd"
+WindClock="*res://scripts/world/wind_clock.gd"
 
 [display]
 
@@ -60,6 +61,14 @@ puddles={
 wind={
 "type": "vec4",
 "value": Vector4(1, 0, 0, 0)
+}
+wind_pace={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+wind_time={
+"type": "float",
+"value": 0.0
 }
 wind_gust={
 "type": "float",
