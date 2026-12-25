@@ -126,11 +126,14 @@ static func _conifer(mat: Material, seed_value: int, fine: bool, pic: int, wide:
 	rng.seed = seed_value
 	m.tube([[Vector3(0, -0.03, 0), 0.0150, BARK * 0.8], [Vector3(0, 0.025, 0), 0.0098, BARK], [Vector3(0, 0.30, 0), 0.0074, BARK], [Vector3(0, 0.94, 0), 0.002, BARK * 0.7]], 7 if fine else 4)
 	var dark := Color(0.055, 0.070, 0.035)
+	# Thin and dark enough to pass for the shade between the boughs, or it shows as a smooth pole.
+	core *= 0.70 if fine else 0.62
+	dark *= 0.40
 	m.tube([[Vector3(0, foot + 0.02, 0), wide * core * 0.55, dark * 0.5], [Vector3(0, foot + 0.12, 0), wide * core, dark * 0.8],
 			[Vector3(0, 0.62, 0), wide * core * 0.55, dark], [Vector3(0, 0.95, 0), 0.0, dark * 1.2]], 8 if fine else 6, 0.7)
 	if not fine:
-		levels = 10
-		boughs = 4
+		levels = 15
+		boughs = 5
 	for k in levels:
 		var t := (k + 0.5) / levels
 		var y := lerpf(foot, 0.965, pow(t, 0.92))
