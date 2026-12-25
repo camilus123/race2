@@ -241,6 +241,51 @@ func _hairpins(t: TrackData, traffic: Traffic) -> void:
 			"" if bad.is_empty() else "; " + ", ".join(bad)])
 
 
+## Back to road just where another car is driving past or stands wrecked: nobody may be thrown over.
+func _put_back(t: TrackData, traffic: Traffic) -> void:
+	var car: Car = main.car
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 3
+	var times := 0
+	var least := 1.0
+	var spin := 0.0
+	for r in 48:
+		var d := lerpf(900.0, t.finish_dist - 900.0, r / 47.0)
+		var xf := t.frame_at(d, 0.0)
+		main.track_world.streamer.prime(xf.origin)
+		traffic.reset()
+		car.freeze = true
+		car.global_transform = Transform3D(xf.basis, xf.origin + xf.basis.x * 22.0 + Vector3.UP * 6.0)
+		for tick in 60:
+			await get_tree().physics_frame
+		var to: Transform3D = main.track_world.road_transform_near(car.global_position)
+		var there := t.nearest_index(to.origin) * t.spacing
+		var other: Traffic.Driver = null
+		for dr in traffic.drivers:
+			if dr.active and not dr.car.crashed:
+				other = dr
+				break
+		if other == null:
+			continue
+		other.d = there + rng.randf_range(-3.5, 3.5)
+		for tick in 2:
+			await get_tree().physics_frame
+		if r % 3 == 2:
+			other.car.crashed = true         # a wreck in the way, a little further in
+			other.car.global_position = other.car.global_position.lerp(to.origin, 0.3)
+		car.freeze = false
+		var press := InputEventAction.new()
+		press.action = "reset_to_road"
+		press.pressed = true
+		main._unhandled_input(press)
+		times += 1
+		for tick in 120:
+			await get_tree().physics_frame
+			least = minf(least, car.global_basis.y.y)
+			spin = maxf(spin, car.angular_velocity.length())
+	_say(times > 40 and least > 0.93 and spin < 1.5, "put back on the road where another car is", "%d times, least upright %.2f, fastest turn %.1f rad/s" % [times, least, spin])
+
+
 func _say(ok: bool, what: String, detail: String) -> void:
 	if not ok:
 		_failures += 1
@@ -396,6 +441,7 @@ func _run() -> void:
 		await _meetings(t, traffic)
 	car.freeze = false
 	await _whole_road(t, traffic)
+	await _put_back(t, traffic)
 
 	print("TRAFFIC TEST %s (%d failed)" % ["PASSED" if _failures == 0 else "FAILED", _failures])
 	get_tree().quit(0 if _failures == 0 else 1)

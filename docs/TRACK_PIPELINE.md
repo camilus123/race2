@@ -107,6 +107,10 @@ python tools\trackbuilder\build_ground.py tools\trackbuilder\tracks\vrsic.json
 
 It writes `ground.bin`: `GRND`, then version (1), number of blocks, cells along a block's side (32) and metres between points (0.5), then three parts, each with its length and packed with deflate: each block's row and column (uint16), its heights (float32), and four bytes a point for its looks. The points of `terrain_near.r16` that lie in a block are written anew from it, so both agree. The game draws the blocks from a height texture and makes solid ground of the same numbers (`scripts/track/ground_blocks.gd`).
 
+Steep steps are rounded a little where the relief would leave a single point standing out by more than about 0.2 m, which shows as a white spike.
+
+It also writes `lean.bin` (`ground.lean` in `track.json`): how steep the ground is, smoothed, one byte every 2 m, packed with deflate. The shader decides from it where turf ends and rock begins. Taken from the triangles themselves, that edge would run along them in a zigzag. Around the foot of every tree in `trees.bin` it is lowered, so that a trunk stands in a pocket of soil and not in bare rock; that is why this step runs after `build_cover.py`.
+
 ### Buildings, car parks, streams and signs
 
 ```powershell

@@ -29,6 +29,7 @@ class Driver:
 	var steer := 0.0
 	var heading := Vector3.ZERO
 	var basis := Basis.IDENTITY
+	var gone := 0            # physics steps it still stays away
 	var wrecked_for := 0.0
 	var caution := 0.5          # 0..1: the cautious switch their lamps on at the first drops, others later
 	var recover := 0.0          # seconds left of straightening up after a crash
@@ -151,6 +152,42 @@ func reset() -> void:
 	for dr in drivers:
 		dr.d = -1.0
 	KnockableCar.reset_all()
+
+
+## Clears the place the player is about to be put down on. On a narrow road a car driving past reaches over the
+## middle of it, and two cars in one place are thrown apart by the physics engine, over onto their side.
+func make_room(at: Transform3D, size: Vector3) -> void:
+	var body := _outline(at, size + Vector3(0.2, 0.0, 0.6))
+	for car in KnockableCar.all:
+		var there := car.global_transform
+		if not car.visible or there.origin.distance_to(at.origin) > 25.0 or absf(there.origin.y - at.origin.y) > 3.0:
+			continue
+		# A moving one cannot stop at once: the metre and the second in front of it count too.
+		var on := 1.0 + car.cruise.length() * 0.8 if not car.crashed else 0.0
+		var its := _outline(there.translated_local(Vector3(0.0, 0.0, -on * 0.5)), car.def.collision_size + Vector3(0.0, 0.0, on))
+		if Geometry2D.intersect_polygons(body, its).is_empty():
+			continue
+		var driven := false
+		for dr in drivers:
+			if dr.car == car:
+				# Gone for a few steps, with nothing to touch, before it starts again further on. Moved there
+				# in one step it would sweep up whatever it touches here.
+				dr.d = -1.0
+				dr.gone = 4
+				driven = true
+		if driven:
+			_park(car)
+		else:
+			car.restore(car.home)
+
+
+## A body seen from above.
+static func _outline(at: Transform3D, size: Vector3) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	for k: Vector2 in [Vector2(-0.5, -0.5), Vector2(0.5, -0.5), Vector2(0.5, 0.5), Vector2(-0.5, 0.5)]:
+		var p := at * Vector3(k.x * size.x, 0.0, k.y * size.z)
+		out.append(Vector2(p.x, p.z))
+	return out
 
 
 ## Out of sight and out of the way, under the world.
@@ -335,6 +372,9 @@ func _physics_process(dt: float) -> void:
 
 	for dr in drivers:
 		if not dr.active:
+			continue
+		if dr.gone > 0:
+			dr.gone -= 1
 			continue
 		var car := dr.car
 		var s := float(dr.dir)

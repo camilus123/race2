@@ -92,7 +92,7 @@ Every test that needs a road takes `--track=vrsic` too. Two more tests: places o
 .\.tools\concept-engine\editor\godot.windows.editor.x86_64.console.exe --headless --path . --fixed-fps 120 -- --track-switch-test
 ```
 
-This one walks the whole of either track: every piece of ground shows one of its two meshes, never none; no tree stands on the road; and on Vršič the ground beside the road is where it is seen, no point of it stands up like a tooth on either side of the 15 km, the ground or a wall meets the road's edge everywhere and no car fits across the inside of a hairpin:
+This one walks the whole of either track: every piece of ground shows one of its two meshes, never none; no tree stands on the road; and on Vršič the ground beside the road is where it is seen, no point of it stands up like a tooth on either side of the 15 km, every tree near the road stands in the ground on its downhill side too, the ground or a wall meets the road's edge everywhere and no car fits across the inside of a hairpin:
 
 ```powershell
 .\.tools\concept-engine\editor\godot.windows.editor.x86_64.console.exe --headless --path . --fixed-fps 120 -- --terrain-test --track=vrsic
@@ -116,7 +116,7 @@ The sounds of a track that asks for its own (`sounds` in its `track.json`) are r
 .\.tools\concept-engine\editor\godot.windows.editor.x86_64.console.exe --display-driver headless --audio-driver WASAPI --path . --max-fps 120 -- --track=vrsic --place-record=C:/temp/vrsic
 ```
 
-Crashes into a parked car and an oncoming car are checked for sane results (both cars pushed, speed lost, nothing thrown into the air), and the bits thrown off on the steepest stretch must come to lie on the ground; on a mountain track the chase camera must see the car from the same angle up and down hill as on the level:
+Crashes into a parked car and an oncoming car are checked for sane results (both cars pushed, speed lost, nothing thrown into the air), and the bits thrown off on the steepest stretch must come to lie on the ground; the chase camera must see the car from the same angle up and down hill as on the level:
 
 ```powershell
 .\.tools\concept-engine\editor\godot.windows.editor.x86_64.console.exe --headless --path . --fixed-fps 120 -- --crash-test
@@ -135,7 +135,7 @@ Traffic is checked for keeping apart from walls, rails, trees and, on a narrow r
 .\.tools\concept-engine\editor\godot.windows.editor.x86_64.console.exe --path . -- --menu-pad-test
 # braking and cornering in every kind of weather; wind: no push in a breeze, a limited one in a gale, the same gusts every run; lightning: near and far in heavy rain, only far off in ordinary rain, the same storm every run, thunder late by the distance, flashes can be switched off; changing weather: no jumps in grip, same weather on a restart, its own leaderboard and ghost
 .\.tools\concept-engine\editor\godot.windows.editor.x86_64.console.exe --headless --path . --fixed-fps 120 -- --weather-test
-# how long each start-up step takes (add --no-cache to work out again what is kept in user://cache: the ground and, on Vršič, trees and road distances)
+# how long each start-up step takes (add --no-cache to work out again what is kept in user://cache: the ground and, on Vršič, trees, walls, road distances and what stands around the start)
 .\.tools\concept-engine\editor\godot.windows.editor.x86_64.console.exe --path . --quit-after 4 -- --timing
 ```
 

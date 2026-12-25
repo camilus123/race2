@@ -643,10 +643,12 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event.is_action_pressed("camera_next"):
 		camera.next_mode()
 	elif event.is_action_pressed("reset_to_road") and track_world != null and not controls.locked:
+		var back := track_world.road_transform_near(car.global_position)
 		if mode == Mode.RACE and race.state == RaceSession.State.RACING:
-			car.reset_to(track_world.transform_at(race.dist))   # the last spot reached on the road
-		else:
-			car.reset_to(track_world.road_transform_near(car.global_position))
+			back = track_world.transform_at(race.dist)          # the last spot reached on the road
+		if traffic != null:
+			traffic.make_room(back, car.def.collision_size)
+		car.reset_to(back)
 		car.visual.repair()
 		camera.snap()
 
