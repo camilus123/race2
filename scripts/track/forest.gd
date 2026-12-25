@@ -19,6 +19,9 @@ const GRASS_TO := 62.0
 const GRASS_SHARE: Array[float] = [0.3, 0.6, 1.0, 1.25]
 const SOLID_WITHIN := 60.0      # metres from the road within which trunks stop a car
 const TRUNK_CLEAR := 1.5        # metres from the road's edge no trunk stands within
+# Around a trunk's foot, for one unit of width: as far out as the thickest of them, see PlantModels.
+const FOOT_RING: Array[Vector2] = [Vector2(0.0165, 0), Vector2(0.0117, 0.0117), Vector2(0, 0.0165), Vector2(-0.0117, 0.0117),
+		Vector2(-0.0165, 0), Vector2(-0.0117, -0.0117), Vector2(0, -0.0165), Vector2(0.0117, -0.0117)]
 const LAYERS := {"trees": LIGHT + 12.0, "scrub": SCRUB_TO, "grass": GRASS_TO}
 const COLUMNS := 8              # of the sheet with the pictures of the trees
 
@@ -141,7 +144,7 @@ func room(x: float, z: float, y: float, tall: float, wide: float, kind: String, 
 func begin() -> void:
 	if DisplayServer.get_name() == "headless":
 		return
-	var files: Array = ["track.json", cover.info["trees"]["file"], _track.info["terrain_near"]["file"], _track.info.get("places", "track.json")]
+	var files: Array = ["track.json", cover.info["trees"]["file"], _track.info["terrain_near"]["file"], _track.info.get("ground", {}).get("file", "track.json"), _track.info.get("places", "track.json")]
 	_place_kept = _track.kept("trees", files, [get_script(), GroundCover, Places, RoadBuilder])
 	var known: Variant = TrackData.load_kept(_place_kept)
 	if known is Dictionary and (known as Dictionary).size() == _nx * _nz:
@@ -188,6 +191,11 @@ func trees_of(piece: Vector2i) -> PackedFloat32Array:
 				if share < 0.5:
 					continue
 				wide *= minf(share, 1.0)
+			# The trunk ends 0.03 of its height down: that end lies in the ground all round, downhill too.
+			var low := y
+			for v in FOOT_RING:
+				low = minf(low, _raster.height_at(x + v.x * wide, z + v.y * wide))
+			y = minf(y, low + (0.03 * tall - 0.15))
 			var yaw := own * 0.2 + mix * 5.0
 			var c := cos(yaw) * wide
 			var s := sin(yaw) * wide

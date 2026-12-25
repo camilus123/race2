@@ -3,7 +3,7 @@ extends Node
 ##   godot --headless --path . --fixed-fps 120 -- --track=vrsic --terrain-test
 ## Every piece of ground shows one of its meshes, never none and never both, and is either in the near
 ## terrain or in a finer block beside the road; what cars stand on lies where the ground is drawn; the ground
-## or a wall meets the road's edge everywhere, and nowhere does the ground stand up beside it like teeth; no tree stands on the road; and no car fits across the inside of a hairpin
+## or a wall meets the road's edge everywhere, and nowhere does the ground stand up beside it like teeth; no tree stands on the road or with its foot in the air; and no car fits across the inside of a hairpin
 ## that has boundary stones.
 
 const EVERY := 40.0             # metres between the places looked at
@@ -17,6 +17,43 @@ var _lines := PackedStringArray()       # the ways found through hairpins
 
 func _ready() -> void:
 	_run.call_deferred()
+
+
+## Trunks end 0.03 of their height below the tree's own place, 0.0165 of its width from the middle.
+func _feet(w: TrackWorld) -> void:
+	var t := w.track
+	var looked := 0
+	var open := PackedStringArray()
+	var worst := -INF
+	var seen := {}
+	for i in range(0, t.count(), t.steps(10.0)):
+		var mid := Vector2i((Vector2(t.points[i].x, t.points[i].z) / Forest.PIECE).floor())
+		for dz in range(-1, 2):
+			for dx in range(-1, 2):
+				seen[mid + Vector2i(dx, dz)] = true
+	var origin := w.forest._origin
+	var pieces := {}
+	for k: Vector2i in seen:
+		pieces[Vector2i(((Vector2(k) + Vector2(0.5, 0.5)) * Forest.PIECE - origin).floor() / Forest.PIECE)] = true
+	for piece: Vector2i in pieces:
+		var a := w.forest.trees_of(piece)
+		for i in range(0, a.size(), 16):
+			var at := Vector3(a[i + 3], a[i + 7], a[i + 11])
+			if not w.forest._beside.has(Vector2i(floori(at.x / 16.0), floori(at.z / 16.0))):
+				continue
+			var n := t.nearest_index(at)
+			if Vector2(at.x - t.points[n].x, at.z - t.points[n].z).length() > t.width_at(n) * 0.5 + 20.0:
+				continue
+			looked += 1
+			var r := 0.0165 * Vector2(a[i], a[i + 2]).length()
+			var gap := -INF
+			for k in 12:
+				gap = maxf(gap, at.y - 0.03 * a[i + 5] - t.near.height_at(at.x + cos(TAU * k / 12.0) * r, at.z + sin(TAU * k / 12.0) * r))
+			worst = maxf(worst, gap)
+			if gap > 0.0:
+				open.append("%d m" % int(n * t.spacing))
+	_check("trees stand in the ground", looked > 0 and open.is_empty(), "%d trees within 20 m of the road; the foot in the air under %d%s, at its highest %.2f m %s the ground" % [looked,
+			open.size(), " (%s)" % ", ".join(open.slice(0, 8)) if not open.is_empty() else "", absf(worst), "above" if worst > 0.0 else "below"])
 
 
 func _check(name: String, ok: bool, detail: String) -> void:
@@ -140,6 +177,8 @@ func _run() -> void:
 			least = minf(least, gap)
 			on += 1 if gap < 0.8 else 0
 		_check("trees keep off the road", on == 0, "%d trunks looked at, the nearest %.1f m from the asphalt" % [w.scatter.trunks.size(), least])
+	if w.forest != null:
+		_feet(w)
 	if t.scenery("hairpin_stones", false):
 		_check("no way across the inside of a hairpin", cuts.is_empty(), "%d hairpins, a way through %d of them" % [hairpins.size(), cuts.size()])
 	for line in _lines:

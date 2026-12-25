@@ -30,6 +30,7 @@ FINE = 0.5            # metres between points
 BLOCK = 32            # of them along the side of a block
 DECIMALS = 128.0      # heights are kept to 1/128 m
 LEAN = 0.6            # metres over which `lean` is smoothed
+SOIL = 0.42           # how much less steep the ground counts at the foot of a tree
 JUMP = 25             # points along the road from which another leg begins
 
 
@@ -396,15 +397,40 @@ class Ground:
         per = self.per
         r0, c0 = self.b0[1] * self.cells, self.b0[0] * self.cells
         rows, cols = self.bz * self.cells, self.bx * self.cells
-        fine = lies(self.h, FINE, LEAN / FINE, 1.30)[0:rows * per:per, 0:cols * per:per]
+        fine = lies(self.h, FINE, LEAN / FINE, 1.18)[0:rows * per:per, 0:cols * per:per]
         w = smooth(0.0, 4.0, nd.distance_transform_edt(inner)[0:rows * per:per, 0:cols * per:per] * FINE)
         part = out[r0:r0 + rows, c0:c0 + cols]
         part += (fine - part) * w
+        out[:-1, :-1] -= self.soil()
         data = (np.clip(np.round(out[:-1, :-1] * 127.5), 0, 127) * 2).astype(np.uint8)     # every other step: a third smaller
         body = zlib.compress(data.tobytes(), 9)
         with open(os.path.join(self.folder, "lean.bin"), "wb") as f:
             f.write(b"LEAN" + struct.pack("<III", 1, data.shape[1], data.shape[0]) + body)
         print(f"  lean.bin {len(body) / 1e6:.1f} MB")
+
+    def soil(self):
+        """A tree on rock stands in a pocket of soil: how much less steep the ground counts around each foot."""
+        near = self.near
+        out = np.zeros((near["rows"] - 1, near["cols"] - 1), np.float32)
+        path = os.path.join(self.folder, self.info.get("cover", {}).get("trees", {}).get("file", "trees.bin"))
+        if not os.path.exists(path):
+            return out
+        with open(path, "rb") as f:
+            b = f.read()
+        nx, nz = np.frombuffer(b, "<u4", 2, 8)
+        first = np.frombuffer(b, "<u4", nx * nz + 1, 16)
+        rec = np.frombuffer(b, np.dtype([("x", "<u2"), ("z", "<u2"), ("own", "u1", 2)]), int(first[-1]), 16 + (nx * nz + 1) * 4)
+        piece = np.repeat(np.arange(nx * nz), np.diff(first))
+        x = (piece % nx * 256.0 + rec["x"] / 256.0) / self.res
+        z = (piece // nx * 256.0 + rec["z"] / 256.0) / self.res
+        c, r = np.round(x).astype(int), np.round(z).astype(int)
+        for dr in range(-2, 3):
+            for dc in range(-2, 3):
+                rr, cc = r + dr, c + dc
+                ok = (rr >= 0) & (cc >= 0) & (rr < out.shape[0]) & (cc < out.shape[1])
+                d2 = ((rr - z) ** 2 + (cc - x) ** 2) * self.res ** 2
+                np.maximum.at(out, (rr[ok], cc[ok]), (SOIL * np.exp(-d2 / 2.9))[ok])
+        return out
 
 
 def main():
