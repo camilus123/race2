@@ -10,7 +10,7 @@ NAME = 'falkner_turbo'
 WB = 1.136
 TYRE = .314
 ARCH_Y = .314
-HALF_F, TOP_F = .345, .624          # wheel openings: half their width, height of the top
+HALF_F, TOP_F = .345, .634          # wheel openings: half their width, height of the top
 HALF_R, TOP_R = .365, .618
 
 # ---------------------------------------------------------------- lines of the body, front to back
