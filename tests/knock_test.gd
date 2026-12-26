@@ -350,10 +350,15 @@ func _run() -> void:
 		_check("posts with room to run at them", posts.size() >= 6, "%d" % posts.size())
 	var n := 0
 	var moved := 0
+	# A corner is 8 cm in from the side, whatever the car's width; --corner=<metres> tries another place.
+	var corner: float = main.car.def.collision_size.x * 0.5 - 0.08
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--corner="):
+			corner = a.trim_prefix("--corner=").to_float()
 	for gale: bool in [false, true]:
 		main.weather.apply(3 if gale else 0)
 		for speed: float in speeds:
-			for side: float in ([-0.62, 0.0, 0.62] if t.stacked else [-0.78, 0.0, 0.78]):
+			for side: float in ([-0.62, 0.0, 0.62] if t.stacked else [-corner, 0.0, corner]):
 				var it: Dictionary = posts[n % posts.size() if t.stacked else n * 7]
 				n += 1
 				if it["down"]:

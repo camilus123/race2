@@ -213,6 +213,46 @@ def star_wheel(R, width, rim_r, face, d, spokes=5):
     return P
 
 
+def petal_wheel(R, width, rim_r, face, d, inner=.146, back=.050, spokes=5):
+    """A forged wheel: a polished, stepped dish, and deep in it a black heart of petals that widen outwards.
+    inner: radius of the heart, back: how far it stands behind the edge of the lip."""
+    P = [tyre(R, width, rim_r, d)]
+    n = (48, 28, 16)[d]
+    r, f = rim_r, face - back
+    P.append(lathe([(r - .002, face - .010), (r + .0045, face - .004), (r + .004, face), (r - .003, face - .001), (r - .011, face - .006), (r - .020, face - back * .42), (r - .030, face - back * .52),
+                    (inner + .010, f + .004), (inner + .002, f - .002), (inner, f - .010)], n, 'alloy_bright', 24))
+    if d < 2:
+        P.append(lathe([(r + .003, -width * .5), (r - .015, -width * .5 + .012), (r - .015, face - .03)][::-1], n, 'alloy_dark', 30).flipped())
+    P.append(lathe([(inner, f - .052), (0, f - .052)], n, 'gap', 30))
+    P.append(lathe([(inner, f - .008), (inner - .001, f - .052)], n, 'gap', 30))
+    dome = spline([(0, f + .006), (.034, f + .005), (.050, f - .001), (.080, f - .010), (.115, f - .010), (inner, f - .006)])
+    half = lambda q: .0150 + .31 * np.maximum(q - .046, 0)
+    if d == 2:
+        for a in np.arange(spokes) * 2 * np.pi / spokes:
+            c, q = np.array([np.cos(a), np.sin(a)]), np.array([-np.sin(a), np.cos(a)])
+            v = [c * .03 - q * .016, c * .03 + q * .016, c * (inner - .004) + q * half(inner), c * (inner - .004) - q * half(inner)]
+            P.append(flat(np.array(v), lambda Q: np.stack([dome(np.hypot(Q[:, 0], Q[:, 1])), Q[:, 0], Q[:, 1]], 1), 'gloss_black', (1, 0, 0)))
+        P.append(lathe([(.036, f), (0, f + .010)], 10, 'gloss_black', 60))
+        return P
+
+    def hole(p):
+        q = np.hypot(p[:, 1], p[:, 2]); g = np.arctan2(p[:, 2], p[:, 1]); step = 2 * np.pi / spokes
+        t = (g + step / 2) % step - step / 2
+        across = smax(half(q) - np.abs(np.sin(t)) * q, .052 - q, .008)
+        return smax(q - (inner - .005), across, .010)
+    P += pierced(dome, [.0, .020, .034, .044, .054, .066, .080, .096, .112, .128, inner - .006, inner] if d == 0 else [.0, .034, .054, .075, .100, .125, inner], (100, 50)[d], hole, .008 if d == 0 else .012, spokes, 'gloss_black', 'gloss_black', .034)
+    # A rib down the middle of every petal, a plain cap, and the five nuts between the petals.
+    for a in np.arange(spokes) * 2 * np.pi / spokes:
+        c = np.array([0, np.cos(a), np.sin(a)])
+        if d == 0:
+            q = np.array([.050, .080, .110, inner - .010])
+            P.append(bar([(-.0065, -.003), (.0065, -.003), (.0035, .0030), (-.0035, .0030)], c * q[:, None] + np.array([1, 0, 0]) * (dome(q) - .0005)[:, None], 'gloss_black', up=(1, 0, 0), angle=50, caps=False, scale=[.7, 1, 1.3, 1.6]))
+        b = a + np.pi / spokes
+        P.append(lathe([(.0095, -.020), (.0095, .004), (.007, .007), (0, .007)], (6, 5)[d], 'trim', 40).moved((float(f) - .002, np.cos(b) * .058, np.sin(b) * .058)))
+    P.append(lathe([(.033, f + .003), (.0325, f + .013), (.030, f + .0155), (0, f + .017)], (32, 16)[d], 'trim', 40))
+    return P
+
+
 def well(arch_r, arch_y, z, x_in, F, d, floor=.168, back=.012):
     """The inside of a wheel arch: roof, and the wall towards the engine or boot. F: the car's outside, which the roof stays behind."""
     n = (22, 12, 6)[d]

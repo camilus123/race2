@@ -34,7 +34,7 @@ func _physics_process(dt: float) -> void:
 		_check(main._result_rank == 1, "first run ranks first")
 		main._restart()
 		_check(main.race.state == RaceSession.State.COUNTDOWN, "try again starts a countdown")
-		_check(Save.board(main.track_world.track.id, main.CAR_ID).size() == 1, "score stored on try again")
+		_check(Save.board(main.track_world.track.id, main.car_id).size() == 1, "score stored on try again")
 		_check(main.ghost.frame_count() > 20, "ghost loaded on try again (%d frames)" % main.ghost.frame_count())
 		main.controls.throttle = 0.0   # stay behind so the ghost pulls away
 		_step = 2
