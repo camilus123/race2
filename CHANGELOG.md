@@ -581,3 +581,15 @@ No more freezes on the first start of a new version:
 - A first start also loads faster: about 29 s on Vršič instead of 75, and 24 s on the coast instead of 71. Later starts are as before.
 - `--upscaler-test` checks that the two levels agree. The automatic driver takes 8:44.727 and 16:25.391, as before.
 - Not done: with FSR off and heavy rain one frame of about 145 ms remains under the countdown, on every start, before this change too. Measured with the engine's editor build, hidden, not with a packaged game.
+
+Modelled cars, first two:
+
+- The Corsaire T4 has a real body instead of a shape made of a few hundred flat pieces: curved panels with gaps between them, glass in rubber frames, lamps with reflectors behind their covers, wheel arches with depth, slotted wheels with brake discs, wipers, mirrors, a boot wing and an interior. It is as long, wide and high as the car it was drawn after to within 2 cm. It drives exactly as before: the automatic driver takes 8:44.727 on the coast.
+- A second car, the Halden RS, can be driven with `--car=halden_rs`. There is no choice of car in the menu yet, and its handling and sound are not its own yet.
+- Dents fold broad patches of the panels, lamps and trims together, and number plates bend away in one piece with their writing on them. They are worked out beside the game: a knock costs the running frame less than 0.1 ms, and shows about a tenth of a second later.
+- The ghost shows the outside of the car only, clearer in the middle and denser at the edges.
+- Paint is deeper, under a sharp clear coat. The blue strip on the plates on Vršič no longer runs into the letters. Cracks in the glass are less jagged.
+- The models are made by a script from formulas, with no downloaded parts: `tools/carbuilder/`, with a guide for adding a car. Two simpler versions of each take over from 16 and from 55 m. 164,000 and 191,000 triangles from close up, 7 MB a car.
+- `--car-test` checks size, stray points, lamps, plates, wheels in their arches, dents and repairs of every car with a model. `--car-shots` takes pictures of it from around it.
+- Ultra, FSR 4, heavy rain at 23:00, busy traffic, 3440x1440, alternating with the version before, three runs each: 108 to 111 fps against 109 to 110. The graphics card needs about 0.1 ms more. Starting takes about 0.1 s longer.
+- Not done: traffic and parked cars look as before. The near models have more triangles than planned (60,000 to 120,000). Nothing uses the place of the exhausts yet. Judged from pictures and measurements only.

@@ -38,7 +38,7 @@ The game replaces these by its own, by name: `paint`, `glass`, `lens` (clear cov
 
 ## Things that went wrong before
 
-- `rim` and `walls` face into the opening. An edge that is folded inwards, like a wheel arch, needs `flip=True`. Look for magenta.
+- `rim` and `walls` face into the opening. An edge that is folded inwards, like a wheel arch, needs `flip=True`. Look for magenta. (Wheel wells have a face to either side, so there the preview shows magenta although the game does not.)
 - What lies behind an opening must be further in than the opening is deep, or the body shows through it.
 - An outline closer than about 1 cm to a tight bend tears the surface there. Give the bend a larger radius or move the outline.
 - A step in the formula (`np.where` between unequal values) makes ragged edges. Use `smooth`.
