@@ -393,4 +393,22 @@ func _other(id: String, kind: Dictionary) -> void:
 	_check("%s: a knock dents it" % id, look.damaged and most > 0.05 and most < 0.4 and stray.is_empty(), "%.0f mm at most, %.0f ms%s" % [most * 1000.0, took, "" if stray.is_empty() else ", " + String(stray[0])])
 	look.repair()
 	_check("%s: a repair undoes it" % id, not look.damaged and look._levels[0][2][0][1][Mesh.ARRAY_VERTEX] == before)
+	# The front plate stays flat when the nose is pushed in.
+	var nose := look._hl
+	look.dent(Vector3(-0.3, 0.45, -nose), Vector3(0.2, 0.0, 1.0), 0.2)
+	var place := look._model.place("plate_front", Vector3.ZERO)
+	var bent := 0.0
+	var gone := 0.0
+	var corners := 0
+	for k in look._whole[0].size():
+		var was: PackedVector3Array = look._whole[0][k][1][Mesh.ARRAY_VERTEX]
+		var is_now: PackedVector3Array = look._levels[0][2][k][1][Mesh.ARRAY_VERTEX]
+		var of_plate := CarModel.corners_of_plate(was, place)
+		for a in of_plate:
+			corners += 1
+			gone = maxf(gone, was[a].distance_to(is_now[a]))
+			for b in of_plate:
+				bent = maxf(bent, absf(was[a].distance_to(was[b]) - is_now[a].distance_to(is_now[b])))
+	_check("%s: a dented nose takes its plate along in one piece" % id, corners >= 8 and gone > 0.02 and bent < 0.002, "%d corners, moved %.0f mm, bent by %.1f mm" % [corners, gone * 1000.0, bent * 1000.0])
+	look.repair()
 	car.queue_free()
