@@ -76,5 +76,9 @@ The shaders are `shaders/car_*.gdshader`. Two things in them are there for a rea
 - The slanted edge of a flared arch needs guides about every 8 mm across it, with a fine third value (`.022`), also in the middle version. With only two it looked chewed.
 - `smooth_sheet`: name the heights of folds that go round the corners in `keep`, or the highlight along them breaks up at the corner; `fan=True` for tight corners, or the sheet folds over itself inside and leaves small holes along its top. The height at which it starts has to see the bottom edge: a bumper that is drawn in strongly below needs a low one.
 - Shut lines end before a lamp, not in it.
+- Slots narrower than the simpler versions' triangles come out torn there. Cut them with a `fine` of at most `.02` in the middle version, and lay them on as dark `bar`s in the far one.
+- In the far version a lamp needs a dark border inside its outline, or a pale car seems to have none in the sun.
+- The lining of the doors has to reach down to the cabin floor, or the paint's inside shows in little triangles under the side window.
+- In `car.json`, share the springs out by the weight on each axle. A nose-heavy car on equal springs sinks at the front and creeps when it should stand still.
 - A step in the formula (`np.where` between unequal values) makes ragged edges. Use `smooth`.
 - No real names, badges or makers' marks, here or in the models.
