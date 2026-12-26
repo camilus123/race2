@@ -25,6 +25,13 @@ A picture of a model. Views are named (`front side rear f34 r34 top low`), given
 
 Normals always come from the formula, never from the triangles. That is what keeps highlights smooth across cuts.
 
+## What stops a build
+
+- **A cut that removed nothing.** `cut` raises an error if nothing lies inside the outline, and with `count=n` if it finds more or fewer than `n` separate patches. An outline narrower than `fine` slips between the points: the wheel's slots and small lamps vanished from the simpler versions that way. Give `count` for everything that comes in pairs or rows, and a `fine` of at most the outline's smaller side.
+- **A lost lamp.** Every kind of lamp of the near version has to be in the other two as well, on the same side and end of the car, with at least three tenths of its area. `--car-test` checks the finished file the same way.
+
+`turned wrong` in the output counts triangles that face against their own corners. A few dozen under the car do no harm. Hundreds in `cloth` or `paint` mean a shape thinner than two cells of its first grid: make `cell` smaller.
+
 ## Adding a car
 
 1. `cars/<id>.py`, beginning from the one most like it. It has `build(d)` for `d` = 0 near, 1 middle, 2 far, and returns the pieces of `body`, `wheel_f`, `wheel_r`, `hub_f`, `hub_r` (wheels at the origin, for the right-hand side; the game mirrors them) and the facts for `look.json`.
@@ -41,16 +48,22 @@ The game replaces these by its own, by name: `paint`, `glass`, `lens` (clear cov
 The shaders are `shaders/car_*.gdshader`. Two things in them are there for a reason:
 
 - **The sky has no ground.** Below the horizon the sky's reflection goes on in bright haze. A clear coat mirrors nearly everything at a flat angle, so the flank of a red car turned white, wheels looked chalky and gaps lit up. `open_sky()` in `car.gdshaderinc` darkens what is mirrored from below the skyline. Every shiny material of a car needs it.
+- **The sun is thousands of times brighter than the sky.** Anything smooth that faces it burns out and glows. Lamp bowls are therefore rougher than real ones, rubber and grained trim have only a quarter of the usual gloss, and the glass takes no glint from the sun at all.
+- **The sky's picture is small** (256 pixels a side). A flat, perfectly smooth pane shows its squares, so glass is a little rough. The curved paint does not need that.
+- **Silver is another kind of paint.** Greys that are neither nearly black nor nearly white get metal in the colour (`_flakes` in `car_visual.gd`), so they go dark away from the light. All other colours are solid. A new car needs to do nothing for it.
 - **Lamps have depth without geometry.** Tail lamps and indicators are one flat piece each; the shader draws prisms, a bowl and a bulb behind the lens, which shift as one walks past, and fades the prisms out before they get finer than the picture. Give each chamber of a lamp to `parts.chamber(piece, x, y, half_width, half_height, clear)`; it writes what the shader needs. Headlamps are real bowls (`bowl`, `round_lamp`) behind a `lens`.
 
 ## Things that went wrong before
 
 - The first Halden had the right length and height and still looked wrong. What gave it away beside a photograph from the same camera: the roof too domed, window frames twice as thick, the rear side window without its kink, the nose drooping, edges too round. Lay the two over each other from the front and from the rear before any detail.
 - A part of the formula without an end goes on for ever: the foot of a mirror ran through the whole cabin as a red bar. Limit every part in all three directions.
-- The sides of a gap in full paint light up as a bright line on one side. `gap` darkens them.
+- The sides of a gap in paint light up as a bright line on one side, even in dark paint, because its lacquer still shines. `gap` makes them black.
 - After cuts, `tidy` takes out the needless points along the outlines. Without it a third of all triangles sit there.
 - Bezels and housings must stay inside the opening they stand in, or their corners stick through the paint.
-- A headrest is narrower than the shoulders of the seat and joined to it. Otherwise it looks like a hat.
+- Headrests made in one piece with the seat came out as lumps, like hooded figures: they are finer than the seat's grid. They are cushions of their own now, on two posts.
+- Where an arm grows out of a shell, as in a door mirror, taper its end away inside the shell. An end cut off square shows in the bend as a dent.
+- Two ridges that cross, such as a line along the doors and the lip of a wheel opening, make a small dimple. End one of them inside the opening.
+- A bumper should be nearly level with the wing where it meets the wheel opening, or its top is a shelf there.
 - Not every arch is round. `low_arch` makes the low, flat rear one of the Corsaire.
 - What closes the inside below the windscreen (`cowl`) and below the rear window (`shelf`) is easy to forget, and then one sees the inside of the bonnet, or the paint's torn edge under the glass.
 
