@@ -25,7 +25,7 @@ STEP = .004
 def side_w(z, y):
     w, yc = low(z), crease(z)
     # The line along the side is an undercut of a few millimetres. It ends before the front wheel and at the rear lamps.
-    here = smooth(-1.25, -1.08, z) * smooth(2.09, 1.80, z)
+    here = smooth(-1.25, -1.08, z) * smooth(2.34, 2.22, z)
     up, down = smax(y - yc, 0 * y, .07 * (1 - here)), np.maximum(yc - y, 0)       # where it ends the bend is a round one
     x = w - lean(z) * up - 1.8 * up * up - STEP * here * smooth(yc + .003, yc - .009, y) + .003 - .125 * down * down
     # Behind the bumpers it is narrower, so that nothing shows through their openings.
@@ -125,7 +125,7 @@ def build(d):
     add = B.extend
     fine = FINE[d]
     F = lambda P: smin(body(P), house(P), .016)
-    side = lambda P, N: (np.abs(P[:, 0]) > .6) & (P[:, 2] > -1.2) & (P[:, 2] < 2.07)
+    side = lambda P, N: (np.abs(P[:, 0]) > .6) & (P[:, 2] > -1.2) & (P[:, 2] < 2.24)
     bonnet = lambda P, N: (N[:, 1] > .5) & (P[:, 2] < -.85) & (P[:, 1] > .6)
     guides = [*[(lambda P, e=e: P[:, 1] - crease(P[:, 2]) - e, side) for e in (-.0095, -.003, .0035)], *[(lambda P, e=e: np.abs(P[:, 0]) - fold(P[:, 2]) - e, bonnet) for e in (-.02, 0, .02)]]
     s = Shell(F, (-.95, .1, -2.25), (.95, 1.5, 2.4), cell, tol, lmin, .14, guides=guides if d < 2 else (), shade=(.018, .04, None)[d])
@@ -200,7 +200,7 @@ def build(d):
         add([s.rim(['amber_l', 'amber_r'], (0, 0, .010), 'trim')])
         f = s.part('hl', 'lens', .002); f.UV = f.V[:, :2].copy(); B.append(f)
         add([s.rim('hl', (0, 0, .084), 'trim'), s.part('hl', 'trim', (0, 0, .082))])
-        for x, r in ((.415, .049), (.571, .056)):
+        for x, r in ((.415, .047), (.571, .059)):
             z = float(zn(x, .612)) + .030
             for sg in (-1, 1):
                 w = bowl(sg * x, .612, r, r, z, .046, 'lamp', d, power=2)

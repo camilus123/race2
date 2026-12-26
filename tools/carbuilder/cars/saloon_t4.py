@@ -143,7 +143,7 @@ def build(d):
     ledge = lambda P, N: (np.abs(P[:, 0]) > .6) & (np.abs(P[:, 2]) < 2.2)
     guides = [*[(lambda P, e=e: P[:, 1] - LEDGE - e, ledge) for e in (-.030, -.019, -.010, 0, .010, .019, .030)], (lambda P: P[:, 1] - .262, lambda P, N: (np.abs(P[:, 0]) > .6) & (np.abs(P[:, 2]) < 1.3))]
     s = Shell(F, (-.95, .1, -2.4), (.95, 1.5, 2.35), cell, tol, lmin, .14, guides=guides if d == 0 else (), shade=(.018, .04, None)[d])
-    bf = smooth_sheet(bumper_f, d, .46, -1.47, 97)
+    bf = smooth_sheet(bumper_f, d, .46, -1.47, 97, turn=.08, keep=(.306, .284, .262), fan=True)
     br = smooth_sheet(bumper_r, d, .48, 1.47, 97)
     s.drop(bumper_f); s.drop(bumper_r); bf.drop(body); br.drop(body)
     add(open_arches((s, bf, br), arch, d))

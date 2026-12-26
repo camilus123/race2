@@ -13,7 +13,7 @@ ARCH = .350
 ARCH_Y = .290
 
 # ---------------------------------------------------------------- lines of the body, front to back
-low = spline([(-2.1, .722), (-1.93, .768), (-1.75, .799), (-1.5, .826), (-1.27, .836), (-.95, .842), (-.5, .839), (0, .834), (.6, .826), (1.0, .819), (1.27, .812), (1.5, .794), (1.7, .765), (1.9, .728), (2.1, .688)])
+low = spline([(-2.1, .722), (-1.93, .768), (-1.75, .799), (-1.5, .826), (-1.27, .839), (-.95, .847), (-.5, .844), (0, .838), (.6, .828), (1.0, .819), (1.27, .810), (1.5, .791), (1.7, .765), (1.9, .731), (2.1, .688)])
 lean = pline([(-2.0, .44), (-1.7, .27), (-1.2, .10), (-.7, .05), (1.2, .05), (1.9, .10)])
 belt_y = spline([(-2.08, .645), (-1.91, .690), (-1.72, .742), (-1.43, .803), (-1.12, .862), (-.87, .902), (-.6, .918), (0, .925), (1.2, .940), (1.5, .955), (1.8, .985), (2.1, .990)])
 top_y = spline([(-2.08, .700), (-1.92, .784), (-1.74, .856), (-1.4, .935), (-1.0, .982), (-.8, .992), (0, .995), (1.2, 1.0), (1.7, 1.020), (2.1, 1.022)])
@@ -232,7 +232,7 @@ def build(d):
     if d < 2:
         bf.trace([(-.9, .462), (.9, .462)], FRONT, round_, 'body', (.05, .08)[d], False)
         bf.cut(lambda P: np.maximum(np.abs(P[:, 1] - .462) - .0075, P[:, 2] + 1.60), 'strip', round_, 'body', (.03, .06)[d])
-        add(bf.raised('strip', 'trim', .003))
+        add(bf.raised('strip', 'steel', .003))
     for sg, mat in ((-1, 'amber_l'), (1, 'amber_r')):
         bf.name(mat, lambda P, N: P[:, 0] * sg > 0, 'ind'); add([chamber(bf.part(mat, mat, (.003, 0, 0)[d]), .495, .474, .065, .028)])
     if d < 2:
@@ -274,7 +274,7 @@ def build(d):
     s.name('al', lambda P, N: P[:, 0] < 0, 'lo'); s.name('ar', lambda P, N: P[:, 0] > 0, 'lo')
     lamps = (('tl', 'tail', .632, .812, .080, .056), ('tl1', 'tail', .501, .815, .047, .056), ('rev', 'reverse', .513, .707, .060, .042), ('al', 'amber_l', .645, .707, .070, .042), ('ar', 'amber_r', .645, .707, .070, .042))
     for tag, mat, x, y, w, h in lamps:
-        add([chamber(s.part(tag, mat, (.003, 0, 0)[d]), x, y, w, h, tag == 'rev')])
+        add([chamber(s.part(tag, mat, (.003, 0, 0)[d]), x, y, w, h, tag in ('rev', 'al', 'ar'))])      # the indicator's lens is smoked grey, too, and only its light amber
     if d == 0:
         add([s.rim([t[0] for t in lamps], None, 'trim', .008)])
     add([s.part('band', 'gloss_black')])
@@ -286,7 +286,7 @@ def build(d):
     if d < 2:
         br.trace([(-.9, .528), (.9, .528)], FRONT, round_, 'body', (.05, .08)[d], False)
         br.cut(lambda P: np.maximum(np.abs(P[:, 1] - .528) - .0075, 1.66 - P[:, 2]), 'strip', round_, 'body', (.03, .06)[d])
-        add(br.raised('strip', 'trim', .003))
+        add(br.raised('strip', 'steel', .003))
     br.cut(seen(rounded([(-.565, .20), (-.360, .20), (-.378, .300), (-.547, .300)], [0, 0, .025, .025]), FRONT, False), 'notch', lambda P, N: (P[:, 2] > 1.8) & (P[:, 0] < 0), 'body', (.03, .08, .1)[d])
     add([br.part('notch', 'gap', (0, 0, -.10)), br.rim('notch', (0, 0, -.10), 'paint')])
     for x in (-.497, -.428):

@@ -14,7 +14,7 @@ HALF_F, TOP_F = .362, .652          # wheel openings: half their width, height o
 HALF_R, TOP_R = .378, .690
 
 # ---------------------------------------------------------------- lines of the body, front to back
-wide = spline([(-2.2, .862), (-1.9, .893), (-1.55, .904), (-1.2, .912), (-.83, .922), (-.3, .930), (.3, .937), (.6, .950), (.85, .962), (1.2, .991), (1.55, .970), (1.8, .930), (2.06, .892)])
+wide = spline([(-2.2, .862), (-1.9, .893), (-1.55, .904), (-1.2, .912), (-.83, .922), (-.3, .930), (.3, .937), (.6, .950), (.85, .962), (1.2, .992), (1.55, .972), (1.8, .930), (2.06, .892)])
 deck = spline([(-2.25, .330), (-2.19, .384), (-2.137, .425), (-2.0, .496), (-1.893, .548), (-1.598, .660), (-1.40, .713), (-1.15, .765), (-.95, .794), (-.75, .788), (-.45, .752), (0, .755), (.5, .776), (1.0, .792), (1.5, .800), (1.8, .796), (2.06, .788)])
 roof = spline([(-.5, 1.03), (-.25, 1.102), (.05, 1.120), (.30, 1.124), (.52, 1.117), (.70, 1.096), (.95, 1.045), (1.2, .978), (1.5, .890), (1.75, .825), (2.0, .769)])
 _rf, _rr = low_arch(HALF_F, TOP_F, ARCH_Y, -WB + .012, square=2.1), low_arch(HALF_R, TOP_R, ARCH_Y, WB - .010, square=2.1)
@@ -33,9 +33,9 @@ def body(P):
     top = deck(z) + crest - .05 * np.maximum(x - .45, 0) ** 2
     r = .20 - .06 * smooth(-1.0, -.4, z) - .04 * smooth(.3, .9, z)
     f = smax((x - w) * .98, (y - top) * .92, r)
-    nose = -2.224 + .030 * smooth(.10, .40, y) + .06 * x ** 2 + .16 * x ** 8
+    nose = -2.236 + .030 * smooth(.10, .40, y) + .06 * x ** 2 + .16 * x ** 8
     f = smax(f, (nose - z) * .96, .24 - .20 * smooth(.45, .36, y) * smooth(.60, .30, x))
-    f = smax(f, (z - 2.072 + .05 * x ** 6 - .022 * smooth(SEAM_R - .004, SEAM_R - .024, y)) * .98, .035 - .020 * smooth(.70, .76, y))
+    f = smax(f, (z - 2.076 + .05 * x ** 6 - .022 * smooth(SEAM_R - .004, SEAM_R - .024, y)) * .98, .035 - .020 * smooth(.70, .76, y))
     f = smin(f, wing(P), .040)
     low = .132 - .032 * smooth(-1.50, -1.62, z) + .035 * smooth(1.40, 1.62, z) + .080 * smooth(1.6, 2.05, z)
     tunnel = .335 - .03 * smooth(1.95, 1.75, z)
@@ -333,8 +333,8 @@ def build(d):
             B.append(box((sg * .588, f(0, -1.98) + .040, -1.925), (.030, .040, .040), 'trim', .004))
             B.append(chamber(box((sg * .700, f(0, -1.95) + .034, -1.948), (.098, .050, .055), 'amber_l' if sg < 0 else 'amber_r', .005, rot('y', -sg * 14)), .700, f(0, -1.95) + .034, .049, .025))
     else:
-        s.cut(lambda P: np.maximum(np.maximum(P[:, 2] + 1.92, -2.02 - P[:, 2]), X(P) - .640), 'fogs', nose, 'frame', .04, count=2)
-        s.cut(lambda P: np.maximum(P[:, 2] + 1.90, -2.00 - P[:, 2]), 'ind', lambda P, N: nose(P, N) & (X(P) > .645), 'frame', .04)
+        s.cut(lambda P: np.maximum(np.maximum(P[:, 2] + 1.945, -1.99 - P[:, 2]), np.abs(X(P) - .595) - .038), 'fogs', nose, 'frame', .025, count=2)
+        s.cut(lambda P: np.maximum(P[:, 2] + 1.900, -1.990 - P[:, 2]), 'ind', lambda P, N: nose(P, N) & (X(P) > .642), 'frame', .025)
         for sg, m in ((-1, 'amber_l'), (1, 'amber_r')):
             s.name(m, lambda P, N: P[:, 0] * sg > 0, 'ind'); add([chamber(s.part(m, m), .69, .5, .05, .04)])
         add([s.part('frame', 'trim'), s.part('fogs', 'fog')])
@@ -364,7 +364,7 @@ def build(d):
     add(plate((0, .180, zp - .010), .460, .100, 'plate_f', False, 0, d < 1, d)); B.append(box((0, .180, zp + .004), (.44, .08, .020), 'trim'))
     # ---- rear: a dark panel with round lamps in it
     back = lambda P, N: (N[:, 2] > .5) & (P[:, 2] > 1.95)
-    zr = 2.072
+    zr = 2.076
     s.cut(seen(rounded([(-.838, .560), (.838, .560), (.800, .772), (-.800, .772)], .030), FRONT, False), 'panel', back, 'body', (.03, .06, .1)[d], count=1)
     deep = (.034, .034, .004)[d]
     add([s.part('panel', 'grille', (0, 0, -deep))])

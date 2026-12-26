@@ -289,7 +289,7 @@ def split_wheel(R, width, rim_r, face, d, inner=.165, back=.045, spokes=5):
 
 def web_wheel(R, width, rim_r, face, d, spokes=5):
     """A large wheel of thin spokes: each runs out from the middle, forks half way and meets the rim in two places."""
-    P = [tyre(R, width, rim_r, d)] + rim_barrel(rim_r, width, face, d, 'alloy_dark', 'gap', rim_r - .010)
+    P = [tyre(R, width, rim_r, d)] + rim_barrel(rim_r, width, face, d, 'wheel_grey', 'gap', rim_r - .010)
     lr = rim_r - .010
     n = (40, 24, 12)[d]
     P.append(lathe([(lr, face - .085), (0, face - .085)], n, 'gap', 30))
@@ -299,14 +299,14 @@ def web_wheel(R, width, rim_r, face, d, spokes=5):
     def spoke(r, t, w):
         r, t, w = (np.array(v, float) for v in (r, t, w))
         path = np.stack([dome(r) - .001, np.cos(t) * r, np.sin(t) * r], 1)
-        return bar([(a * .016, b) for a, b in q], path, 'alloy_dark', up=(1, 0, 0), angle=28, scale=list(w), caps=d < 2)
+        return bar([(a * .016, b) for a, b in q], path, 'wheel_grey', up=(1, 0, 0), angle=28, scale=list(w), caps=d < 2)
     for a in np.arange(spokes) * 2 * np.pi / spokes:
         P.append(spoke([.034, fork * .7, fork + .004], [a, a, a], [1.7, 1.25, 1.35]))
         for sg in (-1, 1):
             P.append(spoke([fork - .006, fork + (lr - fork) * .30, lr - .030, lr + .002], [a + sg * .02, a + sg * out * .62, a + sg * out * .98, a + sg * out], [1.0, .85, .85, 1.15]))
             if d == 0:                       # the cross piece that closes the web near the rim
                 P.append(spoke([lr - .034, lr + .002], [a + sg * out * .98, a + sg * (out + .20)], [.7, .6]))
-    P.append(lathe([(.052, face - .040), (.050, face - .018), (.044, face - .012), (.028, face - .010), (.026, face - .004), (0, face - .003)], (30, 16, 8)[d], 'alloy_dark', 35))
+    P.append(lathe([(.052, face - .040), (.050, face - .018), (.044, face - .012), (.028, face - .010), (.026, face - .004), (0, face - .003)], (30, 16, 8)[d], 'wheel_grey', 35))
     return P
 
 

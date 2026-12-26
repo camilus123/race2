@@ -198,10 +198,11 @@ func _knock_down(i: int) -> void:
 	# forward over its foot. The car itself is left alone: what a 4 kg post would take from it is a third of one percent of its speed.
 	var ahead := flat.normalized()
 	var speed := flat.length()
-	var off := (car.global_transform.affine_inverse() * xf.origin).x / maxf(car.def.collision_size.x * 0.5, 0.1)
-	var aside := car.global_transform.basis.x * clampf(off, -1.0, 1.0) * (0.10 + 0.22 * absf(off)) * speed
+	# At the very edge of the car it is only grazed: thrown any further aside it came down on the slope and leapt.
+	var off := clampf((car.global_transform.affine_inverse() * xf.origin).x / maxf(car.def.collision_size.x * 0.5, 0.1), -1.0, 1.0)
+	var aside := car.global_transform.basis.x * off * (0.10 + 0.22 * minf(absf(off), 0.75)) * speed
 	post.linear_velocity = ahead * (speed * 1.05 + 0.5) + aside + Vector3.UP * 0.6
-	post.angular_velocity = Vector3.UP.cross(ahead) * minf(speed * 1.2, 11.0) + Vector3.UP * off * 3.0
+	post.angular_velocity = Vector3.UP.cross(ahead) * minf(speed * 1.2, 11.0) + Vector3.UP * off * 2.5
 	_flying.append([post, 0.0, flat.length()])
 
 

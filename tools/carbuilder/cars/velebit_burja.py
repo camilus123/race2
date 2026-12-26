@@ -15,8 +15,8 @@ centre = spline([(-2.47, .385), (-2.40, .440), (-2.30, .490), (-2.15, .540), (-1
 crest = spline([(-2.45, .400), (-2.30, .470), (-2.1, .548), (-1.9, .640), (-1.737, .722), (-1.55, .788), (-1.35, .822), (-1.15, .822), (-.95, .795), (-.8, .770), (-.3, .780), (.1, .802), (.4, .842), (.7, .888), (1.0, .915), (1.4, .932), (1.75, .930), (1.95, .915), (2.2, .89)])
 roof = spline([(-.45, 1.055), (-.30, 1.112), (-.07, 1.174), (.1, 1.197), (.3, 1.206), (.55, 1.201), (.9, 1.174), (1.2, 1.123), (1.5, 1.048), (1.75, .968), (1.95, .890), (2.1, .82)])
 taper = spline([(-1.0, 0), (-.3, 0), (.2, 0), (.5, .010), (.86, .036), (1.2, .092), (1.6, .175), (2.0, .26)])
-_back = spline([(.10, 2.05), (.20, 2.115), (.35, 2.195), (.48, 2.222), (.62, 2.206), (.72, 2.150), (.76, 2.105), (.80, 2.055), (.86, 2.022), (.93, 1.995)])
-_rf, _rr = low_arch(.368, .706, .350, -WB + .018, square=2.05), low_arch(.374, .732, .364, WB, square=2.05)
+_back = spline([(.10, 2.062), (.20, 2.127), (.35, 2.207), (.48, 2.234), (.62, 2.216), (.72, 2.150), (.76, 2.105), (.80, 2.055), (.86, 2.022), (.93, 1.995)])
+_rf, _rr = low_arch(.371, .716, .350, -WB + .018, square=2.1), low_arch(.378, .743, .364, WB, square=2.1)
 _side = lambda q, r: seen(rounded(q, r), SIDE)
 # The hollow in the flank, the blade in front of it, and the strip that leads from it to the rear wheel.
 HOLLOW = rounded([(.648, .580), (.548, .574), (.418, .642), (.270, .681), (.095, .702), (-.090, .697), (-.40, .660), (-.72, .636), (-.945, .618), (-.945, .268), (-.55, .283), (-.10, .308), (.144, .340), (.40, .410), (.650, .484)], [.006, .03, .2, .3, .3, .3, 1, 1, .01, .01, 1, .4, .3, .3, .006])
@@ -73,12 +73,12 @@ def arch(P):
 # ---------------------------------------------------------------- outlines
 DLO = [rounded([(-.690, .762), (-.46, .888), (-.30, .980), (-.07, 1.060), (.20, 1.086), (.45, 1.083), (.62, 1.066), (.78, 1.035), (.865, .994), (.840, .955), (.65, .915), (.35, .852), (.10, .812), (-.30, .778)], [.008, .6, .4, .4, .5, .5, .4, .15, .012, .03, .5, .6, .6, .8])]
 GLASS = [rounded([(-.600, .782), (-.42, .884), (-.27, .966), (-.06, 1.040), (.20, 1.065), (.425, 1.063), (.405, .980), (.340, .874), (.10, .834), (-.30, .800)], [.008, .5, .4, .4, .5, .02, .3, .02, .6, .8])]
-WS = rounded([(-.735, .775), (0, .795), (.735, .775), (.560, 1.070), (.42, 1.092), (0, 1.106), (-.42, 1.092), (-.560, 1.070)], [.02, 6, .02, .05, 1, 5, 1, .05])
-ROOF = [(.560, -.42), (.535, -.20), (.515, .10), (.50, .50), (.475, .90), (.445, 1.20), (.425, 1.60), (.405, 1.90), (.375, 1.985)]
+WS = rounded([(-.715, .803), (0, .832), (.715, .803), (.560, 1.070), (.42, 1.092), (0, 1.106), (-.42, 1.092), (-.560, 1.070)], [.02, 6, .02, .05, 1, 5, 1, .05])
+ROOF = [(.560, -.42), (.535, -.20), (.515, .10), (.50, .50), (.475, .90), (.445, 1.20), (.425, 1.60), (.405, 1.90), (.385, 2.06)]
 ROOF = np.array(ROOF + [(-a, b) for a, b in ROOF[::-1]])
 REAR = rounded([(.375, .72), (.365, 1.20), (.345, 1.60), (.310, 1.84), (0, 1.86), (-.310, 1.84), (-.345, 1.60), (-.365, 1.20), (-.375, .72), (0, .68)], [.05, 3, 2, .06, 5, .06, 2, 3, .05, 4])
 BONNET = [(.735, -.86), (.62, -1.00), (.545, -1.40), (.480, -1.68), (.350, -1.885), (.20, -1.945)]
-BONNET = rounded(BONNET + [(-a, b) for a, b in BONNET[::-1]] + [(-.72, -.70), (.72, -.70)], [.02, .2, .6, .3, .08, .1, .1, .08, .3, .6, .2, .02, 0, 0])
+BONNET = rounded(BONNET + [(-a, b) for a, b in BONNET[::-1]] + [(-.70, -.60), (.70, -.60)], [.02, .2, .6, .3, .08, .1, .1, .08, .3, .6, .2, .02, 0, 0])
 LAMP = rounded([(.838, .716), (.859, .663), (.846, .606), (.806, .560), (.733, .508), (.649, .490), (.555, .478), (.431, .470), (.527, .506), (.591, .542), (.674, .620), (.746, .682)], [.012, .03, .04, .05, .08, .3, .5, .003, .3, .1, .15, .15])
 MOUTH = [(0, .335), (.20, .343), (.38, .372), (.56, .415), (.70, .427), (.826, .404), (.850, .330), (.846, .240), (.80, .222), (.60, .182), (.42, .138), (.30, .118), (0, .118)]
 MOUTH = rounded(MOUTH + [(-a, b) for a, b in MOUTH[-2:0:-1]], [1, .6, .5, .4, .2, .025, .1, .012, .1, .4, .02, .05, 1, .05, .02, .4, .1, .012, .1, .025, .2, .4, .5, .6])
@@ -92,7 +92,7 @@ def mirror(P):
     front = np.clip((-.590 - z) / .125, 0, 1)
     a = np.abs(np.stack([(x - .905 + .03 * front) / (.083 - .02 * front ** 2), (y - .885 - .10 * (x - .905)) / (.049 - .012 * front ** 2)], 1))
     f = smax(((a ** 2.8).sum(1) + front ** 3) ** (1 / 2.8) * .049 - .049, z + .590, .010)
-    return smin(f, capsule(np.stack([x, y, z], 1), (.735, .795, -.600), (.850, .862, -.625), .011), .015)
+    return smin(f, capsule(np.stack([x, y, z], 1), (.735, .795, -.600), (.850, .862, -.625), .015), .015)
 
 
 def _front(x, y):
@@ -144,7 +144,7 @@ def build(d):
     edge = (.03, .05, .09)[d]
     # ---- windows
     up = lambda P, N: (X(P) > .38) & (P[:, 1] > .74) & (np.abs(N[:, 0]) > .22)
-    front = lambda P, N: (N[:, 2] < -.10) & (P[:, 1] > .74) & (P[:, 2] > -1.058 + (P[:, 1] - .761) * 2.12 + .36 * P[:, 0] ** 2)
+    front = lambda P, N: (N[:, 2] < -.10) & (P[:, 1] > .74) & (P[:, 2] > -1.075 + (P[:, 1] - .761) * 2.12 + .36 * P[:, 0] ** 2)
     top = lambda P, N: (N[:, 1] > .25) & (P[:, 1] > .80) & (P[:, 2] > -.60)
     ws, rear = seen(WS, FRONT, False), seen(REAR, TOP, False)
     s.cut(ws, 'seal', front, 'body', fine)
@@ -163,7 +163,7 @@ def build(d):
     if d < 2:
         add([s.rim('pane', None, 'rubber', .036)]); add(s.raised('seal', 'rubber', .002))
     # ---- bonnet: its middle is dark, with an air outlet across it
-    lid = lambda P, N: (N[:, 1] > .3) & (P[:, 2] < -.80)
+    lid = lambda P, N: (N[:, 1] > .3) & (P[:, 2] < -.55)
     s.cut(seen(BONNET, TOP, False), 'bonnet', lid, 'body', edge)
     if d < 2:
         slot = rounded([(-.415, -1.600), (.415, -1.600), (.440, -1.545), (-.440, -1.545)], .015)
@@ -173,7 +173,7 @@ def build(d):
     add([s.part('bonnet', 'gloss_black')])
     # ---- flanks
     side = lambda P, N: (X(P) > .55) & (P[:, 1] > .12)
-    s.cut(lambda P: _hollow(P) + .001, 'hollow', side, 'body', edge); add([s.part('hollow', 'gloss_black')])
+    s.cut(lambda P: _hollow(P) - .007, 'hollow', side, 'body', (.014, .03, .09)[d]); add([s.part('hollow', 'gloss_black')])
     b = solid(blade, (.70, .22, -1.02), (1.02, .68, -.54), (.035, .05, .07)[d], 'gloss_black', (.0010, .003, .008)[d], (.012, .025, .05)[d]); add([b, b.mirrored()])
     strip = _side([(.625, .588), (1.03, .604), (1.03, .515), (.625, .489)], .003)
     s.cut(strip, 'strip', side, 'body', edge); add(s.raised('strip', 'trim', .003) if d < 2 else [s.part('strip', 'trim')])
@@ -219,7 +219,7 @@ def build(d):
     else:
         add([s.part('mouth', 'gap')])
     s.cut(lambda P: np.maximum(P[:, 1] - (.117 + .10 * np.maximum(X(P) - .42, 0)), P[:, 2] + 1.72), 'chin', None, 'body', edge); add([s.part('chin', 'trim')])
-    half = [(0, -2.487), (.32, -2.468), (.46, -2.440), (.655, -2.275), (.850, -2.065), (.935, -1.880), (.935, -1.70)]
+    half = [(0, -2.514), (.335, -2.508), (.46, -2.464), (.655, -2.275), (.850, -2.065), (.935, -1.880), (.935, -1.70)]
     q = rounded(half + [(.70, -1.70), (-.70, -1.70)] + [(-a, b_) for a, b_ in half[:0:-1]], [1, .2, .06, .2, .1, .1, .01, 0, 0, .01, .1, .1, .2, .06, .2], seg=4)
     add(slab(q, .074, .092, 'trim'))
     if d < 2:
@@ -257,12 +257,13 @@ def build(d):
         add([s.part('low', 'trim'), s.part('cover', 'lamp'), s.part('fogs', 'fog'), s.part('hl', 'trim')])
     # The indicator: a short line at the lower edge of the lamp.
     for sg, m_ in ((-1, 'amber_l'), (1, 'amber_r')):
-        B.append(box((sg * .772, .556, float(_front(.772, .556)) + (.016 if d < 2 else -.002)), (.060, .010, .012), m_, 0, rot('z', sg * 38)))
+        B.append(box((sg * .772, .556, float(_front(.772, .556)) + (.016 if d < 2 else -.002)), (.052, .007, .012), m_, 0, rot('z', sg * 38)))
         if d < 2:
             B.append(lathe([(.009, -.004), (.009, .001), (0, .002)], 10, 'trim', 40).turned(rot('y', 0 if sg > 0 else 180)).moved((sg * float(_aside(body, [-1.93], [.430])[0]), .430, -1.93)))
     # ---- tail: a dark hollow from side to side, the light line along its lower edge
-    behind = lambda P, N: (P[:, 2] > 1.74) & (N[:, 2] > .10) & (P[:, 1] > .60)
-    s.cut(seen(BED, FRONT, False), 'bed', behind, 'body', (.025, .05, .08)[d]); 
+    behind = lambda P, N: (P[:, 2] > 1.70) & (P[:, 1] > .60)
+    bed, lip = seen(BED, FRONT, False), spline([(0, 1.998), (.30, 1.982), (.50, 1.918), (.60, 1.880), (.78, 1.828), (.90, 1.800)])
+    s.cut(lambda P: smax(bed(P), lip(X(P)) - P[:, 2], .004), 'bed', behind, None, (.025, .05, .08)[d]); 
     sink = lambda P, N: np.stack([0 * P[:, 0], 0 * P[:, 0], -.040 * smooth(.62, .72, P[:, 1]) * smooth(.004, .040, .846 + .070 * smooth(.28, .56, X(P)) - P[:, 1])], 1)
     if d < 2:
         p = s.part('bed', 'gloss_black'); p.V += sink(p.V, None); add([shaded(p.V, p.T, 'gloss_black', 40), s.rim('bed', sink, 'gloss_black')])
@@ -318,7 +319,7 @@ def build(d):
     for sg in (-1, 1):
         for x in ((.580,)):
             z = float(_behind(x, .30))
-            q = np.array([(z - .24, .168), (z + .010, .160), (z + .036, .195), (z + .012, .36), (z - .05, .36)])
+            q = np.array([(z - .24, .168), (z + .010, .160), (z + .036, .20), (z + .036, .325), (z + .012, .36), (z - .05, .36)])
             V = np.array([[sg * (x + o), p[1], p[0]] for o in (-.005, .005) for p in q]); m = V.mean(0); n = len(q)
             T = [[0, k, k + 1] for k in range(1, n - 1)] + [[n, n + k, n + k + 1] for k in range(1, n - 1)]
             for k in range(n):
@@ -349,15 +350,21 @@ def build(d):
     # ---- parts bolted on
     lo, hi = (-1.02, .76, -.76), (1.02, .97, -.56)
     if d < 2:
-        m = Shell(mirror, lo, hi, (.018, .025)[d], (.0007, .003)[d], (.008, .02)[d])
+        m = Shell(mirror, lo, hi, (.014, .025)[d], (.0007, .003)[d], (.008, .02)[d])
         m.drop(F) if d == 0 else None
         m.cut(lambda P: rbox(np.stack([X(P), P[:, 1] - .10 * (X(P) - .905), P[:, 2]], 1), (.905, .885, -.590), (.072, .038, .05), .020), 'glass', lambda P, N: N[:, 2] > .5, fine=.02)
         add([m.part('body', 'gloss_black'), m.part('glass', 'mirror', .003), m.rim('glass', (0, 0, -.003), 'trim')])
     else:
         add([solid(mirror, lo, hi, .035, 'gloss_black', .006, .05)])
     if d == 0:
-        g = lambda x, y: (x, y, -1.030 + (y - .761) * 2.12 + .36 * x * x - .006)
-        add(wiper(g(-.55, .815), g(.20, .812), (.30, .775, -1.00), (0, .90, -.43), d))
+        # The blade follows the bow of the glass.
+        u = np.array([0, .90, -.43]); u /= np.linalg.norm(u)
+        g = lambda x, y, up: np.stack([x, y, -1.030 + (y - .761) * 2.12 + .36 * x * x], 1) + u * up
+        x = np.linspace(-.56, .16, 11); y = .862 + .012 * (x + .56)
+        B.append(bar([(-.003, -.006), (.003, -.006), (.002, .004), (-.002, .004)], g(x, y, .008), 'rubber', up=u))
+        B.append(bar([(-.0055, -.002), (.0055, -.002), (.004, .003), (-.004, .003)], g(x, y, .016), 'trim', up=u))
+        x = np.linspace(.34, -.18, 8); y = np.linspace(.838, .868, 8)
+        B.append(bar([(-.007, -.003), (.007, -.003), (.005, .004), (-.005, .004)], g(x, y, np.linspace(.014, .024, 8)[:, None]), 'trim', up=u, scale=list(np.linspace(1.2, .7, 8))))
     # ---- wheel wells, underside, inside
     for zc, r, xi, y in ((-WB + .018, .378, .62, .35), (WB, .386, .60, .364)):
         inner = both(well(r, y, zc, xi, body, d, .130))
@@ -367,7 +374,7 @@ def build(d):
         holes = [(seen(g, SIDE), up) for g in GLASS] + [(lambda P: ws(P) + .014, front), (rear, top)]
         keep = lambda c: (c[:, 2] < .86) & (c[:, 1] > .22) & (c[:, 2] > -.76) & ~((c[:, 1] < .76) & (c[:, 2] < -.55)) & ~((c[:, 1] < .74) & (X(c) < .60))
         add([p.as_mat('dash') for p in lining(F, holes, arch, d, keep)])
-        add([p.as_mat('gap') for p in lining(F, holes, arch, d, lambda c: (c[:, 2] >= .74) & (c[:, 2] < 2.0) & (c[:, 1] > .80))])
+        add([p.as_mat('gap') for p in lining(F, holes, arch, d, lambda c: (c[:, 2] >= .74) & (c[:, 2] < 1.70) & (c[:, 1] > .80))])
         add(cabin(F, .15, -.76, .72, .72, .74, d))
         wall = [(-.88, .24), (.88, .24), (.88, .70), (.80, .78), (.67, .86), (.56, .98), (.42, 1.02), (-.42, 1.02), (-.56, .98), (-.67, .86), (-.80, .78), (-.88, .70)]
         for z, n in ((.730, -1), (.731, 1)):
@@ -391,7 +398,7 @@ def build(d):
         N['hub_f'] = [caliper(.205, -.004, 0)]; N['hub_r'] = [caliper(.205, .010, 0)]
     return N, {
         'real': [4.750, 1.986, 1.208, 2.745], 'half_width': .993, 'half_width_mirrors': 1.003, 'height': 1.208, 'fog_colour': '#ffffff', 'plain_lamps': True,
-        'wheels': {'radius': TYRE, 'radius_rear': TYRE_R, 'half_track_f': .838, 'half_track_r': .824, 'front_z': -WB, 'rear_z': WB},
-        'headlights': [.72, .600, -1.92], 'plate_front': [0, .240, round(zp - .0165, 4), 0], 'plate_rear': [0, .505, round(zq + .0025, 4), 0], 'plate_size': [.52, .11], 'plate_size_front': [.44, .096],
-        'exhausts': [], 'nose': -2.487, 'tail': 2.245,
+        'wheels': {'radius': TYRE, 'radius_rear': TYRE_R, 'half_track_f': .826, 'half_track_r': .810, 'front_z': -WB, 'rear_z': WB},
+        'headlights': [.665, .585, -2.08], 'plate_front': [0, .240, round(zp - .0165, 4), 0], 'plate_rear': [0, .505, round(zq + .0025, 4), 0], 'plate_size': [.52, .11], 'plate_size_front': [.44, .096],
+        'exhausts': [], 'nose': -2.514, 'tail': 2.262, 'dark_roof': True,
     }

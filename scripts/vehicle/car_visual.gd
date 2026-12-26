@@ -742,7 +742,7 @@ func _show_model(own: bool) -> void:
 	_mats["lens"] = _shader("car_lens")
 	_mats["fog"] = _shader("car_parts", {"table": _flat_table(0.6, 0.9), "tint": 0.85 * Color(String(said.get("fog_colour", "#eceade")))})
 	# The bowls behind clear lenses: metal, all aglow when lit. Not too smooth, or the sun burns them out.
-	_lamp = _shader("car_parts", {"table": _flat_table(0.6, 0.9), "tint": Color(0.68, 0.7, 0.72), "glow": Color(1.0, 0.95, 0.82)})
+	_lamp = _shader("car_parts", {"table": _flat_table(0.6, 0.9), "tint": Color(0.52, 0.535, 0.55), "glow": Color(1.0, 0.95, 0.82)})
 	_mats["lamp"] = _lamp
 	_tail = _shader("car_lamp", {"colour": Color(1.0, 0.09, 0.07), "glow": Color(1.0, 0.03, 0.015)})
 	_mats["tail"] = _tail

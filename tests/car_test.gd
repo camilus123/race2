@@ -163,6 +163,10 @@ func _one(id: String) -> void:
 	for p in paint:
 		if p.y < 0.78:             # below the mirrors
 			wide = maxf(wide, absf(p.x) * 2.0)
+	if model.facts.get("dark_roof") == true:          # the top is not painted
+		for p in _points(near, "parts"):
+			if absf(p.x) < 0.3 and absf(p.z) < 0.9:
+				whole = whole.expand(p)
 	# The length runs over rubber bumpers and lips as well, though not over number plates and exhaust pipes.
 	var long := whole
 	for p in _points(near, "parts"):
