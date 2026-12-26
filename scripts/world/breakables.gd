@@ -113,10 +113,16 @@ func _settle_posts(dt: float) -> void:
 		var most := float(f[2]) * 1.1 + 1.0
 		if flat.length() > most:
 			flat = flat.normalized() * most
-		body.linear_velocity = Vector3(flat.x, minf(v.y, LOW), flat.y)
+		# Every bounce is lower than the one before: a gust or a hump kept some of them hopping for a second and a half.
+		var rise := LOW * clampf(1.25 - float(f[1]) * 1.25, 0.1, 1.0)
+		body.linear_velocity = Vector3(flat.x, minf(v.y, rise), flat.y)
 		if body.angular_velocity.length() > 14.0:
 			body.angular_velocity = body.angular_velocity.normalized() * 14.0
 		if float(f[1]) >= CLEAR_AFTER:
+			# A box can come to stand on its end, and one did so for most of a second, on its head. A thin post tips over.
+			var up_end := body.global_transform.basis.y * signf(body.global_transform.basis.y.y)
+			if up_end.y > 0.5:
+				body.angular_velocity += Vector3.UP.cross(Vector3(up_end.x, 0.0, up_end.z).normalized()) * 12.0 * dt
 			body.linear_damp = 1.6      # it drags and catches on the ground: it does not slide for a hundred metres
 		if float(f[1]) > 1.5:
 			_flying.remove_at(k)

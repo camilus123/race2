@@ -62,6 +62,7 @@ func _run() -> void:
 		other.global_transform = oxf
 		other.cruise = -t.tangent(t.index_at(d0 + 70.0)) * float(case[2])
 		var start := oxf.origin
+		var shown_before := CrashFx.instance.hits if CrashFx.instance != null else 0
 		var idx := -1
 		var peak_speed := 0.0
 		var speed_after := INF
@@ -111,8 +112,8 @@ func _run() -> void:
 		var ok := hit_tick > 0 and moved > 1.0 and speed_after < peak_speed * 0.95 and max_lift < 2.0 and min_up > 0.3
 		if not ok:
 			_failures += 1
-		print("  [%s] %s: hit=%s, speed %.0f -> %.0f km/h, other car moved %.1f m, highest %.2f m, least upright %.2f" % [
-			"ok" if ok else "FAIL", case[0], hit_tick > 0, peak_speed * 3.6, speed_after * 3.6, moved, max_lift, min_up])
+		print("  [%s] %s: hit=%s, speed %.0f -> %.0f km/h, other car moved %.1f m, highest %.2f m, least upright %.2f, hits shown %d" % [
+			"ok" if ok else "FAIL", case[0], hit_tick > 0, peak_speed * 3.6, speed_after * 3.6, moved, max_lift, min_up, (CrashFx.instance.hits if CrashFx.instance != null else 0) - shown_before])
 		other.queue_free()
 		await get_tree().physics_frame
 	# Sliding with the handbrake on must leave marks on the road.

@@ -359,7 +359,7 @@ func _run() -> void:
 		main.weather.apply(3 if gale else 0)
 		for speed: float in speeds:
 			for side: float in ([-0.62, 0.0, 0.62] if t.stacked else [-corner, 0.0, corner]):
-				var it: Dictionary = posts[n % posts.size() if t.stacked else n * 7]
+				var it: Dictionary = posts[(n if t.stacked else n * 7) % posts.size()]
 				n += 1
 				if it["down"]:
 					b.restore()
@@ -374,7 +374,7 @@ func _run() -> void:
 				var clear_off := _end_off
 				# Rough ground can throw the car differently each time all by itself. Such a place says nothing
 				# about the post, so two runs without it have to agree there.
-				for again in (6 if t.stacked else 0):
+				for again in 6:
 					main.weather.wind.restart(0.0)
 					await _charge(at + along.cross(Vector3.UP) * side, along, maxf(speed * 0.6, 8.0), speed, 3.2, hold)
 					_struck = int(maxf(speed * 0.6, 8.0) / speed * 120.0)
@@ -382,7 +382,7 @@ func _run() -> void:
 					if _car_untroubled():
 						break
 					it["down"] = false
-					it = posts[n % posts.size()]
+					it = posts[(n if t.stacked else n * 7) % posts.size()]
 					n += 1
 					moved += 1
 					if it["down"]:
@@ -410,7 +410,7 @@ func _run() -> void:
 				_check("  and the car is not upset", _car_untroubled(), _car_report())
 				_watch = {}
 	main.weather.apply(0)
-	if t.stacked:
+	if moved > 0:
 		print("  %d times the ground was too rough to tell, and another post was taken" % moved)
 	b.restore()
 	_check("everything stands again at a restart", b.broken == 0 and not post["down"] and (sign["node"] as Node3D).global_transform.is_equal_approx(sign["xf"]), "broken=%d" % b.broken)

@@ -20,6 +20,8 @@ var home := Transform3D.IDENTITY
 var def: CarDefinition
 var _grip := PhysicsMaterial.new()
 var _hit_wait := 0.0
+var _unseen := 0                 # steps left to wait for the contact of a knock that has shown in its speed
+var _unseen_knock := 0.0
 static var _variants: Array = []
 static var _next_variant := 0
 var _held := Vector3.ZERO       # the velocity it was last told to hold
@@ -177,6 +179,13 @@ func _physics_process(_dt: float) -> void:
 	if player == null or not is_instance_valid(player):
 		return
 	var d := global_position.distance_to(player.global_position)
+	if _unseen > 0:
+		# A glancing crash can be over within one step, and then the engine reports no contact at all:
+		# without this it had no sparks and left no dents.
+		_unseen -= 1
+		if _unseen == 0 and _hit_wait <= 0.0 and CrashFx.instance != null:
+			_hit_wait = 0.25
+			CrashFx.instance.hit(global_position.lerp(player.global_position, 0.5) + Vector3.UP * 0.55, _unseen_knock, self, player)
 	if not live:
 		if d < WAKE_AT:
 			live = true
@@ -198,6 +207,9 @@ func _physics_process(_dt: float) -> void:
 		# a sudden change in speed that it did not ask for.
 		if linear_velocity.distance_to(_held) > 1.5:
 			_wreck()
+			if d < 6.0:
+				_unseen = 3
+				_unseen_knock = linear_velocity.distance_to(_held)
 			return
 		linear_velocity = cruise
 		_held = cruise
