@@ -32,7 +32,13 @@ These are loaded from plain files when the game starts, so dropping a file in is
 | `mods/textures/<name>.png` or `.jpg` | The texture of the same name in `data/textures/` (for example `asphalt_02_diff`, `sparse_grass_nor`). `_diff` is colour, `_nor` is an OpenGL-style normal map, `_rough` is roughness. On Vršič also the plants' pictures `alpine_plants` and `alpine_trees` |
 | `mods/props/rock_07/`, `mods/props/rock_09/` | A folder with `<name>.gltf`, its `.bin` and textures replaces that scanned rock |
 | `mods/props/bush.glb`, `tree.glb`, `rock.glb`, `tuft.glb` | The scattered plant or rock. The first mesh in the file is used, origin at ground level, Y up, in metres |
-| `mods/cars/<id>/body.glb` | The car body. Forward is -Z, origin on the ground under the centre. Any material whose name starts with `paint` takes the colour picked in the menu. Wheels are still generated from `car.json` |
+| `mods/cars/<id>/body.glb` | The car body. Forward is -Z, origin on the ground under the centre. Any material whose name starts with `paint` takes the colour picked in the menu. With a `look.json` beside it, the file is treated like the game's own cars: see below. Without one it is a plain body, and its wheels are generated from `car.json` |
+
+### Cars with models of their own
+
+`data/cars/<id>/` holds `car.json` (how it drives), `body.glb` (how it looks) and `look.json` (where things are on it). `--car=<id>` starts the game with another car; there is no choice of car in the menu yet.
+
+The file has the nodes `body`, `wheel_f` and `wheel_r` (the right-hand wheels, middle at the origin; the left ones are mirrored), and if wanted `hub_f` and `hub_r` for what does not turn with the wheel. The same names with `_1` and `_2` are the versions for more than 16 m and more than 55 m away. Materials are recognised by name: `paint`, `glass`, `lens`, `lamp`, `fog`, `tail`, `reverse`, `amber_l`, `amber_r`, `plate_f`, `plate_r`; the rest goes into one material `parts`. `look.json` gives, in metres, `wheels`, `headlights` (where the right-hand beam starts), `plate_front` and `plate_rear` (place, and degrees it leans back). Normal maps are not used. How the game's cars are made: [tools/carbuilder/README.md](tools/carbuilder/README.md).
 
 ## Sounds
 

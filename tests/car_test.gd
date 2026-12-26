@@ -1,0 +1,167 @@
+extends Node
+## Checks every car that has a model of its own: its size, that no corner strays, lamps on the right side
+## and in the right place, wheels in their arches, dents and repairs:
+##   godot --headless --path . --fixed-fps 120 -- --car-test
+
+const LAMPS := ["paint", "glass", "lens", "lamp", "tail", "reverse", "amber_l", "amber_r", "plate_f", "plate_r", "parts"]
+var main: Node
+var _failures := 0
+var _done := 0
+
+
+func _ready() -> void:
+	_run.call_deferred()
+
+
+func _check(what: String, ok: bool, detail := "") -> void:
+	print("%s  %s%s" % ["PASS" if ok else "FAIL", what, ("  (%s)" % detail) if detail != "" else ""])
+	if not ok:
+		_failures += 1
+
+
+func _run() -> void:
+	var seen := 0
+	for id in DirAccess.get_directories_at(Data.data_dir().path_join("cars")):
+		if FileAccess.file_exists(Data.data_dir().path_join("cars/%s/body.glb" % id)):
+			seen += 1
+			_one(id)
+	_check("every car was looked at to the end", _done == seen)
+	_check("there are cars with models", seen > 0, "%d" % seen)
+	_check("the car being driven shows its model", main.car.visual._model != null)
+	print("CAR TEST: %s" % ("all passed" if _failures == 0 else "%d failed" % _failures))
+	get_tree().quit(1 if _failures > 0 else 0)
+
+
+func _points(surfaces: Array, key: String) -> PackedVector3Array:
+	var out := PackedVector3Array()
+	for s: Array in surfaces:
+		if s[0] == key:
+			out.append_array(s[1][Mesh.ARRAY_VERTEX])
+	return out
+
+
+func _box(pts: PackedVector3Array) -> AABB:
+	if pts.is_empty():
+		return AABB()
+	var b := AABB(pts[0], Vector3.ZERO)
+	for p in pts:
+		b = b.expand(p)
+	return b
+
+
+func _one(id: String) -> void:
+	var def := CarDefinition.load_car(id)
+	var path := Data.data_dir().path_join("cars/%s/body.glb" % id)
+	CarModel._known.erase(path)
+	var t := Time.get_ticks_usec()
+	var model := CarModel.read(path)
+	var took := (Time.get_ticks_usec() - t) / 1000.0
+	_check("%s: the model can be read" % id, model != null, "%.0f ms, %.1f MB" % [took, FileAccess.get_file_as_bytes(path).size() / 1048576.0])
+	if model == null:
+		return
+	var counts: Array = []
+	for tail: String in ["", "_1", "_2"]:
+		var n := 0
+		var complete := true
+		for node: String in ["body", "wheel_f", "wheel_r", "hub_f", "hub_r"]:
+			if not model.nodes.has(node + tail):
+				complete = complete and node.begins_with("hub")
+				continue
+			for s: Array in model.nodes[node + tail]:
+				n += (s[1][Mesh.ARRAY_INDEX] as PackedInt32Array).size() / 3 * (1 if node == "body" else 2)
+		counts.append(n)
+		_check("%s: body and wheels%s are there" % [id, tail], complete)
+	_check("%s: fewer triangles further away" % id, counts[0] > counts[1] * 2 and counts[1] > counts[2] * 2, "%d, %d, %d" % counts)
+
+	var look := CarVisual.new()
+	look.modelled = true
+	main.add_child(look)
+	look.build(def)
+	var stray := look.stray_points()
+	_check("%s: no corner strays" % id, stray.is_empty(), "; ".join(stray.slice(0, 4)))
+
+	var near: Array = model.nodes["body"]
+	var missing: Array = []
+	for key: String in LAMPS:
+		if _points(near, key).is_empty():
+			missing.append(key)
+	_check("%s: every part has its material" % id, missing.is_empty(), ", ".join(missing))
+	# The real car's length, width without mirrors, height, wheelbase.
+	var real: Array = model.facts["real"]
+	var paint := _points(near, "paint")
+	var whole := _box(paint)
+	var wide := 0.0
+	for p in paint:
+		if p.z > -0.25:
+			wide = maxf(wide, absf(p.x) * 2.0)
+	var size := [whole.size.z, wide, whole.end.y, def.rear_z - def.front_z]
+	for k in 4:
+		_check("%s: %s as the real car's" % [id, ["length", "width", "height", "wheelbase"][k]], absf(float(size[k]) - float(real[k])) <= 0.021, "%.3f m, should be %.3f" % [size[k], real[k]])
+
+	var lamp := model.place("headlights", Vector3.ZERO)
+	var lamps := _box(_points(near, "lamp"))
+	_check("%s: headlights where the lamps are" % id, lamp.x > 0.2 and lamp.x < lamps.end.x and lamp.y > lamps.position.y and lamp.y < lamps.end.y and absf(lamp.z - lamps.position.z) < 0.2,
+		"beam at (%.2f, %.2f, %.2f), lamps from y %.2f to %.2f, z %.2f" % [lamp.x, lamp.y, lamp.z, lamps.position.y, lamps.end.y, lamps.position.z])
+	var tail := _box(_points(near, "tail"))
+	_check("%s: tail lamps at the back, on both sides" % id, tail.position.z > 1.4 and tail.position.x < -0.3 and tail.end.x > 0.3)
+	_check("%s: indicators on their own sides" % id, _box(_points(near, "amber_l")).end.x < 0.0 and _box(_points(near, "amber_r")).position.x > 0.0)
+	for rear: bool in [false, true]:
+		var at := model.place("plate_rear" if rear else "plate_front", Vector3.ZERO)
+		var plate := _box(_points(near, "plate_r" if rear else "plate_f"))
+		var gap := at.z - plate.end.z if rear else plate.position.z - at.z
+		_check("%s: the writing lies on the %s plate" % [id, "rear" if rear else "front"], gap > -0.004 and gap < 0.006 and absf(at.y - plate.get_center().y) < 0.01, "%.1f mm off it" % (gap * 1000.0))
+
+	# Wheels stand in the arches: no paint inside a tyre, and no tyre further out than the body over it.
+	var said: Dictionary = model.facts["wheels"]
+	for front: bool in [true, false]:
+		var hub := Vector3(float(said["half_track_f" if front else "half_track_r"]), def.wheel_radius, def.front_z if front else def.rear_z)
+		var tyre := _box(_points(model.nodes["wheel_f" if front else "wheel_r"], "parts"))
+		var inside := 0
+		var over := 0.0
+		for p in paint:
+			var r := Vector2(p.y - hub.y, p.z - hub.z).length()
+			if p.x > hub.x + tyre.position.x and p.x < hub.x + tyre.end.x and r < tyre.end.y + 0.005:
+				inside += 1
+			if r < tyre.end.y + 0.10 and p.y > hub.y + 0.1:
+				over = maxf(over, p.x)
+		_check("%s: %s wheels stand free in their arches" % [id, "front" if front else "rear"], inside == 0 and hub.x + tyre.end.x < over + 0.004 and hub.x + tyre.end.x > over - 0.05,
+			"%d corners in the tyre; it ends %.0f mm inside the wing" % [inside, (over - hub.x - tyre.end.x) * 1000.0])
+		_check("%s: %s tyre as big as the one driven on" % [id, "front" if front else "rear"], absf(tyre.end.y - def.wheel_radius) < 0.003, "%.3f and %.3f m" % [tyre.end.y, def.wheel_radius])
+
+	# What a dent sends to the graphics card has to be laid out the way the engine keeps it.
+	var alike := true
+	for s in near.size():
+		var kept: PackedByteArray = RenderingServer.mesh_get_surface(look._levels[0][1].get_rid(), s)["vertex_data"]
+		var sent := CarModel.packed(near[s][1])
+		alike = alike and kept.size() == sent.size()
+		if not alike:
+			break
+		var first: int = (near[s][1][Mesh.ARRAY_VERTEX] as PackedVector3Array).size() * 12
+		alike = kept.slice(0, first) == sent.slice(0, first)
+		for i in range(first, kept.size(), 8):
+			alike = alike and absi(kept.decode_u16(i) - sent.decode_u16(i)) < 3 and absi(kept.decode_u16(i + 2) - sent.decode_u16(i + 2)) < 3
+	_check("%s: a dent's points and normals fit the engine's mesh" % id, alike)
+	look.set_lights(true)
+	var bowl := look._lamp
+	_check("%s: the headlights glow when lit" % id, bowl.emission_energy_multiplier > 1.0 and (bowl.emission_texture != null or bowl.emission_operator == BaseMaterial3D.EMISSION_OP_ADD))
+
+	# Dents move the body everywhere alike, and a repair puts every corner back.
+	var before: PackedVector3Array = (look._levels[0][2][0][1][Mesh.ARRAY_VERTEX] as PackedVector3Array).duplicate()
+	t = Time.get_ticks_usec()
+	look.dent(Vector3(0.8, 0.9, -1.0), Vector3(-1, -0.15, 0), 0.2)
+	took = (Time.get_ticks_usec() - t) / 1000.0
+	var now: PackedVector3Array = look._levels[0][2][0][1][Mesh.ARRAY_VERTEX]
+	var most := 0.0
+	for i in now.size():
+		most = maxf(most, now[i].distance_to(before[i]))
+	stray = look.stray_points()
+	_check("%s: a knock dents it" % id, look.damaged and most > 0.08 and most < 0.4 and stray.is_empty(), "%.0f mm at most, worked out in %.0f ms%s" % [most * 1000.0, took, "" if stray.is_empty() else ", " + String(stray[0])])
+	look.repair()
+	_check("%s: a repair undoes it" % id, not look.damaged and look._levels[0][2][0][1][Mesh.ARRAY_VERTEX] == before)
+	look.queue_free()
+	var ghost := GhostCar.new()
+	main.add_child(ghost)
+	ghost.setup(def)
+	_check("%s: a ghost can be made of it" % id, ghost._visual._model == model and ghost._visual.wheel_nodes.size() == 4)
+	ghost.queue_free()
+	_done += 1

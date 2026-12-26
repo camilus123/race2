@@ -116,6 +116,12 @@ The sounds of a track that asks for its own (`sounds` in its `track.json`) are r
 .\.tools\concept-engine\editor\godot.windows.editor.x86_64.console.exe --display-driver headless --audio-driver WASAPI --path . --max-fps 120 -- --track=vrsic --place-record=C:/temp/vrsic
 ```
 
+The cars' models are checked for their size against the real thing, stray points, lamps and plates in their places, wheels free in their arches, and dents that go in and come out again:
+
+```powershell
+.\.tools\concept-engine\editor\godot.windows.editor.x86_64.console.exe --headless --path . --fixed-fps 120 -- --car-test
+```
+
 Crashes into a parked car and an oncoming car are checked for sane results (both cars pushed, speed lost, nothing thrown into the air), and the bits thrown off on the steepest stretch must come to lie on the ground; the chase camera must see the car from the same angle up and down hill as on the level:
 
 ```powershell
@@ -149,6 +155,8 @@ Frame-rate benchmark, in a window: the automatic driver runs for the given numbe
 
 `--quality=<0-3>` forces a preset (3 is Ultra), `--time=<hours>` the time of day, `--no-mirror` and `--no-reflect` switch the puddle mirror and the wet-road reflections off, `--upscaler=<off|fsr2|fsr4>` picks the upscaler, `--clouds=<0-1>` picks flat or volumetric clouds, `--scale=<0.5-1>` sets the render scale.
 
+`--car=<id>` drives another car from `data/cars/`. `--car-shots=<folder>` takes pictures of the car from around it and quits; `--shots=` says from where (see `tests/car_shots.gd`), `--brake`, `--blink` and `--dents` show it that way.
+
 Pictures: `--screenshot=<png>` saves a frame after 3 s and quits; `--shot-after=<seconds>` waits longer, `--parked` keeps the car standing, `--camera=<0-2>` takes it through the chase close, chase far or bumper camera and `--look-back` looks behind, `--view=<right>,<up>,<back>,<yaw>[,<pitch>]` places the camera (pitch in degrees, positive looks up). `--burst=<n>` saves n frames one straight after the other as `<name>_0.png` and so on, to see how things move from frame to frame, and `--shift=<right>,<back>[,<turn degrees>]` (with `--at`) puts the car down off the road, on the ground there. `--speed=<km/h>` holds the car at that speed along the road for the picture, and `--ride` makes the camera of `--view` travel with the car. When the picture is taken a line starting `SPLASH` says how deep the wheels are in standing water (0 to 1) and how many particles of water have been thrown up so far.
 
 ## Building tracks
@@ -159,7 +167,7 @@ See [docs/TRACK_PIPELINE.md](docs/TRACK_PIPELINE.md).
 
 | Path | What |
 |---|---|
-| `data/cars/<id>/car.json` | One car per folder: every physics number |
+| `data/cars/<id>/` | One car per folder: `car.json` has every physics number, `body.glb` and `look.json` are its model |
 | `data/tracks/<id>/` | One track per folder, built by `tools/trackbuilder` |
 | `data/cameras/default.json` | Camera modes |
 | `data/input/default_bindings.json` | Bindings, deadzones, steering sensitivity |
@@ -168,6 +176,7 @@ See [docs/TRACK_PIPELINE.md](docs/TRACK_PIPELINE.md).
 | `scripts/` | Game code (GDScript) |
 | `tests/` | Automated tests |
 | `tools/soundbuilder/` | Makes the sounds (Python with numpy and scipy): `python tools/soundbuilder/build_sounds.py [car rain wind thunder splash place mountain ui]` |
+| `tools/carbuilder/` | Makes the cars' models (Python in Blender), see its [README](tools/carbuilder/README.md) |
 | `tools/signbuilder/` | Draws a track's road signs: `python tools/signbuilder/build_signs.py data/tracks/<id>` |
 | `tools/package/` | Makes the packaged Windows game |
 
