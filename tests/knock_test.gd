@@ -456,33 +456,32 @@ func _run() -> void:
 				_compare(clear_log, clear_off)
 				_check("  and the car is not upset", _car_untroubled(), _car_report())
 				_watch = {}
-	# And many more of them, struck at the very edge, where they are flung about most. Only how they come down counts here.
-	var slow := ""
-	var struck := 0
-	var longest := 0.0
-	for gale: bool in [false, true]:
-		main.weather.apply(3 if gale else 0)
-		for k in 40:
-			var it: Dictionary = posts[(k * 5 + 3) % posts.size()]
-			var speed: float = ([12.0, 18.0, 22.0] if t.stacked else [12.0, 22.0, 33.0, 45.0])[k % (3 if t.stacked else 4)]
-			b.restore()
-			var at: Vector3 = (it["xf"] as Transform3D).origin
-			var along := t.tangent(t.nearest_index(at))
-			_watch = it
-			_peak = 0.0
-			_hit_tick = -1
-			_rest_tick = -1
-			_on_car = false
-			var back := maxf(speed * 0.3, 5.0)
-			await _charge(at + along.cross(Vector3.UP) * (corner + 0.02 * (k % 4)) * (1.0 if k % 2 == 0 else -1.0), along, back, speed, back / speed + 1.6, 31)
-			if _hit_tick >= 0:
-				struck += 1
-				var took := (_rest_tick - _hit_tick) / 120.0 if _rest_tick >= 0 else 99.0
-				longest = maxf(longest, took)
-				if took > 1.3 or _peak > 1.2:
-					slow += "; %.0f m at %.0f km/h%s: %.2f s, %.2f m high" % [t.nearest_index(at) * t.spacing, speed * 3.6, ", gale" if gale else "", took, _peak]
+	# One that comes to stand on its foot or its head must tip over: some stood there for most of a second.
 	_watch = {}
-	_check("posts struck at the edge come down as quickly", struck >= 40 and slow == "", "%d struck, the slowest down after %.2f s%s" % [struck, longest, slow])
+	main.weather.apply(0)
+	var upright := ""
+	var longest := 0.0
+	for k in 12:
+		b.restore()
+		var it: Dictionary = posts[(k * 5 + 3) % posts.size()]
+		var i := t.nearest_index((it["xf"] as Transform3D).origin)
+		car.reset_to(t.frame_at(i * t.spacing + 40.0, 0.35))
+		b._knock_down(b._items.find(it))
+		var fresh: Array = b._flying.back()
+		var body: RigidBody3D = fresh[0]
+		fresh[1] = Breakables.CLEAR_AFTER
+		var lean := Basis(Vector3.RIGHT.rotated(Vector3.UP, k * 1.3), deg_to_rad(1.0) + (PI if k % 2 == 1 else 0.0))
+		body.global_transform = Transform3D(lean, t.points[i] + Vector3.UP * (1.05 if k % 2 == 1 else 0.05))
+		body.linear_velocity = Vector3.ZERO
+		body.angular_velocity = Vector3.ZERO
+		var ticks := 0
+		while ticks < 360 and absf(body.global_transform.basis.y.y) > 0.5:
+			await get_tree().physics_frame
+			ticks += 1
+		longest = maxf(longest, ticks / 120.0)
+		if ticks > 120:
+			upright += "; %.0f m, on its %s: %.2f s" % [i * t.spacing, "head" if k % 2 == 1 else "foot", ticks / 120.0]
+	_check("a post left standing on its foot or its head tips over", upright == "", "12 tried, the slowest after %.2f s (wanted under 1)%s" % [longest, upright])
 	main.weather.apply(0)
 	if moved > 0:
 		print("  %d times the ground was too rough to tell, and another post was taken" % moved)
