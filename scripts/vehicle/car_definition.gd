@@ -6,6 +6,7 @@ var id := ""
 var display_name := ""
 var folder := ""
 var paint := Color("b01e24")
+var paint_metal := -1.0             # how much metal is in that paint, 0 to 1; below zero: greys are silver, colours are not
 
 var mass := 1300.0
 var center_of_mass := Vector3(0, 0.42, 0)
@@ -90,6 +91,7 @@ static func load_car(car_id: String) -> CarDefinition:
 	c.folder = "cars/%s" % car_id
 	c.display_name = d.get("name", car_id)
 	c.paint = Color(String(d.get("paint", "#b01e24")))
+	c.paint_metal = d.get("paint_metal", c.paint_metal)
 
 	var b: Dictionary = d.get("body", {})
 	c.mass = b.get("mass", c.mass)

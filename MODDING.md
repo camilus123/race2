@@ -16,7 +16,7 @@ Example: to retune the car, copy `data/cars/saloon_t4/car.json` to `mods/cars/sa
 
 | File | Contents |
 |---|---|
-| `cars/<id>/car.json` | Mass, centre of mass, wheels, suspension, tyre grip and slide behaviour, engine torque curve, gear ratios, shift points, drive split, brakes, steering, aero, default paint |
+| `cars/<id>/car.json` | Mass, centre of mass, wheels, suspension, tyre grip and slide behaviour, engine torque curve, gear ratios, shift points, drive split, brakes, steering, aero, default paint. `paint_metal` (0 to 1) says how much metal is in that paint; without it greys are silver and colours have none |
 | `tracks/<id>/` | A whole track package (see `docs/TRACK_PIPELINE.md` for the format and the build tool) |
 | `cameras/default.json` | Camera modes: distance, height, stiffness, FOV and FOV kick |
 | `input/default_bindings.json` | Key and pad bindings, deadzones, steering curve, rumble strength |

@@ -10,6 +10,8 @@ var wheel_spinners: Array[Node3D] = []
 var paint_material := StandardMaterial3D.new()
 
 var _coat: ShaderMaterial       # the paint of a car with a model of its own
+var _own_paint := Color.TRANSPARENT      # the paint the car comes in, and how much metal is in that (below zero: go by the colour)
+var _own_metal := -1.0
 var _tail: Material
 var _lamp: Material
 var _beams: Array[SpotLight3D] = []
@@ -60,6 +62,8 @@ var _on_plates: Array = []      # what is written on the plates: node, its place
 
 ## xtras adds the things only a solid car has: number plates and the dark patch on the road under it.
 func build(def: CarDefinition, extras := true) -> void:
+	_own_paint = def.paint
+	_own_metal = def.paint_metal
 	paint_material.albedo_color = def.paint
 	paint_material.metallic = 0.15
 	paint_material.roughness = 0.32
@@ -154,7 +158,10 @@ func set_paint(color: Color) -> void:
 
 
 ## How much metal is in a paint: all greys between nearly black and nearly white are silver, colours are not.
-static func _flakes(color: Color) -> float:
+## A car can say otherwise for the paint it comes in.
+func _flakes(color: Color) -> float:
+	if _own_metal >= 0.0 and color.is_equal_approx(_own_paint):
+		return clampf(_own_metal, 0.0, 1.0)
 	return smoothstep(0.22, 0.12, color.s) * smoothstep(0.2, 0.38, color.v) * smoothstep(0.86, 0.74, color.v)
 
 

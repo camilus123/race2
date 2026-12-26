@@ -80,8 +80,8 @@ REAR = rounded([(.375, .72), (.365, 1.20), (.345, 1.60), (.310, 1.84), (0, 1.86)
 BONNET = [(.735, -.86), (.62, -1.00), (.545, -1.40), (.480, -1.68), (.350, -1.885), (.20, -1.945)]
 BONNET = rounded(BONNET + [(-a, b) for a, b in BONNET[::-1]] + [(-.70, -.60), (.70, -.60)], [.02, .2, .6, .3, .08, .1, .1, .08, .3, .6, .2, .02, 0, 0])
 LAMP = rounded([(.838, .716), (.859, .663), (.846, .606), (.806, .560), (.733, .508), (.649, .490), (.555, .478), (.431, .470), (.527, .506), (.591, .542), (.674, .620), (.746, .682)], [.012, .03, .04, .05, .08, .3, .5, .003, .3, .1, .15, .15])
-MOUTH = [(0, .335), (.20, .343), (.38, .372), (.56, .415), (.70, .427), (.826, .404), (.850, .330), (.846, .240), (.80, .222), (.60, .182), (.42, .138), (.30, .118), (0, .118)]
-MOUTH = rounded(MOUTH + [(-a, b) for a, b in MOUTH[-2:0:-1]], [1, .6, .5, .4, .2, .025, .1, .012, .1, .4, .02, .05, 1, .05, .02, .4, .1, .012, .1, .025, .2, .4, .5, .6])
+MOUTH = [(0, .335), (.20, .343), (.38, .372), (.56, .415), (.70, .427), (.826, .404), (.846, .350), (.836, .296), (.77, .268), (.62, .222), (.47, .160), (.385, .120), (.30, .118), (0, .118)]
+MOUTH = rounded(MOUTH + [(-a, b) for a, b in MOUTH[-2:0:-1]], [1, .6, .5, .4, .2, .025, .05, .020, .1, .3, .3, .012, .05, 1, .05, .012, .3, .3, .1, .020, .05, .025, .2, .4, .5, .6])
 BED = [(0, .858), (.30, .858), (.50, .915), (.60, .960), (.900, .960), (.835, .82), (.822, .73), (.797, .645), (.70, .655), (.49, .690), (.32, .735), (.15, .757), (0, .760)]
 BED = rounded(BED + [(-a, b) for a, b in BED[-2:0:-1]], [1, .1, .1, .02, 0, .05, .1, .015, .1, .3, .3, .3, 1, .3, .3, .3, .1, .015, .1, .05, 0, .02, .1, .1])
 LINE = rounded([(.812, .832), (.806, .735), (.782, .674), (.70, .682), (.49, .715), (.345, .752)], [0, .05, .012, .1, .3, 0], closed=False)
@@ -207,14 +207,17 @@ def build(d):
     nose = lambda P, N: (N[:, 2] < -.25) & (P[:, 2] < -1.75)
     s.cut(seen(MOUTH, FRONT, False), 'mouth', nose, 'body', (.02, .04, .08)[d], count=1)
     if d < 2:
-        add([s.part('mouth', 'gap', (0, 0, .13)), s.rim('mouth', (0, 0, .13), 'gloss_black')])
+        # The paint curls in over the lower corners, from a point near the middle up to the sides.
+        curl = s.rim('mouth', (0, 0, .13), 'paint'); c = curl.V[curl.T].mean(1); k = (np.abs(c[:, 0]) > .39) & (c[:, 1] < .30)
+        dark = curl.copy(); dark.mat, dark.T, curl.T = 'gloss_black', curl.T[~k], curl.T[k]
+        add([s.part('mouth', 'gap', (0, 0, .13)), curl, dark])
         for sg in (-1, 1):
-            q = [(.836, .392), (.846, .250), (.60, .262), (.40, .288), (.20, .300), (.20, .345), (.40, .378), (.56, .416), (.70, .425)]
+            q = [(.836, .392), (.836, .318), (.60, .280), (.40, .288), (.20, .300), (.20, .345), (.40, .378), (.56, .416), (.70, .425)]
             deep = lambda Q: .030 + .35 * np.maximum(.345 - Q[:, 1], 0) + .0 * Q[:, 0]
             B.append(flat(np.array(q)[::sg] * [sg, 1], lambda Q: np.stack([Q[:, 0], Q[:, 1], _front(np.abs(Q[:, 0]), 0 * Q[:, 1] + .33) + deep(Q)], 1), 'gloss_black', (0, 0, -1)))
-        xs = np.linspace(-.44, .44, (13, 7)[d])
+        xs = np.linspace(-.37, .37, (13, 7)[d])
         B.append(bar([(-.05, -.008), (.05, -.008), (.05, .008), (-.05, .008)], np.stack([xs, 0 * xs + .205, _front(np.abs(xs), 0 * xs + .2) + .075], 1), 'trim'))
-        for x in (-.44, -.22, .22, .44):
+        for x in (-.36, -.12, .12, .36):
             B.append(box((x, .20, float(_front(abs(x), .2)) + .095), (.010, .17, .08), 'trim'))
     else:          # hollow as well, or it would swallow the number plate
         add([s.part('mouth', 'gap', (0, 0, .07)), s.rim('mouth', (0, 0, .07), 'gap')])
@@ -236,7 +239,7 @@ def build(d):
     guide = rounded([(.553, .492), (.600, .528), (.680, .604), (.752, .668), (.822, .704)], [0, .1, .2, .2, 0], closed=False)
     hz = lambda x, y: _front(np.abs(x), y)
     if d < 2:
-        add([s.part('hl', 'gloss_black', (0, 0, .004)), s.rim(['hl', 'cover'], (0, 0, .035), 'gloss_black'), clear_cover(s.part('cover', 'lens', .001)), s.part('cover', 'trim', (0, .0, .040))])
+        add([s.part('hl', 'gloss_black', (0, 0, .004)), s.rim(['hl', 'cover'], (0, 0, .035), 'gloss_black'), s.rim('cover', (0, 0, .096), 'gloss_black'), clear_cover(s.part('cover', 'lens', .001)), s.part('cover', 'trim', (0, .0, .095))])
         for sg in (-1, 1):
             g = guide[:: (1, 2)[d]]
             m = unit(np.gradient(g, axis=0)); n_ = np.stack([m[:, 1], -m[:, 0]], 1)
@@ -245,7 +248,7 @@ def build(d):
             T = np.array([t for i in range(k - 1) for t in ([i, i + 1, k + i + 1], [i, k + i + 1, k + i])])
             p = shaded(V, T, 'lamp', 60); p = p if p.N[:, 2].mean() < 0 else p.flipped(); p.UV = p.V[:, :2] * 0; B.append(p)
             for x, y, r, m_ in ((.752, .604, .030, 'fog'), (.688, .545, .023, 'fog')):
-                z = float(hz(x, y)) + .026
+                z = float(hz(x, y)) + .058          # deep enough for no part of it to reach the sloping cover
                 B.append(lathe([(r * t + 1e-4 * (t == 0), .012 * (1 - t * t)) for t in np.linspace(1, 0, (5, 3)[d])], (18, 10)[d], m_, 70).turned(rot('y', 90)).moved((sg * x, y, z)))
                 B.append(lathe([(r + .010, -.010), (r + .008, .004), (r + .001, .002), (r, -.004)], (18, 10)[d], 'alloy_dark', 35).turned(rot('y', 90)).moved((sg * x, y, z)))
             for y0, y1, x0, x1 in ((.566, .636, .800, .834),):      # pale panels at the foot of it
@@ -296,11 +299,9 @@ def build(d):
     hollow = rounded([(-.300, .425), (.300, .425), (.285, .600), (-.285, .600)], .02)
     back = lambda P, N: (P[:, 2] > 1.7) & (N[:, 2] > .15)
     s.cut(seen(hollow, FRONT, False), 'nook', back, 'body', (.03, .06, .1)[d], count=1)
-    if d < 2:
-        add([s.part('nook', 'paint', (0, 0, -.020)), s.rim('nook', (0, 0, -.020), 'paint')])
-    else:
-        add([s.part('nook', 'paint')])
-    zq = float(_behind(0, .505)) - (.012 if d < 2 else -.004)
+    sunk = (.020, .020, .028)[d]          # hollow in the farthest version too: the game writes the number at one depth for all
+    add([s.part('nook', 'paint', (0, 0, -sunk)), s.rim('nook', (0, 0, -sunk), 'paint')])
+    zq = float(_behind(0, .505)) - .012
     add(plate((0, .505, zq), .520, .110, 'plate_r', True, 0, True, d)); B.append(box((0, .505, zq - .016), (.50, .09, .026), 'trim'))
     # ---- diffuser: a tall dark pod on either side
     pod = seen(rounded([(.995, .100), (.995, .485), (.880, .485), (.824, .516), (.475, .522), (.385, .490), (.340, .390), (.322, .200), (.330, .100)], [0, 0, .03, .03, .06, .05, .2, .02, 0]), FRONT)
