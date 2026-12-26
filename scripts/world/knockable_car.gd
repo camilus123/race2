@@ -131,6 +131,7 @@ func restore(xf: Transform3D) -> void:
 
 func _on_hit(_body: Node) -> void:
 	if live and (_body is RigidBody3D):
+		var stood := not crashed and cruise == Vector3.ZERO
 		_wreck()
 		# Normally the contact itself reports the knock (below); this covers the ones it misses.
 		var other := _body as RigidBody3D
@@ -138,6 +139,10 @@ func _on_hit(_body: Node) -> void:
 		if _hit_wait <= 0.0 and closing > 3.0 and CrashFx.instance != null:
 			_hit_wait = 0.25
 			CrashFx.instance.hit(global_position.lerp(other.global_position, 0.5) + Vector3.UP * 0.55, closing * 0.4, self, other)
+		elif stood and _body == player and linear_velocity.length() > 1.5:
+			# Struck while it stood, and already pushed along as fast as the other: its own speed tells the knock.
+			_unseen = 3
+			_unseen_knock = linear_velocity.length()
 
 
 func _wreck() -> void:
