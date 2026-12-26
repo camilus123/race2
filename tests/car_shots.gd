@@ -3,7 +3,8 @@ extends Node
 ##   godot --offscreen --path . -- --car-shots=<folder> --car=<id> --at=2600 --time=11
 ##         --shots=front:3.6,1.35,-5.2,0,0.55,-0.1,35;menu
 ## Each shot is a name, where the camera stands (right, up, back), what it looks at, and its angle of view.
-## Without --shots a usual set is taken. --brake, --blink, --dents and --ghost show the car that way.
+## Without --shots a usual set is taken. --brake, --blink, --dents and --ghost show the car that way,
+## --paint=1b3a8c in another colour.
 ## cam0, cam1, cam2 and their backwards twins cam0b ... are the game's own cameras.
 
 const USUAL := "front:3.4,1.35,-4.9,0,0.55,-0.1,38;rear:3.3,1.5,4.9,0,0.55,0.1,38;side:6.5,1.0,0,0,0.65,0,38;left:-3.4,1.2,-4.9,0,0.55,-0.1,38"
@@ -26,6 +27,8 @@ func _run() -> void:
 		main.controls.brake = 1.0
 	if args.has("blink"):
 		car.visual.set_blink(true, true)
+	if args.has("paint"):
+		car.visual.set_paint(Color.html(String(args["paint"])))
 	if args.has("dents"):
 		for d: Array in [[Vector3(0.5, 0.6, -2.3), Vector3(-0.1, -0.15, 1), 0.3], [Vector3(0.86, 0.6, 0.3), Vector3(-1, -0.15, 0), 0.16], [Vector3(-0.6, 0.6, 2.3), Vector3(0, -0.1, -1), 0.2]]:
 			var t := Time.get_ticks_usec()

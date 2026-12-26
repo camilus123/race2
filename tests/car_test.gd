@@ -25,6 +25,7 @@ func _run() -> void:
 		if FileAccess.file_exists(Data.data_dir().path_join("cars/%s/body.glb" % id)):
 			seen += 1
 			_one(id)
+	_few_versions()
 	_check("every car was looked at to the end", _done == seen)
 	_check("there are cars with models", seen > 0, "%d" % seen)
 	_check("the car being driven shows its model", main.car.visual._model != null)
@@ -47,6 +48,46 @@ func _box(pts: PackedVector3Array) -> AABB:
 	for p in pts:
 		b = b.expand(p)
 	return b
+
+
+## A model from a mod may lack the versions for further away: what there is has to be seen from any distance.
+func _few_versions() -> void:
+	var def := CarDefinition.load_car("saloon_t4")
+	var path := Data.data_dir().path_join("cars/saloon_t4/body.glb")
+	var full := CarModel.read(path)
+	for left_out: Array in [["_1", "_2"], ["_2"], ["_1"]]:
+		var some := CarModel.new()
+		some.facts = full.facts
+		some.table = full.table
+		for node: String in full.nodes:
+			if not left_out.any(func(tail: String) -> bool: return node.ends_with(tail)):
+				some.nodes[node] = full.nodes[node]
+		CarModel._known[path] = some
+		for own: bool in [true, false]:
+			var look := CarVisual.new()
+			look.modelled = true
+			main.add_child(look)
+			look.build(def, own)
+			var body: Array = look._levels.map(func(l: Array) -> MeshInstance3D: return l[0])
+			var bad: Array = []
+			for d: float in [2.0, 15.0, 17.0, 54.0, 56.0, 400.0]:
+				if _shown(body, d) != 1:
+					bad.append("body at %.0f m" % d)
+				for w in 4:
+					if _shown(look.wheel_spinners[w].get_children(), d) != 1:
+						bad.append("wheel %d at %.0f m" % [w, d])
+			_check("a model without %s is seen once at any distance, %s" % [" and ".join(left_out), "driven" if own else "in traffic"], look._model == some and bad.is_empty(), ", ".join(bad))
+			look.free()
+	CarModel._known[path] = full
+
+
+## How many of these are drawn at a distance, shadows aside.
+func _shown(parts: Array, distance: float) -> int:
+	var n := 0
+	for mi: MeshInstance3D in parts:
+		if mi.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY and distance >= mi.visibility_range_begin and (mi.visibility_range_end == 0.0 or distance < mi.visibility_range_end):
+			n += 1
+	return n
 
 
 func _one(id: String) -> void:
@@ -142,8 +183,10 @@ func _one(id: String) -> void:
 			alike = alike and absi(kept.decode_u16(i) - sent.decode_u16(i)) < 3 and absi(kept.decode_u16(i + 2) - sent.decode_u16(i + 2)) < 3
 	_check("%s: a dent's points and normals fit the engine's mesh" % id, alike)
 	look.set_lights(true)
-	var bowl := look._lamp
-	_check("%s: the headlights glow when lit" % id, bowl.emission_energy_multiplier > 1.0 and (bowl.emission_texture != null or bowl.emission_operator == BaseMaterial3D.EMISSION_OP_ADD))
+	var bowl := look._lamp as ShaderMaterial
+	_check("%s: the headlights glow when lit" % id, float(bowl.get_shader_parameter("energy")) > 1.0 and (bowl.get_shader_parameter("glow") as Color).v > 0.5)
+	look.set_lights(false)
+	_check("%s: and are dark when not" % id, float(bowl.get_shader_parameter("energy")) == 0.0)
 
 	# Dents move the body everywhere alike, and a repair puts every corner back.
 	var before: PackedVector3Array = (look._levels[0][2][0][1][Mesh.ARRAY_VERTEX] as PackedVector3Array).duplicate()
