@@ -249,7 +249,10 @@ def build(d):
             p = shaded(V, T, 'lamp', 60); p = p if p.N[:, 2].mean() < 0 else p.flipped(); p.UV = p.V[:, :2] * 0; B.append(p)
             for x, y, r, m_ in ((.752, .604, .030, 'fog'), (.688, .545, .023, 'fog')):
                 z = float(hz(x, y)) + .058          # deep enough for no part of it to reach the sloping cover
-                B.append(lathe([(r * t + 1e-4 * (t == 0), .012 * (1 - t * t)) for t in np.linspace(1, 0, (5, 3)[d])], (18, 10)[d], m_, 70).turned(rot('y', 90)).moved((sg * x, y, z)))
+                q = r * .42          # only the middle shines: a small lens deep in a black bowl
+                B.append(lathe([(q * t + 1e-4 * (t == 0), -.006) for t in (1, 0)], (18, 10)[d], m_, 20).turned(rot('y', 90)).moved((sg * x, y, z)))
+                B.append(lathe([(r, .000), (r * .80, -.005), (q * 1.25, -.007)], (18, 10)[d], 'trim', 60).turned(rot('y', 90)).moved((sg * x, y, z)))
+                B.append(lathe([(q * 1.25, -.007), (q * 1.2, -.003), (q * 1.02, -.003), (q, -.007)], (18, 10)[d], 'steel', 35).turned(rot('y', 90)).moved((sg * x, y, z)))
                 B.append(lathe([(r + .010, -.010), (r + .008, .004), (r + .001, .002), (r, -.004)], (18, 10)[d], 'alloy_dark', 35).turned(rot('y', 90)).moved((sg * x, y, z)))
             for y0, y1, x0, x1 in ((.566, .636, .800, .834),):      # pale panels at the foot of it
                 q = np.array([(x0, y0 - .003), (x1, y1 - .003), (x1, y1 + .012), (x0, y0 + .012)])

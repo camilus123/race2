@@ -116,11 +116,12 @@ def tray(P):
     tip = np.maximum(x - .44, 0)
     top = lipy + .10 * tip ** 2
     dish = .013 * smooth(0, .050, np.minimum(w - .035 - x, (rear - .045 - z))) * smooth(1.54, 1.60, z)
-    under = spline([(1.40, .835), (1.60, .856), (1.85, .864), (2.02, .870), (2.10, .880), (2.15, .900)])(z) + 1.3 * tip ** 2          # thin at the tips, which curl up
+    thick = lipy - spline([(1.40, .835), (1.60, .856), (1.85, .864), (2.02, .870), (2.10, .880), (2.15, .900)])(z)
+    under = top - smax(thick - 1.2 * tip ** 2, .040 + 0 * x, .012)          # thinner at the tips, which curl up, but never so thin that the edge breaks up
     f = smax((x - w) * .9, (z - rear) * .95, .07)
-    f = smax(f, y - top + dish, .022 + .016 * smooth(.50, .60, x))
-    f = smax(f, under - y, .030 + .012 * smooth(.50, .60, x))
-    return smax(f, 1.42 + .95 * np.maximum(x - .45, 0) - z, .03)       # the front edge runs back towards the tips
+    f = smax(f, y - top + dish, .022)
+    f = smax(f, under - y, .026)
+    return smax(f, 1.42 + 1.5 * np.maximum(x - .45, 0) - z, .03)       # the front edge runs back towards the tips
 
 
 # ---------------------------------------------------------------- outlines
@@ -342,7 +343,8 @@ def build(d):
         for x in (-.396, .396):
             B.append(box((x, .5405, float(ahead(body, abs(x), .5405, 2.4, 1.6)) + .0025), (.0035, .090, .003), 'trim'))
     # ---- spoiler: black top with a grille over the engine
-    tr = Shell(tray, (-.75, .75, 1.3), (.75, 1.1, 2.25), (.045, .06, .09)[d], (.0010, .003, .008)[d], (.012, .025, .06)[d], .10, shade=(.02, .05, None)[d])
+    tr = Shell(tray, (-.75, .75, 1.3), (.75, 1.1, 2.25), (.045, .06, .09)[d], (.0010, .003, .008)[d], (.012, .025, .06)[d], .10, shade=(.02, .05, None)[d],
+               dense=((1, .84, 1.0, (.008, .012, .016)[d]), (0, .46, .70, (.018, .028, .045)[d])))          # it is thinner than a cell
     g = rounded([(-.405, 1.600), (.405, 1.600), (.470, 1.985), (-.470, 1.985)], .025)
     tr.cut(seen(g, TOP, False), 'grille', lambda P, N: N[:, 1] > .5, 'body', (.03, .05, .1)[d])
     if d < 2:
