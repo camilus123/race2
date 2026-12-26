@@ -52,7 +52,7 @@ The shaders are `shaders/car_*.gdshader`. Two things in them are there for a rea
 - Bezels and housings must stay inside the opening they stand in, or their corners stick through the paint.
 - A headrest is narrower than the shoulders of the seat and joined to it. Otherwise it looks like a hat.
 - Not every arch is round. `low_arch` makes the low, flat rear one of the Corsaire.
-- What closes the front below the windscreen (`cowl`) is easy to forget, and then one sees the inside of the bonnet.
+- What closes the inside below the windscreen (`cowl`) and below the rear window (`shelf`) is easy to forget, and then one sees the inside of the bonnet, or the paint's torn edge under the glass.
 
 - `rim` and `walls` face into the opening. An edge that is folded inwards, like a wheel arch, needs `flip=True`. Look for magenta. (Wheel wells have a face to either side, so there the preview shows magenta although the game does not. The same goes for the lining round the windows.)
 - What lies behind an opening must be further in than the opening is deep, or the body shows through it.

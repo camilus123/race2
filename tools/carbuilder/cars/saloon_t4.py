@@ -300,6 +300,7 @@ def build(d):
         for x in (-.38, .38):
             add(seat(x, .50, .22, d, 'cloth'))
         add(bench(.53, 1.08, 1.30, d, 'cloth'))
+        add(shelf(F, 1.004, 1.30, 0.66, d))
         add(steering_wheel((-.38, .895, -.40), .19, 24, d))
         B.append(box((0, .935, 1.44), (1.32, .02, .46), 'cloth'))
         if d == 0:

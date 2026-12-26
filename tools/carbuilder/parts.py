@@ -319,6 +319,20 @@ def cowl(ws, y, back, half, d):
     return [flat(q, lambda Q: np.stack([Q[:, 0], np.full(len(Q), y), Q[:, 1]], 1), 'dash', (0, 1, 0))]
 
 
+def shelf(F, y, front, half, d):
+    """The parcel shelf: from the back of the rear seat to just inside the rear window, at the height of its lower edge.
+    Hides what lies under that edge, which shows through the glass as torn paint."""
+    x = np.linspace(-half, half, (17, 9, 5)[d])
+    z0, z1 = np.full(len(x), front), np.full(len(x), front + 1.5)
+    for _ in range(22):         # where the body ends at this height
+        m = (z0 + z1) / 2
+        inside = F(np.stack([x, np.full(len(x), y), m], 1)) < 0
+        z0, z1 = np.where(inside, m, z0), np.where(inside, z1, m)
+    q = np.concatenate([np.stack([x, z0 - .012], 1), [[half, front], [-half, front]]])
+    top = flat(q, lambda Q: np.stack([Q[:, 0], np.full(len(Q), y), Q[:, 1]], 1), 'dash', (0, 1, 0))
+    return [top, box((0, y - .031, front + .01), (half * 2, .06, .02), 'dash')]
+
+
 def cabin(F, floor, z0, z1, belt, half, d):
     """Floor, bulkheads and tunnel: closes the inside so that nothing can be seen through."""
     P = [box((0, floor - .02, (z0 + z1) / 2), (half * 2, .04, z1 - z0), 'carpet')]

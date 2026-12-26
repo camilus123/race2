@@ -322,6 +322,7 @@ def build(d):
         for x in (-.36, .36):
             add(seat(x, .47, .28, d, 'cloth'))
         add(bench(.50, 1.05, 1.16, d, 'cloth'))
+        add(shelf(F, 0.937, 1.24, 0.57, d))
         add(steering_wheel((-.36, .855, -.32), .185, 22, d))
         B.append(box((0, .872, 1.38), (1.18, .02, .42), 'cloth'))
         if d == 0:
