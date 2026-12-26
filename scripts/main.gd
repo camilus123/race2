@@ -14,6 +14,7 @@ extends Node3D
 ##                      dropping down a slope between two legs is not progress, then exit
 ##   --track-switch-test  changes the track in the menu and back again with a gamepad, then exit
 ##   --rejoin-test      checks the car can drive back onto the road, then exit
+##   --car-cost=<seconds>  with --drive-test: what each part of the car costs to draw (tests/car_cost.gd)
 ##   --bench=<seconds>  with --drive-test in a window: print frame rates, then exit
 ##   --quality=<0-3>    force a quality preset, --time=<hours> force a fixed time of day
 ##   --clouds=<0-1>     flat or volumetric clouds
@@ -88,7 +89,7 @@ func _ready() -> void:
 	if args.has("autotest") or args.has("car-test") or args.has("weather-test") or args.has("sound-test") or args.has("sound-record") or args.has("upscaler-test"):
 		track_id = "test"
 	_testing = _testing or args.has("place-record") or args.has("upscaler-test") or args.has("sound-record") or args.has("sound-test") or args.has("weather-test") or args.has("menu-pad-test") or args.has("traffic-test") or args.has("autotest") or args.has("drive-test") or args.has("rejoin-test") or args.has("crash-test") or args.has("knock-test") or args.has("terrain-test") or args.has("ghost-test") or args.has("car-test") or args.has("car-shots") or args.has("screenshot")
-	var sync_world := (args.has("leg-test") or args.has("track-switch-test") or args.has("traffic-test") or args.has("drive-test") or args.has("rejoin-test") or args.has("crash-test") or args.has("knock-test") or args.has("terrain-test") or args.has("ghost-test")) and not args.has("bench")
+	var sync_world := (args.has("leg-test") or args.has("track-switch-test") or args.has("traffic-test") or args.has("drive-test") or args.has("rejoin-test") or args.has("crash-test") or args.has("knock-test") or args.has("terrain-test") or args.has("ghost-test")) and not args.has("bench") and not args.has("car-cost")
 	var switched := _next_track != ""
 	if switched:
 		# Back in the menu on another track: what the command line asked for has been done.
@@ -403,13 +404,19 @@ func _ready() -> void:
 			_add_test("res://tests/menu_pad_test.gd")
 		if args.has("track-switch-test"):
 			get_tree().root.add_child.call_deferred(load("res://tests/track_switch_test.gd").new())    # outlives this scene
+	if args.has("car-cost"):
+		var cost: Node = load("res://tests/car_cost.gd").new()
+		cost.main = self
+		cost.seconds = maxf(float(args["car-cost"]), 20.0)
+		add_child(cost)
+	if args.has("bench") or args.has("car-cost"):
+		Save.settings["vsync"] = false
+		Save.settings["max_fps"] = 0
+		Save.apply_settings()
 	if args.has("bench"):
 		var bench: Node = load("res://tests/bench.gd").new()
 		bench.seconds = maxf(float(args["bench"]), 5.0)
 		add_child(bench)
-		Save.settings["vsync"] = false
-		Save.settings["max_fps"] = 0
-		Save.apply_settings()
 	if args.has("screenshot"):
 		_screenshot(args["screenshot"], mode == Mode.FREE)
 
