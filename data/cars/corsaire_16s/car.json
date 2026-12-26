@@ -1,0 +1,82 @@
+{
+  "id": "corsaire_16s",
+  "name": "Corsaire 16S",
+  "description": "Around-1990 five-door hatchback with a keen sixteen-valve four and front-wheel drive.",
+  "paint": "#8f959c",
+
+  "body": {
+    "mass": 1130.0,
+    "center_of_mass": [0.0, 0.41, -0.22],
+    "collision_size": [1.66, 0.95, 4.10],
+    "collision_center": [0.0, 0.72, 0.0],
+    "angular_damp": 0.35,
+    "yaw_damping": 1800.0,
+    "max_angular_speed": 3.2
+  },
+
+  "wheels": {
+    "radius": 0.288,
+    "width": 0.195,
+    "half_track": 0.711,
+    "front_z": -1.272,
+    "rear_z": 1.272,
+    "mount_height": 0.468
+  },
+
+  "suspension": {
+    "travel": 0.25,
+    "spring_front": 46300.0,
+    "spring_rear": 32700.0,
+    "damper_bump": 3300.0,
+    "damper_rebound": 4000.0,
+    "force_height": 0.22
+  },
+
+  "tyres": {
+    "grip_front": 1.32,
+    "grip_rear": 1.36,
+    "lateral_response": 0.55,
+    "slide_grip": 0.90,
+    "slide_falloff_speed": 5.0,
+    "combined_slip": 0.7,
+    "handbrake_grip": 0.45,
+    "rolling_resistance": 0.015
+  },
+
+  "engine": {
+    "idle_rpm": 900.0,
+    "launch_rpm": 4000.0,
+    "redline_rpm": 7200.0,
+    "torque_curve": [[900, 95], [2000, 132], [3000, 148], [4250, 161], [5300, 157], [6500, 148], [7200, 125]],
+    "engine_brake": 55.0,
+    "efficiency": 0.9
+  },
+
+  "gearbox": {
+    "ratios": [3.09, 1.86, 1.32, 0.97, 0.80],
+    "reverse": 3.55,
+    "final_drive": 4.07,
+    "shift_up_rpm": 6900.0,
+    "shift_down_rpm": 3100.0,
+    "shift_time": 0.18,
+    "front_drive_share": 1.0
+  },
+
+  "brakes": {
+    "force": 15000.0,
+    "front_bias": 0.66,
+    "handbrake_force": 15000.0
+  },
+
+  "steering": {
+    "max_deg": 28.0,
+    "min_deg": 5.0,
+    "speed_ref": 55.0,
+    "rate_deg": 105.0
+  },
+
+  "aero": {
+    "drag_cda": 0.64,
+    "downforce_cla": 0.35
+  }
+}
