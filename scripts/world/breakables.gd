@@ -122,7 +122,7 @@ func _settle_posts(dt: float) -> void:
 			# A box can come to stand on its end, and one did so for most of a second, on its head. A thin post tips over.
 			var up_end := body.global_transform.basis.y * signf(body.global_transform.basis.y.y)
 			if up_end.y > 0.5:
-				body.angular_velocity += Vector3.UP.cross(Vector3(up_end.x, 0.0, up_end.z).normalized()) * 12.0 * dt
+				body.angular_velocity += Vector3.UP.cross(Vector3(up_end.x, 0.0, up_end.z).normalized()) * 20.0 * dt
 			body.linear_damp = 1.6      # it drags and catches on the ground: it does not slide for a hundred metres
 		if float(f[1]) > 1.5:
 			_flying.remove_at(k)

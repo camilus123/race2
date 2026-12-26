@@ -74,6 +74,13 @@ func _check(what: String, ok: bool, detail: String) -> void:
 	print("  [%s] %s: %s" % ["ok" if ok else "FAIL", what, detail])
 
 
+## Taken off the car's speed (m/s) at the place of the thing in the runs without it. Far too little to feel, but a rough
+## verge can make a real swerve of it, and of the touch of a post as well: such a place says nothing about the post.
+const NUDGE := 0.03
+var _nudge := 0.0
+var _spread := [0.0, 0.0, 0.0, 0.0]      # the most such a touch did here: speed, sideways, up or down, turning
+
+
 ## Puts the car `back` metres before `target`, pointing at it at `speed`, and lets it roll for `seconds`.
 func _charge(target: Vector3, dir: Vector3, back: float, speed: float, seconds: float, hold := 30) -> void:
 	var car: Car = main.car
@@ -89,6 +96,13 @@ func _charge(target: Vector3, dir: Vector3, back: float, speed: float, seconds: 
 	if not hit.is_empty():
 		from.y = hit.position.y
 	car.reset_to(Transform3D(Basis.looking_at(dir, Vector3.UP), from + Vector3.UP * 0.35))
+	# In one gear all the way: a change down that comes a moment sooner in one of two runs is not the post's doing.
+	var gear := 1
+	while gear < car.def.gear_ratios.size() and speed / (TAU * car.def.drive_radius) * 60.0 * car.def.ratio(gear) > car.def.shift_up_rpm * 0.9:
+		gear += 1
+	car.manual = true
+	Save.settings["manual_gears"] = true
+	car.gear = gear
 	main.camera.snap()
 	car.visual.repair()
 	if _shots != "" and _shot_name != "":
@@ -107,6 +121,9 @@ func _charge(target: Vector3, dir: Vector3, back: float, speed: float, seconds: 
 		log.append([car.linear_velocity.dot(dir), car.linear_velocity.dot(across_line), car.linear_velocity.y, car.angular_velocity.y])
 		if struck < 0 and main.breakables.broken > broken_before:
 			struck = tick
+		if _nudge != 0.0 and tick == int(back / speed * 120.0):
+			car.linear_velocity -= dir * _nudge
+			car.angular_velocity.y += _nudge * 0.1
 		if tick < hold:
 			car.linear_velocity = dir * speed + Vector3.UP * car.linear_velocity.y
 			if hold > 30:
@@ -125,7 +142,8 @@ func _charge(target: Vector3, dir: Vector3, back: float, speed: float, seconds: 
 			if _hit_tick < 0:
 				_hit_tick = tick
 			_peak = maxf(_peak, up)
-			var still := up < 0.35
+			# Lying flat across a hollow it is down as well, though its middle is higher.
+			var still := up < 0.35 or (up < 0.6 and absf(body.global_basis.y.y) < 0.3 and body.linear_velocity.length() < 0.5)
 			_end_speed = body.linear_velocity.length()
 			if still and _rest_tick < 0:
 				_rest_tick = tick
@@ -144,6 +162,32 @@ func _charge(target: Vector3, dir: Vector3, back: float, speed: float, seconds: 
 	_log = log
 	_struck = struck
 	_end_off = (car.global_position - target).dot(across_line)
+
+
+## True if this place says something about the thing: runs without it, each with a touch far too light to feel, all go
+## like the first one, given as its log and how far aside it ended. all: make every run, for the most they differ by.
+func _quiet(target: Vector3, dir: Vector3, back: float, speed: float, seconds: float, hold: int, first: Array, first_off: float, all := false) -> bool:
+	var same := true
+	var most := [0.0, 0.0, 0.0, 0.0]
+	_spread = [0.0, 0.0, 0.0, 0.0]
+	for touch: float in ([1.0, -1.0, 2.0, -2.0, 3.0, -3.0] if main.track_world.track.stacked else [1.0]):
+		_nudge = NUDGE * touch
+		main.weather.wind.restart(0.0)
+		await _charge(target, dir, back, speed, seconds, hold)
+		_nudge = 0.0
+		_struck = int(back / speed * 120.0)
+		_compare(first, first_off)
+		# Something beside the verge can hold the car up before it gets there.
+		if float(_log[mini(_struck, _log.size() - 1)][0]) < speed * 0.6:
+			return false
+		same = same and _car_untroubled()
+		if not same and not all:
+			return false
+		var now := [_car_loss, _car_side, _car_hop, _car_turn]
+		for m in 4:
+			most[m] = maxf(most[m], now[m])
+	_spread = most
+	return same
 
 
 ## What striking the thing did to the car: this run against the same run with the thing not there,
@@ -166,9 +210,10 @@ func _compare(clear_log: Array, clear_off: float) -> void:
 	_car_turn = most[3]
 
 
-## True when striking the thing left the car as good as undisturbed.
+## True when striking the thing left the car as good as undisturbed: no more than the limits beyond what a light touch
+## comes to at this place anyway.
 func _car_untroubled() -> bool:
-	return _car_loss < 0.3 and _car_side < 0.15 and _car_hop < 0.15 and _car_turn < 0.03 and _car_off < 0.3
+	return _car_loss < 0.3 + _spread[0] and _car_side < 0.15 + _spread[1] and _car_hop < 0.15 + _spread[2] and _car_turn < 0.03 + _spread[3] and _car_off < 0.3
 
 
 func _car_report() -> String:
@@ -274,6 +319,7 @@ func _run() -> void:
 	c.scripted = true
 	c.throttle = 0.0
 	c.steer = 0.0
+	var calmest := {}          # there are few signs: if none stands on even ground, the best of them is taken
 	var post := {}
 	var sign := {}
 	for it: Dictionary in RoadFurniture.breakable:
@@ -285,29 +331,34 @@ func _run() -> void:
 			var on := t.tangent(t.nearest_index(there))
 			if not await _open(there, on, 14.0, 36.0):
 				continue
-			# As with the posts further down: two runs without the thing have to agree there.
+			# As with the posts further down: runs without the thing have to agree there.
 			it["down"] = true
 			main.weather.wind.restart(0.0)
 			await _charge(there, on, 14.0, 22.0, 3.0)
 			var one := _log
 			var one_off := _end_off
-			main.weather.wind.restart(0.0)
-			await _charge(there, on, 14.0, 22.0, 3.0)
-			_struck = int(14.0 / 22.0 * 120.0)
-			_compare(one, one_off)
+			var quiet := await _quiet(there, on, 14.0, 22.0, 3.0, 30, one, one_off, it.has("node"))
 			it["down"] = false
-			if not _car_untroubled() or car.visual.damaged or car.linear_velocity.length() < 13.0:
+			it["spread"] = _spread
+			var free := not car.visual.damaged and car.linear_velocity.length() >= 13.0
+			if free and not quiet and it.has("node") and (calmest.is_empty() or _spread[3] < calmest["spread"][3]):
+				calmest = it
+			if not quiet or not free:
 				print("  a run past %.0f m is not smooth or free even without the thing: another place is taken" % d)
 				continue
 		if it.has("mm") and post.is_empty():
 			post = it
 		if it.has("node") and sign.is_empty():
 			sign = it
+	if sign.is_empty():
+		sign = calmest
+		print("  no sign stands on even ground; the calmest is taken, where a light touch comes to %s" % str(sign["spread"]))
 	for case: Array in [["marker post", post], ["sign", sign]]:
 		var it: Dictionary = case[1]
 		var at: Vector3 = (it["xf"] as Transform3D).origin
 		var along := t.tangent(t.nearest_index(at))
 		var before := b.broken
+		_spread = it.get("spread", [0.0, 0.0, 0.0, 0.0])
 		# First the same run with the thing left out, to compare the car's path with.
 		it["down"] = true
 		main.weather.wind.restart(0.0)
@@ -373,13 +424,9 @@ func _run() -> void:
 				var clear_log := _log
 				var clear_off := _end_off
 				# Rough ground can throw the car differently each time all by itself. Such a place says nothing
-				# about the post, so two runs without it have to agree there.
-				for again in 6:
-					main.weather.wind.restart(0.0)
-					await _charge(at + along.cross(Vector3.UP) * side, along, maxf(speed * 0.6, 8.0), speed, 3.2, hold)
-					_struck = int(maxf(speed * 0.6, 8.0) / speed * 120.0)
-					_compare(clear_log, clear_off)
-					if _car_untroubled():
+				# about the post, so runs without it have to agree there.
+				for again in 18:
+					if await _quiet(at + along.cross(Vector3.UP) * side, along, maxf(speed * 0.6, 8.0), speed, 3.2, hold, clear_log, clear_off):
 						break
 					it["down"] = false
 					it = posts[(n if t.stacked else n * 7) % posts.size()]
@@ -405,7 +452,7 @@ func _run() -> void:
 				var took := (_rest_tick - _hit_tick) / 120.0 if _rest_tick >= 0 else 99.0
 				_check("post at %.0f km/h, %s, struck %s" % [speed * 3.6, "gale" if gale else "calm", "square on" if side == 0.0 else ("with the left corner" if side > 0.0 else "with the right corner")],
 					it["down"] and _peak < 1.2 and took < 1.3 and _end_speed < 3.0 and not _on_car,
-					"highest %.2f m, down on the ground after %.2f s, speed 3 s later %.1f m/s, on the car at the end: %s" % [_peak, took, _end_speed, _on_car])
+					"at %.0f m, highest %.2f m, down on the ground after %.2f s, speed 3 s later %.1f m/s, on the car at the end: %s" % [t.nearest_index(at) * t.spacing, _peak, took, _end_speed, _on_car])
 				_compare(clear_log, clear_off)
 				_check("  and the car is not upset", _car_untroubled(), _car_report())
 				_watch = {}

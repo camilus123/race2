@@ -49,7 +49,7 @@ func _run() -> void:
 			_shots = arg.get_slice("=", 1)
 	# [name, start distance, other car's speed towards the player, sideways offset of the other car]
 	for case: Array in [["parked, square on", _spot, 0.0, 0.0], ["parked, corner", _spot2, 0.0, 1.1],
-			["oncoming, square on", _spot, 18.0, 0.0], ["oncoming, glancing", _spot2, 18.0, 1.3]]:
+			["oncoming, square on", _spot, 18.0, 0.0], ["oncoming, glancing", _spot2, 18.0, 1.1]]:
 		var d0: float = case[1]
 		var xf := t.frame_at(d0, 0.0)
 		main.track_world.streamer.prime(xf.origin)

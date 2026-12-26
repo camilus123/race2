@@ -139,10 +139,11 @@ func _on_hit(_body: Node) -> void:
 		if _hit_wait <= 0.0 and closing > 3.0 and CrashFx.instance != null:
 			_hit_wait = 0.25
 			CrashFx.instance.hit(global_position.lerp(other.global_position, 0.5) + Vector3.UP * 0.55, closing * 0.4, self, other)
-		elif stood and _body == player and linear_velocity.length() > 1.5:
-			# Struck while it stood, and already pushed along as fast as the other: its own speed tells the knock.
-			_unseen = 3
-			_unseen_knock = linear_velocity.length()
+		elif stood and _body == player:
+			# Struck while it stood. The first touch can be a mere scrape, or it is already pushed along as fast as
+			# the other: then its own speed, once a scrape no longer hides the knock, tells how hard it was.
+			_unseen = 9
+			_unseen_knock = 0.0
 
 
 func _wreck() -> void:
@@ -188,7 +189,9 @@ func _physics_process(_dt: float) -> void:
 		# A glancing crash can be over within one step, and then the engine reports no contact at all:
 		# without this it had no sparks and left no dents.
 		_unseen -= 1
-		if _unseen == 0 and _hit_wait <= 0.0 and CrashFx.instance != null:
+		if cruise == Vector3.ZERO:
+			_unseen_knock = maxf(_unseen_knock, linear_velocity.length())
+		if _unseen == 0 and _hit_wait <= 0.0 and _unseen_knock > 1.5 and CrashFx.instance != null:
 			_hit_wait = 0.25
 			CrashFx.instance.hit(global_position.lerp(player.global_position, 0.5) + Vector3.UP * 0.55, _unseen_knock, self, player)
 	if not live:
