@@ -200,6 +200,10 @@ func fsr4_active() -> bool:
 func apply_msaa() -> void:
 	var level := 0 if fsr4_active() else clampi(int(settings["gfx_msaa"]), 0, 2)
 	get_viewport().msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X][level]
+	# The engine prepares each new material for the graphics card ahead of time, but for the MSAA level of
+	# this project setting, not of the viewport. Where they differ, all of it is prepared for nothing and the
+	# game stops to do it again when the thing is first drawn. Read every frame, never saved.
+	ProjectSettings.set_setting("rendering/anti_aliasing/quality/msaa_3d", get_viewport().msaa_3d)
 
 
 ## One line for the settings screen: what really runs now.

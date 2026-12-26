@@ -119,6 +119,10 @@ func _process(_dt: float) -> void:
 	var size := Vector2i(Vector2(get_viewport().get_visible_rect().size) * SCALE)
 	if _view.size != size:
 		_view.size = size
+	# As the main picture has it: the engine prepares new materials for one MSAA level only, and with
+	# another one here the game stops for each when the mirror first shows it.
+	if _view.msaa_3d != get_viewport().msaa_3d:
+		_view.msaa_3d = get_viewport().msaa_3d
 	var t := main_cam.global_transform
 	var up := _flip(t.basis.y, normal)
 	var back := _flip(t.basis.z, normal)
