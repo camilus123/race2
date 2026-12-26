@@ -82,7 +82,16 @@ Players change these in the game (Settings, Controls, Buttons and keys); their c
 
 ## Traffic vehicles
 
-`data/traffic/vehicles.json` lists the body shapes of the other cars on the road. Each entry starts from a car folder (`base`) and may change `length`, `width`, `front_z`, `rear_z` (where the axles are) and `mass`. `style` picks the shape drawn (`saloon`, `estate`, `hatch` or `van`) and `share` how often it appears. Copy the file to `mods/traffic/vehicles.json` to change the mix.
+`data/traffic/vehicles.json` lists the other vehicles, moving and parked. Each entry names a model, a folder in `data/traffic` with `body.glb` and `look.json`, from which the game also takes its size and where its wheels are:
+
+- `share`: how often it appears, a whole number. `mass` in kg.
+- `paints`: the colours it comes in, as `rrggbb`. Without it the usual ones are taken.
+- `black_bumpers`: how many of them have bumpers in plain black instead of the car's colour, from 0 to 1.
+- `wide_only`: `true` keeps it off tracks with a narrow road (those with a `lane_share` in `scenery.traffic`). `parks`: `false` if it never stands at the roadside.
+- `length`, `width`, `height`, `front_z`, `rear_z` override what the model says.
+- `base`: the car whose springs and tyres it uses, `saloon_t4` if left out. Without a `model`, `style` picks one of the plain shapes the game can draw by itself (`saloon`, `estate`, `hatch` or `van`), on the measurements of `base`.
+
+Such a model has the nodes `body`, `body_1` (from 22 m) and `body_2` (from 75 m, with the wheels on it and dark windows), `wheel_a` and `wheel_b`, two kinds of right-hand wheel with their simpler `_1`, and `driver`, seen only in a moving car. Its materials are `paint`, `bumper`, `glass`, `parts` and `lights`, one for all lamps: what a lamp does is in the last part of its vertex colours (see `tools/carbuilder/fleet.py`). The boats are in the same folder: `yacht`, `cruiser`, `fisher` and `freighter`, each with `body` and `body_1` in `paint` and `parts`. Copy a file or folder to the same place under `mods/` to change it.
 
 On a track with `"plates": "european"` all cars have white plates with a blue strip. How many cars there are and how fast they drive on a narrow road is in the track's `scenery.traffic`.
 
