@@ -31,13 +31,13 @@ def low_arch(half, top, y0, z0, inner=.50, square=2.4):
 
 
 def open_arches(shells, arch, d, lip=.034, inner=.60):
-    """Cuts the wheel openings and folds their edge inwards."""
+    """Cuts the wheel openings and folds their edge inwards, by lip (metres, or a function of the place)."""
     out = []
     for q in shells:
         q.cut(arch, drop=True, fine=FINE[d])
         if d == 2:
             continue
-        edge = walls(q.V, q.T, q.L == q.L, lambda P, N: np.stack([-np.sign(P[:, 0]) * lip, 0 * P[:, 1], 0 * P[:, 2]], 1), 'paint', q.F, True)
+        edge = walls(q.V, q.T, q.L == q.L, lambda P, N: np.stack([-np.sign(P[:, 0]) * (lip(P) if callable(lip) else lip), 0 * P[:, 1], 0 * P[:, 2]], 1), 'paint', q.F, True)
         # Only the round of the arch gets a lip, not the edges where bumper and body meet.
         T = edge.V[edge.T]
         edge.T = edge.T[(np.abs(arch(edge.V))[edge.T].max(1) < .03) & (np.abs(T[:, :, 0]).min(1) > inner)]

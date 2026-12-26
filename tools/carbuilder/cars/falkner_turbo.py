@@ -10,7 +10,7 @@ NAME = 'falkner_turbo'
 WB = 1.136
 TYRE = .314
 ARCH_Y = .314
-HALF_F, TOP_F = .345, .612          # wheel openings: half their width, height of the top
+HALF_F, TOP_F = .345, .624          # wheel openings: half their width, height of the top
 HALF_R, TOP_R = .365, .618
 
 # ---------------------------------------------------------------- lines of the body, front to back
@@ -104,7 +104,7 @@ def pedestal(P):
     w = pline([(.60, .486), (.74, .492), (.80, .506), (.85, .530), (.90, .565)])(y) - .09 * smooth(1.70, 1.45, z)
     f = smax((x - w) * .9, (z - rear) * .85, .050)
     f = smax(f, 1.40 - z, .02)
-    return smax(smax(f, y - .876, .01), .60 - y, .01)
+    return smax(smax(f, y - .890, .01), .60 - y, .01)
 
 
 def tray(P):
@@ -114,12 +114,12 @@ def tray(P):
     rear = 2.150 - .10 * x * x - .55 * np.maximum(x - .42, 0) ** 2
     lipy = spline([(1.40, .880), (1.60, .906), (1.80, .930), (2.0, .960), (2.14, .986)])(z)
     tip = np.maximum(x - .44, 0)
-    top = lipy - .35 * tip ** 2 * smooth(2.15, 1.75, z) - .2 * tip ** 2
+    top = lipy + .10 * tip ** 2
     dish = .013 * smooth(0, .050, np.minimum(w - .035 - x, (rear - .045 - z))) * smooth(1.54, 1.60, z)
-    under = spline([(1.40, .835), (1.60, .856), (1.85, .864), (2.02, .870), (2.10, .880), (2.15, .900)])(z) - (.40 + .35 * smooth(2.05, 1.75, z)) * tip ** 2
-    f = smax((x - w) * .9, (z - rear) * .95, .05)
-    f = smax(f, y - top + dish, .022)
-    f = smax(f, under - y, .030)
+    under = spline([(1.40, .835), (1.60, .856), (1.85, .864), (2.02, .870), (2.10, .880), (2.15, .900)])(z) + 1.3 * tip ** 2          # thin at the tips, which curl up
+    f = smax((x - w) * .9, (z - rear) * .95, .07)
+    f = smax(f, y - top + dish, .022 + .016 * smooth(.50, .60, x))
+    f = smax(f, under - y, .030 + .012 * smooth(.50, .60, x))
     return smax(f, 1.42 + .95 * np.maximum(x - .45, 0) - z, .03)       # the front edge runs back towards the tips
 
 
@@ -140,11 +140,13 @@ def arch(P):
 def mirror(P):
     """A flat, square housing on a foot in the corner of the door."""
     x, y, z = np.abs(P[:, 0]), P[:, 1], P[:, 2]
-    front = np.clip((-.375 - z) / .085, 0, 1)
-    a = np.abs(np.stack([(x - .772) / (.090 - .012 * front ** 2), (y - .872) / (.056 - .010 * front ** 2)], 1))
+    # Not held at 1 where the housing ends: ahead of that the field would be nought all along the middle, and a loose lump grow there.
+    front = np.maximum((-.375 - z) / .085, 0); k = np.minimum(front, 1) ** 2
+    a = np.abs(np.stack([(x - .772) / (.090 - .012 * k), (y - .872) / (.056 - .010 * k)], 1))
     f = smax(((a ** 4.5).sum(1) + front ** 3.2) ** (1 / 4) * .056 - .056, z + .365, .010)
-    arm = (np.hypot((x - .735 + .28 * (y - .80)) / (.030), (z + .415) / (.036)) - 1) * .028
-    return smin(f, smax(arm, np.maximum(y - .87, .765 - y), .012), .025)
+    # The foot ends inside the housing, well behind its front, or the two would meet there in a lump.
+    arm = (np.hypot((x - .735 + .28 * (y - .80)) / (.030), (z + .406) / (.030)) - 1) * .028
+    return smin(f, smax(arm, np.maximum(y - .845, .765 - y), .012), .018)
 
 
 def _above(G, x, z):
@@ -179,8 +181,8 @@ def horn(P):
     """A rubber block on the rear bumper."""
     x, y, z = np.abs(P[:, 0]), P[:, 1], P[:, 2]
     f = smax(np.abs(x - .420) - .073 - .05 * np.minimum(y - .44, 0) * 0, (z - 2.236 + .8 * np.maximum(.33 - y, 0) ** 1.5 + .35 * (x - .42) ** 2 * 4) * .96, .030)
-    f = smax(f, y - .500 + .16 * (z - 2.12), .024)
-    return smax(smax(f, .252 - y, .020), 2.05 - z, .01)
+    f = smax(f, y - .492 + .16 * (z - 2.12), .028)
+    return smax(smax(f, .300 - y, .024), 2.05 - z, .01)
 
 
 def build(d):
@@ -195,7 +197,8 @@ def build(d):
     bf = smooth_sheet(bumper_f, d, .415, -1.68, 97, deep=.10, keep=(.460, .361), fan=True)
     br = smooth_sheet(bumper_r, d, .41, 2.00, 97, deep=.10, keep=(.478,), fan=True)
     s.drop(bumper_f); s.drop(bumper_r); bf.drop(body); br.drop(body)
-    add(open_arches((s,), arch, d, lip=.004))
+    # Broad low down, where one looks in past it at the bellows; narrow above, where the tyre stands close behind.
+    add(open_arches((s,), arch, d, lip=lambda P: .003 + .017 * smooth(.50, .42, P[:, 1])))
     # ---- windows
     up = lambda P, N: (np.abs(P[:, 0]) > .42) & (P[:, 1] > .80) & (np.abs(N[:, 0]) > .22)
     front = lambda P, N: (P[:, 2] < .1) & (N[:, 2] < -.25) & (P[:, 1] > .80)
@@ -307,7 +310,7 @@ def build(d):
         add(br.gap([(-.34, .306), (.34, .306)], FRONT, br_low, mirrored=False, width=.006))
         for sg in (-1, 1):
             B.append(box((sg * .590, .412, float(zb(.590, .412)) + .011), (.056, .036, .010), 'reflex', .003, rot('y', sg * 5)))
-    b = solid(horn, (.33, .23, 2.03), (.51, .52, 2.26), (.03, .045, .06)[d], 'trim', (.0008, .003, .008)[d], (.010, .025, .05)[d]); add([b, b.mirrored()])
+    b = solid(horn, (.33, .27, 2.03), (.51, .52, 2.26), (.03, .045, .06)[d], 'trim', (.0008, .003, .008)[d], (.010, .025, .05)[d]); add([b, b.mirrored()])
     zq = float(zb(0, .395))
     add(plate((0, .395, zq + .012), .520, .110, 'plate_r', True, 0, True, d)); B.append(box((0, .395, zq), (.50, .09, .020), 'trim'))
     # ---- bellows
@@ -333,7 +336,7 @@ def build(d):
     s.name('al', lambda P, N: P[:, 0] < 0, 'am'); s.name('ar', lambda P, N: P[:, 0] > 0, 'am')
     for tag, mat, x, w in (('tl', 'tail', .524, .042), ('rv', 'reverse', .587, .021), ('al', 'amber_l', .672, .064), ('ar', 'amber_r', .672, .064)):
         add([chamber(s.part(tag, mat, (.003, 0, 0)[d]), x, .5405, w, .046, tag == 'rv')])
-    add([s.part('panel', 'reflex', (.002, 0, 0)[d]), s.part('band', 'trim')])
+    add([shaded_by(s.part('panel', 'reflex', (.002, 0, 0)[d]), 2.6), s.part('band', 'trim')])
     if d == 0:
         add([s.rim(['tl', 'rv', 'al', 'ar', 'panel'], None, 'trim', .006)])
         for x in (-.396, .396):
@@ -350,7 +353,7 @@ def build(d):
             B.append(bar([(-q * .8, -.012), (q * .8, -.012), (q, .0005), (-q, .0005)], np.stack([xs, _above(tray, xs, z), xs * 0 + z], 1), 'trim', up=(0, 1, 0), caps=False))
     else:
         add([tr.part('grille', 'gap')])
-    add([tr.part('body', 'trim')])
+    add([shaded_by(tr.part('body', 'trim'), 2.2)])          # rubber gone grey, or its shape is lost in black
     if d == 0:
         gap(rounded([(-.512, .7455), (.512, .7455)], 0, closed=False), FRONT, lambda P, N: (P[:, 2] > 1.70) & (np.abs(P[:, 0]) < .515), mirrored=False)
     add(tailpipe((-.642, .262, 2.090), .036, .26, d)); add(tailpipe((-.712, .262, 2.050), .036, .24, d))
@@ -407,14 +410,14 @@ def build(d):
             B.append(box((0, 1.165, .02), (.22, .055, .02), 'trim', .008))
     else:
         B.append(box((0, .57, .35), (1.24, .46, 1.4), 'gap'))
-    N = {'body': [p for p in B if p is not None and len(p.T)], 'wheel_f': petal_wheel(TYRE, .195, .2032, .092, d, .147, .040), 'wheel_r': petal_wheel(TYRE, .230, .2032, .104, d, .138, .078)}
+    N = {'body': [p for p in B if p is not None and len(p.T)], 'wheel_f': petal_wheel(TYRE, .195, .2032, .092, d, .147, .040, grey=16), 'wheel_r': petal_wheel(TYRE, .230, .2032, .104, d, .138, .078, grey=16)}
     if d < 2:
         N['wheel_f'] += disc(.140, -.050, d, hat=.07); N['wheel_r'] += disc(.140, -.066, d, hat=.07)
     if d == 0:
         N['hub_f'] = [caliper(.140, -.050, 0)]; N['hub_r'] = [caliper(.140, -.066, 0)]
     return N, {
         'real': [4.291, 1.775, 1.310, 2.272], 'half_width': .8875, 'half_width_mirrors': .890, 'height': 1.310, 'fog_colour': '#fff1cf',
-        'wheels': {'radius': TYRE, 'half_track_f': .704, 'half_track_r': .7505, 'front_z': -WB, 'rear_z': WB},
+        'wheels': {'radius': TYRE, 'half_track_f': .716, 'half_track_r': .7505, 'front_z': -WB, 'rear_z': WB},
         'headlights': [EYE[0], EYE[1], -1.75], 'plate_front': [0, .262, round(zp - .0145, 4), 0], 'plate_rear': [0, .395, round(zq + .0145, 4), 0], 'plate_size': [.52, .11],
         'exhausts': [[-.642, .262, 2.09], [-.712, .262, 2.05]], 'nose': -2.045, 'tail': 2.236,
     }

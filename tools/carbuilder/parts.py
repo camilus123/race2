@@ -213,9 +213,18 @@ def star_wheel(R, width, rim_r, face, d, spokes=5):
     return P
 
 
-def petal_wheel(R, width, rim_r, face, d, inner=.146, back=.050, spokes=5):
+def petal_wheel(R, width, rim_r, face, d, inner=.146, back=.050, spokes=5, grey=1.):
     """A forged wheel: a polished, stepped dish, and deep in it a black heart of petals that widen outwards.
-    inner: radius of the heart, back: how far it stands behind the edge of the lip."""
+    inner: radius of the heart, back: how far it stands behind the edge of the lip, grey: how much lighter than black
+    the petals are, to be told from the hollow behind them."""
+    P = _petals(R, width, rim_r, face, d, inner, back, spokes)
+    for p in P:
+        if p.mat in ('gloss_black', 'trim') and grey != 1:
+            shaded_by(p, grey)
+    return P
+
+
+def _petals(R, width, rim_r, face, d, inner, back, spokes):
     P = [tyre(R, width, rim_r, d)]
     n = (48, 28, 16)[d]
     r, f = rim_r, face - back
@@ -332,6 +341,12 @@ def well(arch_r, arch_y, z, x_in, F, d, floor=.168, back=.012):
 
 
 # ---------------------------------------------------------------- lamps
+def shaded_by(p, k):
+    """The piece lighter or darker than its material, by the factor k."""
+    p.C = np.full((len(p.V), 3), float(k))
+    return p
+
+
 def clear_cover(p):
     """A lamp cover without flutes: all of it takes one clear spot of the pattern the game lays over lenses."""
     p.UV = np.tile([.0, .0174], (len(p.V), 1))

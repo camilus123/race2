@@ -11,7 +11,7 @@
 	"fog_colour": "#fff1cf",
 	"wheels": {
 		"radius": 0.314,
-		"half_track_f": 0.704,
+		"half_track_f": 0.716,
 		"half_track_r": 0.7505,
 		"front_z": -1.136,
 		"rear_z": 1.136
