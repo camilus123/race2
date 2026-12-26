@@ -165,12 +165,18 @@ func _one(id: String) -> void:
 	_check("%s: headlights where the lamps are" % id, lamp.x > 0.2 and lamp.x < lamps.end.x and lamp.y > lamps.position.y and lamp.y < lamps.end.y and absf(lamp.z - lamps.position.z) < 0.2,
 		"beam at (%.2f, %.2f, %.2f), lamps from y %.2f to %.2f, z %.2f" % [lamp.x, lamp.y, lamp.z, lamps.position.y, lamps.end.y, lamps.position.z])
 	var tail := _box(_points(near, "tail"))
-	_check("%s: tail lamps at the back, on both sides" % id, tail.position.z > 1.4 and tail.position.x < -0.3 and tail.end.x > 0.3)
+	_check("%s: tail lamps at the back, on both sides" % id, tail.position.z > def.rear_z and tail.position.x < -0.3 and tail.end.x > 0.3)
 	_check("%s: indicators on their own sides" % id, _box(_points(near, "amber_l")).end.x < 0.0 and _box(_points(near, "amber_r")).position.x > 0.0)
 	for rear: bool in [false, true]:
 		var at := model.place("plate_rear" if rear else "plate_front", Vector3.ZERO)
 		var plate := _box(_points(near, "plate_r" if rear else "plate_f"))
-		var gap := at.z - plate.end.z if rear else plate.position.z - at.z
+		# Measured square to the plate, which may lean with the tail.
+		var lean := deg_to_rad(float((model.facts["plate_rear" if rear else "plate_front"] as Array)[3]))
+		var out := Vector3(0.0, sin(lean), cos(lean) if rear else -cos(lean))
+		var face := -INF
+		for p in _points(near, "plate_r" if rear else "plate_f"):
+			face = maxf(face, p.dot(out))
+		var gap := at.dot(out) - face
 		_check("%s: the writing lies on the %s plate" % [id, "rear" if rear else "front"], gap > -0.004 and gap < 0.006 and absf(at.y - plate.get_center().y) < 0.01, "%.1f mm off it" % (gap * 1000.0))
 
 	# Wheels stand in the arches: no paint inside a tyre, and no tyre further out than the body over it.
