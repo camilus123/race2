@@ -50,6 +50,22 @@ func _box(pts: PackedVector3Array) -> AABB:
 	return b
 
 
+## How large each lamp is, by material, side and end of the car, in square metres.
+func _lamps(surfaces: Array) -> Dictionary:
+	var out := {}
+	for s: Array in surfaces:
+		if not s[0] in ["lamp", "fog", "tail", "reverse", "amber_l", "amber_r"]:
+			continue
+		var v: PackedVector3Array = s[1][Mesh.ARRAY_VERTEX]
+		var idx: PackedInt32Array = s[1][Mesh.ARRAY_INDEX]
+		for i in range(0, idx.size(), 3):
+			var mid := (v[idx[i]] + v[idx[i + 1]] + v[idx[i + 2]]) / 3.0
+			if absf(mid.z) > 1.2:         # not the small ones on the wings, which only the near version has
+				var key := "%s %s %s" % [s[0], "left" if mid.x < 0.0 else "right", "front" if mid.z < 0.0 else "rear"]
+				out[key] = float(out.get(key, 0.0)) + (v[idx[i + 1]] - v[idx[i]]).cross(v[idx[i + 2]] - v[idx[i]]).length() * 0.5
+	return out
+
+
 ## A model from a mod may lack the versions for further away: what there is has to be seen from any distance.
 func _few_versions() -> void:
 	var def := CarDefinition.load_car("saloon_t4")
@@ -127,6 +143,11 @@ func _one(id: String) -> void:
 		if _points(near, key).is_empty():
 			missing.append(key)
 	_check("%s: every part has its material" % id, missing.is_empty(), ", ".join(missing))
+	var lit := _lamps(near)
+	for tail_: String in ["_1", "_2"]:
+		var there := _lamps(model.nodes["body" + tail_])
+		var lost := lit.keys().filter(func(key: String) -> bool: return float(there.get(key, 0.0)) < float(lit[key]) * 0.3)
+		_check("%s: every lamp of the near version is in body%s, on both sides" % [id, tail_], lost.is_empty() and lit.size() >= 12, ", ".join(lost) if not lost.is_empty() else "%d lamps" % lit.size())
 	# The real car's length, width without mirrors, height, wheelbase.
 	var real: Array = model.facts["real"]
 	var paint := _points(near, "paint")
