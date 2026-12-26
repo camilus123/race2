@@ -346,7 +346,7 @@ func _ready() -> void:
 		set_process_input(true)
 		set_process_unhandled_input(true)
 
-	var free := track_world == null or args.has("sound-test") or args.has("place-record") or args.has("leg-test") or args.has("traffic-test") or args.has("free") or args.has("at") or args.has("autotest") or args.has("rejoin-test") or args.has("crash-test") or args.has("knock-test") or args.has("terrain-test")
+	var free := track_world == null or args.has("sound-test") or args.has("place-record") or args.has("leg-test") or args.has("mirror-test") or args.has("traffic-test") or args.has("free") or args.has("at") or args.has("autotest") or args.has("rejoin-test") or args.has("crash-test") or args.has("knock-test") or args.has("terrain-test")
 	if args.has("drive-test"):
 		_enter_free()
 		_add_test("res://tests/track_autotest.gd")
@@ -357,6 +357,8 @@ func _ready() -> void:
 		_enter_free()
 		if args.has("leg-test"):
 			_add_test("res://tests/leg_test.gd")
+		if args.has("mirror-test"):
+			_add_test("res://tests/mirror_test.gd")
 		if args.has("autotest"):
 			_add_test("res://tests/autotest.gd")
 		elif args.has("weather-test"):

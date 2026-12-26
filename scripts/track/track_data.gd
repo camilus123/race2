@@ -252,6 +252,23 @@ func distance_at(pos: Vector3, index: int) -> float:
 	return index * spacing + (pos - points[index]).dot(tangent(index))
 
 
+## The same without a leap where the nearest point changes from one to the next: the place on the road's
+## line itself, on whichever of the two pieces at `index` is nearer.
+func distance_between(pos: Vector3, index: int) -> float:
+	var best := index * spacing
+	var least := INF
+	for i: int in [index - 1, index]:
+		if i < 0 or i + 1 >= points.size():
+			continue
+		var way := points[i + 1] - points[i]
+		var part := clampf((pos - points[i]).dot(way) / maxf(way.length_squared(), 1e-6), 0.0, 1.0)
+		var apart := (points[i] + way * part).distance_squared_to(pos)
+		if apart < least:
+			least = apart
+			best = (i + part) * spacing
+	return best
+
+
 func is_bridge(i: int) -> bool:
 	var d := i * spacing
 	for b: Array in bridges:
