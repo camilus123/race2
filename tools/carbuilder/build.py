@@ -1,10 +1,11 @@
 """blender -b --factory-startup --python tools/carbuilder/build.py -- <car id> [...] [--quick] [--out=<folder>]
-Builds the cars' models (data/cars/<id>/body.glb and look.json). --quick: no shading, near model only."""
+Builds the cars' models (data/cars/<id>/body.glb and look.json), and those of the other vehicles on the road (others/<id>.py, into
+data/traffic/<id>/). --quick: no shading, near model only."""
 import importlib, json, os, sys, time
 import numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, HERE); sys.path.insert(0, os.path.join(HERE, 'cars'))
-import glb, look
+sys.path.insert(0, HERE); sys.path.insert(0, os.path.join(HERE, 'cars')); sys.path.insert(0, os.path.join(HERE, 'others'))
+import fleet, glb, look
 from mesh import thin
 
 
@@ -79,10 +80,12 @@ def turned_wrong(pieces):
     return out
 
 
-def finish(pieces):
-    """Joins pieces of one material and works colour and shading into their corners."""
+def finish(pieces, one_light=False):
+    """Joins pieces of one material and works colour and shading into their corners. one_light: all lamps are one material."""
     groups = {}
     for p in pieces:
+        if one_light and p.mat in fleet.LIGHTS and len(p.T):
+            p = fleet.finish_lights(p); p.mat = 'lights'
         if len(p.T):
             groups.setdefault('parts' if p.mat in look.PARTS else p.mat, []).append(p)
     out = []
@@ -114,13 +117,17 @@ def main():
     for car in [x for x in a if not x.startswith('--')]:
         mod = importlib.import_module(car)
         t0 = time.time(); meshes = {}; facts = {}
-        for d in ((0,) if quick else (0, 1, 2)):
+        other = os.path.basename(os.path.dirname(mod.__file__)) == 'others'
+        for d in ((0,) if quick else getattr(mod, 'LEVELS', (0, 1, 2))):
             nodes, f = mod.build(d)
+            if d > 0:
+                nodes.pop('driver', None)          # one version does for as far as anyone can be seen inside
             if d == 0:
                 facts = f
+            c = min(d + hasattr(mod, 'LEVELS'), 2)          # a boat is never near
             before = sum(len(p.T) for ps in nodes.values() for p in ps)
-            slack = lambda m: (.0006, .0016, .006) if m in ('paint', 'glass') else (.0028, .004, .006) if m in INSIDE else (.0013, .003, .006)
-            nodes = {n: [thin(p, slack(p.mat)[d], (.085 if p.mat == 'paint' else .17, .14 if p.mat == 'paint' else .3, .8)[d], shade=(.018, .03, .14)[d] if p.mat == 'paint' else None) for p in ps] for n, ps in nodes.items()}
+            slack = (lambda m: fleet.SLACK.get(m, fleet.SLACK['inside' if m in INSIDE else 'other'])) if other else lambda m: (.0006, .0016, .006) if m in ('paint', 'glass') else (.0028, .004, .006) if m in INSIDE else (.0013, .003, .006)
+            nodes = {n: [thin(p, slack(p.mat)[c], (.085 + .10 * other if p.mat == 'paint' else .17 + .15 * other, .14 + .20 * other if p.mat == 'paint' else .3 + .2 * other, .8)[c], shade=((.04, .12, .3) if other else (.018, .03, .14))[c] if p.mat == 'paint' else None) for p in ps] for n, ps in nodes.items()}
             print('    thinned from', before, 'to', sum(len(p.T) for ps in nodes.values() for p in ps))
             print('    turned wrong:', {n: w for n, w in ((n, turned_wrong(ps)) for n, ps in nodes.items()) if w})
             seen = lamps(nodes['body'] + nodes.get('popup', []))
@@ -131,16 +138,19 @@ def main():
                 raise ValueError('%s level %d has lost lamps: %s' % (car, d, lost))
             if not quick:
                 for n, ps in nodes.items():
-                    ambient(ps, 48 if d == 0 else 24, road=n in ('body', 'popup'))      # a wheel turns: no dark side of its own
-            if quick:
+                    ambient(ps, (48 if d == 0 else 24) // (1 + other), road=n in ('body', 'popup'))      # a wheel turns: no dark side of its own
+            if quick or other:
                 tally = {}
                 for p in nodes['body']:
                     tally[p.mat] = tally.get(p.mat, 0) + len(p.T)
                 print('   ', sorted(tally.items(), key=lambda t: -t[1]))
             for n, ps in nodes.items():
-                meshes[n if d == 0 else '%s_%d' % (n, d)] = finish(ps)
+                meshes[n if d == 0 else '%s_%d' % (n, d)] = finish(ps, other)
             print('%s level %d: %s  (%.0f s)' % (car, d, ', '.join('%s %d' % (n, sum(len(p.T) for p in ps)) for n, ps in nodes.items()), time.time() - t0), flush=True)
-        folder = out or os.path.join(HERE, '..', '..', 'data', 'cars', car)
+        for n, ps in meshes.items():
+            if any(not np.isfinite(np.asarray(a, float)).all() for m in ps for a in m[1:4] if a is not None):
+                raise ValueError('%s: %s has points that are no numbers' % (car, n))
+        folder = out or os.path.join(HERE, '..', '..', 'data', 'traffic' if other else 'cars', car)
         os.makedirs(folder, exist_ok=True)
         path = os.path.join(folder, 'body.glb' if not out else car + '.glb')
         glb.write(path, meshes)

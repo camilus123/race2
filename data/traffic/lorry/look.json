@@ -1,0 +1,40 @@
+{
+	"real": [
+		6.2,
+		2.13,
+		2.93,
+		3.55
+	],
+	"half_width": 1.075,
+	"half_width_mirrors": 1.19,
+	"height": 2.93,
+	"nose": -2.996,
+	"tail": 3.205,
+	"wheels": {
+		"radius": 0.4,
+		"half_track": 0.83,
+		"front_z": -1.9,
+		"rear_z": 1.65
+	},
+	"headlights": [
+		0.665,
+		1.035,
+		-2.83
+	],
+	"plate_front": [
+		0,
+		0.61,
+		-3.0015,
+		0
+	],
+	"plate_rear": [
+		0,
+		0.6,
+		3.1925000000000003,
+		0
+	],
+	"plate_size": [
+		0.52,
+		0.112
+	]
+}

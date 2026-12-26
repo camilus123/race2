@@ -56,10 +56,10 @@ def belly(shells, d, below=.25, facing=-.70, dark=None):
     return out
 
 
-def lining(F, holes, arch, d, keep, depth=.030):
+def lining(F, holes, arch, d, keep, depth=.030, lo=(-1.1, .05, -2.5), hi=(1.1, 1.6, 2.6)):
     """The shell seen from inside: roof lining, pillars, door panels. holes: [(field, where), ...] of the windows.
-    keep(centres) says which part of the shell belongs to the cabin."""
-    i = Shell(lambda P: F(P) + depth, (-1.1, .05, -2.5), (1.1, 1.6, 2.6), .06, .003, .04, .2)
+    keep(centres) says which part of the shell belongs to the cabin. lo, hi: a box round the body."""
+    i = Shell(lambda P: F(P) + depth, lo, hi, .06, .003, .04, .2)
     out = lambda P: P + unit(gradient(F, P)) * depth        # openings lie straight behind those outside
     for f, where in holes:
         i.cut(lambda P: f(out(P)), 'open', where, fine=.05)

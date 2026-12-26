@@ -28,7 +28,14 @@ if 'wheels' in facts:
     w = facts['wheels']
     for o in list(sc.objects):
         kind = o.name.split('_')[0] + '_' + (o.name.split('_') + [''])[1]
-        if kind in ('wheel_f', 'wheel_r', 'hub_f', 'hub_r'):
+        if kind == 'wheel_b':
+            bpy.data.objects.remove(o)
+        elif kind == 'wheel_a':
+            for q, x, z in [(o if k == 0 else o.copy(), x, z) for k, (x, z) in enumerate((a * w['half_track'], w[e]) for a in (1, -1) for e in ('front_z', 'rear_z'))]:
+                if q is not o:
+                    sc.collection.objects.link(q)
+                q.matrix_world = Matrix.Translation((x, -z, w['radius'])) @ Matrix.Rotation(math.pi if x < 0 else 0, 4, 'Z')
+        elif kind in ('wheel_f', 'wheel_r', 'hub_f', 'hub_r'):
             f = kind.endswith('_f')
             x, z = (w['half_track_f'], w['front_z']) if f else (w['half_track_r'], w['rear_z'])
             for side in (1, -1):

@@ -259,6 +259,7 @@ def flip(F, V, T, passes=2):
 
 class Shell:
     """A closed surface of which regions can be cut out along outlines. Each triangle has a label."""
+    loose = 1          # how many times the usual tolerance the outlines of regions may be off, for simple models
 
     def __init__(s, F, lo, hi, cell=0.05, tol=0.0005, lmin=0.006, lmax=0.12, label='body', guides=(), shade=None, dense=()):
         """dense: see surface(). guides: [(field, where or None[, fine]), ...], creases of the surface: edges are laid along field = 0,
@@ -375,7 +376,9 @@ class Shell:
         can do without. A cut leaves a point wherever it crossed an edge, and every wall and strip built on the
         outline would repeat them all. Regions already taken out as pieces keep theirs, or there would be cracks."""
         if s.shade is None:
-            line, tol, shade = line * 3, tol * 3, None
+            line, tol, shade = line * 3 * s.loose, tol * 3 * s.loose, None
+        elif s.loose != 1:
+            line, tol, shade = line * s.loose, tol * s.loose, shade * s.loose ** .4
         touch = np.zeros(len(s.V), bool)
         if label is None:
             E, te = edges_of(s.T)
