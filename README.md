@@ -104,6 +104,12 @@ Every test that needs a road takes `--track=vrsic` too. Two more tests: places o
 .\.tools\concept-engine\editor\godot.windows.editor.x86_64.console.exe --headless --path . --fixed-fps 120 -- --track-switch-test
 ```
 
+The mirror in the puddles is followed along the whole road at walking pace: it must turn and move evenly, or what is mirrored jumps about, and lie as the road does:
+
+```powershell
+.\.tools\concept-engine\editor\godot.windows.editor.x86_64.console.exe --headless --path . --fixed-fps 120 -- --mirror-test --track=vrsic
+```
+
 This one walks the whole of either track: every piece of ground shows one of its two meshes, never none; no tree stands on the road; and on Vršič the ground beside the road is where it is seen, no point of it stands up like a tooth on either side of the 15 km, every tree near the road stands in the ground on its downhill side too, the ground or a wall meets the road's edge everywhere and no car fits across the inside of a hairpin:
 
 ```powershell

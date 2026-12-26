@@ -17,6 +17,11 @@ uniform float mirror_on = 0.0;
 uniform float mirror_lamp_from = 0.9;   // brightness above which something in the mirror counts as a lamp
 uniform float mirror_lamp_gain = 0.9;
 uniform vec4 mirror_plane = vec4(0.0, 1.0, 0.0, 0.0);
+uniform mat4 mirror_view;                // from the world to the mirror's picture
+uniform vec3 road_tilts[64];             // which way the road faces, every 4 m, see Mirror
+uniform bool road_tilts_on = false;
+uniform float road_tilts_from = 0.0;     // metres along the road where the first of them is
+const float MIRROR_REACH = 2.0;          // metres from the water to what it shows: right for a car standing in it, near enough for the rest
 global uniform vec3 view_origin;
 global uniform float wetness;   // of the surface: 0 dry, 1 soaked
 global uniform float puddles;   // 0..1, how much water stands in the hollows
@@ -246,6 +251,14 @@ void fragment() {
 	// does not show as a darker stripe where the two meet.
 	float fold = own_widths ? smoothstep(0.3, 0.9, UV2.y) : smoothstep(0.55, 0.88, max(-edge_uv.x, edge_uv.x - 1.0));
 	NORMAL = normalize(mix(NORMAL, (VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz, fold));
+	// Water lies as the road does over some metres. The mesh leans outwards at the road's edges and its
+	// normals differ from one metre to the next, which would throw what is mirrored about.
+	vec3 face = vec3(0.0, 1.0, 0.0);
+	if (road_tilts_on && puddle > 0.0) {
+		float place = clamp((UV.y - road_tilts_from) / 4.0, 0.0, 62.999);
+		face = normalize(mix(road_tilts[int(place)], road_tilts[int(place) + 1], fract(place)));
+		NORMAL = normalize(mix(NORMAL, (VIEW_MATRIX * vec4(face, 0.0)).xyz, puddle * (1.0 - smoothstep(90.0, 115.0, length(VERTEX)))));
+	}
 	float road_rough = mix(mix(0.6, 0.9, rough), 0.45, metal);
 	road_rough = mix(road_rough, 0.24 + 0.32 * rough, damp);   // wet asphalt shines but is no mirror
 	road_rough = mix(road_rough, 0.03, puddle);
@@ -257,11 +270,17 @@ void fragment() {
 	// --- True mirror images of cars and roadside things, laid into the standing water.
 	if (mirror_on > 0.5 && pool > 0.0) {
 		float off_plane = abs(dot(wpos, mirror_plane.xyz) - mirror_plane.w);
-		float near = (1.0 - smoothstep(0.2, 0.5, off_plane)) * (1.0 - smoothstep(90.0, 130.0, length(VERTEX)));
+		float near = (1.0 - smoothstep(0.5, 1.2, off_plane)) * (1.0 - smoothstep(90.0, 130.0, length(VERTEX)));
 		float amount = puddle * near * on_road;   // only the standing water is a mirror
 		if (amount > 0.005) {
-			vec2 wobble = ring_sum * 0.012;
-			vec2 at = vec2(1.0 - SCREEN_UV.x, SCREEN_UV.y) + wobble;
+			// The picture was taken in one flat plane and the road is not flat. So follow the ray from
+			// the eye off the water as the water lies here, and find in the picture what is out there.
+			vec3 ray = reflect(normalize(wpos - CAMERA_POSITION_WORLD), face);
+			vec4 spot = mirror_view * vec4(wpos + ray * MIRROR_REACH, 1.0);
+			vec2 at = vec2(0.5, -0.5) * spot.xy / max(spot.w, 0.01) + 0.5;
+			vec2 rest = min(at, 1.0 - at);
+			amount *= smoothstep(0.0, 0.02, min(rest.x, rest.y)) * step(0.01, spot.w);   // nothing past the picture's edge
+			at += ring_sum * 0.012;
 			vec4 seen = texture(mirror_tex, at);
 			float ndv = clamp(dot(normalize(NORMAL), VIEW), 0.0, 1.0);
 			float fresnel = 0.02 + 0.98 * pow(1.0 - ndv, 5.0);

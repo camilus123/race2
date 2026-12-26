@@ -582,6 +582,15 @@ No more freezes on the first start of a new version:
 - `--upscaler-test` checks that the two levels agree. The automatic driver takes 8:44.727 and 16:25.391, as before.
 - Not done: with FSR off and heavy rain one frame of about 145 ms remains under the countdown, on every start, before this change too. Measured with the engine's editor build, hidden, not with a packaged game.
 
+Puddle reflections that jumped:
+
+- The image of cars, fences and posts in puddles jumped and tilted as the car went along, on both tracks and most of all on the twisting way up Vršič. The mirror took its angle from the nearest point of the road, so it snapped to a new one at every point: every metre on Vršič, by up to 1.7 degrees, and every two metres on the coast, by up to 0.6. It now turns smoothly from one to the next.
+- One mirror cannot be right for a whole bending road, so each spot of water now looks up what it would see the way the road lies there. The screen reflections of hills and trees in puddles follow the same angle, also with the mirror option off.
+- Worked out for 5 km of both tracks, at 3440x1440 with a step every 5 cm: the image of a rail 8 to 14 m ahead jumped by more than 4 pixels 92 to 97 times in 100 m on Vršič, now 5 to 12 times; on the coast 14 to 15 times, now never. The car's own tail lamps in the water: 71 to 91 times on Vršič, now 10 to 17; on the coast 11 to 16, now never.
+- New `--mirror-test` follows the mirror along the whole road. It passes on both tracks.
+- It costs nothing that can be measured. Ultra, FSR 4, heavy rain at 23:00, busy traffic, 3440x1440, three hidden runs each with the PC busy with other work: the graphics card needs 8.65 ms a frame before and 8.76 after on the coast, 8.86 and 8.67 on Vršič. The frame rate itself says nothing in such runs.
+- Not done: in tight bends on Vršič small jumps are left, worked out at up to 15 pixels for the car's own lamps. The rail numbers are calculated, not measured in pictures; pictures were compared at the first hairpin, at 1.5 and 3.6 km and on the coast.
+
 Modelled cars, first two:
 
 - The Corsaire T4 has a real body instead of a shape made of a few hundred flat pieces: curved panels with gaps between them, glass in rubber frames, lamps with reflectors behind their covers, wheel arches with depth, slotted wheels with brake discs, wipers, mirrors, a boot wing and an interior. It is as long, wide and high as the car it was drawn after to within 2 cm. It drives exactly as before: the automatic driver takes 8:44.727 on the coast.
