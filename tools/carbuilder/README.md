@@ -20,7 +20,7 @@ A picture of a model. Views are named (`front side rear f34 r34 top low`), given
 2. **A mesh of it.** `Shell(F, lo, hi, ...)` finds the surface, then splits triangles until they follow it. `shade` also splits them where the shading halfway along an edge would be wrong: reflections show that long before the outline does. `guides` lay edges along creases.
 3. **Outlines cut in.** `cut`, `trace`, `strip` and `gap` cut windows, lamps, grilles, trims and shut lines exactly along outlines drawn in a front or side view. `part` takes a labelled region out as a piece of its own, pushed in or out; `rim` closes the step; `raised` does a trim strip in one go; `drop` throws away what is inside another solid.
 4. **Bumpers and wings.** Their outlines have tight bends that run across the whole car, which a grid cuts into steps. `smooth_sheet` (bumpers) lays its rows of points along the bends, and `loft` (wings) runs one section along a path. Use these, not `Shell`, for anything long and narrow.
-5. **Parts put on.** `parts.py` has tyres, two kinds of wheel, discs, calipers, wheel wells, lamp bowls, seats, dashboard, steering wheel, wipers, plates, tailpipes, handles, aerial and underside. `coach.py` has the steps every body goes through.
+5. **Parts put on.** `parts.py` has tyres, five kinds of wheel, discs, calipers, wheel wells, lamp bowls, seats, dashboard, steering wheel, wipers, plates, tailpipes, handles, aerial and underside. `coach.py` has the steps every body goes through.
 6. **Thinning, shading, writing.** `build.py` takes out points a flat surface can do without, works out how much sky every corner sees and writes it into the vertex colours.
 
 Normals always come from the formula, never from the triangles. That is what keeps highlights smooth across cuts.
@@ -70,5 +70,11 @@ The shaders are `shaders/car_*.gdshader`. Two things in them are there for a rea
 - `rim` and `walls` face into the opening. An edge that is folded inwards, like a wheel arch, needs `flip=True`. Look for magenta. (Wheel wells have a face to either side, so there the preview shows magenta although the game does not. The same goes for the lining round the windows.)
 - What lies behind an opening must be further in than the opening is deep, or the body shows through it.
 - An outline closer than about 1 cm to a tight bend tears the surface there. Give the bend a larger radius or move the outline.
+- A strip or groove narrower than the triangles tears. `trace` a line along its middle first (`strip` does), then cut. A fine groove in a door is a `strip` with `raised(..., 'paint', -.0025)`, not a step in the formula.
+- No panel is quite flat. Give sides and bumpers a slight bow, the same above and below (`(y - y0) ** 2`): stripes then run through without a kink. Where a fold fades out along the car, round it more and more on the way.
+- Where the roof part meets the body below the windows, the two run nearly level for a while, and `smin` raises a ripple there. Let the upper one fall away inwards faster below that line, by a rounded bend.
+- The slanted edge of a flared arch needs guides about every 8 mm across it, with a fine third value (`.022`), also in the middle version. With only two it looked chewed.
+- `smooth_sheet`: name the heights of folds that go round the corners in `keep`, or the highlight along them breaks up at the corner; `fan=True` for tight corners, or the sheet folds over itself inside and leaves small holes along its top. The height at which it starts has to see the bottom edge: a bumper that is drawn in strongly below needs a low one.
+- Shut lines end before a lamp, not in it.
 - A step in the formula (`np.where` between unequal values) makes ragged edges. Use `smooth`.
 - No real names, badges or makers' marks, here or in the models.

@@ -255,13 +255,14 @@ class Shell:
     """A closed surface of which regions can be cut out along outlines. Each triangle has a label."""
 
     def __init__(s, F, lo, hi, cell=0.05, tol=0.0005, lmin=0.006, lmax=0.12, label='body', guides=(), shade=None):
-        """guides: [(field, where or None), ...], creases of the surface: edges are laid along field = 0."""
+        """guides: [(field, where or None[, fine]), ...], creases of the surface: edges are laid along field = 0,
+        the triangles round about first made as small as `fine` (one cell if not given)."""
         s.F, s.shade, s.taken = F, shade, set()
         s.V, s.T = surface(F, lo, hi, cell)
         s.L = np.full(len(s.T), label, dtype=object)
         s.pin = np.zeros(len(s.V), bool)
-        for field, where in guides:
-            s.cut(field, None, where, fine=cell)
+        for field, where, *fine in guides:
+            s.cut(field, None, where, fine=fine[0] if fine else cell)
         s.V, s.T = refine(F, s.V, s.T, tol, lmin, lmax, shade=shade)
         s.shade, s.taken = shade, set()
         s.L = np.full(len(s.T), label, dtype=object)
@@ -277,7 +278,7 @@ class Shell:
         return s
 
     @classmethod
-    def swept(cls, F, y, middle, reach, deep=.10, turn=.10, longest=(.05, .10), inward=.16, shade=.018):
+    def swept(cls, F, y, middle, reach, deep=.10, turn=.10, longest=(.05, .10), inward=.16, shade=.018, keep=(), fan=False):
         """The outside of something long and even, such as a bumper, with its triangles in rows along it: every
         row keeps to the same place of the section (the edge at the top, the foot of a lip), and the shading
         stays clean where triangles in no order would break it up.
@@ -285,7 +286,8 @@ class Shell:
         the point middle = (0, z). reach: angle (degrees) to either side of straight ahead at which it ends.
         deep: how far inside the outline the section is looked at from; turn: how far (radians) a surface may turn
         between two rows; longest: the largest distance between rows and between columns; inward: how far top and
-        bottom go on inside."""
+        bottom go on inside; fan: they do so towards the middle point, which never folds, and not square to the outline; keep: heights of folds that run
+        round the whole length: a row stays on each of them, or the rows would wander across the fold in the corners."""
         ahead_ = -1.0 if F(np.array([[0., y, middle[1] - 3]]))[0] > 0 and middle[1] < 0 else 1.0
 
         def hit(O, D, far):
@@ -316,19 +318,28 @@ class Shell:
         at = (at - at[::-1]) / 2
         P = hit(O[:n], np.stack([np.sin(at), 0 * at, ahead_ * np.cos(at)], 1), 1.6)
         N = flat_(gradient(F, P)); m = len(P)
-        C = P - N * deep
+        # With fan every column stays in one upright plane through the middle point, so that no two can cross.
+        into = unit((P - np.array([middle[0], 0, middle[1]])) * [1, 0, 1]) if fan else N
+        C = P - into * deep
         ph = np.linspace(np.pi / 2, -np.pi / 2, 500)
-        D = N[:, None] * np.cos(ph)[None, :, None] + np.array([0, 1., 0]) * np.sin(ph)[None, :, None]
+        D = into[:, None] * np.cos(ph)[None, :, None] + np.array([0, 1., 0]) * np.sin(ph)[None, :, None]
         Q = hit(np.repeat(C, 500, 0), D.reshape(-1, 3), .9)
         G = unit(gradient(F, Q)).reshape(m, 500, 3); Q = Q.reshape(m, 500, 3)
-        w, k = even(Q, G, longest[0])
+        w, _k = even(Q, G, longest[0])
+        stops = np.empty((m, len(keep) + 2))
+        for i in range(m):
+            down = np.maximum.accumulate(-Q[i, :, 1])
+            stops[i] = [0, *[np.interp(-h, down, w[i]) for h in sorted(keep, reverse=True)], w[i, -1]]
+        count = np.maximum(np.ceil(np.diff(stops, axis=1).max(0)).astype(int), 1)
+        k = count.sum() + 1
         rows = np.empty((m, k, 3))
         for i in range(m):
-            u = np.linspace(0, w[i, -1], k)
+            u = np.concatenate([np.linspace(a, b, c + 1)[1:] for a, b, c in zip(stops[i], stops[i, 1:], count)])
+            u = np.concatenate([[0.], u])
             for c in range(3):
                 rows[i, :, c] = np.interp(u, w[i], Q[i, :, c])
         rows = project(F, rows.reshape(-1, 3), 3).reshape(m, k, 3)
-        rows = np.concatenate([(rows[:, 0] - N * inward)[:, None], rows, (rows[:, -1] - N * inward)[:, None]], 1); k += 2
+        rows = np.concatenate([(rows[:, 0] - into * inward)[:, None], rows, (rows[:, -1] - into * inward)[:, None]], 1); k += 2
         V = rows.reshape(-1, 3)
         T = []
         for i in range(m - 1):

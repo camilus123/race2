@@ -91,21 +91,15 @@ def _stud(at, r, h):
     return lathe([(r, 0), (0, h)], 5, 'alloy_bright', 70).moved(at)
 
 
-def slotted_wheel(R, width, rim_r, face, d, slots=22, bolts=0):
-    """A domed face with a ring of slanting slots just inside the rim."""
-    P = [tyre(R, width, rim_r, d)] + rim_barrel(rim_r, width, face, d)
-    lr = rim_r - .013
-    dome = spline([(0, face + .006), (.045, face + .004), (.075, face - .001), (.115, face - .003), (.150, face - .008), (.165, face - .013), (.180, face - .021)])
-    if d == 2:
-        P.append(lathe([(lr, float(dome(lr))), (.12, face - .004), (0, face + .006)], 16, 'alloy', 60))
-        return P
-
+def pierced(dome, rings, around, hole, fine, count, mat='alloy', wall='alloy_dark', deep=.032):
+    """The face of a wheel with openings. dome(r): how far out it stands at each radius; rings, around: the grid it is
+    made on; hole(P): below zero inside the openings, of which there are `count`. With count=None they reach the edge."""
     def F(p):
         r = np.hypot(p[:, 1], p[:, 2])
         f = p[:, 0] - dome(r)
         return f
-    # The face as a flat grid in polar form, cut by the slots.
-    na, rr = (88, 44)[d], np.array([.0, .045, .078, .106, .124, .147, .170, lr])
+    # The face as a flat grid in polar form, cut by the openings.
+    na, rr = around, np.array(rings)
     a = np.arange(na) * 2 * np.pi / na
     V = np.concatenate([[[float(dome(0)), 0, 0]]] + [np.stack([np.full(na, float(dome(r))), np.cos(a) * r, np.sin(a) * r], 1) for r in rr[1:]])
     T = [[0, 1 + i, 1 + (i + 1) % na] for i in range(na)]
@@ -115,6 +109,18 @@ def slotted_wheel(R, width, rim_r, face, d, slots=22, bolts=0):
             j = (i + 1) % na
             T += [[b0 + i, b1 + i, b1 + j], [b0 + i, b1 + j, b0 + j]]
     s = Shell.of(F, V, T, 'face')
+    s.cut(hole, 'hole', fine=fine, count=count)
+    return [s.part('face', mat), s.rim('hole', (-deep, 0, 0), wall)]
+
+
+def slotted_wheel(R, width, rim_r, face, d, slots=22, bolts=0):
+    """A domed face with a ring of slanting slots just inside the rim."""
+    P = [tyre(R, width, rim_r, d)] + rim_barrel(rim_r, width, face, d)
+    lr = rim_r - .013
+    dome = spline([(0, face + .006), (.045, face + .004), (.075, face - .001), (.115, face - .003), (.150, face - .008), (.165, face - .013), (.180, face - .021)])
+    if d == 2:
+        P.append(lathe([(lr, float(dome(lr))), (.12, face - .004), (0, face + .006)], 16, 'alloy', 60))
+        return P
 
     def slot(p):
         r = np.hypot(p[:, 1], p[:, 2]); g = np.arctan2(p[:, 2], p[:, 1])
@@ -123,13 +129,87 @@ def slotted_wheel(R, width, rim_r, face, d, slots=22, bolts=0):
         u = ((g + step / 2) % step - step / 2) * r
         q = np.maximum(np.stack([np.abs(u) - .0062 + .004, np.abs(r - .147) - .0200 + .004], 1), 0)
         return np.linalg.norm(q, axis=1) - .004
-    s.cut(slot, 'hole', fine=.009 if d == 0 else .011, count=slots)
-    P.append(s.part('face', 'alloy'))
-    P.append(s.rim('hole', (-.032, 0, 0), 'alloy_dark'))
+    P += pierced(dome, [.0, .045, .078, .106, .124, .147, .170, lr], (88, 44)[d], slot, .009 if d == 0 else .011, slots)
     P.append(lathe([(lr, face - .034), (.03, face - .034)], 40, 'alloy_dark', 30))
     if d == 0:
         P.append(lathe([(.0585, float(dome(.0585)) + .0002), (.0575, float(dome(.057)) + .0016), (.0555, float(dome(.0555)) + .0002)], 48, 'alloy_dark', 60))
         P.append(lathe([(.0045, 0), (.004, .0016), (0, .0016)], 10, 'gap', 40).moved((float(dome(.036)), .0, .036)))
+    return P
+
+
+def covered_wheel(R, width, rim_r, face, d, count=10):
+    """A steel wheel under a plastic cover: a shallow dish with openings along its edge, a wide one and a narrow one by turns."""
+    P = [tyre(R, width, rim_r, d)] + rim_barrel(rim_r, width, face, d, 'alloy', 'alloy_dark')
+    lr = rim_r - .013
+    dome = spline([(0, face - .004), (.03, face - .004), (.060, face - .005), (.085, face - .006), (.12, face - .003), (.150, face - .004), (.168, face - .008), (.180, face - .012)])
+    if d == 2:
+        P.append(lathe([(.152, face - .004), (0, face - .003)], 16, 'alloy', 60)); P.append(lathe([(lr, float(dome(lr))), (.152, face - .005)], 16, 'alloy_dark', 60))
+        return P
+
+    def hole(p):
+        r = np.hypot(p[:, 1], p[:, 2]); g = np.arctan2(p[:, 2], p[:, 1]); step = 4 * np.pi / count
+        big = (g % step - step / 2) * r; small = ((g + step / 2) % step - step / 2) * r
+        f = lambda u, half, low: smax(r - (rim_r - .0185), (low + (rim_r - .0185 - low) * (np.abs(u) / half) ** 2.2 - r) * .75, .006)
+        return np.minimum(f(big, .043, .143), f(small, .027, .143))
+    P += pierced(dome, [.0, .03, .060, .085, .12, .138, .150, .162, lr], (80, 40)[d], hole, .010 if d == 0 else .014, count, deep=.026)
+    P.append(lathe([(lr, face - .034), (.03, face - .034)], 40, 'alloy_dark', 30))
+    if d == 0:       # the seam round the middle, and a plain disc where a badge would be
+        P.append(lathe([(.0735, float(dome(.0735)) + .0002), (.0720, float(dome(.072)) + .0030), (.0700, float(dome(.070)) + .0036), (.0685, float(dome(.0685)) + .0002)], 48, 'alloy', 40))
+        P.append(lathe([(.0765, float(dome(.0765)) + .0004), (.0733, float(dome(.0733)) + .0004)], 48, 'alloy_dark', 60))
+    P.append(lathe([(.027, float(dome(.027)) + .0003), (.0265, float(dome(.027)) + .0016), (0, float(dome(0)) + .0020)], (24, 14)[d], 'alloy_dark', 30))
+    return P
+
+
+def notched_wheel(R, width, rim_r, face, d, count=9):
+    """A deep-lipped alloy: a flat ring set well back, notches along its edge, an open middle with the bolts showing."""
+    P = [tyre(R, width, rim_r, d)] + rim_barrel(rim_r, width, face, d)
+    lr, back = rim_r - .016, .034          # how far the ring stands behind the lip
+    dome = spline([(0, face - .072), (.030, face - .071), (.048, face - .064), (.064, face - .042), (.078, face - .030), (.100, face - .028), (.130, face - .029), (.155, face - .033), (.176, face - .040)])
+    n = (48, 28, 16)[d]
+    P.append(lathe([(rim_r - .014, face - .020), (lr, face - .024), (lr - .001, face - back - .008)], n, 'alloy_bright', 30))
+    if d == 2:
+        P.append(lathe([(lr, face - back - .006), (.10, face - .028), (.06, face - .046), (.045, face - .07)], 16, 'alloy', 60)); P.append(lathe([(.045, face - .068), (0, face - .070)], 10, 'alloy_dark', 60))
+        return P
+
+    def hole(p):
+        r = np.hypot(p[:, 1], p[:, 2]); g = np.arctan2(p[:, 2], p[:, 1]); step = 2 * np.pi / count
+        u = np.abs((g % step - step / 2) * r)
+        return smax(r - (lr - .006), smax(u - .029, .114 + 9.0 * u * u - r, .012), .006)
+    rings = [.0, .020, .034, .044, .052, .060, .068, .078, .098, .118, .132, .146, .158, lr] if d == 0 else [.0, .030, .048, .062, .078, .105, .122, .145, lr]
+    P += pierced(dome, rings, (90, 45)[d], hole, .009 if d == 0 else .013, count, deep=.030)
+    P.append(lathe([(lr, face - .078), (.05, face - .078)], n, 'gap', 30))
+    P.append(lathe([(.024, float(dome(.024)) + .0006), (0, float(dome(0)) + .0006)], (20, 10)[d], 'gap', 30))
+    for a in np.arange(4) * np.pi / 2 + .4:
+        P.append(lathe([(.0085, -.004), (.0085, .010), (.006, .013), (0, .013)], (6, 5)[d], 'steel', 40).moved((float(dome(.036)), np.cos(a) * .036, np.sin(a) * .036)))
+    return P
+
+
+def star_wheel(R, width, rim_r, face, d, spokes=5):
+    """Broad, flat spokes that narrow a little towards the rim, under a big plain cap; small bolts where they meet the rim."""
+    P = [tyre(R, width, rim_r, d)] + rim_barrel(rim_r, width, face, d, 'alloy', 'alloy_dark')
+    lr = rim_r - .014
+    dome = spline([(0, face - .006), (.050, face - .007), (.075, face - .010), (.105, face - .014), (.130, face - .021), (.152, face - .028)])
+
+    def hole(p):
+        r = np.hypot(p[:, 1], p[:, 2]); g = np.arctan2(p[:, 2], p[:, 1]); step = 2 * np.pi / spokes
+        t = (g + step / 2) % step - step / 2
+        return smax(smax(r - (lr - .009), .080 - r, .010), .037 - .16 * np.maximum(r - .075, 0) - np.abs(np.sin(t)) * r, .008)
+    if d == 2:
+        P.append(lathe([(lr, face - .040), (0, face - .040)], 16, 'gap', 30))
+        for a in np.arange(spokes) * 2 * np.pi / spokes:
+            c, q = np.array([np.cos(a), np.sin(a)]), np.array([-np.sin(a), np.cos(a)])
+            v = [c * .05 - q * .036, c * .05 + q * .036, c * lr + q * .024, c * lr - q * .024]
+            P.append(flat(np.array(v), lambda Q: np.stack([dome(np.hypot(Q[:, 0], Q[:, 1])), Q[:, 0], Q[:, 1]], 1), 'alloy', (1, 0, 0)))
+        P.append(lathe([(.080, float(dome(.08))), (0, face - .004)], 12, 'alloy', 60))
+        return P
+    P += pierced(dome, [.0, .040, .066, .076, .086, .098, .112, .126, .138, lr] if d == 0 else [.0, .05, .076, .090, .108, .126, .140, lr], (90, 45)[d], hole, .008 if d == 0 else .012, spokes, deep=.030)
+    P.append(lathe([(lr, face - .066), (.03, face - .066)], 40, 'gap', 30))
+    P.append(lathe([(.0700, float(dome(.070)) + .0002), (.0690, float(dome(.069)) + .0055), (.0660, float(dome(.066)) + .0070), (0, float(dome(0)) + .0085)], (44, 24)[d], 'alloy', 40))
+    if d == 0:
+        P.append(lathe([(.0725, float(dome(.0725)) + .0005), (.0698, float(dome(.0698)) + .0005)], 44, 'gap', 60))
+        for a in np.arange(spokes) * 2 * np.pi / spokes:
+            for b in (-.075, .075):
+                P.append(_stud((float(dome(.142)), np.cos(a + b) * .142, np.sin(a + b) * .142), .0032, .0025))
     return P
 
 

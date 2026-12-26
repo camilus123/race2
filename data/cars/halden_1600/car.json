@@ -1,0 +1,82 @@
+{
+  "id": "halden_1600",
+  "name": "Halden 1600",
+  "description": "Early-90s four-door saloon with a modest four and rear-wheel drive. The gentle one.",
+  "paint": "#324656",
+
+  "body": {
+    "mass": 1190.0,
+    "center_of_mass": [0.0, 0.42, -0.04],
+    "collision_size": [1.68, 0.95, 4.38],
+    "collision_center": [0.0, 0.72, 0.1],
+    "angular_damp": 0.35,
+    "yaw_damping": 1800.0,
+    "max_angular_speed": 3.2
+  },
+
+  "wheels": {
+    "radius": 0.307,
+    "width": 0.185,
+    "half_track": 0.712,
+    "front_z": -1.35,
+    "rear_z": 1.35,
+    "mount_height": 0.487
+  },
+
+  "suspension": {
+    "travel": 0.25,
+    "spring_front": 41600.0,
+    "spring_rear": 41600.0,
+    "damper_bump": 3500.0,
+    "damper_rebound": 4300.0,
+    "force_height": 0.22
+  },
+
+  "tyres": {
+    "grip_front": 1.22,
+    "grip_rear": 1.36,
+    "lateral_response": 0.55,
+    "slide_grip": 0.90,
+    "slide_falloff_speed": 5.0,
+    "combined_slip": 0.7,
+    "handbrake_grip": 0.45,
+    "rolling_resistance": 0.015
+  },
+
+  "engine": {
+    "idle_rpm": 850.0,
+    "launch_rpm": 3200.0,
+    "redline_rpm": 6200.0,
+    "torque_curve": [[850, 95], [1500, 120], [2500, 138], [3300, 147], [3900, 150], [4700, 143], [5500, 130], [6200, 108]],
+    "engine_brake": 55.0,
+    "efficiency": 0.9
+  },
+
+  "gearbox": {
+    "ratios": [4.23, 2.52, 1.66, 1.22, 1.00],
+    "reverse": 4.04,
+    "final_drive": 3.45,
+    "shift_up_rpm": 5900.0,
+    "shift_down_rpm": 2500.0,
+    "shift_time": 0.18,
+    "front_drive_share": 0.0
+  },
+
+  "brakes": {
+    "force": 15000.0,
+    "front_bias": 0.62,
+    "handbrake_force": 15000.0
+  },
+
+  "steering": {
+    "max_deg": 28.0,
+    "min_deg": 5.0,
+    "speed_ref": 55.0,
+    "rate_deg": 105.0
+  },
+
+  "aero": {
+    "drag_cda": 0.65,
+    "downforce_cla": 0.35
+  }
+}

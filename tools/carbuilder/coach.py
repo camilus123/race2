@@ -8,8 +8,9 @@ FINE = (.03, .08, .2)                                                      # how
 
 
 def smooth_sheet(F, d, y, z, reach, **k):
-    """A bumper (see Shell.swept): in rows from close up, coarser further away."""
-    return Shell.swept(F, y, (0, z), reach, turn=(.10, .24, .6)[d], longest=((.05, .10), (.09, .16), (.2, .3))[d], shade=.018 if d == 0 else None, **k)
+    """A bumper (see Shell.swept): in rows from close up, coarser further away. turn: see there, for the near version."""
+    turn = (k.pop('turn', .10), .24, .6)[d]
+    return Shell.swept(F, y, (0, z), reach, turn=turn, longest=((.05, .10), (.09, .16), (.2, .3))[d], shade=.018 if d == 0 else None, **k)
 
 
 def circle_arch(r, y0, front, back, inner=.50):
@@ -44,11 +45,13 @@ def open_arches(shells, arch, d, lip=.034, inner=.60):
     return out
 
 
-def belly(shells, d, below=.25, facing=-.70):
-    """What faces the road is not painted."""
+def belly(shells, d, below=.25, facing=-.70, dark=None):
+    """What faces the road is not painted. dark: the label of a lower part that is unpainted plastic."""
     out = []
     for q in shells:
-        q.cut(lambda P: unit(gradient(q.F, P))[:, 1] - facing, 'belly', lambda P, N: P[:, 1] < below, 'body', fine=(.05, .1, .3)[d])
+        q.cut(lambda P: unit(gradient(q.F, P))[:, 1] - facing, 'belly', lambda P, N: P[:, 1] < below, ['body', dark] if dark else 'body', fine=(.05, .1, .3)[d])
+        if dark and (q.L == dark).any():
+            out.append(q.part(dark, 'trim'))
         out += [q.part('body', 'paint'), q.part('belly', 'under')]
     return out
 
