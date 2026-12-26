@@ -1,0 +1,45 @@
+# Car builder
+
+Makes the cars' models from nothing but Python: `data/cars/<id>/body.glb` and, beside it, `look.json` (where the lamps, plates, wheels and exhausts are). Needs Blender 5.x, only for its Python, its ray casting and its test pictures; no add-ons, no downloaded models.
+
+```
+blender -b --factory-startup --python tools/carbuilder/build.py -- saloon_t4 halden_rs
+```
+
+About four minutes a car, most of it for the near model. `--quick` leaves out the shading and the two distance versions (about 90 s), `--out=<folder>` writes there instead of into `data/`.
+
+```
+blender -b --factory-startup --python tools/carbuilder/render.py -- <file.glb> <out.png> <view> [options]
+```
+
+A picture of a model. Views are named (`front side rear f34 r34 top low`), given as numbers, or taken from a camera solved from a photograph (`@<file.json>:<name>`). `--zebra` puts stripes round the car: where the stripes break or wobble, the surface does. `--level=1` and `--level=2` show the distance versions. Faces seen from behind are magenta: in the game they are holes.
+
+## How a body is made
+
+1. **A solid as a formula.** `F(P)` gives, for points `P` (x right, y up, z back, metres, origin on the ground under the middle of the car), about how far each is outside the body; inside it is negative. The formula is put together from smooth curves along the car (`spline`: width, belt line, bonnet and roof heights) and joined with `smax` (both, with a rounding radius) and `smin` (either). The curves decide the car's look; the radii decide how its edges catch the light.
+2. **A mesh of it.** `Shell(F, lo, hi, ...)` finds the surface, then splits triangles until they follow it. `shade` also splits them where the shading halfway along an edge would be wrong: reflections show that long before the outline does. `guides` lay edges along creases.
+3. **Outlines cut in.** `cut`, `trace`, `strip` and `gap` cut windows, lamps, grilles, trims and shut lines exactly along outlines drawn in a front or side view. `part` takes a labelled region out as a piece of its own, pushed in or out; `rim` closes the step; `raised` does a trim strip in one go; `drop` throws away what is inside another solid.
+4. **Parts put on.** `parts.py` has tyres, two kinds of wheel, discs, calipers, wheel wells, lamp bowls, seats, dashboard, steering wheel, wipers, plates, tailpipes, handles, aerial and underside. `coach.py` has the steps every body goes through.
+5. **Thinning, shading, writing.** `build.py` takes out points a flat surface can do without, works out how much sky every corner sees and writes it into the vertex colours.
+
+Normals always come from the formula, never from the triangles. That is what keeps highlights smooth across cuts.
+
+## Adding a car
+
+1. `cars/<id>.py`, beginning from the one most like it. It has `build(d)` for `d` = 0 near, 1 middle, 2 far, and returns the pieces of `body`, `wheel_f`, `wheel_r`, `hub_f`, `hub_r` (wheels at the origin, for the right-hand side; the game mirrors them) and the facts for `look.json`.
+2. Get the proportions right first, with `--quick` and `render.py`, before any cut. A camera solved from a photograph lets you lay the two over each other.
+3. Facts: `real` (length, width without mirrors, height, wheelbase of the real car; the test holds the model to within 2 cm of them), `wheels`, `headlights` (x, y, z of the right-hand beam), `plate_front` and `plate_rear` (x, y, z, lean in degrees), `plate_size`, `exhausts`, `fog_colour`, `nose`, `tail`, `half_width`, `half_width_mirrors`, `height`.
+4. `data/cars/<id>/car.json` holds the driving. Its `wheels` and the model's have to agree.
+5. Check: `--car-test` (headless) for every car with a model, then look at it in the game's light with `--car-shots=<folder> --car=<id>` (see `tests/car_shots.gd`; `--brake`, `--blink`, `--dents`).
+
+## Materials
+
+The game replaces these by its own, by name: `paint`, `glass`, `lens` (clear covers), `lamp` (headlight bowls), `fog`, `tail` (tail and brake), `reverse`, `amber_l`, `amber_r`, `plate_f`, `plate_r`. Everything else becomes one surface, `parts`: its colours are in the vertices, and how rough and how metallic they are in a tiny texture (`look.py`). A new kind of plastic or cloth is one line in `look.PARTS` and costs no draw call.
+
+## Things that went wrong before
+
+- `rim` and `walls` face into the opening. An edge that is folded inwards, like a wheel arch, needs `flip=True`. Look for magenta.
+- What lies behind an opening must be further in than the opening is deep, or the body shows through it.
+- An outline closer than about 1 cm to a tight bend tears the surface there. Give the bend a larger radius or move the outline.
+- A step in the formula (`np.where` between unequal values) makes ragged edges. Use `smooth`.
+- No real names, badges or makers' marks, here or in the models.
