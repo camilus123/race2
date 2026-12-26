@@ -238,20 +238,20 @@ func _brushes(t: TrackData, car: Car, def: CarDefinition) -> void:
 	var tried := 0
 	# The cars close by up to half a metre a step, so where within a step they meet matters too: it changes from start to start.
 	for speed: float in [22.0, 40.0, 50.0, 60.0]:
-		for n in 24:
-			var deep := 0.01 + 0.005 * n
+		for n in 120:
+			var deep := 0.01 + 0.001 * n
 			tried += 1
 			var side := (car.def.collision_size.x + def.collision_size.x) * 0.5 - deep
 			car.reset_to(Transform3D(xf.basis, xf.origin + Vector3.UP * 0.05))
 			var other := KnockableCar.create(def, Color(0.2, 0.3, 0.6), true)
-			var at := xf.origin + along * (16.0 + 0.13 * (n % 4))          # straight ahead, though the road may bend
+			var at := xf.origin + along * (16.0 + 0.13 * (n % 4) + 0.017 * (n % 7))          # straight ahead, though the road may bend
 			at.y = t.frame_at(_spot + 16.0, 0.0).origin.y
 			main.add_child(other)
 			other.global_transform = Transform3D(xf.basis.rotated(Vector3.UP, PI), at + xf.basis.x * side)
 			other.player = car
 			other.cruise = -along * 18.0
 			var before := CrashFx.instance.hits
-			for i in 75:
+			for i in int(16.6 / (speed + 18.0) * 120.0) + 14:
 				if not other.crashed:
 					car.linear_velocity = along * speed
 					car.angular_velocity = Vector3.ZERO
@@ -262,11 +262,36 @@ func _brushes(t: TrackData, car: Car, def: CarDefinition) -> void:
 					unseen.append("%.0f km/h, %.1f cm" % [speed * 3.6, deep * 100.0])
 			other.queue_free()
 			await get_tree().physics_frame
-	var ok := met >= 40 and unseen.is_empty()
+	var ok := met >= 200 and unseen.is_empty()
 	if not ok:
 		_failures += 1
 	print("  [%s] brushing past an oncoming car shows every time: %d of %d touched, %d of them unseen %s" % ["ok" if ok else "FAIL", met, tried, unseen.size(), str(unseen)])
 	car.visual.repair()
+	# A parked car whose first touch is a mere scrape, too slow to count, and which is then knocked away: that has
+	# to show a moment later. A scrape and nothing more must not.
+	for knock: float in [0.0, 5.0]:
+		car.reset_to(Transform3D(xf.basis, xf.origin + Vector3.UP * 0.05))
+		var parked := KnockableCar.create(def, Color(0.2, 0.3, 0.6), false)
+		main.add_child(parked)
+		parked.global_transform = Transform3D(xf.basis, xf.origin + along * ((car.def.collision_size.z + def.collision_size.z) * 0.5 + 0.4))
+		parked.player = car
+		for i in 12:
+			await get_tree().physics_frame
+		car.linear_velocity = Vector3.ZERO
+		parked.linear_velocity = Vector3.ZERO
+		var before := CrashFx.instance.hits
+		parked._on_hit(car)
+		await get_tree().physics_frame
+		parked.linear_velocity += along * knock
+		for i in 14:
+			await get_tree().physics_frame
+		var shown := CrashFx.instance.hits - before
+		var right := shown == (1 if knock > 0.0 else 0)
+		if not right:
+			_failures += 1
+		print("  [%s] a parked car scraped and then %s: %d hits shown" % ["ok" if right else "FAIL", "knocked away" if knock > 0.0 else "left alone", shown])
+		parked.queue_free()
+		await get_tree().physics_frame
 
 
 ## Bits thrown off where the road is steepest must come down on the ground, downhill and uphill.

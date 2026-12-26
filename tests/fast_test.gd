@@ -6,6 +6,10 @@ extends Node
 ## into a parked car, an oncoming one, and off the road.
 
 const SPEED := 412.0 / 3.6
+# How far above the ground below it anything may fly, in metres. Slopes beside the road are ramps at this speed and
+# 61 m has been seen; more would mean that something gave the car a push of its own.
+const HIGHEST := 90.0
+const HIGHEST_STRUCK := 45.0
 
 var main: Node
 var _failures := 0
@@ -96,7 +100,7 @@ func _run() -> void:
 		car.global_basis = Basis.looking_at(way, Vector3.UP)
 		car.linear_velocity = way * SPEED
 		var hits: int = CrashFx.instance.hits if CrashFx.instance != null else 0
-		await _let_go(car, t, "into %s at %.0f km/h" % [case[0], SPEED * 3.6])
+		await _let_go(car, t, "into %s at %.0f km/h" % [case[0], SPEED * 3.6], other)
 		_check("  they have met, and it shows", other.crashed and CrashFx.instance.hits > hits and car.visual.damaged, "%d hits shown, other car at %.0f km/h" % [CrashFx.instance.hits - hits, other.linear_velocity.length() * 3.6])
 		_check("  the other car is above the ground too", _above(other.global_position), str(other.global_position))
 		other.queue_free()
@@ -153,12 +157,17 @@ func _with_traffic(car: Car, t: TrackData) -> void:
 	_check("traffic at that speed: cars passed are put back on the road far ahead", fine and moved > 0 and not met.is_empty() and nearest > 180.0, "%d put back, the nearest %.0f m away, %d drivers met" % [moved, nearest, met.size()])
 
 
+func _height(p: Vector3) -> float:
+	var hit := (main.car as Car).get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(p + Vector3.UP * 2.5, p + Vector3.DOWN * 600.0, Breakables.GROUND))
+	return p.y - float(hit.position.y) if not hit.is_empty() else 0.0
+
+
 func _above(p: Vector3) -> bool:
 	var hit := (main.car as Car).get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(p + Vector3.UP * 400.0, p + Vector3.DOWN * 400.0, Breakables.GROUND))
 	return not hit.is_empty() and (main.car as Car).get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(p + Vector3.UP * 0.6, p + Vector3.DOWN * 400.0, Breakables.GROUND)).is_empty() == false
 
 
-func _let_go(car: Car, t: TrackData, what: String) -> void:
+func _let_go(car: Car, t: TrackData, what: String, other: Node3D = null) -> void:
 	var from := car.global_position
 	var spin := 0.0
 	var high := 0.0
@@ -168,10 +177,10 @@ func _let_go(car: Car, t: TrackData, what: String) -> void:
 		var p := car.global_position
 		fine = fine and p.is_finite() and car.linear_velocity.is_finite() and car.linear_velocity.length() < SPEED * 1.3
 		spin = maxf(spin, car.angular_velocity.length())
-		var ground := _ground(p)
-		if not is_nan(ground):
-			high = maxf(high, p.y - ground)
-	_check(what, fine and _above(car.global_position), "%.0f m on after 6 s, %.0f km/h left, at most %.1f m up, ends above the ground" % [from.distance_to(car.global_position), car.linear_velocity.length() * 3.6, high])
+		high = maxf(high, _height(p))
+		if other != null:
+			high = maxf(high, _height(other.global_position))
+	_check(what, fine and high < (HIGHEST_STRUCK if other != null else HIGHEST) and _above(car.global_position), "%.0f m on after 6 s, %.0f km/h left, at most %.1f m up, ends above the ground" % [from.distance_to(car.global_position), car.linear_velocity.length() * 3.6, high])
 
 
 func _straightest(t: TrackData, length: float) -> float:

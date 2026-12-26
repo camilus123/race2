@@ -456,6 +456,33 @@ func _run() -> void:
 				_compare(clear_log, clear_off)
 				_check("  and the car is not upset", _car_untroubled(), _car_report())
 				_watch = {}
+	# And many more of them, struck at the very edge, where they are flung about most. Only how they come down counts here.
+	var slow := ""
+	var struck := 0
+	var longest := 0.0
+	for gale: bool in [false, true]:
+		main.weather.apply(3 if gale else 0)
+		for k in 40:
+			var it: Dictionary = posts[(k * 5 + 3) % posts.size()]
+			var speed: float = ([12.0, 18.0, 22.0] if t.stacked else [12.0, 22.0, 33.0, 45.0])[k % (3 if t.stacked else 4)]
+			b.restore()
+			var at: Vector3 = (it["xf"] as Transform3D).origin
+			var along := t.tangent(t.nearest_index(at))
+			_watch = it
+			_peak = 0.0
+			_hit_tick = -1
+			_rest_tick = -1
+			_on_car = false
+			var back := maxf(speed * 0.3, 5.0)
+			await _charge(at + along.cross(Vector3.UP) * (corner + 0.02 * (k % 4)) * (1.0 if k % 2 == 0 else -1.0), along, back, speed, back / speed + 1.6, 31)
+			if _hit_tick >= 0:
+				struck += 1
+				var took := (_rest_tick - _hit_tick) / 120.0 if _rest_tick >= 0 else 99.0
+				longest = maxf(longest, took)
+				if took > 1.3 or _peak > 1.2:
+					slow += "; %.0f m at %.0f km/h%s: %.2f s, %.2f m high" % [t.nearest_index(at) * t.spacing, speed * 3.6, ", gale" if gale else "", took, _peak]
+	_watch = {}
+	_check("posts struck at the edge come down as quickly", struck >= 40 and slow == "", "%d struck, the slowest down after %.2f s%s" % [struck, longest, slow])
 	main.weather.apply(0)
 	if moved > 0:
 		print("  %d times the ground was too rough to tell, and another post was taken" % moved)
