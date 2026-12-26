@@ -62,13 +62,16 @@ def finish(pieces):
         for p in groups[m]:
             sh = p.shade if p.shade is not None else np.ones(len(p.V))
             c = np.ones((len(p.V), 3)) if p.C is None else p.C
+            if p.C is not None and p.C.shape[1] == 4:          # a lamp's own numbers, not a colour
+                C.append(np.concatenate([p.C[:, :1] * sh[:, None], p.C[:, 1:]], 1)); V.append(p.V); N.append(p.N); T.append(p.T + n)
+                U.append(p.UV); n += len(p.V); continue
             if m == 'parts':
                 e = look.PARTS[p.mat]
                 c = c * look.srgb_to_linear(e[:3])
                 uv = np.tile([(look.NAMES.index(p.mat) + .5) / len(look.NAMES), .5], (len(p.V), 1))
             else:
                 uv = p.UV if p.UV is not None else np.zeros((len(p.V), 2))
-            C.append(look.linear_to_srgb(c * (sh[:, None] if m not in ('glass', 'lens') else 1)))
+            C.append(np.concatenate([look.linear_to_srgb(c * (sh[:, None] if m not in ('glass', 'lens') else 1)), np.ones((len(c), 1))], 1))
             V.append(p.V); N.append(p.N); T.append(p.T + n); U.append(uv); n += len(p.V)
         out.append((m, np.concatenate(V), np.concatenate(N), np.concatenate(T), np.concatenate(C), np.concatenate(U)))
     return out
@@ -86,7 +89,7 @@ def main():
             if d == 0:
                 facts = f
             before = sum(len(p.T) for ps in nodes.values() for p in ps)
-            nodes = {n: [thin(p, (.0006 if p.mat in ('paint', 'glass') else .0013, .0016 if p.mat in ('paint', 'glass') else .003, .006)[d], (.085 if p.mat == 'paint' else .17, .14 if p.mat == 'paint' else .3, .8)[d], shade=.018 if d == 0 and p.mat == 'paint' else None) for p in ps] for n, ps in nodes.items()}
+            nodes = {n: [thin(p, (.0006 if p.mat in ('paint', 'glass') else .0013, .0016 if p.mat in ('paint', 'glass') else .003, .006)[d], (.085 if p.mat == 'paint' else .17, .14 if p.mat == 'paint' else .3, .8)[d], shade=(.018, .03, .14)[d] if p.mat == 'paint' else None) for p in ps] for n, ps in nodes.items()}
             print('    thinned from', before, 'to', sum(len(p.T) for ps in nodes.values() for p in ps))
             if not quick:
                 for n, ps in nodes.items():

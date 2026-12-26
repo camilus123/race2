@@ -7,12 +7,25 @@ DETAIL = ((.0016, .013, .055), (.004, .025, .07), (.012, .07, .10))       # tole
 FINE = (.03, .08, .2)                                                      # how finely edges are cut, by level
 
 
+def smooth_sheet(F, d, y, z, reach, **k):
+    """A bumper (see Shell.swept): in rows from close up, coarser further away."""
+    return Shell.swept(F, y, (0, z), reach, turn=(.10, .24, .6)[d], longest=((.05, .10), (.09, .16), (.2, .3))[d], shade=.018 if d == 0 else None, **k)
+
+
 def circle_arch(r, y0, front, back, inner=.50):
     """The field inside the wheel openings: round above the axle, straight down below it."""
     def f(P):
         z = P[:, 2]
         dz = np.minimum(np.abs(z - front), np.abs(z - back))
         return np.maximum(np.hypot(dz, np.maximum(P[:, 1] - y0, 0)) - r, inner - np.abs(P[:, 0]))
+    return f
+
+
+def low_arch(half, top, y0, z0, inner=.50, square=2.4):
+    """An opening lower and flatter than a circle. half: half its width, top: height of its highest point."""
+    def f(P):
+        a, b = np.abs(P[:, 2] - z0) / half, np.maximum(P[:, 1] - y0, 0) / (top - y0)
+        return np.maximum(((a ** square + b ** square) ** (1 / square) - 1) * half, inner - np.abs(P[:, 0]))
     return f
 
 

@@ -64,7 +64,7 @@ def write(path, meshes, extras=None):
                 continue
             at = {'POSITION': accessor(V.astype('<f4'), 5126, 'VEC3', 34962, mm=True), 'NORMAL': accessor(N.astype('<f4'), 5126, 'VEC3', 34962)}
             if C is not None:
-                c = np.concatenate([np.clip(np.round(C * 255), 0, 255), np.full((len(C), 1), 255)], 1).astype(np.uint8)
+                c = np.clip(np.round(C * 255), 0, 255).astype(np.uint8)
                 at['COLOR_0'] = accessor(c, 5121, 'VEC4', 34962, norm=True)
             if UV is not None:
                 at['TEXCOORD_0'] = accessor(UV.astype('<f4'), 5126, 'VEC2', 34962)

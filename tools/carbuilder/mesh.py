@@ -256,15 +256,90 @@ class Shell:
 
     def __init__(s, F, lo, hi, cell=0.05, tol=0.0005, lmin=0.006, lmax=0.12, label='body', guides=(), shade=None):
         """guides: [(field, where or None), ...], creases of the surface: edges are laid along field = 0."""
-        s.F = F
+        s.F, s.shade, s.taken = F, shade, set()
         s.V, s.T = surface(F, lo, hi, cell)
         s.L = np.full(len(s.T), label, dtype=object)
         s.pin = np.zeros(len(s.V), bool)
         for field, where in guides:
             s.cut(field, None, where, fine=cell)
         s.V, s.T = refine(F, s.V, s.T, tol, lmin, lmax, shade=shade)
+        s.shade, s.taken = shade, set()
         s.L = np.full(len(s.T), label, dtype=object)
         s.pin = np.concatenate([s.pin, np.zeros(len(s.V) - len(s.pin), bool)])
+
+    @classmethod
+    def of(cls, F, V, T, label='body', shade=.018):
+        """A shell from triangles made elsewhere, lying on F = 0."""
+        s = cls.__new__(cls)
+        s.shade, s.taken = shade, set()
+        s.F, s.V, s.T = F, np.asarray(V, float), np.asarray(T, int)
+        s.L = np.full(len(s.T), label, dtype=object); s.pin = np.zeros(len(s.V), bool)
+        return s
+
+    @classmethod
+    def swept(cls, F, y, middle, reach, deep=.10, turn=.10, longest=(.05, .10), inward=.16, shade=.018):
+        """The outside of something long and even, such as a bumper, with its triangles in rows along it: every
+        row keeps to the same place of the section (the edge at the top, the foot of a lip), and the shading
+        stays clean where triangles in no order would break it up.
+        y: the height at which the outline seen from above is taken, going round from one side to the other about
+        the point middle = (0, z). reach: angle (degrees) to either side of straight ahead at which it ends.
+        deep: how far inside the outline the section is looked at from; turn: how far (radians) a surface may turn
+        between two rows; longest: the largest distance between rows and between columns; inward: how far top and
+        bottom go on inside."""
+        ahead_ = -1.0 if F(np.array([[0., y, middle[1] - 3]]))[0] > 0 and middle[1] < 0 else 1.0
+
+        def hit(O, D, far):
+            lo, hi = np.zeros(len(O)), np.full(len(O), far)
+            t = np.linspace(0, far, 60)
+            f = np.stack([F(O + D * k) for k in t])
+            first = (f > 0).argmax(0)
+            lo, hi = t[np.maximum(first - 1, 0)], t[first]
+            for _ in range(30):
+                m = (lo + hi) / 2; out = F(O + D * m[:, None]) > 0
+                hi = np.where(out, m, hi); lo = np.where(out, lo, m)
+            return O + D * ((lo + hi) / 2)[:, None]
+
+        def even(P, N, most, n=None):
+            """Places along lines of points (last axis but one) so that each stretch is short enough and turns little enough."""
+            d = np.linalg.norm(np.diff(P, axis=-2), axis=-1)
+            a = np.arccos(np.clip(np.einsum('...k,...k->...', N[..., 1:, :], N[..., :-1, :]), -1, 1))
+            w = np.concatenate([np.zeros(d.shape[:-1] + (1,)), np.cumsum(d / most + a / turn, -1)], -1)
+            return w, int(np.ceil(w[..., -1].max())) + 1 if n is None else n
+        th = np.radians(np.linspace(-reach, reach, 721))
+        O = np.broadcast_to([middle[0], y, middle[1]], (len(th), 3))
+        P = hit(O, np.stack([np.sin(th), 0 * th, ahead_ * np.cos(th)], 1), 1.6)
+        flat_ = lambda N: unit(N * [1, 0, 1])
+        N = flat_(gradient(F, P))
+        w, n = even(P, N, longest[1])
+        n += 1 - n % 2                                                    # one column in the middle
+        at = np.interp(np.linspace(0, w[-1], n), w, th)
+        at = (at - at[::-1]) / 2
+        P = hit(O[:n], np.stack([np.sin(at), 0 * at, ahead_ * np.cos(at)], 1), 1.6)
+        N = flat_(gradient(F, P)); m = len(P)
+        C = P - N * deep
+        ph = np.linspace(np.pi / 2, -np.pi / 2, 500)
+        D = N[:, None] * np.cos(ph)[None, :, None] + np.array([0, 1., 0]) * np.sin(ph)[None, :, None]
+        Q = hit(np.repeat(C, 500, 0), D.reshape(-1, 3), .9)
+        G = unit(gradient(F, Q)).reshape(m, 500, 3); Q = Q.reshape(m, 500, 3)
+        w, k = even(Q, G, longest[0])
+        rows = np.empty((m, k, 3))
+        for i in range(m):
+            u = np.linspace(0, w[i, -1], k)
+            for c in range(3):
+                rows[i, :, c] = np.interp(u, w[i], Q[i, :, c])
+        rows = project(F, rows.reshape(-1, 3), 3).reshape(m, k, 3)
+        rows = np.concatenate([(rows[:, 0] - N * inward)[:, None], rows, (rows[:, -1] - N * inward)[:, None]], 1); k += 2
+        V = rows.reshape(-1, 3)
+        T = []
+        for i in range(m - 1):
+            for j in range(k - 1):
+                a, b, c, d = i * k + j, (i + 1) * k + j, (i + 1) * k + j + 1, i * k + j + 1
+                T += [[a, b, c], [a, c, d]] if i < m // 2 else [[a, b, d], [b, c, d]]
+        T = np.array(T)
+        fn = np.cross(V[T[:, 1]] - V[T[:, 0]], V[T[:, 2]] - V[T[:, 0]])
+        if np.einsum('ij,ij->i', fn, gradient(F, V[T].mean(1))).sum() < 0:
+            T = T[:, ::-1]
+        return cls.of(F, V, T, shade=shade)
 
     def drop(s, inside, deep=0.005):
         """Throws away what lies inside another solid by more than `deep`."""
@@ -277,6 +352,32 @@ class Shell:
         if only is not None:
             k &= np.isin(s.L.astype(str), only if isinstance(only, (list, tuple)) else [only])
         s.L[k] = label
+
+    def tidy(s, label=None, line=.00035, tol=.0005, longest=.12, shade=.02):
+        """Takes out points along the outline of a region (or, without a label, along open edges) that a straight line
+        can do without. A cut leaves a point wherever it crossed an edge, and every wall and strip built on the
+        outline would repeat them all. Regions already taken out as pieces keep theirs, or there would be cracks."""
+        if s.shade is None:
+            line, tol, shade = line * 3, tol * 3, None
+        touch = np.zeros(len(s.V), bool)
+        if label is None:
+            E, te = edges_of(s.T)
+            touch[E[np.bincount(te.ravel(), minlength=len(E)) == 1].ravel()] = True
+        else:
+            touch[s.T[np.isin(s.L.astype(str), label if isinstance(label, (list, tuple)) else [label])].ravel()] = True
+        k = touch[s.T].any(1)
+        if k.sum() < 20:
+            return
+        used, inv = np.unique(s.T[k], return_inverse=True)
+        keep = np.zeros(len(s.V), bool)
+        keep[s.T[~k].ravel()] = True
+        if s.taken:
+            keep[s.T[np.isin(s.L.astype(str), list(s.taken))].ravel()] = True
+        names, l = np.unique(s.L[k].astype(str), return_inverse=True)
+        T, l = collapse(s.V[used], unit(gradient(s.F, s.V[used])), inv.reshape(-1, 3), tol, longest, 40, shade, l, line, keep[used])
+        s.T = np.concatenate([s.T[~k], used[T]])
+        L = np.empty(len(T), dtype=object); L[:] = names[l]
+        s.L = np.concatenate([s.L[~k], L])
 
     def raised(s, label, mat, h, foot=None, uv=None, wall=None):
         """A region standing proud of the surface by h (or sunk, h below zero) with walls joining it to the surface."""
@@ -345,8 +446,10 @@ class Shell:
         """A shut line: a groove along a line seen from one side. Returns its pieces."""
         tag = 'gap%d' % len(s.V)
         s.strip(line, view, width, tag, where, only, fine, mirrored)
-        out = [s.part(tag, 'gap', depth), s.rim(tag, None, paint, depth)]
-        s.L[s.L == tag] = 'gone'
+        wall = s.rim(tag, None, paint, depth)
+        wall.C = np.full((len(wall.V), 3), .22)       # deep in a slit: in full paint one side of it would light up as a bright line
+        out = [s.part(tag, 'gap', depth), wall]
+        s.L[s.L == tag] = 'gone'; s.taken.add('gone')
         return out
 
     def normals(s):
@@ -410,9 +513,10 @@ class Shell:
         inside = fm & (lo < 0)
         if drop:
             s.T, s.L = s.T[~inside], s.L[~inside]
+            s.tidy()
         elif label is not None:
             s.L[inside] = label
-        return inside
+            s.tidy(label)
 
     def strip(s, line, view, width, label, where=None, only=None, fine=0.03, mirrored=True, limit=None):
         """Names a band of a given width along a line. limit: another field it must stay inside of."""
@@ -454,6 +558,7 @@ class Shell:
         """The triangles with a label (or several) as a piece. push: moved in along the surface's normal, or by a vector."""
         labels = label if isinstance(label, (list, tuple)) else [label]
         k = np.isin(s.L.astype(str), labels)
+        s.taken |= set(labels)
         return s._piece(k, mat or labels[0], push, uv)
 
     def _piece(s, k, mat, push=0.0, uv=None):
@@ -564,6 +669,32 @@ def bar(section, path, mat, up=(0, 1, 0), angle=40.0, caps=True, scale=None):
     return shaded(V, T, mat, angle)
 
 
+def loft(path, front, rear, thick, mat, round_=.45, n=5):
+    """A blade: its section lies along the car (from front to rear, z), is `thick` through and is carried along a path
+    of (x, y) seen from behind. front, rear and thick are numbers or one number for each point of the path."""
+    P = np.asarray(path, float); m = len(P)
+    f, r, t = (np.broadcast_to(np.asarray(v, float), (m,)) for v in (front, rear, thick))
+    d = unit(np.gradient(P, axis=0)); u = np.stack([-d[:, 1], d[:, 0]], 1)
+    # Section: a flat oval, blunt in front and slimmer behind. (place along it 0..1, half thickness 0..1)
+    a = np.linspace(np.pi, 0, 2 * n + 1)
+    s = .5 + .5 * np.cos(a); h = np.minimum(np.sin(a) ** round_, 1) * (1 - .35 * s)
+    sec = np.concatenate([np.stack([s, h], 1), np.stack([s, -h], 1)[-2:0:-1]])
+    V = np.empty((m, len(sec), 3))
+    V[..., 2] = f[:, None] + (r - f)[:, None] * sec[:, 0]
+    V[..., :2] = P[:, None] + u[:, None] * (t[:, None] / 2 * sec[:, 1])[..., None]
+    k = len(sec); T = []
+    for i in range(m - 1):
+        for j in range(k):
+            l = (j + 1) % k
+            T += [[i * k + j, i * k + l, (i + 1) * k + l], [i * k + j, (i + 1) * k + l, (i + 1) * k + j]]
+    T = np.array(T); V = V.reshape(-1, 3)
+    fn = np.cross(V[T[:, 1]] - V[T[:, 0]], V[T[:, 2]] - V[T[:, 0]])
+    mid = np.repeat(np.concatenate([P, ((f + r) / 2)[:, None]], 1), k, 0)
+    if np.einsum('ij,ij->i', fn, (V - mid)[T[:, 0]]).sum() < 0:
+        T = T[:, ::-1]
+    return shaded(V, T, mat, 62)
+
+
 def ring(n, r, rb=None):
     a = np.linspace(0, 2 * np.pi, n, endpoint=False)
     return np.stack([np.cos(a) * r, np.sin(a) * (r if rb is None else rb)], 1)
@@ -629,20 +760,47 @@ def solid(F, lo, hi, cell, mat, tol=0.0008, lmin=0.01, lmax=0.3):
 def thin(p, tol=.0007, longest=.17, rounds=60, shade=None):
     """Takes out points a flat or gently curved surface can do without. Edges of the piece stay as they are,
     and so do the exact normals of the points that remain."""
-    V, N, T = p.V, p.N, p.T.copy()
-    if len(T) < 60:
+    if len(p.T) < 60:
         return p
+    T, _ = collapse(p.V, p.N, p.T.copy(), tol, longest, rounds, shade)
+    used, inv = np.unique(T, return_inverse=True)
+    return Piece(p.V[used], p.N[used], inv.reshape(-1, 3), p.mat, None if p.C is None else p.C[used], None if p.UV is None else p.UV[used])
+
+
+def collapse(V, N, T, tol, longest, rounds, shade, L=None, line=None, keep=None):
+    """The work of thin() and Shell.tidy(). With labels L (numbers) for the triangles, points on the lines between two labels, and on
+    open edges, may go too if the line stays within `line` metres of where it was; keep: points that stay."""
     n = len(V)
     rng = np.random.default_rng(1)
     for _ in range(rounds):
         E, te = edges_of(T)
         cnt = np.bincount(te.ravel(), minlength=len(E))
-        fixed = np.zeros(n, bool); fixed[E[cnt != 2].ravel()] = True
+        fixed = np.zeros(n, bool)
         D = np.concatenate([E, E[:, ::-1]])                                     # from -> to
-        D = D[~fixed[D[:, 0]]]
-        L = np.linalg.norm(V[D[:, 0]] - V[D[:, 1]], axis=1)
+        want = np.full(len(D), 2)
+        if line is None:
+            fixed[E[cnt != 2].ravel()] = True
+        else:
+            fixed |= keep
+            k0 = np.full(len(E), 1 << 30); k1 = np.full(len(E), -1); l3 = np.repeat(L, 3)
+            np.minimum.at(k0, te.ravel(), l3); np.maximum.at(k1, te.ravel(), l3)
+            rim_ = (cnt == 1) | (k0 != k1)
+            deg = np.bincount(E[rim_].ravel(), minlength=n)
+            fixed |= (deg != 0) & (deg != 2)
+            fixed[E[cnt > 2].ravel()] = True
+            # Its two neighbours along the line.
+            tot = np.zeros(n, int); np.add.at(tot, E[rim_][:, 0], E[rim_][:, 1]); np.add.at(tot, E[rim_][:, 1], E[rim_][:, 0])
+            along_ = np.concatenate([rim_, rim_]); want = np.concatenate([cnt, cnt])
+            v, u = D[:, 0], D[:, 1]; w = np.where(along_ & (deg[v] == 2), tot[v] - u, u); w = np.clip(w, 0, n - 1)
+            d = V[w] - V[u]; q = V[v] - V[u]
+            t = np.clip(np.einsum('ij,ij->i', q, d) / np.maximum(np.einsum('ij,ij->i', d, d), 1e-12), 0, 1)
+            near = np.linalg.norm(q - t[:, None] * d, axis=1)
+            may = (deg[v] == 0) | (along_ & (near < line) & (w != u))
+            D, want = D[may], want[may]
+        k = ~fixed[D[:, 0]]; D, want = D[k], want[k]
+        long_ = np.linalg.norm(V[D[:, 0]] - V[D[:, 1]], axis=1)
         ang = np.einsum('ij,ij->i', N[D[:, 0]], N[D[:, 1]])
-        D = D[(ang > .97) & (L < longest)]
+        k = (ang > .97) & (long_ < longest); D, want = D[k], want[k]
         if len(D) == 0:
             break
         # Triangles round each point.
@@ -660,7 +818,7 @@ def thin(p, tol=.0007, longest=.17, rounds=60, shade=None):
         q = nx * n + u
         hit = key[np.minimum(np.searchsorted(key, q), len(key) - 1)] == q
         common = np.bincount(pair[hit], minlength=len(D))
-        ok = (both_ == 2) & (common == 2)
+        ok = (both_ == want) & (common == want)
         pr, tr, v, u = pair[~has], tri[~has], v[~has], u[~has]
         new = np.where(tr == v[:, None], u[:, None], tr)
         A, B_, C = V[new[:, 0]], V[new[:, 1]], V[new[:, 2]]
@@ -696,8 +854,10 @@ def thin(p, tol=.0007, longest=.17, rounds=60, shade=None):
             break
         to = np.arange(n); to[D[j, 0]] = D[j, 1]
         T = to[T]
-        T = T[(T[:, 0] != T[:, 1]) & (T[:, 1] != T[:, 2]) & (T[:, 2] != T[:, 0])]
+        k = (T[:, 0] != T[:, 1]) & (T[:, 1] != T[:, 2]) & (T[:, 2] != T[:, 0])
+        T = T[k]
+        if L is not None:
+            L = L[k]
         if len(j) < 8:
             break
-    used, inv = np.unique(T, return_inverse=True)
-    return Piece(V[used], N[used], inv.reshape(-1, 3), p.mat, None if p.C is None else p.C[used], None if p.UV is None else p.UV[used])
+    return T, L
