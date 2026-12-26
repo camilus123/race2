@@ -50,6 +50,8 @@ func _run() -> void:
 		_check("choice %d: the view gets its mode and MSAA is %s" % [choice, "off" if on else "4x"],
 			int(vp.scaling_3d_mode) == mode and vp.msaa_3d == (Viewport.MSAA_DISABLED if on else Viewport.MSAA_4X),
 			"mode %d, msaa %d" % [vp.scaling_3d_mode, vp.msaa_3d])
+		_check("choice %d: materials are prepared for the MSAA level in use" % choice,
+			int(ProjectSettings.get_setting("rendering/anti_aliasing/quality/msaa_3d")) == vp.msaa_3d, ProjectSettings.get_setting("rendering/anti_aliasing/quality/msaa_3d"))
 		_check("choice %d: the menu says what runs" % choice, (menu._gfx["gfx_msaa"] as OptionButton).disabled == on and (menu._gfx["gfx_msaa"] as OptionButton).text == ("By FSR 4" if on else "4x") and menu._upscaler_note.text == Save.upscaler_text(), menu._upscaler_note.text)
 	_check("the player's MSAA choice is kept", int(Save.settings["gfx_msaa"]) == 2, Save.settings["gfx_msaa"])
 	_check("FSR 4 can be picked only where it runs", menu._upscaler.is_item_disabled(Save.UPSCALER_FSR4) == not here, menu._upscaler.is_item_disabled(Save.UPSCALER_FSR4))

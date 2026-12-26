@@ -105,6 +105,7 @@ func _ready() -> void:
 
 	# Something to look at while the world is put together: one frame is drawn with it first.
 	var splash: CanvasLayer = null
+	var stage: Label = null          # the smaller line on it: what is being done now
 	if DisplayServer.get_name() != "headless":
 		splash = CanvasLayer.new()
 		splash.layer = 50
@@ -121,6 +122,14 @@ func _ready() -> void:
 		text.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 		text.grow_horizontal = Control.GROW_DIRECTION_BOTH
 		splash.add_child(text)
+		stage = Label.new()
+		stage.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		stage.add_theme_font_size_override("font_size", 24)
+		stage.add_theme_color_override("font_color", Color(1, 1, 1, 0.6))
+		stage.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+		stage.grow_horizontal = Control.GROW_DIRECTION_BOTH
+		stage.offset_top = 50
+		splash.add_child(stage)
 		add_child(splash)
 		Save.apply_settings()      # the window is fullscreen (or not) before the wait, not after
 		_booting = true
@@ -327,6 +336,10 @@ func _ready() -> void:
 		track_world.finish_mountains()
 	_reset_clock()
 	if splash != null:
+		stage.text = "Compiling shaders...\nThis takes longest the first time a new version of the game is started."
+		await _draw_ahead()
+		car.reset_to(spawn)
+		TrackWorld.lap("drawn ahead")
 		splash.queue_free()
 		_booting = false
 		set_process(true)
@@ -392,6 +405,44 @@ func _ready() -> void:
 
 
 # ---------------------------------------------------------------- flow
+## Draws what the race starts with and then the menu, behind the loading screen, so that the graphics
+## card has prepared all of it before the player sees any. A first start has the most to prepare: the
+## driver keeps the results, but for each copy of the game apart.
+##
+## What comes into view later is prepared in the background, and drawn from when it is ready
+## (draw_new_surfaces_when_compiled in the project settings). A viewport asked for one picture at a
+## time waits for everything in it instead, and that is what is wanted here.
+func _draw_ahead() -> void:
+	var view := get_viewport().get_viewport_rid()
+	var usual := RenderingServer.viewport_get_update_mode(view)
+	# One picture without the world, or the line on the loading screen would only show once the wait is over.
+	get_viewport().disable_3d = true
+	await RenderingServer.frame_post_draw
+	get_viewport().disable_3d = false
+	hud.visible = true
+	camera.make_current()
+	camera.snap()
+	for k in 10:                     # the puddle mirror needs its first few, and a crash too (CrashFx.warm_up)
+		if k == 8:
+			hud.visible = false
+			menu_camera.make_current()
+			_circle_car(0.0)
+		RenderingServer.viewport_set_update_mode(view, RenderingServer.VIEWPORT_UPDATE_ONCE)
+		await RenderingServer.frame_post_draw
+	RenderingServer.viewport_set_update_mode(view, usual)
+
+
+## The menu's camera goes slowly round the car.
+func _circle_car(dt: float) -> void:
+	_orbit += dt * 0.12
+	var centre := car.global_position + Vector3.UP * 0.7
+	var offset := Vector3(cos(_orbit) * 6.2, 1.3, sin(_orbit) * 6.2)
+	# Aim a little to the left of the car so it sits right of the menu panel.
+	centre -= menu_camera.global_transform.basis.x * 1.6
+	menu_camera.global_position = centre + offset
+	menu_camera.look_at(centre, Vector3.UP)
+
+
 ## Puts the world clock back to the chosen start time; it runs only while driving.
 func _reset_clock() -> void:
 	if track_world == null:
@@ -672,13 +723,7 @@ func _process(dt: float) -> void:
 	if Input.mouse_mode != want_mouse:
 		Input.mouse_mode = want_mouse
 	if mode == Mode.MENU:
-		_orbit += dt * 0.12
-		var centre := car.global_position + Vector3.UP * 0.7
-		var offset := Vector3(cos(_orbit) * 6.2, 1.3, sin(_orbit) * 6.2)
-		# Aim a little to the left of the car so it sits right of the menu panel.
-		centre -= menu_camera.global_transform.basis.x * 1.6
-		menu_camera.global_position = centre + offset
-		menu_camera.look_at(centre, Vector3.UP)
+		_circle_car(dt)
 	if mode == Mode.RACE and race.state == RaceSession.State.RACING and ghost.frame_count() > 0:
 		ghost.show_at(race.time)
 		# Fade out when on top of the player's car so it never covers it, but stay visible alongside.
