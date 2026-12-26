@@ -1,6 +1,6 @@
 extends Node
 ## Checks every car that has a model of its own: its size, that no corner strays, lamps on the right side
-## and in the right place, wheels in their arches, dents and repairs:
+## and in the right place, wheels in their arches, dents and repairs. Then the same for the other vehicles, and the boats:
 ##   godot --headless --path . --fixed-fps 120 -- --car-test
 
 const LAMPS := ["paint", "glass", "lens", "lamp", "tail", "reverse", "amber_l", "amber_r", "plate_f", "plate_r", "parts"]
@@ -26,6 +26,7 @@ func _run() -> void:
 			seen += 1
 			_one(id)
 	_few_versions()
+	_others()
 	_check("every car was looked at to the end", _done == seen)
 	_check("there are cars with models", seen > 0, "%d" % seen)
 	_check("the car being driven shows its model", main.car.visual._model != null)
@@ -262,3 +263,134 @@ func _one(id: String) -> void:
 	_check("%s: a ghost can be made of it" % id, ghost._visual._model == model and ghost._visual.wheel_nodes.size() == 4)
 	ghost.queue_free()
 	_done += 1
+
+
+# ---------------------------------------------------------------- the other vehicles
+const MOST := [[42000, 22000, 8000], [9000, 2600, 0]]      # triangles by distance: body, four wheels
+const KINDS := ["lamp", "fog", "tail", "reverse", "amber_l", "amber_r", "plate"]
+
+
+func _others() -> void:
+	var listed := {}
+	for kind: Dictionary in KnockableCar.variants():
+		listed[kind["name"]] = kind
+	_check("there are eight other vehicles", listed.size() >= 8, ", ".join(listed.keys()))
+	for id: String in listed:
+		_other(id, listed[id])
+	for id: String in ["yacht", "cruiser", "fisher", "freighter"]:
+		var model := CarModel.read(Data.data_dir().path_join("traffic/%s/body.glb" % id))
+		var ok := model != null and model.nodes.has("body_1")
+		var detail := ""
+		if ok:
+			var pts := PackedVector3Array()
+			for s: Array in model.nodes["body"]:
+				pts.append_array(s[1][Mesh.ARRAY_VERTEX])
+			var b := _box(pts)
+			var long := b.size.z * float(model.facts["scale"])
+			detail = "%.1f m long, %d and %d triangles" % [long, _triangles(model.nodes["body"]), _triangles(model.nodes["body_1"])]
+			ok = absf(long - float(model.facts["length"])) < float(model.facts["length"]) * 0.12 and b.position.y < -0.05 and b.end.y > 1.0 and _triangles(model.nodes["body"]) < 16000
+		_check("%s: a boat of the right size" % id, ok, detail)
+	for id: String in ["yacht", "freighter"]:
+		var boat := AmbientLife._boat(id, 20.0, Color.WHITE, 4000.0)
+		_check("%s: the sea shows it" % id, boat.get_child_count() == 2)
+		boat.free()
+
+
+func _triangles(surfaces: Array) -> int:
+	var n := 0
+	for s: Array in surfaces:
+		n += (s[1][Mesh.ARRAY_INDEX] as PackedInt32Array).size() / 3
+	return n
+
+
+func _other(id: String, kind: Dictionary) -> void:
+	var def: CarDefinition = kind["def"]
+	_check("%s: it has a model" % id, FleetVisual.has_model(def))
+	if not FleetVisual.has_model(def):
+		return
+	var model := CarModel.read(Data.resolve(def.model))
+	var bodies: Array = []
+	var wheels: Array = []
+	for tail: String in ["", "_1", "_2"]:
+		bodies.append(_triangles(model.nodes["body" + tail]) if model.nodes.has("body" + tail) else 0)
+		wheels.append(4 * maxi(_triangles(model.nodes.get("wheel_a" + tail, [])), _triangles(model.nodes.get("wheel_b" + tail, []))))
+	var thrifty := true
+	for l in 3:
+		thrifty = thrifty and bodies[l] > 0 and bodies[l] <= MOST[0][l] and wheels[l] <= MOST[1][l]
+	_check("%s: no more triangles than planned" % id, thrifty, "body %d, %d, %d; wheels %d, %d" % [bodies[0], bodies[1], bodies[2], wheels[0], wheels[1]])
+
+	var car := KnockableCar.of_kind(kind, true, 5, [Color.WHITE])
+	main.add_child(car)
+	var look := car.visual as FleetVisual
+	var stray := look.stray_points()
+	_check("%s: no corner strays" % id, stray.is_empty(), "; ".join(stray.slice(0, 4)))
+	var near: Array = model.nodes["body"]
+	var paint := _points(near, "paint")
+	paint.append_array(_points(near, "bumper"))
+	var all := PackedVector3Array()
+	for s: Array in near:
+		all.append_array(s[1][Mesh.ARRAY_VERTEX])
+	var box := _box(all)
+	var size := def.collision_size
+	_check("%s: as large as what other cars run into" % id, absf(box.size.z - size.z) < 0.24 and minf(absf(box.end.y - size.y), absf(_box(paint).end.y - size.y)) < 0.12 and _box(paint).size.x < size.x + 0.03 and _box(paint).size.x > size.x - 0.10,
+		"%.2f x %.2f x %.2f m, the box %.2f x %.2f x %.2f m" % [box.size.z, _box(paint).size.x, box.end.y, size.z, size.x, size.y])
+	_check("%s: narrow enough for its roads" % id, size.x <= (2.20 if kind["wide_only"] else 1.82), "%.2f m" % size.x)
+
+	# Lamps: in every version, on both sides, at the right end.
+	for tail: String in ["", "_1", "_2"]:
+		var found := {}
+		var wrong := 0
+		for s: Array in model.nodes["body" + tail]:
+			if s[0] != "lights":
+				continue
+			var v: PackedVector3Array = s[1][Mesh.ARRAY_VERTEX]
+			var c: PackedColorArray = s[1][Mesh.ARRAY_COLOR]
+			for i in v.size():
+				var what: String = KINDS[int(c[i].a * 8.0)]
+				var rear := v[i].z > 0.0
+				found["%s %s %s" % [what, "left" if v[i].x < 0.0 else "right", "rear" if rear else "front"]] = true
+				if (what in ["tail", "reverse", "plate"]) != rear and not what.begins_with("amber"):
+					wrong += 1
+				if (what == "amber_l" and v[i].x > 0.0) or (what == "amber_r" and v[i].x < 0.0):
+					wrong += 1
+		var missing: Array = []
+		for what: String in ["lamp left front", "lamp right front", "tail left rear", "tail right rear", "amber_l left front", "amber_r right front", "amber_l left rear", "amber_r right rear", "reverse left rear", "plate left rear"]:
+			if not found.has(what):
+				missing.append(what)
+		_check("%s: lamps%s where they belong" % [id, tail], missing.is_empty() and wrong == 0, "missing: %s; %d corners in the wrong place" % [", ".join(missing), wrong])
+
+	for front: bool in [true, false]:
+		var hub := Vector3(def.half_track, def.wheel_radius, def.front_z if front else def.rear_z)
+		for which: String in ["wheel_a", "wheel_b"]:
+			var tyre := _box(_points(model.nodes[which], "parts"))
+			var inside := 0
+			var over := 0.0
+			for p in all if not front and id == "lorry" else paint:
+				var r := Vector2(p.y - hub.y, p.z - hub.z).length()
+				if p.x > hub.x + tyre.position.x and p.x < hub.x + tyre.end.x and r < tyre.end.y + 0.005:
+					inside += 1
+				if r < tyre.end.y + 0.45 and p.y > hub.y + 0.1:
+					over = maxf(over, p.x)
+			_check("%s: %s %s stands free in its arch" % [id, "front" if front else "rear", which], inside == 0 and hub.x + tyre.end.x < over + 0.004 and hub.x + tyre.end.x > over - 0.14 and absf(tyre.end.y - def.wheel_radius) < 0.004,
+				"%d corners in the tyre; it ends %.0f mm inside the wing" % [inside, (over - hub.x - tyre.end.x) * 1000.0])
+
+	look.set_lights(true)
+	look.set_braking(true)
+	var energy: Vector4 = look._lights.get_shader_parameter("energy")
+	look.set_braking(false)
+	look.set_lights(false)
+	_check("%s: lamps and brake lamps glow, and go dark" % id, energy.x > 1.0 and energy.y > 4.0 and look._lights.get_shader_parameter("energy") == Vector4.ZERO)
+
+	var before: PackedVector3Array = (look._levels[0][2][0][1][Mesh.ARRAY_VERTEX] as PackedVector3Array).duplicate()
+	var t := Time.get_ticks_usec()
+	look.dent(Vector3(0.75, 0.7, def.front_z), Vector3(-1, -0.15, 0), 0.2)
+	var took := (Time.get_ticks_usec() - t) / 1000.0
+	var most := 0.0
+	var now: PackedVector3Array = look._levels[0][2][0][1][Mesh.ARRAY_VERTEX]
+	for i in now.size():
+		most = maxf(most, now[i].distance_to(before[i]))
+	stray = look.stray_points()
+	_check("%s: a knock dents it" % id, look.damaged and most > 0.05 and most < 0.4 and stray.is_empty(), "%.0f mm at most, %.0f ms%s" % [most * 1000.0, took, "" if stray.is_empty() else ", " + String(stray[0])])
+	look.repair()
+	_check("%s: a repair undoes it" % id, not look.damaged and look._levels[0][2][0][1][Mesh.ARRAY_VERTEX] == before)
+	car.queue_free()

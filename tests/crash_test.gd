@@ -2,6 +2,7 @@ extends Node
 ## Drives the car into a parked car and into an oncoming one and checks that both are pushed like
 ## cars, that speed is lost, and that nothing is thrown into the air:
 ##   godot --headless --path . --fixed-fps 120 -- --crash-test
+## --other=<name> takes another of the vehicles in data/traffic instead of the saloon.
 
 var main: Node
 var _failures := 0
@@ -38,7 +39,10 @@ func _run() -> void:
 	var car: Car = main.car
 	var c: CarInput = main.controls
 	var t: TrackData = main.track_world.track
-	var def := CarDefinition.load_car("saloon_t4")
+	var def: CarDefinition = KnockableCar.named("saloon")["def"]
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--other="):
+			def = KnockableCar.named(arg.get_slice("=", 1))["def"]
 	c.scripted = true
 	if t.stacked:
 		_spot = _straightest(t, 300.0, -1.0)

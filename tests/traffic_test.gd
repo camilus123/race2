@@ -60,7 +60,7 @@ static func _overlap(a: Transform3D, b: Transform3D, size: Vector3) -> bool:
 func _whole_road(t: TrackData, traffic: Traffic) -> void:
 	var space: PhysicsDirectSpaceState3D = main.car.get_world_3d().direct_space_state
 	var size := Vector3.ZERO
-	for kind: Dictionary in KnockableCar.variants():
+	for kind: Dictionary in KnockableCar.variants(traffic.lane_share <= 0.0):
 		size = size.max((kind["def"] as CarDefinition).collision_size)
 	var box := BoxShape3D.new()
 	box.size = Vector3(size.x, 0.9, size.z)
@@ -305,7 +305,7 @@ func _run() -> void:
 		print("TRAFFIC TEST NOT RUN: this track has no traffic")
 		get_tree().quit(2)
 		return
-	var def := CarDefinition.load_car("saloon_t4")
+	var def: CarDefinition = KnockableCar.named("saloon")["def"]
 	c.scripted = true
 	c.handbrake = true
 	for a in OS.get_cmdline_user_args():

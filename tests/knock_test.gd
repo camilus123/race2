@@ -539,7 +539,7 @@ func _run() -> void:
 		look.queue_free()
 	for line: String in car.visual.stray_points():
 		stray.append("player's car: %s" % line)
-	_check("no glass sticks out of any car", stray.is_empty(), "4 body shapes, whole and dented, and the player's car%s" % ("" if stray.is_empty() else ": " + "; ".join(stray.slice(0, 4))))
+	_check("no glass sticks out of any car", stray.is_empty(), "4 plain body shapes, whole and dented, and the player's car%s" % ("" if stray.is_empty() else ": " + "; ".join(stray.slice(0, 4))))
 
 	# No camera may sit inside the car's body, looking forward or back.
 	var inside := ""

@@ -85,7 +85,7 @@ func _run() -> void:
 		main.camera.snap()
 		for i in 30:
 			await _tick()
-		var other := KnockableCar.create(CarDefinition.load_car("saloon_t4"), Color(0.2, 0.3, 0.6), float(case[1]) > 0.0)
+		var other := KnockableCar.create(KnockableCar.named("saloon")["def"], Color(0.2, 0.3, 0.6), float(case[1]) > 0.0)
 		var at := t.frame_at(straight + 65.0, 0.0)
 		other.global_transform = Transform3D(at.basis.rotated(Vector3.UP, PI), at.origin)
 		main.add_child(other)
