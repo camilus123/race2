@@ -67,9 +67,10 @@ def bumper_f(P):
     x, y, z = np.abs(P[:, 0]), P[:, 1], P[:, 2]
     bow = (y - .47) ** 2
     w = spline([(-2.1, .770), (-1.9, .796), (-1.63, .815), (-1.35, .830)])(z) - .45 * bow + .008 * smooth(.335, .30, y)
+    w = w + smooth(.40, .48, y) * (flare(P) + .005 * smooth(-1.95, -1.80, z))          # stands clear of the wing right up to the wheel
     n = -2.090 + .09 * x * x + .11 * x ** 6 + 1.0 * bow - .016 * smooth(.335, .30, y)       # the lip stands forward again
     f = smax(x - w, (n - z) * .97, .13)
-    f = smax(f, y - .566 + .052 * smooth(-1.95, -1.60, z), .020)
+    f = smax(f, y - .566 + .052 * smooth(-1.95, -1.60, z), .014)
     f = smax(f, .188 - y, .016)
     return smax(f, z + 1.35, .01)
 
