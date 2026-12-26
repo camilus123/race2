@@ -1,0 +1,82 @@
+{
+  "id": "falkner_turbo",
+  "name": "Falkner Turbo",
+  "description": "Early-80s coupe with a turbocharged flat six behind the rear wheels, broad arches and rear-wheel drive.",
+  "paint": "#1b3324",
+
+  "body": {
+    "mass": 1335.0,
+    "center_of_mass": [0.0, 0.42, 0.25],
+    "collision_size": [1.72, 0.95, 4.16],
+    "collision_center": [0.0, 0.72, 0.08],
+    "angular_damp": 0.35,
+    "yaw_damping": 1800.0,
+    "max_angular_speed": 3.2
+  },
+
+  "wheels": {
+    "radius": 0.314,
+    "width": 0.230,
+    "half_track": 0.733,
+    "front_z": -1.1360,
+    "rear_z": 1.1360,
+    "mount_height": 0.494
+  },
+
+  "suspension": {
+    "travel": 0.25,
+    "spring_front": 36500.0,
+    "spring_rear": 57000.0,
+    "damper_bump": 3800.0,
+    "damper_rebound": 4750.0,
+    "force_height": 0.22
+  },
+
+  "tyres": {
+    "grip_front": 1.30,
+    "grip_rear": 1.50,
+    "lateral_response": 0.55,
+    "slide_grip": 0.90,
+    "slide_falloff_speed": 5.0,
+    "combined_slip": 0.7,
+    "handbrake_grip": 0.45,
+    "rolling_resistance": 0.015
+  },
+
+  "engine": {
+    "idle_rpm": 900.0,
+    "launch_rpm": 4000.0,
+    "redline_rpm": 6800.0,
+    "torque_curve": [[900, 170], [2000, 250], [3000, 340], [4000, 430], [4750, 415], [5500, 383], [6200, 320], [6800, 240]],
+    "engine_brake": 55.0,
+    "efficiency": 0.9
+  },
+
+  "gearbox": {
+    "ratios": [2.25, 1.30, 0.89, 0.625],
+    "reverse": 2.44,
+    "final_drive": 4.22,
+    "shift_up_rpm": 6300.0,
+    "shift_down_rpm": 3000.0,
+    "shift_time": 0.20,
+    "front_drive_share": 0.00
+  },
+
+  "brakes": {
+    "force": 16000.0,
+    "front_bias": 0.58,
+    "handbrake_force": 15000.0
+  },
+
+  "steering": {
+    "max_deg": 28.0,
+    "min_deg": 5.0,
+    "speed_ref": 55.0,
+    "rate_deg": 105.0
+  },
+
+  "aero": {
+    "drag_cda": 0.70,
+    "downforce_cla": 0.55
+  }
+}

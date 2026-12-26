@@ -240,7 +240,7 @@ def petal_wheel(R, width, rim_r, face, d, inner=.146, back=.050, spokes=5):
         t = (g + step / 2) % step - step / 2
         across = smax(half(q) - np.abs(np.sin(t)) * q, .052 - q, .008)
         return smax(q - (inner - .005), across, .010)
-    P += pierced(dome, [.0, .020, .034, .044, .054, .066, .080, .096, .112, .128, inner - .006, inner] if d == 0 else [.0, .034, .054, .075, .100, .125, inner], (100, 50)[d], hole, .008 if d == 0 else .012, spokes, 'gloss_black', 'gloss_black', .034)
+    P += pierced(dome, [.0, .020, .034, .044, .054, .066, .080, .096, .112, .128, inner - .006, inner + .004] if d == 0 else [.0, .034, .054, .075, .100, .125, inner + .004], (100, 50)[d], hole, .008 if d == 0 else .012, spokes, 'gloss_black', 'gloss_black', .034)
     # A rib down the middle of every petal, a plain cap, and the five nuts between the petals.
     for a in np.arange(spokes) * 2 * np.pi / spokes:
         c = np.array([0, np.cos(a), np.sin(a)])

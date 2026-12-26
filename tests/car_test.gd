@@ -162,9 +162,14 @@ func _one(id: String) -> void:
 	for p in paint:
 		if p.y < 0.78:             # below the mirrors
 			wide = maxf(wide, absf(p.x) * 2.0)
-	var size := [whole.size.z, wide, whole.end.y, def.rear_z - def.front_z]
+	# The length runs over rubber bumpers and lips as well, though not over number plates and exhaust pipes.
+	var long := whole
+	for p in _points(near, "parts"):
+		if p.y > 0.3 and absf(p.x) > 0.3:
+			long = long.expand(p)
+	var size := [long.size.z, wide, whole.end.y, def.rear_z - def.front_z]
 	for k in 4:
-		_check("%s: %s as the real car's" % [id, ["length", "width", "height", "wheelbase"][k]], absf(float(size[k]) - float(real[k])) <= 0.021, "%.3f m, should be %.3f" % [size[k], real[k]])
+		_check("%s: %s as the real car's" % [id, ["length", "width", "height", "wheelbase"][k]], absf(float(size[k]) - float(real[k])) <= 0.0201, "%.3f m, should be %.3f" % [size[k], real[k]])
 
 	var lamp := model.place("headlights", Vector3.ZERO)
 	var lamps := _box(_points(near, "lamp"))
@@ -173,7 +178,7 @@ func _one(id: String) -> void:
 	_check("%s: headlights where the lamps are" % id, lamp.x > 0.2 and lamp.x < lamps.end.x and lamp.y > lamps.position.y and lamp.y < lamps.end.y and absf(lamp.z - lamps.position.z) < 0.2,
 		"beam at (%.2f, %.2f, %.2f), lamps from y %.2f to %.2f, z %.2f" % [lamp.x, lamp.y, lamp.z, lamps.position.y, lamps.end.y, lamps.position.z])
 	var tail := _box(_points(near, "tail"))
-	_check("%s: tail lamps at the back, on both sides" % id, tail.position.z > def.rear_z and tail.position.x < -0.3 and tail.end.x > 0.3)
+	_check("%s: tail lamps at the back, on both sides" % id, tail.position.z > long.end.z - 0.45 and tail.position.x < -0.3 and tail.end.x > 0.3)
 	_check("%s: indicators on their own sides" % id, _box(_points(near, "amber_l")).end.x < 0.0 and _box(_points(near, "amber_r")).position.x > 0.0)
 	for rear: bool in [false, true]:
 		var at := model.place("plate_rear" if rear else "plate_front", Vector3.ZERO)

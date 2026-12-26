@@ -14,7 +14,7 @@ HALF_F, TOP_F = .345, .612          # wheel openings: half their width, height o
 HALF_R, TOP_R = .365, .618
 
 # ---------------------------------------------------------------- lines of the body, front to back
-wide = spline([(-1.95, .705), (-1.80, .735), (-1.60, .776), (-1.40, .815), (-1.136, .840), (-.90, .824), (-.65, .807), (-.3, .806), (.1, .807), (.45, .812), (.70, .834), (.95, .872), (1.136, .8835), (1.35, .876), (1.6, .840), (1.8, .792), (2.0, .735)])
+wide = spline([(-1.95, .705), (-1.80, .735), (-1.60, .776), (-1.40, .815), (-1.136, .840), (-.90, .824), (-.65, .807), (-.3, .806), (.1, .807), (.45, .812), (.70, .838), (.95, .879), (1.136, .8925), (1.35, .885), (1.6, .845), (1.8, .792), (2.0, .735)])
 bonnet = spline([(-2.0, .380), (-1.94, .430), (-1.885, .487), (-1.80, .553), (-1.62, .620), (-1.3, .705), (-1.0, .768), (-.8, .802), (-.5, .845), (-.2, .870)])
 back = spline([(-.6, 1.05), (-.10, 1.252), (.10, 1.292), (.30, 1.3095), (.50, 1.305), (.72, 1.279), (.933, 1.222), (1.15, 1.123), (1.45, .950), (1.65, .835), (1.80, .750), (1.95, .668), (2.08, .598)])
 haunch = spline([(-.5, .850), (.2, .857), (.6, .864), (.95, .868), (1.25, .850), (1.50, .795), (1.70, .727), (1.90, .652), (2.05, .600)])
@@ -30,8 +30,9 @@ def tail_plan(x):
 
 def side_w(z, y):
     u, v = smax(y - .57, 0 * y, .08), np.maximum(.57 - y, 0)
-    bulge = np.clip((wide(z) - .806) / .08, -.5, 1)
-    return wide(z) - .10 * u - .85 * u * u - (.50 - .30 * np.maximum(bulge, smooth(-1.25, -1.45, z))) * v * v
+    bulge = (wide(z) - .806) / .08
+    behind = .06 * smooth(1.84, 1.90, z) * smooth(.52, .49, y)       # room for the bumper and its bellows
+    return wide(z) - behind - .10 * u - .85 * u * u - (.50 - .30 * smax(bulge, smooth(-1.25, -1.45, z), .5)) * v * v
 
 
 def wing(P):
@@ -89,18 +90,18 @@ def bumper_f(P):
 def bumper_r(P):
     x, y, z = np.abs(P[:, 0]), P[:, 1], P[:, 2]
     n = 2.120 - .05 * x * x - 5.0 * np.maximum(x - .50, 0) ** 3 - 1.6 * np.maximum(.40 - y, 0) ** 2 - 1.5 * np.maximum(y - .44, 0) ** 2
-    w = .762 - 1.2 * (y - .43) ** 2 - .14 * np.maximum(z - 1.84, 0)
+    w = .778 - 1.2 * (y - .43) ** 2 - .14 * np.maximum(z - 1.93, 0)
     f = smax(x - w, (z - n) * .95, .14)
     f = smax(f, y - .497, .020)
     f = smax(f, .262 + .072 * smooth(.38, .62, x) - y, .016)
-    return smax(f, 1.84 - z, .01)
+    return smax(f, 1.922 - z, .01)
 
 
 def pedestal(P):
     """What carries the spoiler: grows out of the engine lid and widens upwards, hollow at its back."""
     x, y, z = np.abs(P[:, 0]), P[:, 1], P[:, 2]
     rear = pline([(.60, 1.790), (.74, 1.795), (.80, 1.815), (.84, 1.850), (.87, 1.905), (.90, 1.99)])(y) - .10 * x ** 4
-    w = pline([(.60, .462), (.74, .468), (.80, .488), (.85, .520), (.90, .560)])(y) - .09 * smooth(1.70, 1.45, z)
+    w = pline([(.60, .486), (.74, .492), (.80, .506), (.85, .530), (.90, .565)])(y) - .09 * smooth(1.70, 1.45, z)
     f = smax((x - w) * .9, (z - rear) * .85, .050)
     f = smax(f, 1.40 - z, .02)
     return smax(smax(f, y - .876, .01), .60 - y, .01)
@@ -109,17 +110,17 @@ def pedestal(P):
 def tray(P):
     """The rubber-edged top of the spoiler: rises towards its rear edge and falls away to rounded tips."""
     x, y, z = np.abs(P[:, 0]), P[:, 1], P[:, 2]
-    w = spline([(1.40, .42), (1.52, .500), (1.61, .615), (1.70, .660), (1.81, .668), (1.95, .645), (2.06, .580), (2.14, .535)])(z)
+    w = spline([(1.40, .672), (1.65, .672), (1.81, .668), (1.95, .645), (2.06, .580), (2.14, .535)])(z)
     rear = 2.150 - .10 * x * x - .55 * np.maximum(x - .42, 0) ** 2
     lipy = spline([(1.40, .880), (1.60, .906), (1.80, .930), (2.0, .960), (2.14, .986)])(z)
     tip = np.maximum(x - .44, 0)
-    top = lipy - .9 * tip ** 2 * smooth(2.15, 1.75, z) - .2 * tip ** 2
+    top = lipy - .35 * tip ** 2 * smooth(2.15, 1.75, z) - .2 * tip ** 2
     dish = .013 * smooth(0, .050, np.minimum(w - .035 - x, (rear - .045 - z))) * smooth(1.54, 1.60, z)
-    under = spline([(1.40, .835), (1.60, .856), (1.85, .864), (2.02, .870), (2.10, .880), (2.15, .900)])(z) - .40 * tip ** 2
+    under = spline([(1.40, .835), (1.60, .856), (1.85, .864), (2.02, .870), (2.10, .880), (2.15, .900)])(z) - (.40 + .35 * smooth(2.05, 1.75, z)) * tip ** 2
     f = smax((x - w) * .9, (z - rear) * .95, .05)
     f = smax(f, y - top + dish, .022)
     f = smax(f, under - y, .030)
-    return smax(f, 1.42 - z, .02)
+    return smax(f, 1.42 + .95 * np.maximum(x - .45, 0) - z, .03)       # the front edge runs back towards the tips
 
 
 # ---------------------------------------------------------------- outlines
@@ -177,7 +178,7 @@ def _aside(G, y):
 def horn(P):
     """A rubber block on the rear bumper."""
     x, y, z = np.abs(P[:, 0]), P[:, 1], P[:, 2]
-    f = smax(np.abs(x - .420) - .073 - .05 * np.minimum(y - .44, 0) * 0, (z - 2.226 + .8 * np.maximum(.33 - y, 0) ** 1.5 + .35 * (x - .42) ** 2 * 4) * .96, .030)
+    f = smax(np.abs(x - .420) - .073 - .05 * np.minimum(y - .44, 0) * 0, (z - 2.236 + .8 * np.maximum(.33 - y, 0) ** 1.5 + .35 * (x - .42) ** 2 * 4) * .96, .030)
     f = smax(f, y - .500 + .16 * (z - 2.12), .024)
     return smax(smax(f, .252 - y, .020), 2.05 - z, .01)
 
@@ -192,9 +193,9 @@ def build(d):
     F = lambda P: smin(shell(P), pedestal(P), .020)
     s = Shell(F, (-1.0, .1, -2.1), (1.0, 1.45, 2.2), cell, tol, lmin, .14, shade=(.018, .04, None)[d])
     bf = smooth_sheet(bumper_f, d, .415, -1.68, 97, deep=.10, keep=(.460, .361), fan=True)
-    br = smooth_sheet(bumper_r, d, .41, 1.92, 97, deep=.10, keep=(.478,), fan=True)
+    br = smooth_sheet(bumper_r, d, .41, 2.00, 97, deep=.10, keep=(.478,), fan=True)
     s.drop(bumper_f); s.drop(bumper_r); bf.drop(body); br.drop(body)
-    add(open_arches((s,), arch, d))
+    add(open_arches((s,), arch, d, lip=.009))
     # ---- windows
     up = lambda P, N: (np.abs(P[:, 0]) > .42) & (P[:, 1] > .80) & (np.abs(N[:, 0]) > .22)
     front = lambda P, N: (P[:, 2] < .1) & (N[:, 2] < -.25) & (P[:, 1] > .80)
@@ -218,7 +219,7 @@ def build(d):
     if d < 2:
         add([s.rim('pane', None, 'rubber', .042)]); add(s.raised('dlo', 'trim', .0025)); add(s.raised('seal', 'rubber', .003))
         rail = rounded([(-.455, .835), (-.128, 1.176), (.02, 1.216), (.30, 1.212), (.66, 1.166), (.90, 1.094), (1.10, 1.010), (1.250, .915)], [0, .06, .3, .8, .8, .6, .5, 0], closed=False)
-        s.strip(rail, SIDE, .011, 'rail', up, 'body', (.03, .05)[d]); add(s.raised('rail', 'paint', .007))
+        s.strip(rail, SIDE, .011, 'rail', up, 'body', (.03, .05)[d]); add(s.raised('rail', 'paint', .004))
     # ---- shut lines
     if d == 0:
         gap = lambda line, view, where, **k: add(s.gap(line, view, where, **k))
@@ -226,7 +227,7 @@ def build(d):
         door = lambda P, N: (np.abs(N[:, 0]) > .2) & (np.abs(P[:, 0]) > .5) & (P[:, 1] > .22)
         gap(np.concatenate([curve([(-.452, .826), (-.535, .812), (-.608, .765), (-.648, .68), (-.660, .55), (-.650, .42), (-.635, .292)]), [(-.4, .2915), (0, .2915), (.30, .2915)], curve([(.345, .300), (.400, .345), (.455, .420), (.515, .540), (.547, .655), (.562, .760), (.556, .822)])]), SIDE, door)
         top = lambda P, N: (N[:, 1] > .25) & (P[:, 1] > .48) & (P[:, 2] < -.5)
-        gap(rounded([(-.36, -.795), (0, -.812), (.36, -.795), (.603, -.712), (.398, -1.93)], [0, 3, 1, .05, 0], closed=False), TOP, top)
+        gap(np.concatenate([curve([(-.603, -.712), (-.50, -.752), (-.36, -.786), (0, -.808), (.36, -.786), (.50, -.752), (.603, -.712)], 40), [(.398, -1.93)]]), TOP, top)
         lid = lambda P, N: (P[:, 2] > 1.4) & (P[:, 1] > .592) & (N[:, 1] > .1)
         gap(rounded([(0, 1.492), (.527, 1.482), (.522, 1.80), (.474, 2.10)], [0, .05, 1.0, 0], closed=False), TOP, lid)
         gap([(-.474, .5905), (.474, .5905)], FRONT, lambda P, N: (P[:, 2] > 1.9) & (P[:, 1] > .55), mirrored=False, width=.006)
@@ -280,6 +281,7 @@ def build(d):
             z = float(zn(.485, .290))
             lay = lambda p: (p.V.__setitem__((slice(None), 2), p.V[:, 2] + z + .55 * (np.abs(p.V[:, 0]) - .485)), p)[1]
             B.append(lay(bowl(sg * .482, .290, .060, .032, .004, .020, 'fog', d, power=8)))
+            B.append(B[-1].flipped().as_mat('trim').moved((0, 0, .001)))
             f = lay(flat(rounded([(sg * .421, .257), (sg * .543, .257), (sg * .543, .323), (sg * .421, .323)][::sg], .005, seg=2), lambda Q: np.stack([Q[:, 0], Q[:, 1], 0 * Q[:, 0] + .001], 1), 'lens', (0, 0, -1)))
             f.UV = f.V[:, :2].copy(); B.append(f)
     else:
@@ -297,7 +299,7 @@ def build(d):
     bf.cut(lambda P: np.maximum(np.maximum(np.abs(P[:, 1] - .410) - .035, P[:, 2] + 1.700), np.minimum(np.abs(P[:, 0]) - .528, .709 - np.abs(P[:, 0]))), 'strip', face, 'body', (.03, .035, .04)[d])
     add(bf.raised('strip', 'trim', .008) if d < 2 else [bf.part('strip', 'trim')])
     # ---- rear bumper: rubber strip between bellows and blocks, plate between the blocks
-    br.cut(lambda P: np.maximum(np.maximum(np.abs(P[:, 1] - .412) - .040, 1.935 - P[:, 2]), .40 - np.abs(P[:, 0])), 'strip', face, 'body', (.03, .035, .04)[d], count=2)
+    br.cut(lambda P: np.maximum(np.maximum(np.abs(P[:, 1] - .412) - .040, 1.930 - P[:, 2]), .40 - np.abs(P[:, 0])), 'strip', face, 'body', (.03, .035, .04)[d], count=2)
     add(br.raised('strip', 'trim', .012) if d < 2 else [br.part('strip', 'trim')])
     zb = lambda x, y: ahead(bumper_r, x, y, 2.4, 1.6)
     if d == 0:
@@ -305,23 +307,22 @@ def build(d):
         add(br.gap([(-.34, .306), (.34, .306)], FRONT, br_low, mirrored=False, width=.006))
         for sg in (-1, 1):
             B.append(box((sg * .590, .412, float(zb(.590, .412)) + .011), (.056, .036, .010), 'reflex', .003, rot('y', sg * 5)))
-    b = solid(horn, (.33, .23, 2.03), (.51, .52, 2.25), (.03, .045, .06)[d], 'trim', (.0008, .003, .008)[d], (.010, .025, .05)[d]); add([b, b.mirrored()])
+    b = solid(horn, (.33, .23, 2.03), (.51, .52, 2.26), (.03, .045, .06)[d], 'trim', (.0008, .003, .008)[d], (.010, .025, .05)[d]); add([b, b.mirrored()])
     zq = float(zb(0, .395))
     add(plate((0, .395, zq + .012), .520, .110, 'plate_r', True, 0, True, d)); B.append(box((0, .395, zq), (.50, .09, .020), 'trim'))
     # ---- bellows
     for G, z0, z1 in ((bumper_f, -1.702, -1.565), (bumper_r, 1.812, 1.938)):
         n = 7 if d == 0 else 1
         h = (z1 - z0) / n
-        ys = np.linspace(.332, .492, (9, 6, 4)[d]) if z0 < 0 else np.linspace(.330, .506, (9, 6, 4)[d])
-        ref = z0 if z0 < 0 else z1
-        xs = _aside(lambda P: G(np.stack([P[:, 0], P[:, 1], P[:, 0] * 0 + ref], 1)), ys)
-        k = ((z1 - z0) / 2)
+        ys = np.linspace(.332, .492, (9, 6, 4)[d]) if z0 < 0 else np.linspace(.330, .490, (9, 6, 4)[d])
+        half = lambda S, z: _aside(lambda P: S(np.stack([P[:, 0], P[:, 1], P[:, 0] * 0 + z], 1)), ys)
+        ends = (half(G, z0 - .004), half(body, z1)) if z0 < 0 else (half(body, z0), half(G, z1 + .006))
         for i in range(n):
-            z = z0 + h * (i + .5); lean_ = (.34 if z0 < 0 else -.16)
-            out = body(np.stack([xs, ys, xs * 0 + z], 1))
-            x = np.maximum(xs, xs - out) + (.003 if d == 0 else .008)
+            z = z0 + h * (i + .5)
+            t = (i + .5) / n
+            x = np.maximum(ends[0] * (1 - t) + ends[1] * t, half(body, z)) + (.004 if d == 0 else .008)
             sec = [(-h * .5, -.03), (h * .5, -.03), (h * .5, -.008), (h * .30, .002), (-h * .30, .002), (-h * .5, -.008)] if d == 0 else [(-h * .5, -.03), (h * .5, -.03), (h * .5, 0), (-h * .5, 0)]
-            p = bar(sec, np.stack([x, ys, z + (ys - .41) * lean_ * -.3], 1), 'trim', up=(1, 0, 0), angle=30); add([p, p.mirrored()])
+            p = bar(sec, np.stack([x, ys, z + 0 * ys], 1), 'trim', up=(1, 0, 0), angle=30); add([p, p.mirrored()])
     # ---- rear lamps: a band from side to side
     back_ = lambda P, N: (P[:, 2] > 1.70) & (N[:, 2] > -.1) & (N[:, 1] < .8)
     s.cut(lambda P: np.maximum(np.abs(P[:, 1] - .540) - .0535, 1.810 - P[:, 2]), 'band', back_, 'body', (.025, .05, .06)[d])
@@ -339,7 +340,6 @@ def build(d):
             B.append(box((x, .5405, float(ahead(body, abs(x), .5405, 2.4, 1.6)) + .0025), (.0035, .090, .003), 'trim'))
     # ---- spoiler: black top with a grille over the engine
     tr = Shell(tray, (-.75, .75, 1.3), (.75, 1.1, 2.25), (.045, .06, .09)[d], (.0010, .003, .008)[d], (.012, .025, .06)[d], .10, shade=(.02, .05, None)[d])
-    tr.drop(F) if d < 2 else None
     g = rounded([(-.405, 1.600), (.405, 1.600), (.470, 1.985), (-.470, 1.985)], .025)
     tr.cut(seen(g, TOP, False), 'grille', lambda P, N: N[:, 1] > .5, 'body', (.03, .05, .1)[d])
     if d < 2:
@@ -352,7 +352,7 @@ def build(d):
         add([tr.part('grille', 'gap')])
     add([tr.part('body', 'trim')])
     if d == 0:
-        gap(rounded([(-.485, .7455), (.485, .7455)], 0, closed=False), FRONT, lambda P, N: (P[:, 2] > 1.70) & (np.abs(P[:, 0]) < .49), mirrored=False)
+        gap(rounded([(-.512, .7455), (.512, .7455)], 0, closed=False), FRONT, lambda P, N: (P[:, 2] > 1.70) & (np.abs(P[:, 0]) < .515), mirrored=False)
     add(tailpipe((-.642, .262, 2.090), .036, .26, d)); add(tailpipe((-.712, .262, 2.050), .036, .24, d))
     B.append(box((-.60, .262, 1.90), (.34, .12, .12), 'iron', .03 if d == 0 else 0))
     if d < 2:
@@ -392,14 +392,16 @@ def build(d):
     add(underbody(d, -1.75, 1.70, .165, -.40, 1.75, (-WB, WB)))
     if d < 2:
         holes = [(seen(g, SIDE), up) for g in panes] + [((lambda P, f=f: f(P) + .015), w) for f, w in screens]
-        add(lining(F, holes, arch, d, lambda c: (c[:, 1] > .28) & (c[:, 2] > -.42) & (c[:, 2] < 1.47) & ~((c[:, 1] < .88) & (c[:, 2] > 1.05)) & ~((c[:, 1] < .82) & (np.abs(c[:, 0]) < .60)) & ~((c[:, 1] < .84) & (c[:, 2] < -.30))))
+        add(lining(F, holes, arch, d, lambda c: (c[:, 1] > .28) & (c[:, 2] > -.42) & (c[:, 2] < 1.47) & ~((c[:, 1] < .82) & (c[:, 2] > 1.05)) & ~((c[:, 1] < .82) & (np.abs(c[:, 0]) < .60)) & ~((c[:, 1] < .84) & (c[:, 2] < -.30))))
         add(cabin(F, .24, -.42, 1.10, .80, .68, d))
         add(cowl(lambda x, y: -.560 + (y - .83) * .97 + .18 * x * x, .842, -.14, .64, d))
         add(dashboard(.850, -.17, 1.26, -.34, d, .30))
         for x in (-.34, .34):
             add(seat(x, .42, .50, d, 'leather', lean=20, high=.58))
         add(bench(.50, .98, 1.06, d, 'leather', high=.34, lean=16))
-        add(shelf(shell, .925, 1.02, .52, d))
+        add(shelf(shell, .925, 1.02, .56, d))
+        wall = [(-.72, .45), (.72, .45), (.72, .79), (.668, .835), (.622, .924), (-.622, .924), (-.668, .835), (-.72, .79)]       # behind the rear seats
+        B.append(flat(np.array(wall), lambda Q: np.stack([Q[:, 0], Q[:, 1], np.full(len(Q), 1.05)], 1), 'dash', (0, 0, -1))); B.append(B[-1].flipped())
         add(steering_wheel((-.34, .815, .00), .185, 22, d))
         if d == 0:
             B.append(box((0, 1.165, .02), (.22, .055, .02), 'trim', .008))
@@ -407,12 +409,12 @@ def build(d):
         B.append(box((0, .57, .35), (1.24, .46, 1.4), 'gap'))
     N = {'body': [p for p in B if p is not None and len(p.T)], 'wheel_f': petal_wheel(TYRE, .205, .2032, .092, d, .147, .040), 'wheel_r': petal_wheel(TYRE, .230, .2032, .104, d, .138, .078)}
     if d < 2:
-        N['wheel_f'] += disc(.140, -.030, d, hat=.07); N['wheel_r'] += disc(.140, -.045, d, hat=.07)
+        N['wheel_f'] += disc(.140, -.050, d, hat=.07); N['wheel_r'] += disc(.140, -.066, d, hat=.07)
     if d == 0:
-        N['hub_f'] = [caliper(.140, -.030, 0)]; N['hub_r'] = [caliper(.140, -.045, 0)]
+        N['hub_f'] = [caliper(.140, -.050, 0)]; N['hub_r'] = [caliper(.140, -.066, 0)]
     return N, {
         'real': [4.291, 1.775, 1.310, 2.272], 'half_width': .8875, 'half_width_mirrors': .862, 'height': 1.310, 'fog_colour': '#fff1cf',
         'wheels': {'radius': TYRE, 'half_track_f': .716, 'half_track_r': .7505, 'front_z': -WB, 'rear_z': WB},
         'headlights': [EYE[0], EYE[1], -1.75], 'plate_front': [0, .262, round(zp - .0145, 4), 0], 'plate_rear': [0, .395, round(zq + .0145, 4), 0], 'plate_size': [.52, .11],
-        'exhausts': [[-.642, .262, 2.09], [-.712, .262, 2.05]], 'nose': -2.045, 'tail': 2.226,
+        'exhausts': [[-.642, .262, 2.09], [-.712, .262, 2.05]], 'nose': -2.045, 'tail': 2.236,
     }
