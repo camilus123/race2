@@ -12,7 +12,7 @@ About five minutes a car, most of it for the near model. `--quick` leaves out th
 blender -b --factory-startup --python tools/carbuilder/render.py -- <file.glb> <out.png> <view> [options]
 ```
 
-A picture of a model. Views are named (`front side rear f34 r34 top low`), given as numbers, or taken from a camera solved from a photograph (`@<file.json>:<name>`). `--zebra` puts stripes round the car: where the stripes break or wobble, the surface does. `--level=1` and `--level=2` show the distance versions. Faces seen from behind are magenta: in the game they are holes.
+A picture of a model. Views are named (`front side rear f34 r34 top low`), given as numbers, or taken from a camera solved from a photograph (`@<file.json>:<name>`). `--zebra` puts stripes round the car: where the stripes break or wobble, the surface does. `--level=1` and `--level=2` show the distance versions, `--up` lamps that fold away in their raised position. Faces seen from behind are magenta: in the game they are holes.
 
 ## How a body is made
 
@@ -20,7 +20,7 @@ A picture of a model. Views are named (`front side rear f34 r34 top low`), given
 2. **A mesh of it.** `Shell(F, lo, hi, ...)` finds the surface, then splits triangles until they follow it. `shade` also splits them where the shading halfway along an edge would be wrong: reflections show that long before the outline does. `guides` lay edges along creases.
 3. **Outlines cut in.** `cut`, `trace`, `strip` and `gap` cut windows, lamps, grilles, trims and shut lines exactly along outlines drawn in a front or side view. `part` takes a labelled region out as a piece of its own, pushed in or out; `rim` closes the step; `raised` does a trim strip in one go; `drop` throws away what is inside another solid.
 4. **Bumpers and wings.** Their outlines have tight bends that run across the whole car, which a grid cuts into steps. `smooth_sheet` (bumpers) lays its rows of points along the bends, and `loft` (wings) runs one section along a path. Use these, not `Shell`, for anything long and narrow.
-5. **Parts put on.** `parts.py` has tyres, five kinds of wheel, discs, calipers, wheel wells, lamp bowls, seats, dashboard, steering wheel, wipers, plates, tailpipes, handles, aerial and underside. `coach.py` has the steps every body goes through.
+5. **Parts put on.** `parts.py` has tyres, eight kinds of wheel, discs, calipers, wheel wells, lamp bowls, seats, dashboard, steering wheel, wipers, plates, tailpipes, handles, aerial and underside. `coach.py` has the steps every body goes through.
 6. **Thinning, shading, writing.** `build.py` takes out points a flat surface can do without, works out how much sky every corner sees and writes it into the vertex colours.
 
 Normals always come from the formula, never from the triangles. That is what keeps highlights smooth across cuts.
@@ -37,9 +37,13 @@ Normals always come from the formula, never from the triangles. That is what kee
 1. `cars/<id>.py`, beginning from the one most like it. It has `build(d)` for `d` = 0 near, 1 middle, 2 far, and returns the pieces of `body`, `wheel_f`, `wheel_r`, `hub_f`, `hub_r` (wheels at the origin, for the right-hand side; the game mirrors them) and the facts for `look.json`.
 2. The near model may have about 120,000 triangles with its wheels. The two first cars use 50,000 to 60,000 for the painted panels, 40,000 for everything black, inside or underneath, and 5,500 for a wheel. Save where nobody looks, not on the panels.
 3. Get the proportions right first, with `--quick` and `render.py`, before any cut. A camera solved from a photograph lets you lay the two over each other.
-4. Facts: `real` (length, width without mirrors, height, wheelbase of the real car; the test holds the model to within 2 cm of them), `wheels`, `headlights` (x, y, z of the right-hand beam), `plate_front` and `plate_rear` (x, y, z, lean in degrees), `plate_size`, `plate_size_front` (if it is not the same), `exhausts`, `fog_colour`, `nose`, `tail`, `half_width`, `half_width_mirrors`, `height`.
+4. Facts: `real` (length, width without mirrors, height, wheelbase of the real car; the test holds the model to within 2 cm of them), `wheels`, `headlights` (x, y, z of the right-hand beam), `plate_front` and `plate_rear` (x, y, z, lean in degrees), `plate_size`, `plate_size_front` (if it is not the same), `exhausts`, `fog_colour`, `nose`, `tail`, `half_width`, `half_width_mirrors`, `height`. Only where they apply: `radius_rear` in `wheels` (rear wheels of another size; `car.json` needs it too), `plain_lamps` (modern lamps without prisms), `dark_roof` (the roof is not painted, so the test takes its height from the dark parts), `popup` (see below).
 5. `data/cars/<id>/car.json` holds the driving. Its `wheels` and the model's have to agree.
 6. Check: `--car-test` (headless) for every car with a model, then look at it in the game's light with `--car-shots=<folder> --car=<id>` (see `tests/car_shots.gd`; `--brake`, `--blink`, `--dents`).
+
+## Lamps that fold away
+
+They are a node of their own, `popup`, with `popup_1` and `popup_2`. Model them shut and flush with the bonnet, and leave a dark well under them in the body, in all three versions. The fact `popup` is `[hinge_y, hinge_z, degrees]`; positive degrees lift the front edge. The game turns them up while the headlights are on, takes the beams from the raised lamps, and does the same with the ghost and with dents. `headlights` is therefore the place of the raised lamp.
 
 ## Materials
 
@@ -50,7 +54,8 @@ The shaders are `shaders/car_*.gdshader`. Two things in them are there for a rea
 - **The sky has no ground.** Below the horizon the sky's reflection goes on in bright haze. A clear coat mirrors nearly everything at a flat angle, so the flank of a red car turned white, wheels looked chalky and gaps lit up. `open_sky()` in `car.gdshaderinc` darkens what is mirrored from below the skyline. Every shiny material of a car needs it.
 - **The sun is thousands of times brighter than the sky.** Anything smooth that faces it burns out and glows. Lamp bowls are therefore rougher than real ones, rubber and grained trim have only a quarter of the usual gloss, and the glass takes no glint from the sun at all.
 - **The sky's picture is small** (256 pixels a side). A flat, perfectly smooth pane shows its squares, so glass is a little rough. The curved paint does not need that.
-- **Silver is another kind of paint.** Greys that are neither nearly black nor nearly white get metal in the colour (`_flakes` in `car_visual.gd`), so they go dark away from the light. All other colours are solid. A new car needs to do nothing for it.
+- **Silver is another kind of paint.** Greys that are neither nearly black nor nearly white get metal in the colour (`_flakes` in `car_visual.gd`), so they are brighter towards the sky. Only some: with much metal, bumpers and lower sides mirrored the road and looked like another paint. All other colours are solid. A new car needs to do nothing for it.
+- **Coloured lenses are neither metallic nor smooth.** When they were, prisms leaning towards the sun shone as if the lamp were on.
 - **Lamps have depth without geometry.** Tail lamps and indicators are one flat piece each; the shader draws prisms, a bowl and a bulb behind the lens, which shift as one walks past, and fades the prisms out before they get finer than the picture. Give each chamber of a lamp to `parts.chamber(piece, x, y, half_width, half_height, clear)`; it writes what the shader needs. Headlamps are real bowls (`bowl`, `round_lamp`) behind a `lens`.
 
 ## Things that went wrong before
@@ -81,4 +86,11 @@ The shaders are `shaders/car_*.gdshader`. Two things in them are there for a rea
 - The lining of the doors has to reach down to the cabin floor, or the paint's inside shows in little triangles under the side window.
 - In `car.json`, share the springs out by the weight on each axle. A nose-heavy car on equal springs sinks at the front and creeps when it should stand still.
 - A step in the formula (`np.where` between unequal values) makes ragged edges. Use `smooth`.
+- A dark line narrower than 1 cm along a body cannot be cut into it cleanly. Lay it on as a thin `bar` or ribbon that follows the surface (the Vesari's black seam).
+- Parts thinner than two cells of the grid, such as a wing that is one piece with the body, need a finer grid there: `Shell(dense=[(axis, from, to, cell)])`.
+- Two faces in exactly the same place flicker. Keep them 1 mm apart.
+- Draw the edge between paint and a dark hollow a few millimetres outside the hollow, on the smooth panel. On the steep wall it comes out ragged. The same goes for the foot of a windscreen: start the seal above the bend into the bonnet.
+- Limit a cut by another outline or a formula, not by which way the surface faces: that edge follows the triangles.
+- Where the roof part runs down into the body, let it end inside the body before the tail, or it stands out of the wing as a faint wedge beside the lamp.
+- `guides` have to reach as far as the crease they follow, or it breaks up where they stop.
 - No real names, badges or makers' marks, here or in the models.

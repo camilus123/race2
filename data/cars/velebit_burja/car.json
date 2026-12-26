@@ -2,7 +2,7 @@
   "id": "velebit_burja",
   "name": "Velebit Burja",
   "description": "Electric hypercar with a motor for every wheel, one gear and a big fixed wing. Enormously strong, and heavy. All-wheel drive.",
-  "paint": "#5a917d",
+  "paint": "#56806c",
 
   "body": {
     "mass": 2200.0,

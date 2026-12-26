@@ -64,7 +64,7 @@ def house(P):
     f = smax(f, (ws - z) * .53, .045)
     rs = 1.725 - (y - 1.03) * 2.10 - .06 * x * x
     f = smax(f, (z - rs) * .43, .05)
-    return smax(f, .82 - y, .02)
+    return smax(f, .82 + .11 * smooth(1.35, 1.75, z) - y, .02)          # towards the tail lamps it would stand out of the wing
 
 
 def bumper_f(P):
@@ -309,7 +309,7 @@ def build(d):
     if d == 0:
         N['hub_f'] = [caliper(.143, .020, 0)]; N['hub_r'] = [caliper(.120, .020, 0)]
     return N, {
-        'real': [4.433, 1.698, 1.393, 2.700], 'half_width': .849, 'half_width_mirrors': .966, 'height': 1.393, 'fog_colour': '#eceade',
+        'real': [4.433, 1.698, 1.393, 2.700], 'half_width': .849, 'half_width_mirrors': .966, 'height': 1.393, 'fog_colour': '#c4c2b6',
         'wheels': {'radius': TYRE, 'half_track_f': .709, 'half_track_r': .7155, 'front_z': -WB, 'rear_z': WB},
         'headlights': [.50, .612, -1.95], 'plate_front': [0, .447, -2.1285, 0], 'plate_rear': [0, .744, 2.2585, 0], 'plate_size': [.52, .112],
         'exhausts': [[-.50, .232, 2.235]], 'nose': -2.115, 'tail': 2.318,

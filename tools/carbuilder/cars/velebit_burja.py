@@ -16,7 +16,7 @@ crest = spline([(-2.45, .400), (-2.30, .470), (-2.1, .548), (-1.9, .640), (-1.73
 roof = spline([(-.45, 1.055), (-.30, 1.112), (-.07, 1.174), (.1, 1.197), (.3, 1.206), (.55, 1.201), (.9, 1.174), (1.2, 1.123), (1.5, 1.048), (1.75, .968), (1.95, .890), (2.1, .82)])
 taper = spline([(-1.0, 0), (-.3, 0), (.2, 0), (.5, .010), (.86, .036), (1.2, .092), (1.6, .175), (2.0, .26)])
 _back = spline([(.10, 2.062), (.20, 2.127), (.35, 2.207), (.48, 2.234), (.62, 2.216), (.72, 2.150), (.76, 2.105), (.80, 2.055), (.86, 2.022), (.93, 1.995)])
-_rf, _rr = low_arch(.371, .716, .350, -WB + .018, square=2.1), low_arch(.378, .743, .364, WB, square=2.1)
+_rf, _rr = low_arch(.374, .718, .350, -WB + .012, square=2.12), low_arch(.378, .743, .364, WB, square=2.1)
 _side = lambda q, r: seen(rounded(q, r), SIDE)
 # The hollow in the flank, the blade in front of it, and the strip that leads from it to the rear wheel.
 HOLLOW = rounded([(.648, .580), (.548, .574), (.418, .642), (.270, .681), (.095, .702), (-.090, .697), (-.40, .660), (-.72, .636), (-.945, .618), (-.945, .268), (-.55, .283), (-.10, .308), (.144, .340), (.40, .410), (.650, .484)], [.006, .03, .2, .3, .3, .3, 1, 1, .01, .01, 1, .4, .3, .3, .006])
@@ -226,7 +226,7 @@ def build(d):
         for sg in (-1, 1):
             z = np.array([-1.72, -1.86, -1.99])
             B.append(bar([(-.004, .085), (.004, .085), (.004, .135), (-.004, .135)], np.stack([sg * np.array([.930, .930, .880]), 0 * z, z], 1), 'trim'))
-    zp = float(_front(0, .260)) + .02
+    zp = float(_front(0, .260)) + (.02, .02, -.012)[d]          # far away the mouth is not hollow
     add(plate((0, .240, zp - .014), .440, .096, 'plate_f', False, 0, d < 1, d)); B.append(box((0, .240, zp + .02), (.40, .076, .05), 'trim'))
     # ---- headlamps: a dark hollow under a clear cover, with a line of light along its upper edge and two small lenses
     lampside = lambda P, N: (P[:, 2] < -1.55) & (P[:, 1] > .44) & (N[:, 2] < -.05)
@@ -366,7 +366,7 @@ def build(d):
         x = np.linspace(.34, -.18, 8); y = np.linspace(.838, .868, 8)
         B.append(bar([(-.007, -.003), (.007, -.003), (.005, .004), (-.005, .004)], g(x, y, np.linspace(.014, .024, 8)[:, None]), 'trim', up=u, scale=list(np.linspace(1.2, .7, 8))))
     # ---- wheel wells, underside, inside
-    for zc, r, xi, y in ((-WB + .018, .378, .62, .35), (WB, .386, .60, .364)):
+    for zc, r, xi, y in ((-WB + .012, .381, .62, .35), (WB, .386, .60, .364)):
         inner = both(well(r, y, zc, xi, body, d, .130))
         add(inner); add([w_.flipped() for w_ in inner] if d < 2 else [])
     B.append(box((0, .115, 0), (1.5, .02, 3.4), 'under')); 

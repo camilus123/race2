@@ -232,7 +232,7 @@ def build(d):
     if d < 2:
         bf.trace([(-.9, .462), (.9, .462)], FRONT, round_, 'body', (.05, .08)[d], False)
         bf.cut(lambda P: np.maximum(np.abs(P[:, 1] - .462) - .0075, P[:, 2] + 1.60), 'strip', round_, 'body', (.03, .06)[d])
-        add(bf.raised('strip', 'steel', .003))
+        add(bf.raised('strip', 'alloy', .003))
     for sg, mat in ((-1, 'amber_l'), (1, 'amber_r')):
         bf.name(mat, lambda P, N: P[:, 0] * sg > 0, 'ind'); add([chamber(bf.part(mat, mat, (.003, 0, 0)[d]), .495, .474, .065, .028)])
     if d < 2:
@@ -286,7 +286,7 @@ def build(d):
     if d < 2:
         br.trace([(-.9, .528), (.9, .528)], FRONT, round_, 'body', (.05, .08)[d], False)
         br.cut(lambda P: np.maximum(np.abs(P[:, 1] - .528) - .0075, 1.66 - P[:, 2]), 'strip', round_, 'body', (.03, .06)[d])
-        add(br.raised('strip', 'steel', .003))
+        add(br.raised('strip', 'alloy', .003))
     br.cut(seen(rounded([(-.565, .20), (-.360, .20), (-.378, .300), (-.547, .300)], [0, 0, .025, .025]), FRONT, False), 'notch', lambda P, N: (P[:, 2] > 1.8) & (P[:, 0] < 0), 'body', (.03, .08, .1)[d])
     add([br.part('notch', 'gap', (0, 0, -.10)), br.rim('notch', (0, 0, -.10), 'paint')])
     for x in (-.497, -.428):
