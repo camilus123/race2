@@ -9,6 +9,14 @@ float open_sky(vec3 normal, vec3 view, mat4 inv_view) {
 	return mix(0.16, 1.0, smoothstep(-0.02, 0.24, r.y));
 }
 
+// The direction along the surface at right angles to `up`; any one will do where the surface lies flat. Never not a
+// number: a single such pixel would be spread over the picture by the glow.
+vec3 across(vec3 up, vec3 normal) {
+	vec3 side = cross(up, normal);
+	float l = length(side);
+	return l > 1e-4 ? side / l : vec3(1.0, 0.0, 0.0);
+}
+
 // A row of fine flutes, `pitch` metres each: the slope across them. Fades out before they get too small to draw.
 float flutes(float x, float pitch) {
 	return sin(x / pitch * TAU) * clamp(1.6 - fwidth(x) / pitch * 4.0, 0.0, 1.0);

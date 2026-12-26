@@ -146,6 +146,12 @@ func set_paint(color: Color) -> void:
 	paint_material.albedo_color = color
 	if _coat != null:
 		_coat.set_shader_parameter("paint", color)
+		_coat.set_shader_parameter("flakes", _flakes(color))
+
+
+## How much metal is in a paint: all greys between nearly black and nearly white are silver, colours are not.
+static func _flakes(color: Color) -> float:
+	return smoothstep(0.22, 0.12, color.s) * smoothstep(0.2, 0.38, color.v) * smoothstep(0.86, 0.74, color.v)
 
 
 ## How brightly a lamp shines, whichever way its material is made.
@@ -700,13 +706,17 @@ func _show_model(own: bool) -> void:
 	_hl = maxf(absf(float(said.get("nose", -_hl))), absf(float(said.get("tail", _hl))))
 	_hw = float(said.get("half_width", _hw))
 	_glass.cull_mode = BaseMaterial3D.CULL_BACK      # near and far panes are one piece: drawn both ways, they would mix
-	_coat = _shader("car_paint", {"paint": paint_material.albedo_color})
+	# Any sharper, and flat panes show the squares the picture of the sky is made of. But this soft, the sun itself
+	# would turn a whole rear window white, so it leaves no glint on the glass.
+	_glass.roughness = 0.16
+	_glass.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+	_coat = _shader("car_paint", {"paint": paint_material.albedo_color, "flakes": _flakes(paint_material.albedo_color)})
 	_mats["paint"] = _coat
 	_mats["parts"] = _shader("car_parts", {"table": _model.table})
 	_mats["lens"] = _shader("car_lens")
-	_mats["fog"] = _shader("car_parts", {"table": _flat_table(0.4, 0.8), "tint": Color(String(said.get("fog_colour", "#eceade")))})
-	# The bowls behind clear lenses: bright metal, and all aglow when lit.
-	_lamp = _shader("car_parts", {"table": _flat_table(0.34, 1.0), "tint": Color(0.8, 0.82, 0.84), "glow": Color(1.0, 0.95, 0.82)})
+	_mats["fog"] = _shader("car_parts", {"table": _flat_table(0.6, 0.9), "tint": 0.85 * Color(String(said.get("fog_colour", "#eceade")))})
+	# The bowls behind clear lenses: metal, all aglow when lit. Not too smooth, or the sun burns them out.
+	_lamp = _shader("car_parts", {"table": _flat_table(0.6, 0.9), "tint": Color(0.68, 0.7, 0.72), "glow": Color(1.0, 0.95, 0.82)})
 	_mats["lamp"] = _lamp
 	_tail = _shader("car_lamp", {"colour": Color(1.0, 0.09, 0.07), "glow": Color(1.0, 0.03, 0.015)})
 	_mats["tail"] = _tail

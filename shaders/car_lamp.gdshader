@@ -18,7 +18,7 @@ void vertex() {
 }
 
 void fragment() {
-	vec3 e = normalize(to_eye);
+	vec3 e = to_eye / max(length(to_eye), 1e-4);
 	vec2 size = max(COLOR.gb * 0.5, vec2(0.004));
 	// Where the line of sight, bent by the lens, meets the bowl.
 	vec2 at = UV - e.xy / max(abs(e.z), 0.35) * depth * 0.7;
@@ -31,7 +31,7 @@ void fragment() {
 	float a = flutes(UV.x, 0.0052);
 	float b = flutes(UV.y, 0.0085);
 	vec3 up = normalize((VIEW_MATRIX * MODEL_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
-	vec3 side = normalize(cross(up, NORMAL));
+	vec3 side = across(up, NORMAL);
 	vec3 smooth_normal = NORMAL;
 	NORMAL = normalize(NORMAL + side * a * 0.30 + up * b * 0.22 - side * q.x * 0.35 - up * q.y * 0.35);
 	vec3 tint = mix(vec3(0.25, 0.23, 0.21), colour, COLOR.a);

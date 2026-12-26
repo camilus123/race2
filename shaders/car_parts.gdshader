@@ -16,6 +16,7 @@ void fragment() {
 	ALBEDO = c * tint * mix(1.0, sky, t.b);
 	METALLIC = t.b;
 	ROUGHNESS = t.g;
-	SPECULAR = 0.5 * sky;
+	// Rubber and grained plastic hardly shine: with a full gloss the sun turned black trim beige.
+	SPECULAR = 0.5 * sky * (1.0 - 0.75 * smoothstep(0.42, 0.6, t.g));
 	EMISSION = glow * energy * COLOR.r;
 }
