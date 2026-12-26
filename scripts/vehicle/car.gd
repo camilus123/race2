@@ -80,6 +80,7 @@ func setup(definition: CarDefinition, input: CarInput) -> void:
 	add_child(shape)
 
 	visual = CarVisual.new()
+	visual.modelled = true
 	add_child(visual)
 	visual.build(def)
 

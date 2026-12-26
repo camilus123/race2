@@ -7,19 +7,27 @@ var playing := false            # true while the replay is running, also when th
 var _dists := PackedFloat32Array()    # how far along the road the ghost was at each frame
 var _seek := 0
 var _visual: CarVisual
-var _mat: StandardMaterial3D
+var _mat: ShaderMaterial
 
 
 func setup(def: CarDefinition) -> void:
 	_visual = CarVisual.new()
+	_visual.modelled = true
 	add_child(_visual)
 	_visual.build(def, false)
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(0.6, 0.85, 1.0, 0.28)
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.cull_mode = BaseMaterial3D.CULL_BACK
-	_tint(_visual, mat)
+	var mat := ShaderMaterial.new()
+	mat.shader = load("res://shaders/ghost_car.gdshader")
+	mat.render_priority = 1
+	# Drawn first, unseen: only its depth counts, so that one sees the ghost's outside and not through to its seats.
+	var skin := StandardMaterial3D.new()
+	skin.albedo_color = Color(1, 1, 1, 0)
+	skin.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	skin.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	skin.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_ALWAYS
+	skin.grow = true
+	skin.grow_amount = -0.008      # just inside, or the two would fight for the same depth
+	skin.next_pass = mat
+	_tint(_visual, skin)
 	_mat = mat
 	for i in 4:   # wheels sit at ride height
 		_visual.wheel_nodes[i].position = Vector3(
@@ -37,7 +45,7 @@ func _tint(node: Node, mat: Material) -> void:
 
 ## 0 = invisible, 1 = normal ghost look.
 func set_fade(a: float) -> void:
-	_mat.albedo_color.a = 0.28 * clampf(a, 0.0, 1.0)
+	_mat.set_shader_parameter("strength", clampf(a, 0.0, 1.0))
 
 
 func frame_count() -> int:
