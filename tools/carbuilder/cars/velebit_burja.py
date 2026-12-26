@@ -216,8 +216,8 @@ def build(d):
         B.append(bar([(-.05, -.008), (.05, -.008), (.05, .008), (-.05, .008)], np.stack([xs, 0 * xs + .205, _front(np.abs(xs), 0 * xs + .2) + .075], 1), 'trim'))
         for x in (-.44, -.22, .22, .44):
             B.append(box((x, .20, float(_front(abs(x), .2)) + .095), (.010, .17, .08), 'trim'))
-    else:
-        add([s.part('mouth', 'gap')])
+    else:          # hollow as well, or it would swallow the number plate
+        add([s.part('mouth', 'gap', (0, 0, .07)), s.rim('mouth', (0, 0, .07), 'gap')])
     s.cut(lambda P: np.maximum(P[:, 1] - (.117 + .10 * np.maximum(X(P) - .42, 0)), P[:, 2] + 1.72), 'chin', None, 'body', edge); add([s.part('chin', 'trim')])
     half = [(0, -2.514), (.335, -2.508), (.46, -2.464), (.655, -2.275), (.850, -2.065), (.935, -1.880), (.935, -1.70)]
     q = rounded(half + [(.70, -1.70), (-.70, -1.70)] + [(-a, b_) for a, b_ in half[:0:-1]], [1, .2, .06, .2, .1, .1, .01, 0, 0, .01, .1, .1, .2, .06, .2], seg=4)
@@ -226,7 +226,7 @@ def build(d):
         for sg in (-1, 1):
             z = np.array([-1.72, -1.86, -1.99])
             B.append(bar([(-.004, .085), (.004, .085), (.004, .135), (-.004, .135)], np.stack([sg * np.array([.930, .930, .880]), 0 * z, z], 1), 'trim'))
-    zp = float(_front(0, .260)) + (.02, .02, -.012)[d]          # far away the mouth is not hollow
+    zp = float(_front(0, .260)) + .02
     add(plate((0, .240, zp - .014), .440, .096, 'plate_f', False, 0, d < 1, d)); B.append(box((0, .240, zp + .02), (.40, .076, .05), 'trim'))
     # ---- headlamps: a dark hollow under a clear cover, with a line of light along its upper edge and two small lenses
     lampside = lambda P, N: (P[:, 2] < -1.55) & (P[:, 1] > .44) & (N[:, 2] < -.05)
