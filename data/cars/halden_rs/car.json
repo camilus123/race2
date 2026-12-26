@@ -1,0 +1,82 @@
+{
+  "id": "halden_rs",
+  "name": "Halden RS",
+  "description": "Late-80s two-door with a high-revving four and rear-wheel drive.",
+  "paint": "#b01e24",
+
+  "body": {
+    "mass": 1230.0,
+    "center_of_mass": [0.0, 0.41, -0.02],
+    "collision_size": [1.68, 0.95, 4.30],
+    "collision_center": [0.0, 0.72, 0.1],
+    "angular_damp": 0.35,
+    "yaw_damping": 1800.0,
+    "max_angular_speed": 3.2
+  },
+
+  "wheels": {
+    "radius": 0.308,
+    "width": 0.205,
+    "half_track": 0.71,
+    "front_z": -1.281,
+    "rear_z": 1.281,
+    "mount_height": 0.488
+  },
+
+  "suspension": {
+    "travel": 0.25,
+    "spring_front": 43000.0,
+    "spring_rear": 43000.0,
+    "damper_bump": 3600.0,
+    "damper_rebound": 4400.0,
+    "force_height": 0.22
+  },
+
+  "tyres": {
+    "grip_front": 1.30,
+    "grip_rear": 1.46,
+    "lateral_response": 0.55,
+    "slide_grip": 0.90,
+    "slide_falloff_speed": 5.0,
+    "combined_slip": 0.7,
+    "handbrake_grip": 0.45,
+    "rolling_resistance": 0.015
+  },
+
+  "engine": {
+    "idle_rpm": 900.0,
+    "launch_rpm": 4500.0,
+    "redline_rpm": 7250.0,
+    "torque_curve": [[900, 130], [2000, 180], [3000, 210], [4000, 228], [4750, 240], [5800, 230], [6750, 208], [7250, 185]],
+    "engine_brake": 55.0,
+    "efficiency": 0.9
+  },
+
+  "gearbox": {
+    "ratios": [3.72, 2.40, 1.77, 1.26, 1.00],
+    "reverse": 4.23,
+    "final_drive": 3.25,
+    "shift_up_rpm": 6900.0,
+    "shift_down_rpm": 3100.0,
+    "shift_time": 0.18,
+    "front_drive_share": 0.0
+  },
+
+  "brakes": {
+    "force": 15000.0,
+    "front_bias": 0.62,
+    "handbrake_force": 15000.0
+  },
+
+  "steering": {
+    "max_deg": 28.0,
+    "min_deg": 5.0,
+    "speed_ref": 55.0,
+    "rate_deg": 105.0
+  },
+
+  "aero": {
+    "drag_cda": 0.60,
+    "downforce_cla": 0.55
+  }
+}

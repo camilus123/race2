@@ -10,3 +10,4 @@ data/tracks/*/tint_*.jpg filter=lfs diff=lfs merge=lfs -text
 data/tracks/*/trees.bin filter=lfs diff=lfs merge=lfs -text
 data/tracks/*/ground.bin filter=lfs diff=lfs merge=lfs -text
 data/tracks/*/lean.bin filter=lfs diff=lfs merge=lfs -text
+data/cars/**/*.glb filter=lfs diff=lfs merge=lfs -text
