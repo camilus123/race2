@@ -36,11 +36,15 @@ var grounded_wheels := 0
 var surface_grip := 1.0       # the weather's share: 1 on a dry road, less in the wet
 var surface_slide := 1.0      # how much more grip is lost once sliding on a wet road
 var manual := false           # the driver changes gear (the Gearbox setting)
+var boost := 0.0              # how far the turbo has spun up, in a car with turbo lag
+var power_now := 0.0          # of the engine, as a share of its most; below 0 it is holding the car back
 var throttle_now := 0.0       # how far the engine's throttle is open, whichever pedal that is
 var shifting := false         # between gears: the drive is cut for a moment
 var refused := 0.0            # seconds since a change was refused because it would over-rev the engine
 
 var _shift_timer := 0.0
+var _overrun := 0.0           # 0..1, the throttle has shut and the weight has moved off the rear wheels
+var _most_power := 0.0
 var _hit_wait := 0.0
 var _last_velocity := Vector3.ZERO
 
@@ -141,6 +145,8 @@ func reset_to(xf: Transform3D) -> void:
 	_hit_wait = 0.3
 	gear = 1
 	steer_angle = 0.0
+	boost = 0.0
+	_overrun = 0.0
 	_shift_timer = 0.0
 	shifting = false
 	for w in wheels:
@@ -184,6 +190,13 @@ func _physics_process(dt: float) -> void:
 
 	var max_steer := deg_to_rad(lerpf(def.steer_max_deg, def.steer_min_deg,
 			pow(clampf(absf(forward_speed) / def.steer_speed_ref, 0.0, 1.0), 0.6)))
+	if def.counter_steer > 0.0 and forward_speed > 4.0:
+		# Into a slide there is more lock, so that a pad can catch it; the other way nothing changes.
+		var sliding := atan2(linear_velocity.dot(xf.basis.x), forward_speed)
+		if sliding * controls.steer > 0.0:
+			max_steer = clampf(max_steer + absf(sliding) * def.counter_steer, max_steer, maxf(deg_to_rad(def.steer_max_deg), max_steer))
+	if def.overrun_slip > 0.0:
+		_overrun = move_toward(_overrun, 1.0 if throttle < 0.1 and forward_speed > 8.0 else 0.0, dt * (4.0 if throttle < 0.1 else 2.5))
 	steer_angle = move_toward(steer_angle, controls.steer * max_steer, deg_to_rad(def.steer_rate_deg) * dt)
 
 	var space := get_world_3d().direct_space_state
@@ -273,17 +286,53 @@ func _drive_force(dt: float, throttle: float) -> float:
 	var wheel_rpm := forward_speed / (TAU * def.drive_radius) * 60.0
 	var wheel_side := absf(wheel_rpm * ratio)
 	var target := maxf(wheel_side, lerpf(def.idle_rpm, def.launch_rpm, throttle))
+	if def.electric:
+		target = wheel_side          # tied to the wheels, and still when they are
 	target = minf(target, def.redline_rpm)
 	rpm = lerpf(rpm, target, 1.0 - exp(-dt * 14.0))
 	if _shift_timer > 0.0 or ratio == 0.0:
+		if def.boost_share > 0.0:
+			boost = move_toward(boost, 0.0, dt * 0.5)     # the turbo keeps most of its speed through a change
 		return 0.0
 	var torque := def.torque_at(rpm) * throttle
+	if def.boost_share > 0.0:
+		torque *= _boosted(dt, throttle)
 	if wheel_side >= def.redline_rpm:
 		torque = 0.0
 	# Engine braking only while rolling in the gear's direction.
 	var rolling := clampf(forward_speed * signf(ratio) / 3.0, 0.0, 1.0)
 	torque -= def.engine_brake * (rpm / def.redline_rpm) * (1.0 - throttle) * rolling
-	return torque * ratio * def.efficiency / def.drive_radius
+	if def.regen > 0.0:
+		torque -= def.regen * (1.0 - throttle) * rolling
+	if def.electric:
+		power_now = torque * rpm / _peak_power()
+	var force := torque * ratio * def.efficiency / def.drive_radius
+	if def.inertia > 0.0:
+		# The engine and what turns with it has to be sped up too: in first gear that is like a good part of
+		# the car's own weight again.
+		var extra := def.inertia * pow(ratio / def.drive_radius, 2.0)
+		force *= mass / (mass + extra)
+	return force
+
+
+## How much of its torque a turbocharged engine has just now, against what it has once the turbo turns.
+func _boosted(dt: float, throttle: float) -> float:
+	var ready := smoothstep(def.boost_from_rpm, def.boost_full_rpm, rpm)
+	var want := ready * throttle
+	# It spins up faster the more exhaust there is, and slows down by itself.
+	var rate := lerpf(0.6, 1.4, clampf(rpm / def.redline_rpm, 0.0, 1.0)) / maxf(def.boost_lag, 0.01)
+	boost = move_toward(boost, want, dt * (rate if want > boost else 1.8))
+	if want < 0.01:
+		return 1.0
+	return 1.0 - def.boost_share * ready * (1.0 - clampf(boost / want, 0.0, 1.0))
+
+
+func _peak_power() -> float:
+	if _most_power <= 0.0:
+		for k in range(1, 41):
+			var at := def.redline_rpm * k / 40.0
+			_most_power = maxf(_most_power, def.torque_at(at) * at)
+	return maxf(_most_power, 1.0)
 
 
 func _update_wheel(w: Wheel, dt: float, xf: Transform3D, up: Vector3, com_global: Vector3,
@@ -351,8 +400,10 @@ func _update_wheel(w: Wheel, dt: float, xf: Transform3D, up: Vector3, com_global
 		var mu := (def.grip_front if w.front else def.grip_rear) * surface_grip
 		var limit := mu * n_force
 		var spinning := absf(fx) > limit * 1.3 and absf(v_long) > 2.0 and absf(v_long) < 18.0
-		fx = clampf(fx, -limit, limit)
-		var lat_limit := sqrt(maxf(limit * limit - pow(fx * def.combined_slip, 2.0), 0.0))
+		fx = clampf(fx, -limit, limit * def.traction)
+		var lat_limit := sqrt(maxf(limit * limit - pow(fx * (def.combined_slip_front if w.front else def.combined_slip), 2.0), 0.0))
+		if _overrun > 0.0 and not w.front:
+			lat_limit *= 1.0 - def.overrun_slip * _overrun
 		if handbrake:   # locked wheels still brake hard but give up most of their side grip
 			lat_limit = minf(lat_limit, limit * def.handbrake_grip)
 		var fy := -v_lat * m_eff / dt * def.lateral_response

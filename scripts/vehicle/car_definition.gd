@@ -39,6 +39,9 @@ var slide_falloff_speed := 5.0
 var combined_slip := 0.7
 var handbrake_grip := 0.55
 var rolling_resistance := 0.015
+var traction := 1.0              # share of the grip that can be put down when pulling away
+var combined_slip_front := 0.7   # combined_slip for the front wheels alone; the same unless the car says otherwise
+var overrun_slip := 0.0          # share of the rear wheels' side grip lost when the throttle shuts in a bend
 
 var idle_rpm := 900.0
 var launch_rpm := 4000.0
@@ -46,6 +49,13 @@ var redline_rpm := 6500.0
 var torque_curve: Array = [[900, 150], [6500, 250]]
 var engine_brake := 50.0
 var efficiency := 0.9
+var inertia := 0.0               # kg m2 of what turns with the engine: in low gears it takes much of the pull
+var boost_share := 0.0           # share of the torque that only comes once the turbo has spun up
+var boost_lag := 0.0             # seconds it takes for that
+var boost_from_rpm := 2000.0     # engine speed at which there is any boost, and full boost
+var boost_full_rpm := 3500.0
+var electric := false            # no gear changes, no clutch: pulls from a standstill, and shows power instead of revs
+var regen := 0.0                 # Nm the motors hold the car back with when the throttle is shut
 
 var gear_ratios: Array = [3.4, 2.0, 1.4, 1.0, 0.8]
 var reverse_ratio := 3.5
@@ -63,9 +73,14 @@ var steer_max_deg := 32.0
 var steer_min_deg := 6.5
 var steer_speed_ref := 55.0
 var steer_rate_deg := 140.0
+var counter_steer := 0.0         # extra lock when steering into a slide, as a share of the angle of the slide
 
 var drag_cda := 0.62
 var downforce_cla := 0.55
+
+var sound := {}                  # which engine it sounds like, see CarAudio
+var figures := {}                # what the real car does, for the tests (and to show)
+var character: Array = []        # how it is meant to behave at the limit, for the tests
 
 
 static func load_car(car_id: String) -> CarDefinition:
@@ -111,6 +126,9 @@ static func load_car(car_id: String) -> CarDefinition:
 	c.combined_slip = t.get("combined_slip", c.combined_slip)
 	c.handbrake_grip = t.get("handbrake_grip", c.handbrake_grip)
 	c.rolling_resistance = t.get("rolling_resistance", c.rolling_resistance)
+	c.traction = t.get("traction", c.traction)
+	c.combined_slip_front = t.get("combined_slip_front", c.combined_slip)
+	c.overrun_slip = t.get("overrun_slip", c.overrun_slip)
 
 	var e: Dictionary = d.get("engine", {})
 	c.idle_rpm = e.get("idle_rpm", c.idle_rpm)
@@ -119,6 +137,13 @@ static func load_car(car_id: String) -> CarDefinition:
 	c.torque_curve = e.get("torque_curve", c.torque_curve)
 	c.engine_brake = e.get("engine_brake", c.engine_brake)
 	c.efficiency = e.get("efficiency", c.efficiency)
+	c.inertia = e.get("inertia", c.inertia)
+	c.boost_share = e.get("boost_share", c.boost_share)
+	c.boost_lag = e.get("boost_lag", c.boost_lag)
+	c.boost_from_rpm = e.get("boost_from_rpm", c.boost_from_rpm)
+	c.boost_full_rpm = e.get("boost_full_rpm", c.boost_full_rpm)
+	c.electric = e.get("electric", c.electric)
+	c.regen = e.get("regen", c.regen)
 
 	var g: Dictionary = d.get("gearbox", {})
 	c.gear_ratios = g.get("ratios", c.gear_ratios)
@@ -140,10 +165,14 @@ static func load_car(car_id: String) -> CarDefinition:
 	c.steer_min_deg = st.get("min_deg", c.steer_min_deg)
 	c.steer_speed_ref = st.get("speed_ref", c.steer_speed_ref)
 	c.steer_rate_deg = st.get("rate_deg", c.steer_rate_deg)
+	c.counter_steer = st.get("counter_steer", c.counter_steer)
 
 	var a: Dictionary = d.get("aero", {})
 	c.drag_cda = a.get("drag_cda", c.drag_cda)
 	c.downforce_cla = a.get("downforce_cla", c.downforce_cla)
+	c.sound = d.get("sound", {})
+	c.figures = d.get("figures", {})
+	c.character = d.get("character", [])
 	return c
 
 

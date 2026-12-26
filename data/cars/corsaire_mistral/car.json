@@ -5,7 +5,7 @@
   "paint": "#dcdcd6",
 
   "body": {
-    "mass": 855.0,
+    "mass": 930.0,
     "center_of_mass": [0.0, 0.40, -0.22],
     "collision_size": [1.56, 0.92, 3.52],
     "collision_center": [0.0, 0.70, 0.0],
@@ -40,7 +40,9 @@
     "slide_falloff_speed": 5.0,
     "combined_slip": 0.7,
     "handbrake_grip": 0.45,
-    "rolling_resistance": 0.015
+    "rolling_resistance": 0.015,
+    "combined_slip_front": 1.4,
+    "overrun_slip": 0.18
   },
 
   "engine": {
@@ -49,7 +51,12 @@
     "redline_rpm": 6500.0,
     "torque_curve": [[900, 80], [2000, 115], [2750, 155], [3750, 165], [4750, 160], [5750, 147], [6500, 120]],
     "engine_brake": 55.0,
-    "efficiency": 0.9
+    "efficiency": 0.9,
+    "inertia": 0.13,
+    "boost_share": 0.45,
+    "boost_lag": 0.6,
+    "boost_from_rpm": 1800.0,
+    "boost_full_rpm": 3200.0
   },
 
   "gearbox": {
@@ -58,12 +65,12 @@
     "final_drive": 3.73,
     "shift_up_rpm": 6200.0,
     "shift_down_rpm": 2900.0,
-    "shift_time": 0.18,
+    "shift_time": 0.32,
     "front_drive_share": 1.0
   },
 
   "brakes": {
-    "force": 15000.0,
+    "force": 8400.0,
     "front_bias": 0.66,
     "handbrake_force": 15000.0
   },
@@ -72,11 +79,18 @@
     "max_deg": 28.0,
     "min_deg": 5.0,
     "speed_ref": 55.0,
-    "rate_deg": 105.0
+    "rate_deg": 105.0,
+    "counter_steer": 0.5
   },
 
   "aero": {
     "drag_cda": 0.62,
     "downforce_cla": 0.35
-  }
+  },
+
+  "figures": {"zero_100": 8.0, "top": 204, "stop_100": 43},
+
+  "character": ["pulls_wide", "tucks_in", "lag"],
+
+  "sound": {"voice": "small_turbo", "limiter_rpm": 6500, "level_db": 0.8, "pops": 0.4, "turbo": {"db": 1.0, "pitch": 1.12, "sigh_db": -2.0, "sigh_pitch": 1.15}}
 }

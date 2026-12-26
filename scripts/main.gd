@@ -7,6 +7,8 @@ extends Node3D
 ##   --free             skip the menu and drive freely
 ##   --at=<metres>      free drive starting this far along the track
 ##   --autotest         scripted physics checks on the test plane, then exit
+##   --handling-test    measures the car against the real one and its behaviour at the limit, then exit
+##   --fast-test        leads the car along the road at 412 km/h and into things, then exit
 ##   --sound-test       checks the sounds, the manual gearbox, rebinding and the on-screen keyboard, then exit
 ##   --sound-record=<folder>  records the limiter, top speed and the gears to .wav files, then exit
 ##   --drive-test       an automatic driver completes a full time trial, then exit
@@ -86,9 +88,9 @@ func _ready() -> void:
 	if args.has("track-switch-test") or args.has("leg-test"):
 		_testing = true
 	var track_id := ""
-	if args.has("autotest") or args.has("car-test") or args.has("weather-test") or args.has("sound-test") or args.has("sound-record") or args.has("upscaler-test"):
+	if args.has("autotest") or args.has("handling-test") or args.has("car-test") or args.has("weather-test") or args.has("sound-test") or args.has("sound-record") or args.has("upscaler-test"):
 		track_id = "test"
-	_testing = _testing or args.has("place-record") or args.has("upscaler-test") or args.has("sound-record") or args.has("sound-test") or args.has("weather-test") or args.has("menu-pad-test") or args.has("traffic-test") or args.has("autotest") or args.has("drive-test") or args.has("rejoin-test") or args.has("crash-test") or args.has("knock-test") or args.has("terrain-test") or args.has("ghost-test") or args.has("car-test") or args.has("car-shots") or args.has("screenshot")
+	_testing = _testing or args.has("fast-test") or args.has("handling-test") or args.has("place-record") or args.has("upscaler-test") or args.has("sound-record") or args.has("sound-test") or args.has("weather-test") or args.has("menu-pad-test") or args.has("traffic-test") or args.has("autotest") or args.has("drive-test") or args.has("rejoin-test") or args.has("crash-test") or args.has("knock-test") or args.has("terrain-test") or args.has("ghost-test") or args.has("car-test") or args.has("car-shots") or args.has("screenshot")
 	var sync_world := (args.has("leg-test") or args.has("track-switch-test") or args.has("traffic-test") or args.has("drive-test") or args.has("rejoin-test") or args.has("crash-test") or args.has("knock-test") or args.has("terrain-test") or args.has("ghost-test")) and not args.has("bench") and not args.has("car-cost")
 	var switched := _next_track != ""
 	if switched:
@@ -353,7 +355,7 @@ func _ready() -> void:
 		set_process_input(true)
 		set_process_unhandled_input(true)
 
-	var free := track_world == null or args.has("sound-test") or args.has("place-record") or args.has("leg-test") or args.has("traffic-test") or args.has("free") or args.has("at") or args.has("autotest") or args.has("rejoin-test") or args.has("crash-test") or args.has("knock-test") or args.has("terrain-test") or args.has("car-test") or args.has("car-shots")
+	var free := track_world == null or args.has("sound-test") or args.has("place-record") or args.has("leg-test") or args.has("traffic-test") or args.has("free") or args.has("at") or args.has("fast-test") or args.has("handling-test") or args.has("autotest") or args.has("rejoin-test") or args.has("crash-test") or args.has("knock-test") or args.has("terrain-test") or args.has("car-test") or args.has("car-shots")
 	if args.has("drive-test"):
 		_enter_free()
 		_add_test("res://tests/track_autotest.gd")
@@ -366,6 +368,10 @@ func _ready() -> void:
 			_add_test("res://tests/leg_test.gd")
 		if args.has("autotest"):
 			_add_test("res://tests/autotest.gd")
+		elif args.has("fast-test"):
+			_add_test("res://tests/fast_test.gd")
+		elif args.has("handling-test"):
+			_add_test("res://tests/handling_test.gd")
 		elif args.has("weather-test"):
 			_add_test("res://tests/weather_test.gd")
 		elif args.has("upscaler-test"):

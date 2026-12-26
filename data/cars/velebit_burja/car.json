@@ -1,11 +1,11 @@
 {
   "id": "velebit_burja",
-  "name": "Velebit Burja",
+  "name": "Velebit Burja R",
   "description": "Electric hypercar with a motor for every wheel, one gear and a big fixed wing. Enormously strong, and heavy. All-wheel drive.",
   "paint": "#56806c",
 
   "body": {
-    "mass": 2200.0,
+    "mass": 2300.0,
     "center_of_mass": [0.0, 0.34, 0.06],
     "collision_size": [1.94, 0.70, 4.62],
     "collision_center": [0.0, 0.60, -0.10],
@@ -45,12 +45,14 @@
   },
 
   "engine": {
-    "idle_rpm": 1000.0,
-    "launch_rpm": 3000.0,
+    "idle_rpm": 0.0,
+    "launch_rpm": 0.0,
     "redline_rpm": 17000.0,
-    "torque_curve": [[0, 2150], [7000, 2150], [8500, 1765], [10000, 1500], [12000, 1250], [14000, 1070], [16000, 935], [17000, 880]],
-    "engine_brake": 55.0,
-    "efficiency": 0.95
+    "torque_curve": [[0, 3300], [4560, 3300], [5200, 2900], [6000, 2510], [7000, 2150], [8500, 1770], [10000, 1505], [12000, 1254], [14000, 1075], [16000, 940], [17000, 885]],
+    "engine_brake": 0.0,
+    "efficiency": 0.73,
+    "electric": true,
+    "regen": 220.0
   },
 
   "gearbox": {
@@ -64,7 +66,7 @@
   },
 
   "brakes": {
-    "force": 32000.0,
+    "force": 30000.0,
     "front_bias": 0.58,
     "handbrake_force": 26000.0
   },
@@ -73,11 +75,18 @@
     "max_deg": 28.0,
     "min_deg": 5.0,
     "speed_ref": 55.0,
-    "rate_deg": 105.0
+    "rate_deg": 105.0,
+    "counter_steer": 0.5
   },
 
   "aero": {
     "drag_cda": 0.66,
     "downforce_cla": 1.30
-  }
+  },
+
+  "figures": {"zero_100": 1.81, "zero_200": 4.38, "zero_300": 8.66, "top": 412, "stop_100": 29.1},
+
+  "character": ["electric"],
+
+  "sound": {"voice": "motors", "rpms": [6000.0], "level_db": -2.7, "pops": 0.0}
 }
