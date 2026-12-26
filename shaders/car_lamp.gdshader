@@ -37,10 +37,11 @@ void fragment() {
 	NORMAL = normalize(NORMAL + side * a * 0.30 + up * b * 0.22 - side * q.x * 0.35 - up * q.y * 0.35);
 	vec3 tint = mix(vec3(0.25, 0.23, 0.21), colour, COLOR.a);
 	float grain = 1.0 + 0.16 * a * b + 0.10 * a;
-	ALBEDO = tint * (bowl + bulb * 0.5) * grain * COLOR.r;
-	METALLIC = 0.45;
-	ROUGHNESS = 0.28;
-	SPECULAR = 0.3;
+	ALBEDO = 0.8 * tint * (bowl + bulb * 0.5) * grain * COLOR.r;
+	// Hardly any metal, and not smooth: prisms that mirrored the sun made a lamp that is off look like one that is on.
+	METALLIC = 0.08;
+	ROUGHNESS = 0.5;
+	SPECULAR = 0.2;
 	float sky = open_sky(NORMAL, VIEW, INV_VIEW_MATRIX);
 	ALBEDO *= mix(1.0, sky, 0.4);
 	CLEARCOAT = open_sky(smooth_normal, VIEW, INV_VIEW_MATRIX);
