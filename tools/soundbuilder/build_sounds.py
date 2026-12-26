@@ -43,7 +43,7 @@ def save(name, x, level_db=-20.0, peak_db=None, sr=SR):
     rng = np.random.default_rng(7)
     dither = (rng.random(x.shape) - rng.random(x.shape)) / 32768.0
     pcm = np.clip(np.round((x + dither) * 32767.0), -32768, 32767).astype("<i2")
-    os.makedirs(OUT, exist_ok=True)
+    os.makedirs(os.path.dirname(os.path.join(OUT, name)), exist_ok=True)
     with wave.open(os.path.join(OUT, name + ".wav"), "wb") as f:
         f.setnchannels(1 if pcm.ndim == 1 else pcm.shape[1])
         f.setsampwidth(2)
@@ -222,6 +222,164 @@ def limiter(rpm):
         since = (t - back) / SR
         bark += np.where(since > 0.0, np.exp(-np.maximum(since, 0.0) / 0.012), 0.0) * rng.uniform(0.2, 0.5)
     return on * fire * (1.0 + bark) + off * (1.0 - fire) * db(-7.0)
+
+
+# ---------------------------------------------------------------- the other cars' engines
+class Voice:
+    """What makes one engine sound unlike another. `fires`: firings in an engine cycle (two turns). `half`,
+    `pair`, `odd`: how strong the harmonics between the firings are against them, for the beat of each bank,
+    of pairs of cylinders, and of single ones. `tilt`: where the exhaust starts to swallow high notes, and how
+    steeply, pulling and coasting. `ring`: resonances (Hz, width, dB pulling, dB coasting). `hiss`: intake
+    roar (loudness pulling, coasting, lowest and highest Hz). `tick`: valve gear. `grit`: how hard it is
+    driven when pulling. `whine`: notes that go with the revs (harmonic of the cycle, loudness, blur)."""
+
+    def __init__(self, name, seed, fires, redline, half=0.0, pair=0.2, odd=0.1, tilt=(260.0, 0.62, 0.95), ring=(),
+                 hiss=(0.42, 0.16, 350.0, 4200.0), tick=0.10, grit=0.55, whine=()):
+        self.__dict__.update(locals())
+
+
+VOICES = [
+    # A plain eight-valve four: soft, round, with its tappets to be heard.
+    Voice("four", 11, 4, 6200, pair=0.16, odd=0.07, tilt=(210.0, 0.80, 1.10), hiss=(0.26, 0.12, 300.0, 2600.0), tick=0.15, grit=0.38,
+          ring=[(105.0, 40.0, 7.0, 7.0), (330.0, 90.0, 4.0, 4.0), (760.0, 180.0, 3.0, 1.0), (1500.0, 400.0, 3.0, 0.0)]),
+    # Sixteen valves: thinner below, a hard rasp from the intake above 4000.
+    Voice("sixteen", 12, 4, 7200, pair=0.20, odd=0.06, tilt=(420.0, 0.62, 0.95), hiss=(0.46, 0.14, 800.0, 5600.0), tick=0.13, grit=0.55,
+          ring=[(230.0, 60.0, 5.0, 6.0), (460.0, 90.0, -5.0, -3.0), (980.0, 200.0, 9.0, 4.0), (2450.0, 600.0, 11.0, 3.0)]),
+    # A small turbo four with a narrow pipe: buzzy, uneven, coarse.
+    Voice("small_turbo", 13, 4, 6500, pair=0.34, odd=0.22, tilt=(230.0, 0.60, 0.90), hiss=(0.48, 0.18, 400.0, 3800.0), tick=0.10, grit=0.80,
+          ring=[(178.0, 45.0, 8.0, 7.0), (610.0, 110.0, 6.0, 5.0), (1050.0, 180.0, 4.0, 1.0), (2100.0, 500.0, 5.0, 0.0)]),
+    # A racing four with a throttle for each cylinder: open, hollow bark that hardens with the revs.
+    Voice("race_four", 14, 4, 7250, pair=0.42, odd=0.13, tilt=(420.0, 0.55, 0.88), hiss=(0.52, 0.15, 500.0, 4800.0), tick=0.12, grit=0.85,
+          ring=[(140.0, 45.0, 4.0, 6.0), (300.0, 70.0, 8.0, 5.0), (640.0, 130.0, 9.0, 4.0), (1420.0, 260.0, 6.0, 1.0), (2900.0, 600.0, 4.0, 0.0)]),
+    # An air-cooled flat six behind the driver: six even firings with a growl half as fast from each bank, the
+    # cooling fan over it, and the chains.
+    Voice("flat_six", 15, 6, 6800, half=0.42, pair=0.12, odd=0.09, tilt=(300.0, 0.66, 0.90), hiss=(0.40, 0.22, 300.0, 3600.0), tick=0.20, grit=0.60,
+          ring=[(120.0, 40.0, 7.0, 7.0), (255.0, 60.0, 4.0, 4.0), (560.0, 120.0, 5.0, 3.0), (1250.0, 300.0, 4.0, 1.0)],
+          whine=[(40, 0.085, 0.004), (80, 0.030, 0.004)]),
+    # A flat-crank V8 with two turbos: two fours, half a beat apart. Hard, dense, high.
+    Voice("flat_v8", 16, 8, 7750, half=0.62, pair=0.17, odd=0.07, tilt=(480.0, 0.56, 0.88), hiss=(0.46, 0.16, 450.0, 5200.0), tick=0.12, grit=0.90,
+          ring=[(130.0, 45.0, 4.0, 5.0), (380.0, 90.0, 6.0, 4.0), (820.0, 170.0, 7.0, 3.0), (1700.0, 380.0, 7.0, 2.0), (3300.0, 700.0, 4.0, 0.0)]),
+]
+
+
+def engine_of(v, rpm, on):
+    """engine() for any other engine. A whole number of cycles again, and the same phases at every speed."""
+    f_cycle = rpm / 120.0
+    high = rpm >= 4500
+    cycles = max(10, int(round(f_cycle * (4.0 if high else 2.0))))
+    n = int(round(cycles / f_cycle * SR))
+    f_cycle = cycles * SR / n
+    phases = np.random.default_rng(500 + v.seed).uniform(0.0, TAU, 2000)
+    rough = np.random.default_rng(int(rpm) * 2 + int(on) + 10000 * v.seed)
+    spec = np.zeros(n // 2 + 1, dtype=complex)
+    idle = float(np.clip((1500.0 - rpm) / 600.0, 0.0, 1.0))
+    if high:
+        js = np.array([s * j for j in range(16, 57) for s in (-1, 1)])
+        smear = np.full(len(js), 0.016 if on else 0.023)
+    else:
+        js = np.array([-3, -2, -1, 1, 2, 3])
+        smear = (0.13 if on else 0.20) / np.abs(js)
+    k = 1
+    while k * f_cycle < 10000.0:
+        f = k * f_cycle
+        if k % v.fires == 0:
+            w = 1.0
+        elif v.half > 0.0 and k % (v.fires // 2) == 0:
+            w = v.half * (1.0 + 0.4 * idle)
+        elif k % 2 == 0:
+            w = v.pair * (1.0 if on else 1.4) * (1.0 + idle)
+        else:
+            w = v.odd * (1.0 if on else 1.6) * (1.0 + 1.5 * idle)
+        shape = (1.0 + (f / v.tilt[0]) ** 2) ** (-0.5 * v.tilt[1 if on else 2])
+        for centre, width, pull, coast in v.ring:
+            shape *= bump(f, centre, width, pull if on else coast)
+        shape /= np.sqrt(1.0 + (38.0 / f) ** 4)
+        a = w * shape / (k / v.fires) ** 0.35
+        b = k * cycles
+        if b < spec.size:
+            spec[b] += a * np.exp(1j * phases[k])
+        at = b + js
+        ok = (at > 0) & (at < spec.size)
+        spec[at[ok]] += a * smear[ok] * (rough.normal(size=ok.sum()) + 1j * rough.normal(size=ok.sum()))
+        k += 1
+    x = np.fft.irfft(spec, n)
+    x /= rms(x)
+    t = np.arange(n) / n
+    pulse = (0.5 + 0.5 * np.cos(TAU * v.fires * cycles * t + phases[v.fires])) ** 3
+    x += shaped(n, rough, lambda f: band(f, v.hiss[2], v.hiss[3], 1.5, 1.2) * bump(f, 1500.0, 500.0, 4.0)) * pulse * v.hiss[0 if on else 1] * (0.6 + 0.4 * rpm / 7000.0)
+    tick = (0.5 + 0.5 * np.cos(TAU * 2.0 * v.fires * cycles * t)) ** 12
+    x += shaped(n, rough, lambda f: band(f, 2500.0, 7000.0, 2.0, 2.0)) * tick * v.tick
+    for k, much, blur in v.whine:
+        f = k * f_cycle
+        if f < 10000.0:
+            x += shaped(n, rough, lambda g: np.exp(-0.5 * ((g - f) / (f * blur + 3.0)) ** 2)) * much * (0.4 + 0.8 * rpm / v.redline)
+    grit = v.grit if on else 0.35
+    return no_spikes(np.tanh(x * grit) / grit)
+
+
+def no_spikes(x):
+    """Takes the tops off single sharp points in the hiss, which would be heard as a tick once in every
+    round of the loop."""
+    n = len(x)
+    f = np.fft.rfftfreq(n, 1.0 / SR)
+    high = np.fft.irfft(np.fft.rfft(x) * expit((f - 8000.0) / 250.0), n)
+    around = np.exp(-0.5 * (f / 12.0) ** 2)
+    most = 5.0 * np.sqrt(np.maximum(np.fft.irfft(np.fft.rfft(high * high) * around, n), 1e-12))
+    return x - high + np.clip(high, -most, most)
+
+
+def motors(on):
+    """The electric car at 6000 turns of its motors: gears and windings, front and rear each with its own
+    notes, over a hum. The notes waver a little, so that nothing repeats while a speed is held."""
+    n = SR * 7
+    rng = np.random.default_rng(310 + int(on))
+    t = np.arange(n) / SR
+    turn = 100.0
+    #        notes per turn, loudness
+    pull = [(4.0, 0.60), (8.0, 0.34), (19.0, 1.00), (21.37, 0.62), (38.0, 0.30), (42.74, 0.16), (57.0, 0.08)]
+    hold = [(3.0, 0.50), (6.0, 0.30), (16.0, 0.85), (17.81, 0.70), (32.0, 0.20), (48.0, 0.06)]
+    x = np.zeros(n)
+    for per_turn, much in (pull if on else hold):
+        whole = round(per_turn * turn * n / SR) * SR / n
+        waver = shaped(n, rng, lambda f: band(f, 2.0, 11.0, 2.0, 2.0)) * 0.55
+        swell = 1.0 + 0.10 * shaped(n, rng, lambda f: band(f, 6.0, 24.0, 2.0, 2.0))
+        x += much * swell * np.sin(TAU * whole * t + waver + rng.uniform(0.0, TAU))
+    x /= rms(x)
+    x += shaped(n, rng, lambda f: band(f, 90.0, 900.0, 1.5, 1.2) * bump(f, 210.0, 90.0, 5.0)) * (0.40 if on else 0.30)
+    x += shaped(n, rng, lambda f: band(f, 1200.0, 5000.0, 1.5, 1.5)) * (0.12 if on else 0.08)
+    return x
+
+
+def limiter_of(rpm, on, off):
+    """limiter() for any engine."""
+    n = len(on)
+    cycle = n / round(n / SR * rpm / 120.0)
+    rng = np.random.default_rng(int(rpm))
+    fire, bark, t = np.ones(n), np.zeros(n), np.arange(n)
+    whole = int(round(n / cycle))
+    at = 0
+    while whole - at >= 3:
+        gap = int(rng.integers(3, 7))
+        if whole - at - gap < 3:
+            gap = whole - at
+        back = (at + gap - rng.uniform(0.2, 0.5)) * cycle
+        cut = back - cycle * rng.uniform(0.9, 1.9)
+        at += gap
+        edge = SR * 0.003
+        fire -= expit((t - cut) / edge) - expit((t - back) / (edge * 0.5))
+        since = (t - back) / SR
+        bark += np.where(since > 0.0, np.exp(-np.maximum(since, 0.0) / 0.012), 0.0) * rng.uniform(0.2, 0.5)
+    return on * fire * (1.0 + bark) + off * (1.0 - fire) * db(-7.0)
+
+
+def build_engines():
+    for v in VOICES:
+        save("engines/" + v.name + "/engine_limiter", limiter_of(v.redline, engine_of(v, v.redline, True), engine_of(v, v.redline, False)), level_db=-21.0)
+        for rpm in ENGINE_RPMS:
+            save("engines/" + v.name + "/engine_on_%d" % rpm, engine_of(v, rpm, True))
+            save("engines/" + v.name + "/engine_off_%d" % rpm, engine_of(v, rpm, False))
+    save("engines/motors/engine_on_6000", motors(True))
+    save("engines/motors/engine_off_6000", motors(False))
 
 
 def build_car():
@@ -901,7 +1059,7 @@ def build_mountain():
     save("tyre_sett", out)
 
 
-GROUPS = {"car": build_car, "rain": build_rain, "wind": build_wind, "thunder": build_thunder,
+GROUPS = {"car": build_car, "engines": build_engines, "rain": build_rain, "wind": build_wind, "thunder": build_thunder,
           "splash": build_splash, "place": build_place, "mountain": build_mountain, "ui": build_ui}
 
 if __name__ == "__main__":

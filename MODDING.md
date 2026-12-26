@@ -42,9 +42,39 @@ The file has the nodes `body`, `wheel_f` and `wheel_r` (the right-hand wheels, m
 
 Coloured lamps (`tail`, `reverse`, `amber_l`, `amber_r`) get their depth from the file: UV is the distance in metres from the middle of the lamp's chamber, right and up; in the vertex colour, red is shading, green and blue are the chamber's half width and half height (1 = half a metre), and alpha says how coloured the lens is (0 = clear, 1 = the lamp's colour). `lens` gets fine flutes where it has UVs in metres. Normal maps are not used. How the game's cars are made: [tools/carbuilder/README.md](tools/carbuilder/README.md).
 
+### How a car behaves at its limit
+
+These entries of `car.json` can be left out; a car without them drives as every car did before they existed.
+
+| Entry | What it does | Without it |
+|---|---|---|
+| `tyres.traction` | Share of the grip that can be put down when pulling away | 1 |
+| `tyres.combined_slip_front` | How much pulling or braking takes away of the front tyres' sideways grip, 0 to 1. High on a front-wheel-drive car: it runs wide on the throttle | the same as `combined_slip` |
+| `tyres.overrun_slip` | Share of the rear tyres' sideways grip lost when the throttle is shut in a bend: the car tucks in, or its tail comes round | 0 |
+| `engine.inertia` | kg m² of what turns with the engine; it takes much of the pull in low gears | 0 |
+| `engine.boost_share`, `boost_lag`, `boost_from_rpm`, `boost_full_rpm` | Turbo lag: the share of the torque that waits for the turbo, how many seconds it takes, and the engine speeds at which there is some boost and all of it. `torque_curve` stays what the engine gives once the turbo has spun up | 0, no lag |
+| `engine.electric` | No clutch and no gear changes, and the round instrument shows power in tenths instead of revs, with recovery to the left of nought. Use one gear | false |
+| `engine.regen` | Nm the motors hold the car back with when the throttle is shut | 0 |
+| `steering.counter_steer` | Extra lock when steering into a slide, as a share of the slide's angle: easier to catch | 0 |
+| `figures` | What the real car does: `zero_100`, `zero_180`, `zero_200`, `zero_300` in seconds, `top` in km/h, `stop_100` in metres from 100 km/h. Only the tests read it: `--autotest` and `--handling-test` want the car within a tenth of them | fixed limits |
+| `character` | What `--handling-test` looks for: `gentle`, `pulls_wide`, `tucks_in`, `lag`, `power_slide`, `lift_off_tail`, `electric` | nothing is looked for |
+
 ## Sounds
 
 Every sound is a WAV file in `data/sounds/` (16-bit, 44.1 kHz; the weather and the surroundings in stereo, the car in mono). Put a file of the same name in `mods/sounds/` to replace one. Sounds that loop (the engine, tyres, rain, wind, sea, crickets, and on Vršič `wind_height`, `wind_trees`, `tyre_sett` and the stream) loop over the whole file, so a replacement must run on without a click from its end to its start. The engine is seventeen loops: `engine_on_<rpm>.wav` under load and `engine_off_<rpm>.wav` coasting, recorded at 900, 1300, 1800, 2500, 3400, 4500, 5800 and 7000 rpm; the game crossfades the two nearest and tunes them to the engine speed. `engine_limiter.wav` is the engine cutting in and out against its rev limiter, at 6600 rpm, heard in every gear but the top one. The game keeps the loops in step with each other, so a set of replacements sounds best if each starts at the same point of the engine cycle and is a whole number of cycles (two turns each) long. `tools/soundbuilder/build_sounds.py` makes them all and is the place to change how they are made.
+
+A car has an engine sound of its own if its `car.json` has a `sound` entry; without one it sounds like the Corsaire T4.
+
+| In `sound` | What it is |
+|---|---|
+| `voice` | Folder in `data/sounds/engines/` with the same loops as above: `four`, `sixteen`, `small_turbo`, `race_four`, `flat_six`, `flat_v8` or `motors`. A new folder in `mods/sounds/engines/` works too |
+| `rpms` | The engine speeds the loops are made at, if not the eight above. `motors` has one, 6000, and is tuned over the whole range |
+| `limiter_rpm` | The speed `engine_limiter.wav` is made at |
+| `level_db` | Louder or quieter as a whole, to make the cars even |
+| `turbo` | Whistle and sigh: `db`, `pitch`, `sigh_db`, `sigh_pitch`. Without it neither is heard |
+| `pops` | How often it crackles when the throttle shuts at high revs, 0 to 1 |
+
+An electric car plays no limiter and no gear change.
 
 ## Buttons and keys
 

@@ -73,6 +73,18 @@ A scripted drive checks acceleration, top speed, braking, reverse, cornering, ha
 .\.tools\concept-engine\editor\godot.windows.editor.x86_64.console.exe --headless --path . --fixed-fps 120 -- --autotest
 ```
 
+Every car is measured against the real one it was drawn after (acceleration, top speed and braking within a tenth) and for how it behaves at its limit: running wide on the throttle, tucking in or swinging its tail when the throttle shuts, being caught with a pad, turbo lag, a slide held on the throttle:
+
+```powershell
+.\.tools\concept-engine\editor\godot.windows.editor.x86_64.console.exe --headless --path . --fixed-fps 120 -- --handling-test --car=falkner_turbo
+```
+
+At 412 km/h the ground, the camera and collisions have to keep up. This leads a car along the whole road at that speed, in real time (three minutes), and then lets it hit a parked and an oncoming car and leave the road on both sides:
+
+```powershell
+.\.tools\concept-engine\editor\godot.windows.editor.x86_64.console.exe --headless --path . --max-fps 120 -- --fast-test --car=velebit_burja
+```
+
 The automatic driver runs a whole time trial and checks the countdown, clock, splits, leaderboard and ghost (it uses a separate test save folder):
 
 ```powershell
@@ -171,11 +183,11 @@ See [docs/TRACK_PIPELINE.md](docs/TRACK_PIPELINE.md).
 | `data/tracks/<id>/` | One track per folder, built by `tools/trackbuilder` |
 | `data/cameras/default.json` | Camera modes |
 | `data/input/default_bindings.json` | Bindings, deadzones, steering sensitivity |
-| `data/sounds/` | Every sound, as 16-bit WAV, made by `tools/soundbuilder/build_sounds.py` |
+| `data/sounds/` | Every sound, as 16-bit WAV, made by `tools/soundbuilder/build_sounds.py`; `engines/` has the other cars' engines |
 | `mods/` | Drop-in overrides, see [MODDING.md](MODDING.md) |
 | `scripts/` | Game code (GDScript) |
 | `tests/` | Automated tests |
-| `tools/soundbuilder/` | Makes the sounds (Python with numpy and scipy): `python tools/soundbuilder/build_sounds.py [car rain wind thunder splash place mountain ui]` |
+| `tools/soundbuilder/` | Makes the sounds (Python with numpy and scipy): `python tools/soundbuilder/build_sounds.py [car engines rain wind thunder splash place mountain ui]` |
 | `tools/carbuilder/` | Makes the cars' models (Python in Blender), see its [README](tools/carbuilder/README.md) |
 | `tools/signbuilder/` | Draws a track's road signs: `python tools/signbuilder/build_signs.py data/tracks/<id>` |
 | `tools/package/` | Makes the packaged Windows game |

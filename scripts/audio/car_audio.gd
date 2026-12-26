@@ -11,6 +11,15 @@ extends Node
 const RPMS: Array[float] = [900.0, 1300.0, 1800.0, 2500.0, 3400.0, 4500.0, 5800.0, 7000.0]
 const LIMITER_RPM := 6600.0    # the engine speed engine_limiter.wav is made at
 
+## A car's own sound is chosen by `sound` in its car.json: `voice`, the folder in
+## data/sounds/engines its engine is in, `limiter_rpm`, `level_db` for its loudness, `turbo` (loudness and pitch of the whistle and of the
+## sigh; none without it) and `pops`, how often the overrun crackles. Without `sound` it is the first car's.
+var rpms: Array[float] = RPMS
+var limiter_rpm := LIMITER_RPM
+var level_db := 0.0
+var turbo := {}               # empty: the engine has none
+var pops := 0.45
+
 var car: Car
 var track: TrackData
 var wet := 0.0                # of the road, from the weather
@@ -47,6 +56,7 @@ var _loudest := -80.0
 var _gear := 1
 var _impact := 0.0
 var _quiet := 0.0             # seconds until the next blow-off or thump may sound
+var _loaded := 0.0            # `load` a frame ago
 var _pops: Array = []         # seconds until each pending backfire
 var _slide := 0.0
 var _lock := 0.0
@@ -60,11 +70,24 @@ var _rng := RandomNumberGenerator.new()
 func setup(player: Car) -> void:
 	car = player
 	_rng.seed = 5
-	for rpm in RPMS:
-		_on.append(Sounds.looper(self, "engine_on_%d" % int(rpm), "Engine"))
-		_off.append(Sounds.looper(self, "engine_off_%d" % int(rpm), "Engine"))
-	_limiter = Sounds.looper(self, "engine_limiter", "Engine")
-	_turbo = Sounds.looper(self, "turbo", "Engine")
+	var own := car.def.sound
+	var folder := String(own.get("voice", ""))
+	if folder != "":
+		folder = "engines/%s/" % folder
+	if own.has("rpms"):
+		rpms = []
+		rpms.assign(own["rpms"])
+	limiter_rpm = own.get("limiter_rpm", LIMITER_RPM)
+	level_db = own.get("level_db", 0.0)
+	pops = own.get("pops", 0.45)
+	turbo = own.get("turbo", {}) if not own.is_empty() else {"db": 0.0}
+	for rpm in rpms:
+		_on.append(Sounds.looper(self, folder + "engine_on_%d" % int(rpm), "Engine"))
+		_off.append(Sounds.looper(self, folder + "engine_off_%d" % int(rpm), "Engine"))
+	if not car.def.electric:
+		_limiter = Sounds.looper(self, folder + "engine_limiter", "Engine")
+	if not turbo.is_empty():
+		_turbo = Sounds.looper(self, "turbo", "Engine")
 	_roll = Sounds.looper(self, "tyre_roll", "Effects")
 	_hiss = Sounds.looper(self, "tyre_wet", "Effects")
 	_sett = Sounds.looper(self, "tyre_sett", "Effects")
@@ -76,21 +99,21 @@ func setup(player: Car) -> void:
 
 
 ## How much of each recorded engine speed is heard at `rpm`: the two either side of it, the nearer
-## the more. Returns one weight per entry of RPMS; they add up to 1 (even loudness, as the layers
+## the more. Returns one weight per entry of the list; they add up to 1 (even loudness, as the layers
 ## are in step).
-static func mix_for(rpm: float) -> PackedFloat32Array:
+static func mix_for(rpm: float, at_rpms := RPMS) -> PackedFloat32Array:
 	var out := PackedFloat32Array()
-	out.resize(RPMS.size())
-	if rpm <= RPMS[0]:
+	out.resize(at_rpms.size())
+	if rpm <= at_rpms[0]:
 		out[0] = 1.0
 		return out
-	for i in RPMS.size() - 1:
-		if rpm <= RPMS[i + 1]:
-			var t := log(rpm / RPMS[i]) / log(RPMS[i + 1] / RPMS[i])
+	for i in at_rpms.size() - 1:
+		if rpm <= at_rpms[i + 1]:
+			var t := log(rpm / at_rpms[i]) / log(at_rpms[i + 1] / at_rpms[i])
 			out[i] = 1.0 - t
 			out[i + 1] = t
 			return out
-	out[RPMS.size() - 1] = 1.0
+	out[at_rpms.size() - 1] = 1.0
 	return out
 
 
@@ -103,26 +126,28 @@ static func cycle_of(p: AudioStreamPlayer, at_rpm: float) -> float:
 ## Every engine layer goes round all the time, most of them silent: started together and tuned
 ## together they stay in step, which one started later could not be put in.
 func _run_engine(on: bool) -> void:
+	AudioServer.lock()      # or the sound card may take up some of them now and the rest a moment later
 	for p: AudioStreamPlayer in _on + _off + [_limiter]:
-		if p.stream != null and p.playing != on:
+		if p != null and p.stream != null and p.playing != on:
 			if on:
 				p.play()
 			else:
 				p.stop()
+	AudioServer.unlock()
 	_drift.clear()
-	_drift.resize(RPMS.size() * 2 + 1)
+	_drift.resize(rpms.size() * 2 + 1)
 	_drift.fill(Vector2.RIGHT)
 
 
 ## Sets engine layer number `k`, tuned to `rpm`. What little it slips against the first layer is
 ## taken back by a touch of tuning, too little to hear.
 func _layer(k: int, p: AudioStreamPlayer, at_rpm: float, gain: float, level: float, rpm: float, dt: float) -> void:
-	if p.stream == null:
+	if p == null or p.stream == null:
 		return
 	var db := level + linear_to_db(maxf(gain, 0.0001))
 	var pitch := rpm / at_rpm
-	if p.playing and _on[0].playing and k > 0:
-		var off := TAU * (cycle_of(_on[0], RPMS[0]) - cycle_of(p, at_rpm))
+	if p.playing and _on[0].playing and k > 0 and not car.def.electric:      # (motors have no cycle, and their layers no tone in common)
+		var off := TAU * (cycle_of(_on[0], rpms[0]) - cycle_of(p, at_rpm))
 		_drift[k] = _drift[k].lerp(Vector2.from_angle(off), 1.0 - exp(-dt * 2.0))
 		var behind := _drift[k].angle() / TAU
 		pitch *= 1.0 + clampf(behind * 0.01, -0.005, 0.005)
@@ -148,39 +173,49 @@ func _process(dt: float) -> void:
 
 	# --- engine
 	var rev := clampf((rpm - car.def.idle_rpm) / (top - car.def.idle_rpm), 0.0, 1.0)
-	var level := lerpf(-15.0, -5.0, pow(rev, 0.8)) + master
+	var level := lerpf(-15.0, -5.0, pow(rev, 0.8)) + master + level_db
+	if car.def.electric:
+		level = lerpf(-44.0, -5.0, pow(rev, 0.3)) + master + level_db      # silent at a standstill
 	# Against the limiter the ignition is cut in bursts: a sound of its own, as the cuts are quicker
 	# than volumes can be changed evenly from here. Not in top gear, where the limiter is what sets
 	# the car's top speed and would be heard for as long as the road is straight: there it holds the
 	# engine smoothly instead.
 	var cutting := rpm > top - 40.0 and load > 0.5 and car.gear != car.def.gear_ratios.size()
 	limiting = move_toward(limiting, 1.0 if cutting else 0.0, dt * 16.0)
-	var weights := mix_for(rpm)
+	var weights := mix_for(rpm, rpms)
 	_loudest = -80.0
 	layers = 0
 	out_of_step = 0.0
 	if _on[0].playing != (_fade > 0.0):
 		_run_engine(_fade > 0.0)
-	for i in RPMS.size():
-		_layer(i * 2, _on[i], RPMS[i], weights[i] * load * (1.0 - limiting), level, rpm, dt)
-		_layer(i * 2 + 1, _off[i], RPMS[i], weights[i] * (1.0 - load), level - 5.0, rpm, dt)
-	_layer(RPMS.size() * 2, _limiter, LIMITER_RPM, load * limiting, level, rpm, dt)
+	for i in rpms.size():
+		_layer(i * 2, _on[i], rpms[i], weights[i] * load * (1.0 - limiting), level, rpm, dt)
+		_layer(i * 2 + 1, _off[i], rpms[i], weights[i] * (1.0 - load), level - 5.0, rpm, dt)
+	_layer(rpms.size() * 2, _limiter, limiter_rpm, load * limiting, level, rpm, dt)
 	engine_db = _loudest
 
 	# --- turbo: spins up a moment after the throttle opens, and only where the engine has the breath for it
-	var want := load * smoothstep(2000.0, 4200.0, rpm)
+	var want := load * smoothstep(2000.0, 4200.0, rpm) if not turbo.is_empty() else 0.0
 	var before := boost
 	boost = move_toward(boost, want, dt * (1.6 if want > boost else 5.0))
-	Sounds.drive(_turbo, lerpf(-52.0, -21.0, pow(boost, 0.7)) + master, lerpf(0.5, 1.08, boost * (0.55 + 0.45 * rev)))
+	if car.def.boost_share > 0.0:
+		boost = minf(boost, car.boost) if want >= boost else boost       # no sooner than it is felt
+	if _turbo != null:
+		Sounds.drive(_turbo, lerpf(-52.0, -21.0, pow(boost, 0.7)) + master + float(turbo.get("db", 0.0)), lerpf(0.5, 1.08, boost * (0.55 + 0.45 * rev)) * float(turbo.get("pitch", 1.0)))
 	_quiet -= dt
 	if before > 0.5 and asked < 0.15 and load < before and _quiet <= 0.0 and active:
 		# The throttle shuts with the turbo still spinning: the air it has packed in is let go.
 		_quiet = 0.7
-		Sounds.play("blowoff", lerpf(-17.0, -9.0, before), _rng.randf_range(0.94, 1.06), "Engine")
-		if rpm > 4300.0 and _rng.randf() < 0.45:
+		Sounds.play("blowoff", lerpf(-17.0, -9.0, before) + float(turbo.get("sigh_db", 0.0)), _rng.randf_range(0.94, 1.06) * float(turbo.get("sigh_pitch", 1.0)), "Engine")
+		if rpm > 4300.0 and _rng.randf() < pops:
 			_pops.append(_rng.randf_range(0.12, 0.3))
 			if _rng.randf() < 0.4:
 				_pops.append(_rng.randf_range(0.3, 0.55))
+	if turbo.is_empty() and pops > 0.0 and _loaded > 0.5 and asked < 0.15 and _quiet <= 0.0 and active and rev > 0.6:
+		_quiet = 0.7
+		if _rng.randf() < pops:
+			_pops.append(_rng.randf_range(0.1, 0.35))
+	_loaded = load
 	for i in range(_pops.size() - 1, -1, -1):
 		_pops[i] = float(_pops[i]) - dt
 		if float(_pops[i]) <= 0.0:
@@ -188,7 +223,7 @@ func _process(dt: float) -> void:
 			Sounds.play("backfire_%d" % _rng.randi_range(1, 3), _rng.randf_range(-15.0, -10.0), _rng.randf_range(0.9, 1.15), "Engine")
 	if car.gear != _gear:
 		_gear = car.gear
-		if active:
+		if active and car.def.gear_ratios.size() > 1:
 			Sounds.play("shift", -13.0, _rng.randf_range(0.95, 1.05), "Engine")
 
 	# --- tyres
