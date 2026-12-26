@@ -483,7 +483,9 @@ func _physics_process(dt: float) -> void:
 		dr.honk_wait -= dt
 		var want_speed := dr.cruise * pace
 		if not found:
-			want_lat = s * minf(lat * s, aside)
+			# It waits where it is, but not nearer the middle than its own lane: one that had come from a
+			# narrower stretch stood where others had to pass. Those already across stay across.
+			want_lat = s * minf(maxf(lat * s, absf(home)) if lat * s > 0.0 else lat * s, aside)
 		if absf(want_lat - lat) > 0.3 or want_lat != home:
 			want_speed *= 0.6           # ease off while going round something
 		if not _slow.is_empty():

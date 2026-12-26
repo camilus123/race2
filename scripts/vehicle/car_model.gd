@@ -180,6 +180,18 @@ static func _plate_moved(v: PackedVector3Array, d: Array) -> Transform3D:
 	return Transform3D(turn, to - turn * middle)
 
 
+## Which points of a surface are the corners of the plate at a place: of the plate, 52 by 11.2 cm, and of the frame behind it.
+static func corners_of_plate(v: PackedVector3Array, place: Vector3) -> PackedInt32Array:
+	var found := PackedInt32Array()
+	for i in v.size():
+		if absf(v[i].z - place.z) < 0.012:
+			var x := absf(v[i].x - place.x)
+			var y := absf(v[i].y - place.y)
+			if (absf(x - 0.26) < 0.002 and absf(y - 0.056) < 0.002) or (absf(x - 0.267) < 0.002 and absf(y - 0.063) < 0.002):
+				found.append(i)
+	return found
+
+
 ## The way a stiff surface has gone from one set of points to another.
 static func way(before: PackedVector3Array, now: PackedVector3Array) -> Transform3D:
 	var far := 0
@@ -201,6 +213,8 @@ static func way(before: PackedVector3Array, now: PackedVector3Array) -> Transfor
 
 ## Presses dents into surfaces ([name, arrays] as in `nodes`), giving new arrays where something moved.
 ## Returns for each surface whether it did. May run on another thread.
+## A surface that has number plates among other things says so with two more entries: its points before any damage,
+## and where the plates are. They go in one piece, as plates on their own do.
 static func press(surfaces: Array, dents: Array) -> PackedInt32Array:
 	var moved := PackedInt32Array()
 	for s: Array in surfaces:
@@ -209,6 +223,9 @@ static func press(surfaces: Array, dents: Array) -> PackedInt32Array:
 		var v: PackedVector3Array = (arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array).duplicate()
 		var nm: PackedVector3Array = (arrays[Mesh.ARRAY_NORMAL] as PackedVector3Array).duplicate()
 		var any := 0
+		var plates: Array[PackedInt32Array] = []
+		for place: Vector3 in (s[3] if s.size() > 3 else []):
+			plates.append(corners_of_plate(s[2], place))
 		for d: Array in dents:
 			var at: Vector3 = d[0]
 			var dir: Vector3 = d[1]
@@ -225,6 +242,15 @@ static func press(surfaces: Array, dents: Array) -> PackedInt32Array:
 						v[i] = go * v[i]
 						nm[i] = go.basis * nm[i]
 				continue
+			var going: Array = []
+			for of_plate in plates:
+				var here := PackedVector3Array()
+				var ways := PackedVector3Array()
+				for i in of_plate:
+					here.append(v[i])
+					ways.append(nm[i])
+				if not here.is_empty():
+					going.append([of_plate, here, ways, _plate_moved(here, d)])
 			for i in v.size():
 				var p := v[i]
 				if p.z <= z0 or p.z >= z1 or p.distance_squared_to(at) >= r2:
@@ -238,6 +264,12 @@ static func press(surfaces: Array, dents: Array) -> PackedInt32Array:
 				if turned.dot(n) != 0.0:
 					nm[i] = turned.normalized() * signf(turned.dot(n))
 				any = 1
+			for g: Array in going:
+				var go: Transform3D = g[3]
+				for k in (g[0] as PackedInt32Array).size():
+					v[g[0][k]] = go * (g[1][k] as Vector3)
+					nm[g[0][k]] = go.basis * (g[2][k] as Vector3)
+				any = 1 if go != Transform3D.IDENTITY else any
 		if any == 1:
 			arrays[Mesh.ARRAY_VERTEX] = v
 			arrays[Mesh.ARRAY_NORMAL] = nm

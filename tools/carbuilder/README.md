@@ -41,6 +41,15 @@ Normals always come from the formula, never from the triangles. That is what kee
 5. `data/cars/<id>/car.json` holds the driving. Its `wheels` and the model's have to agree.
 6. Check: `--car-test` (headless) for every car with a model, then look at it in the game's light with `--car-shots=<folder> --car=<id>` (see `tests/car_shots.gd`; `--brake`, `--blink`, `--dents`).
 
+## The other vehicles
+
+Traffic, parked cars and boats are in `others/`, built the same way: `build.py -- saloon van yacht` writes `data/traffic/<name>/`. They take from half a minute (a boat) to six minutes (the camper).
+
+- `fleet.py` has the steps every road vehicle goes through (`Coach`: body, windows, lamps, bumpers, plates, wheels, inside, driver) and `boats.py` those of a boat (`Boat`: hull, house, poles, rails, sails). A new one is one file in `others/`, beginning from the one most like it, and one line in `data/traffic/vehicles.json`.
+- They cost much less than a player's car, because twenty can be in view. All lamps are one material and everything black, grey or inside is another, so a near one is five draw calls and its wheels, a far one is three or four. Limits, which `--car-test` checks: 42,000, 22,000 and 8,000 triangles for the body near, from 22 m and from 75 m, and 9,000 for four wheels. The shadow always comes from the far version, slimmed by 3 cm so that it does not fall on the near one.
+- `LEVELS` in a vehicle's file says which versions it has; boats have two.
+- What went wrong here: a far version with a coarse grid has a ragged lower edge, so it gets a level dark sill. Slots and grilles that are cut in come out as saw teeth, so the far one has them laid on. Its windows are dark and closed, with no inside. A bumper made of a bent pipe is a `bar` along a path; cut out of a grid it had steps. A bulwark thinner than the grid is torn: give the hull a flat deck and lay a rail on it. A plate and its frame must be plain `box`es of the usual size, for the game finds their corners by that and moves them in one piece when the car is dented.
+
 ## Lamps that fold away
 
 They are a node of their own, `popup`, with `popup_1` and `popup_2`. Model them shut and flush with the bonnet, and leave a dark well under them in the body, in all three versions. The fact `popup` is `[hinge_y, hinge_z, degrees]`; positive degrees lift the front edge. The game turns them up while the headlights are on, takes the beams from the raised lamps, and does the same with the ghost and with dents. `headlights` is therefore the place of the raised lamp.

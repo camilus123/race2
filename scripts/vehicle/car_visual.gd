@@ -907,11 +907,17 @@ func _start_press() -> void:
 		var surfaces: Array = []
 		for s: Array in l[2]:
 			surfaces.append([s[0], (s[1] as Array).duplicate()])
+			surfaces.back().append_array(_stiff(work.size(), surfaces.size() - 1))
 		work.append(surfaces)
 	if DisplayServer.get_name() == "headless":
 		_press(work, dents, _repairs)
 	else:
 		_task = WorkerThreadPool.add_task(_press.bind(work, dents, _repairs), false, "dents")
+
+
+## What of a surface goes with a dent in one piece (see CarModel.press): nothing here, plates are surfaces of their own.
+func _stiff(_level: int, _surface: int) -> Array:
+	return []
 
 
 func _press(work: Array, dents: Array, repairs: int) -> void:

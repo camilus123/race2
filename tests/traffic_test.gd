@@ -219,7 +219,8 @@ func _hairpins(t: TrackData, traffic: Traffic) -> void:
 							wrong += ", touching %s of %s" % [body.name, body.get_parent().name]
 						for q in traffic.drivers:
 							if q != dr and q.active and q.car.global_position.distance_to(dr.car.global_position) < 9.0:
-								wrong += ", %.1f m from a car going the %s way" % [q.car.global_position.distance_to(dr.car.global_position), "same" if q.dir == dr.dir else "other"]
+								wrong += ", a %s %.1f m from a %s going the %s way, which was at %s" % [dr.kind["name"], q.car.global_position.distance_to(dr.car.global_position), q.kind["name"],
+										"same" if q.dir == dr.dir else "other", " ".join(trail.get(q, PackedStringArray()))]
 					elif dr.car.global_position.distance_to(car.global_position) < 6.0 and _overlap(dr.car.global_transform, car.global_transform, dr.car.def.collision_size.min(car.def.collision_size)):
 						wrong = "%d m %s lane: bodies overlap" % [int(place[0]), "own" if place[1] > 0.0 else "other"]
 						wrong += ", at %.1f m going %s, %.2f m to the right of the middle, %.1f m/s, blown %.2f m, slide %.2f, %s, %.1f m long, live %s; the player %.2f m to the right" % [dr.d, "back" if dr.dir < 0 else "ahead", dr.lat, dr.speed, dr.blown, dr.slide, dr.car.visual.style, dr.car.def.collision_size.z, dr.car.live, traffic._road_coords(car.global_position, at)[1]]

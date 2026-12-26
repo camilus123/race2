@@ -233,29 +233,37 @@ func _build_extras(def: CarDefinition) -> void:
 	add_child(contact_shadow)
 
 
-## The plates are part of larger pieces here: the writing goes where the corners of its plate have gone.
+func _plate_places() -> Array:
+	return [_model.place("plate_front", Vector3.ZERO), _model.place("plate_rear", Vector3.ZERO)]
+
+
+## The plates are part of larger pieces here.
+func _stiff(level: int, surface: int) -> Array:
+	var s: Array = _whole[level][surface]
+	return [s[1][Mesh.ARRAY_VERTEX], _plate_places()] if s[0] in ["parts", "lights"] else []
+
+
+## The writing goes where the corners of its plate have gone.
 func _place_writing() -> void:
 	for w: Array in _on_plates:
 		var node: Node3D = w[0]
-		var rest: Transform3D = w[1]
-		node.transform = rest
+		node.transform = w[1]
 		if _whole.is_empty():
 			continue
-		var plate := _model.place("plate_rear" if w[2] == "plate_r" else "plate_front", rest.origin)
-		var before := PackedVector3Array()
-		var now := PackedVector3Array()
+		var place: Vector3 = _plate_places()[1 if w[2] == "plate_r" else 0]
 		for s in (_whole[0] as Array).size():
 			if not _whole[0][s][0] in ["parts", "lights"]:
 				continue
 			var was: PackedVector3Array = _whole[0][s][1][Mesh.ARRAY_VERTEX]
 			var is_now: PackedVector3Array = _levels[0][2][s][1][Mesh.ARRAY_VERTEX]
-			for i in was.size():
-				var p := was[i] - plate
-				if absf(p.z) < 0.004 and absf(p.x) < 0.265 and absf(p.y) < 0.065:
-					before.append(was[i])
-					now.append(is_now[i])
-		if before.size() >= 4:
-			node.transform = CarModel.way(before, now) * rest
+			var before := PackedVector3Array()
+			var now := PackedVector3Array()
+			for i in CarModel.corners_of_plate(was, place):
+				before.append(was[i])
+				now.append(is_now[i])
+			if before.size() >= 4:
+				node.transform = CarModel.way(before, now) * (w[1] as Transform3D)
+				break
 
 
 func _lowest(level: int) -> float:
