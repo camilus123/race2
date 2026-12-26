@@ -69,7 +69,8 @@
   "brakes": {
     "force": 30000.0,
     "front_bias": 0.58,
-    "handbrake_force": 26000.0
+    "handbrake_force": 26000.0,
+    "wet": 0.6
   },
 
   "steering": {

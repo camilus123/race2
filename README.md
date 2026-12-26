@@ -73,7 +73,7 @@ A scripted drive checks acceleration, top speed, braking, reverse, cornering, ha
 .\.tools\concept-engine\editor\godot.windows.editor.x86_64.console.exe --headless --path . --fixed-fps 120 -- --autotest
 ```
 
-Every car is measured against the real one it was drawn after (acceleration, top speed and braking within a tenth) and for how it behaves at its limit: running wide on the throttle, tucking in or swinging its tail when the throttle shuts, being caught with a pad, turbo lag, a slide held on the throttle:
+Every car is measured against the real one it was drawn after (acceleration, top speed and braking within a tenth) and for how it behaves at its limit: running wide on the throttle, tucking in or swinging its tail when the throttle shuts, being caught with a pad, turbo lag, a slide held on the throttle. It also lifts off in tight and fast bends, dry and in heavy rain, with a driver who does nothing or answers 0.17, 0.3 or 0.5 s late with all the stick, and pulls away at full throttle with the wheels turned a little (`--only=lift` or `--only=away` for one of the two, `--try=overrun_slip:0.4,slide_damping:4000` for other values):
 
 ```powershell
 .\.tools\concept-engine\editor\godot.windows.editor.x86_64.console.exe --headless --path . --fixed-fps 120 -- --handling-test --car=falkner_turbo

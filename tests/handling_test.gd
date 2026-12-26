@@ -13,6 +13,7 @@ var main: Node
 var car: Car
 var c: CarInput
 var _failures := 0
+var _woke := false            # it has noticed the slide
 var _seen: Array = []         # what the driver has yet to notice: [slide angle, rate of turn]
 
 
@@ -69,7 +70,22 @@ func _run() -> void:
 	car = main.car
 	c = main.controls
 	c.scripted = true
+	var only := ""
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--only="):
+			only = a.get_slice("=", 1)
+		if a.begins_with("--try="):             # --try=overrun_slip:0.2,yaw_damping:1500  other values for this run
+			for pair in a.get_slice("=", 1).split(","):
+				car.def.set(pair.get_slice(":", 0), float(pair.get_slice(":", 1)))
 	print("HANDLING OF %s" % car.def.id)
+	if only != "":
+		if only != "away":
+			await _lift_offs(await _corner())
+		if only != "lift":
+			await _pull_away()
+		print("HANDLING TEST, PARTS: %s (%d failed)" % ["PASSED" if _failures == 0 else "FAILED", _failures])
+		get_tree().quit(0 if _failures == 0 else 1)
+		return
 	await _pull()
 	await _stop()
 	await _wake()
@@ -77,6 +93,8 @@ func _run() -> void:
 	await _throttle_in_bend(grip)
 	await _handbrake_turn()
 	await _tail_out()
+	await _lift_offs(grip)
+	await _pull_away()
 	print("HANDLING TEST %s (%d failed)" % ["PASSED" if _failures == 0 else "FAILED", _failures])
 	get_tree().quit(0 if _failures == 0 else 1)
 
@@ -257,6 +275,107 @@ func _catch(want: float) -> void:
 	var lock := deg_to_rad(car.def.steer_max_deg) * 0.6
 	# Where the slide is off to, from how fast the car is turning.
 	c.steer = _stick(c.steer, (float(s[0]) - want + float(s[1]) * 0.22) / lock)
+
+
+## Somebody with a keyboard, or in a fright: sees the car `late` seconds late and then gives all the stick there is.
+func _late_catch(late: float) -> void:
+	_seen.append([_slide() if car.forward_speed > 0.5 else signf(_slide()) * 1.6, car.angular_velocity.y])
+	if _seen.size() <= int(late * 120.0):
+		return
+	var s: Array = _seen.pop_front()
+	if absf(float(s[0])) > 0.14:
+		_woke = true
+	if not _woke:
+		return
+	var want := (float(s[0]) + float(s[1]) * 0.2) / (deg_to_rad(car.def.steer_max_deg) * 0.6)
+	c.steer = _stick(c.steer, 0.0 if absf(float(s[0])) < 0.14 else (signf(want) if absf(want) > 0.75 else want))      # and lets go once it looks straight
+
+
+## The weather's grip without the weather: a dry road (0), rain (1), or heavy rain (2).
+func _road(kind: int) -> void:
+	car.surface_grip = [1.0, 0.84, 0.74][kind]
+	car.surface_slide = [1.0, 0.92, 0.86][kind]
+
+
+## The throttle shut near the limit, in tight and in fast bends, on a dry and on a wet road, and answered late or never.
+func _lift_offs(grip: float) -> void:
+	var worst := {0.3: 0.0, 0.5: 0.0}
+	var after := {0.3: 0.0, 0.5: 0.0}
+	var wavering := 0.0
+	var first := 0.0
+	for wet: bool in [false, true]:
+		for radius: float in [30.0, 60.0, 100.0, 150.0, 300.0]:
+			var line := ""
+			for case in 8:         # below its limit, and just short of it
+				var late: float = [9.0, 0.17, 0.3, 0.5][case % 4]
+				var share := 0.82 if case < 4 else 0.94
+				await _place(sqrt(grip * (0.74 if wet else 1.0) * share * radius))
+				_road(2 if wet else 0)
+				var middle := car.global_position + Vector3(radius, 0, 0)
+				var speed := car.linear_velocity.length()
+				for i in 120 * 4:
+					_steer_round(middle, radius)
+					c.throttle = clampf((speed - car.linear_velocity.length()) * 0.8 + 0.25, 0.0, 1.0)
+					await _tick()
+				c.throttle = 0.0
+				_seen.clear()
+				_woke = false
+				var most := 0.0
+				var end := 0.0
+				for i in 120 * 5:
+					_late_catch(late)
+					await _tick()
+					if car.linear_velocity.length() > 3.0:
+						var now := rad_to_deg(absf(_slide())) if car.forward_speed > 0.0 else 180.0
+						most = maxf(most, now)
+						if i >= 480:
+							end = maxf(end, now)
+				if late < 1.0 and late > 0.2:
+					worst[late] = maxf(worst[late], most)
+					if wet:
+						wavering = maxf(wavering, end)         # at 190 km/h in heavy rain it takes longer
+					else:
+						after[late] = maxf(after[late], end)
+				elif late > 1.0 and not wet:
+					first = maxf(first, most)
+				line += ("   |" if case == 4 else "") + "  %3.0f (%.0f)" % [most, end]
+			print("  lift-off, %s, %3.0f m, %3.0f km/h: slide at most (after 4 s) if left alone, answered after 0.17, 0.3, 0.5 s; at 82 %% of its grip, and at 94 %%: %s" % ["wet" if wet else "dry", radius, sqrt(grip * (0.74 if wet else 1.0) * 0.94 * radius) * 3.6, line])
+	_road(0)
+	if not car.def.character.is_empty():
+		for late: float in [0.3, 0.5]:
+			_check("whoever answers a lift-off slide %.1f s late catches it" % late, worst[late] < 40.0 and after[late] < 12.0 and wavering < 25.0, "at most %.0f degrees, %.0f after 4 s, %.0f in heavy rain" % [worst[late], after[late], wavering])
+
+
+## Full throttle from a standstill with the stick a little over, as on a keyboard, and nothing else done for half a second.
+func _pull_away() -> void:
+	var worst := 0.0
+	var caught := 0.0
+	for kind in 3:
+		var line := ""
+		for stick: float in [0.03, 0.1, 0.25]:
+			for late: float in [9.0, 0.5]:
+				await _place(0.0)
+				_road(kind)
+				c.steer = stick
+				c.throttle = 1.0
+				_seen.clear()
+				_woke = false
+				var most := 0.0
+				for i in 120 * 5:
+					if late < 1.0:
+						_late_catch(late)
+					await _tick()
+					if car.linear_velocity.length() > 2.0:
+						most = maxf(most, rad_to_deg(absf(_slide())) if car.forward_speed > 0.0 else 180.0)
+				line += "  %3.0f" % most
+				if late > 1.0:
+					worst = maxf(worst, most)
+				else:
+					caught = maxf(caught, most)
+		print("  full throttle from rest, %s: slide at most with the stick 3 %% over, held and then answered after 0.5 s; 10 %%; 25 %%: %s" % [["dry", "rain", "heavy rain"][kind], line])
+	_road(0)
+	if not car.def.character.is_empty():
+		_check("pulling away at full throttle never turns it round", worst < 30.0 and caught < 30.0, "at most %.0f degrees, %.0f if answered" % [worst, caught])
 
 
 func _handbrake_turn() -> void:

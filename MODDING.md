@@ -51,6 +51,9 @@ These entries of `car.json` can be left out; a car without them drives as every 
 | `tyres.traction` | Share of the grip that can be put down when pulling away | 1 |
 | `tyres.combined_slip_front` | How much pulling or braking takes away of the front tyres' sideways grip, 0 to 1. High on a front-wheel-drive car: it runs wide on the throttle | the same as `combined_slip` |
 | `tyres.overrun_slip` | Share of the rear tyres' sideways grip lost when the throttle is shut in a bend: the car tucks in, or its tail comes round | 0 |
+| `tyres.overrun_fade` | How many seconds that loss lasts; it dies away over as long again. Gives time to catch the car | 0: it lasts as long as the throttle is shut |
+| `tyres.slide_damping` | Nm for each radian a second: holds back how quickly a slide grows or swings over. Not while the handbrake is pulled | 0 |
+| `brakes.wet` | Share of the weather's loss of grip that the brakes feel too, 0 to 1. For a car whose brakes are weaker than its tyres, which would stop as short in rain as in the dry | 0 |
 | `engine.inertia` | kg m² of what turns with the engine; it takes much of the pull in low gears | 0 |
 | `engine.boost_share`, `boost_lag`, `boost_from_rpm`, `boost_full_rpm` | Turbo lag: the share of the torque that waits for the turbo, how many seconds it takes, and the engine speeds at which there is some boost and all of it. `torque_curve` stays what the engine gives once the turbo has spun up | 0, no lag |
 | `engine.electric` | No clutch and no gear changes, and the round instrument shows power in tenths instead of revs, with recovery to the left of nought. Use one gear | false |

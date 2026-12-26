@@ -41,7 +41,9 @@
     "combined_slip": 0.8,
     "handbrake_grip": 0.45,
     "rolling_resistance": 0.015,
-    "overrun_slip": 0.36
+    "overrun_slip": 0.4,
+    "overrun_fade": 1.05,
+    "slide_damping": 5000
   },
 
   "engine": {
@@ -71,7 +73,8 @@
   "brakes": {
     "force": 13200.0,
     "front_bias": 0.58,
-    "handbrake_force": 15000.0
+    "handbrake_force": 15000.0,
+    "wet": 0.6
   },
 
   "steering": {
@@ -79,7 +82,7 @@
     "min_deg": 5.0,
     "speed_ref": 55.0,
     "rate_deg": 105.0,
-    "counter_steer": 0.8
+    "counter_steer": 0.4
   },
 
   "aero": {

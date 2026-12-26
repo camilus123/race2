@@ -43,6 +43,9 @@ var handbrake_grip := 0.55
 var rolling_resistance := 0.015
 var traction := 1.0              # share of the grip that can be put down when pulling away
 var combined_slip_front := 0.7   # combined_slip for the front wheels alone; the same unless the car says otherwise
+var overrun_fade := 0.0          # seconds that loss lasts, and as long again in which it dies away; 0: it stays while the throttle is shut
+var brake_wet := 0.0             # share of the weather's loss of grip that the brakes feel too, for brakes weaker than the tyres
+var slide_damping := 0.0         # holds back how quickly a slide grows or swings over, in Nm for each radian a second
 var overrun_slip := 0.0          # share of the rear wheels' side grip lost when the throttle shuts in a bend
 
 var idle_rpm := 900.0
@@ -132,6 +135,8 @@ static func load_car(car_id: String) -> CarDefinition:
 	c.traction = t.get("traction", c.traction)
 	c.combined_slip_front = t.get("combined_slip_front", c.combined_slip)
 	c.overrun_slip = t.get("overrun_slip", c.overrun_slip)
+	c.overrun_fade = t.get("overrun_fade", c.overrun_fade)
+	c.slide_damping = t.get("slide_damping", c.slide_damping)
 
 	var e: Dictionary = d.get("engine", {})
 	c.idle_rpm = e.get("idle_rpm", c.idle_rpm)
@@ -161,6 +166,7 @@ static func load_car(car_id: String) -> CarDefinition:
 	var br: Dictionary = d.get("brakes", {})
 	c.brake_force = br.get("force", c.brake_force)
 	c.brake_front_bias = br.get("front_bias", c.brake_front_bias)
+	c.brake_wet = br.get("wet", c.brake_wet)
 	c.handbrake_force = br.get("handbrake_force", c.handbrake_force)
 
 	var st: Dictionary = d.get("steering", {})
