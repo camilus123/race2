@@ -9,8 +9,9 @@ var wheel_nodes: Array[Node3D] = []
 var wheel_spinners: Array[Node3D] = []
 var paint_material := StandardMaterial3D.new()
 
-var _tail: StandardMaterial3D
-var _lamp: StandardMaterial3D
+var _coat: ShaderMaterial       # the paint of a car with a model of its own
+var _tail: Material
+var _lamp: Material
 var _beams: Array[SpotLight3D] = []
 var _lights_on := false
 var _lit_once := false
@@ -31,7 +32,7 @@ var damaged := false
 var modelled := false           # show the car's own model, if its folder has one. Set before build().
 var beams_allowed := true       # false: the lamps glow but throw no light (a graphics option)
 
-var _amber: Array[StandardMaterial3D] = []    # left and right indicators
+var _amber: Array[Material] = []    # left and right indicators
 var _blink_l := false
 var _blink_r := false
 var _glass: StandardMaterial3D
@@ -51,7 +52,6 @@ var _task := -1                 # the dents being worked out on another thread
 var _waiting: Array = []        # dents that arrived meanwhile
 var _repairs := 0
 var _on_plates: Array = []      # what is written on the plates: node, its place on an undamaged car, surface
-static var _lens_texture: ImageTexture
 
 
 ## xtras adds the things only a solid car has: number plates and the dark patch on the road under it.
@@ -82,18 +82,20 @@ func build(def: CarDefinition, extras := true) -> void:
 	_mats["trim"] = _mat(Color(0.035, 0.035, 0.04), 0.65, 0.0)
 	_mats["chrome"] = _mat(Color(0.8, 0.8, 0.82), 0.25, 1.0)
 	_mats["grille"] = _lens(_mat(Color(0.5, 0.5, 0.52), 0.6, 0.3), "mesh", 26.0)
-	_lamp = _lens(_mat(Color(0.9, 0.9, 0.86), 0.1, 0.3), "ribs", 11.0)
-	_lamp.emission_enabled = true
-	_lamp.emission = Color(1.0, 0.95, 0.82)
-	_lamp.emission_texture = _texture("ribs")
-	_lamp.emission_operator = BaseMaterial3D.EMISSION_OP_MULTIPLY
-	_mats["lamp"] = _lamp
-	_tail = _lens(_mat(Color(0.55, 0.012, 0.012), 0.3, 0.0), "grid", 14.0)
-	_tail.emission_enabled = true
-	_tail.emission = Color(1.0, 0.03, 0.015)
-	_tail.emission_texture = _texture("grid")
-	_tail.emission_operator = BaseMaterial3D.EMISSION_OP_MULTIPLY   # added, the white pattern washed the red out to pink
-	_mats["tail"] = _tail
+	var lamp := _lens(_mat(Color(0.9, 0.9, 0.86), 0.1, 0.3), "ribs", 11.0)
+	lamp.emission_enabled = true
+	lamp.emission = Color(1.0, 0.95, 0.82)
+	lamp.emission_texture = _texture("ribs")
+	lamp.emission_operator = BaseMaterial3D.EMISSION_OP_MULTIPLY
+	_lamp = lamp
+	_mats["lamp"] = lamp
+	var tail := _lens(_mat(Color(0.55, 0.012, 0.012), 0.3, 0.0), "grid", 14.0)
+	tail.emission_enabled = true
+	tail.emission = Color(1.0, 0.03, 0.015)
+	tail.emission_texture = _texture("grid")
+	tail.emission_operator = BaseMaterial3D.EMISSION_OP_MULTIPLY   # added, the white pattern washed the red out to pink
+	_tail = tail
+	_mats["tail"] = tail
 	for key: String in ["amber_l", "amber_r"]:
 		var amber := _lens(_mat(Color(0.9, 0.45, 0.05), 0.25, 0.0), "grid", 14.0)
 		amber.emission_enabled = true
@@ -130,7 +132,7 @@ func build(def: CarDefinition, extras := true) -> void:
 			_build_body(def)
 			_shape_cache[kind] = [_hw, _hl, _warp_on, _cabin_shape.duplicate(), _array_keys.duplicate(), _arrays.duplicate(true)]
 	if _model != null:
-		_show_model_wheels(def)
+		_show_model_wheels(def, extras and modelled)
 	else:
 		_build_wheels(def)
 	_build_beams(def)
@@ -142,6 +144,16 @@ func build(def: CarDefinition, extras := true) -> void:
 
 func set_paint(color: Color) -> void:
 	paint_material.albedo_color = color
+	if _coat != null:
+		_coat.set_shader_parameter("paint", color)
+
+
+## How brightly a lamp shines, whichever way its material is made.
+static func _shine(m: Material, energy: float) -> void:
+	if m is ShaderMaterial:
+		(m as ShaderMaterial).set_shader_parameter("energy", energy)
+	else:
+		(m as StandardMaterial3D).emission_energy_multiplier = energy
 
 
 func set_lights(on: bool) -> void:
@@ -151,7 +163,10 @@ func set_lights(on: bool) -> void:
 	_lights_on = on
 	for beam in _beams:
 		beam.visible = on and beams_allowed
-	_lamp.emission_energy_multiplier = 4.0 if on else 0.25
+	# The generated cars' flat lamps always glow a little, or they would look like holes; a bowl does not need it.
+	_shine(_lamp, 4.0 if on else (0.25 if _model == null else 0.0))
+	if _model != null:
+		(_mats["plate_r"] as StandardMaterial3D).emission_energy_multiplier = 0.16 if on else 0.0      # the lamp over it
 	_update_tail()
 
 
@@ -197,8 +212,8 @@ func _process(_dt: float) -> void:
 
 func _update_blink() -> void:
 	var on := Time.get_ticks_msec() % 760 < 400
-	_amber[0].emission_energy_multiplier = 6.0 if _blink_l and on else 0.0
-	_amber[1].emission_energy_multiplier = 6.0 if _blink_r and on else 0.0
+	_shine(_amber[0], 6.0 if _blink_l and on else 0.0)
+	_shine(_amber[1], 6.0 if _blink_r and on else 0.0)
 
 
 ## Glass and cabin trim that pokes out of the cabin: every point of them must lie within the
@@ -328,7 +343,7 @@ func set_braking(on: bool) -> void:
 
 
 func _update_tail() -> void:
-	_tail.emission_energy_multiplier = 5.0 if _braking else (1.2 if _lights_on else 0.15)
+	_shine(_tail, 5.0 if _braking else (1.2 if _lights_on else (0.15 if _model == null else 0.0)))
 
 
 # ---------------------------------------------------------------- body
@@ -684,46 +699,39 @@ func _show_model(own: bool) -> void:
 	var said := _model.facts
 	_hl = maxf(absf(float(said.get("nose", -_hl))), absf(float(said.get("tail", _hl))))
 	_hw = float(said.get("half_width", _hw))
-	_mats["parts"] = _model.parts_material
 	_glass.cull_mode = BaseMaterial3D.CULL_BACK      # near and far panes are one piece: drawn both ways, they would mix
-	# Smooth panels take a deeper colour under a clear, sharp lacquer.
-	paint_material.metallic = 0.0
-	paint_material.metallic_specular = 0.2
-	paint_material.roughness = 0.45
-	paint_material.clearcoat = 0.9
-	paint_material.clearcoat_roughness = 0.03
-	_mats["reverse"] = _lens(_mat(Color(0.82, 0.82, 0.8), 0.2, 0.2), "grid", 14.0)
-	var lens := _mat(Color(0.93, 0.95, 0.97, 1.0), 0.03, 0.0)
-	lens.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	lens.metallic_specular = 0.6
-	lens.albedo_texture = _flutes()
-	lens.uv1_scale = Vector3(9.0, 9.0, 1.0)
-	lens.cull_mode = BaseMaterial3D.CULL_BACK
-	_mats["lens"] = lens
-	_mats["fog"] = _mat(Color(String(said.get("fog_colour", "#eceade"))), 0.18, 0.35)
+	_coat = _shader("car_paint", {"paint": paint_material.albedo_color})
+	_mats["paint"] = _coat
+	_mats["parts"] = _shader("car_parts", {"table": _model.table})
+	_mats["lens"] = _shader("car_lens")
+	_mats["fog"] = _shader("car_parts", {"table": _flat_table(0.4, 0.8), "tint": Color(String(said.get("fog_colour", "#eceade")))})
 	# The bowls behind clear lenses: bright metal, and all aglow when lit.
-	_lamp.albedo_texture = null
-	_lamp.uv1_triplanar = false
-	_lamp.albedo_color = Color(0.9, 0.92, 0.94)
-	_lamp.roughness = 0.22
-	_lamp.metallic = 0.55
-	_lamp.emission_texture = null
-	_lamp.emission_operator = BaseMaterial3D.EMISSION_OP_ADD      # without a texture, multiplying leaves nothing
+	_lamp = _shader("car_parts", {"table": _flat_table(0.34, 1.0), "tint": Color(0.8, 0.82, 0.84), "glow": Color(1.0, 0.95, 0.82)})
+	_mats["lamp"] = _lamp
+	_tail = _shader("car_lamp", {"colour": Color(1.0, 0.09, 0.07), "glow": Color(1.0, 0.03, 0.015)})
+	_mats["tail"] = _tail
+	_mats["reverse"] = _shader("car_lamp", {"colour": Color(0.52, 0.5, 0.47)})
+	for k in 2:
+		_amber[k] = _shader("car_lamp", {"colour": Color(0.95, 0.42, 0.05), "glow": Color(1.0, 0.5, 0.05)})
+		_mats[["amber_l", "amber_r"][k]] = _amber[k]
+	var plate := _mats["plate_r"] as StandardMaterial3D
+	plate.emission_enabled = true
+	plate.emission = plate.albedo_color
+	var near := own and modelled        # other cars on the road, and a ghost, do with less
+	var first := 0 if near or not _model.nodes.has("body_1") else 1
 	for level in 3:
 		var node := "body" if level == 0 else "body_%d" % level
 		if not _model.nodes.has(node):
-			break
-		if level == 0 and not own and _model.nodes.has("body_1"):
-			continue        # a ghost does with less
+			continue
+		if level < first:
+			continue
 		var surfaces: Array = _model.nodes[node]
 		# A car that can be dented has a mesh of its own from the start, so that the first knock costs nothing.
-		var mesh := CarModel.build(surfaces) if own else null
-		var mi := _model_part(mesh if own else _model.mesh(node), surfaces, level)
-		if _levels.is_empty():
-			mi.visibility_range_begin = 0.0
+		var mesh := CarModel.build(surfaces) if near else null
+		var mi := _model_part(mesh if near else _model.mesh(node), surfaces, level, first, _next_level("body", level))
 		add_child(mi)
 		_levels.append([mi, mesh, surfaces])
-	if own and _levels.size() > 1:
+	if near and _model.nodes.has("body_1"):
 		# One plain shape throws the shadow: the middle level without its glass, a little slimmer than the
 		# body, so that it does not shade the body itself.
 		var solid := _model.shadow_shape("body_1")
@@ -737,20 +745,30 @@ func _show_model(own: bool) -> void:
 		_levels.append([shade, mesh, solid])
 
 
-func _model_part(mesh: ArrayMesh, surfaces: Array, level: int) -> MeshInstance3D:
+## first: the finest version this car shows; next: the one that takes over further away, 3 if none does.
+func _model_part(mesh: ArrayMesh, surfaces: Array, level: int, first: int, next: int) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
 	mi.mesh = mesh
 	for s in surfaces.size():
 		mi.set_surface_override_material(s, _mats.get(surfaces[s][0], _mats["parts"]))
-	mi.visibility_range_begin = [0.0, NEAR_END, MIDDLE_END][level]
-	mi.visibility_range_end = [NEAR_END, MIDDLE_END, 0.0][level]
+	mi.visibility_range_begin = [0.0, NEAR_END, MIDDLE_END][level] if level > first else 0.0
+	mi.visibility_range_end = [0.0, NEAR_END, MIDDLE_END, 0.0][next]
 	return mi
+
+
+## The version of a part that takes over further away, or 3 if this one has to do for the rest.
+func _next_level(part: String, level: int) -> int:
+	for k in range(level + 1, 3):
+		if _model.nodes.has("%s_%d" % [part, k]):
+			return k
+	return 3
 
 
 ## The model has one front and one rear wheel, for the right-hand side; turned round they do for the left.
 ## Where they stand across the car is the model's affair: a little further in or out than the wheel that is driven.
-func _show_model_wheels(def: CarDefinition) -> void:
+func _show_model_wheels(def: CarDefinition, near: bool) -> void:
 	var said: Dictionary = _model.facts.get("wheels", {})
+	var shaded := near and _model.nodes.has("body_1")        # the near version has no shadow of its own
 	for i in 4:
 		var root := Node3D.new()
 		add_child(root)
@@ -759,16 +777,17 @@ func _show_model_wheels(def: CarDefinition) -> void:
 		var end := "f" if i < 2 else "r"
 		var outer := -1.0 if i % 2 == 0 else 1.0
 		var x := outer * (float(said.get("half_track_" + end, def.half_track)) - def.half_track)
-		for level in 3:
+		var first := 0 if near or not _model.nodes.has("wheel_%s_1" % end) else 1
+		for level in range(first, 3):
 			var tail := "" if level == 0 else "_%d" % level
 			var node := "wheel_" + end + tail
 			if _model.nodes.has(node):
-				var mi := _model_part(_model.mesh(node), _model.nodes[node], level)
+				var mi := _model_part(_model.mesh(node), _model.nodes[node], level, first, _next_level("wheel_" + end, level))
 				mi.position.x = x
 				mi.rotation.y = PI if outer < 0.0 else 0.0
-				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if level > 0 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if level > 0 or not shaded else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 				spinner.add_child(mi)
-				if level == 1 and _levels.size() > 3:
+				if level == 1 and shaded:
 					var shade := mi.duplicate() as MeshInstance3D
 					shade.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 					shade.visibility_range_begin = 0.0
@@ -776,7 +795,7 @@ func _show_model_wheels(def: CarDefinition) -> void:
 					spinner.add_child(shade)
 			node = "hub_" + end + tail
 			if _model.nodes.has(node):
-				var hub := _model_part(_model.mesh(node), _model.nodes[node], level)
+				var hub := _model_part(_model.mesh(node), _model.nodes[node], level, first, _next_level("wheel_" + end, level))
 				hub.position.x = x
 				hub.scale.x = outer
 				hub.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -799,6 +818,9 @@ func _dent_model(at: Vector3, dir: Vector3, depth: float) -> void:
 func _start_press() -> void:
 	if _whole.is_empty():
 		for l: Array in _levels:
+			if l[1] == null:        # until now it shared its mesh with others of its kind
+				l[1] = CarModel.build(l[2])
+				(l[0] as MeshInstance3D).mesh = l[1]
 			_whole.append(l[2])
 	var dents := _waiting
 	_waiting = []
@@ -899,19 +921,22 @@ func _stray_model_points() -> Array:
 	return out
 
 
-## Fine upright flutes for lamp glass, clear between them.
-static func _flutes() -> ImageTexture:
-	if _lens_texture == null:
-		var img := Image.create(64, 64, false, Image.FORMAT_RGBA8)
-		for y in 64:
-			for x in 64:
-				var a := 0.03 + 0.15 * pow(absf(sin(PI * x * 6.0 / 64.0)), 6.0)
-				if y % 32 < 2:
-					a += 0.10
-				img.set_pixel(x, y, Color(1, 1, 1, a))
-		img.generate_mipmaps()
-		_lens_texture = ImageTexture.create_from_image(img)
-	return _lens_texture
+static func _shader(name_: String, values := {}) -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = load("res://shaders/%s.gdshader" % name_)
+	for key: String in values:
+		m.set_shader_parameter(key, values[key])
+	return m
+
+
+## A table for the parts shader that says the same everywhere.
+static func _flat_table(rough: float, metal: float) -> ImageTexture:
+	var key := "%s %s" % [rough, metal]
+	if not _tex_cache.has(key):
+		var img := Image.create(1, 1, false, Image.FORMAT_RGB8)
+		img.set_pixel(0, 0, Color(1.0, rough, metal))
+		_tex_cache[key] = ImageTexture.create_from_image(img)
+	return _tex_cache[key]
 
 
 func _adopt_paint(node: Node) -> void:
@@ -1174,50 +1199,57 @@ static func _texture(kind: String) -> ImageTexture:
 	return tex
 
 
-## Broken glass: thin cracks running out from a few impact points, joined here and there by
-## shorter ones, on the dark tint of the glass. It tiles.
+## Broken glass: fine cracks running out from a few impact points, joined here and there by shorter ones, on the
+## dark tint of the glass. It tiles.
 static func _crack_texture() -> ImageTexture:
-	var n := 256
+	var n := 1024
 	var img := Image.create(n, n, false, Image.FORMAT_RGBA8)
 	img.fill(Color(0.035, 0.055, 0.06))
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 7
-	var line := Color(0.72, 0.78, 0.78)
-	for centre: Vector2 in [Vector2(70, 90), Vector2(190, 200)]:
-		var rays := 11
+	for centre: Vector2 in [Vector2(280, 360), Vector2(760, 800)]:
+		var rays := 13
 		var ends: Array = []
 		for k in rays:
 			var ang := TAU * (k + rng.randf_range(-0.3, 0.3)) / rays
 			var p := centre
-			var reach := rng.randf_range(60.0, 125.0)
-			var steps := int(reach)
-			var stops: Array[Vector2] = []
-			for sstep in steps:
-				ang += rng.randf_range(-0.035, 0.035)
-				p += Vector2(cos(ang), sin(ang))
-				img.set_pixel(posmod(int(p.x), n), posmod(int(p.y), n), line)
-				if sstep % 24 == 12:
-					stops.append(p)
+			var pieces := rng.randi_range(9, 20)
+			var stops: Array[Vector2] = [p]
+			for piece in pieces:
+				ang += rng.randf_range(-0.11, 0.11)
+				var q := p + Vector2(cos(ang), sin(ang)) * 25.0
+				var left := 1.0 - float(piece) / pieces
+				_draw_crack(img, p, q, 0.7 + 1.1 * left, 0.35 + 0.65 * left)
+				p = q
+				stops.append(p)
 			ends.append(stops)
-		# Short cracks from one ray to the next, at a few distances from the centre.
+		# Short cracks from one ray to the next, closer together near the middle.
 		for k in rays:
 			var a: Array = ends[k]
 			var b: Array = ends[(k + 1) % rays]
-			for j in mini(a.size(), b.size()):
-				if rng.randf() < 0.45:
-					continue
-				var from: Vector2 = a[j]
-				var to: Vector2 = b[j]
-				var length := int(from.distance_to(to))
-				for sstep in length:
-					var q := from.lerp(to, float(sstep) / maxf(length, 1.0))
-					img.set_pixel(posmod(int(q.x), n), posmod(int(q.y), n), line)
-		for dx in range(-2, 3):
-			for dy in range(-2, 3):
-				img.set_pixel(posmod(int(centre.x) + dx, n), posmod(int(centre.y) + dy, n), Color(0.85, 0.88, 0.88))
-	img.resize(n * 2, n * 2, Image.INTERPOLATE_CUBIC)      # softens the steps in the lines
+			for j: int in [1, 2, 4, 7, 11]:
+				if j < mini(a.size(), b.size()) and rng.randf() < 0.62:
+					var bend: Vector2 = (a[j] as Vector2).lerp(b[j], 0.5).lerp(centre, rng.randf_range(0.0, 0.1))
+					_draw_crack(img, a[j], bend, 0.9, 0.6)
+					_draw_crack(img, bend, b[j], 0.9, 0.6)
+		_draw_crack(img, centre, centre + Vector2(0.5, 0.0), 7.0, 1.0)
 	img.generate_mipmaps()
 	return ImageTexture.create_from_image(img)
+
+
+## A line with soft edges, `wide` pixels to either side.
+static func _draw_crack(img: Image, a: Vector2, b: Vector2, wide: float, strong: float) -> void:
+	var n := img.get_width()
+	var line := Color(0.74, 0.8, 0.8)
+	var r := int(ceil(wide + 1.0))
+	for y in range(int(minf(a.y, b.y)) - r, int(maxf(a.y, b.y)) + r + 1):
+		for x in range(int(minf(a.x, b.x)) - r, int(maxf(a.x, b.x)) + r + 1):
+			var p := Vector2(x, y)
+			var k := clampf(wide + 0.5 - p.distance_to(Geometry2D.get_closest_point_to_segment(p, a, b)), 0.0, 1.0) * strong
+			if k > 0.0:
+				var had := img.get_pixel(posmod(x, n), posmod(y, n))
+				if had.r < lerpf(0.035, line.r, k):
+					img.set_pixel(posmod(x, n), posmod(y, n), Color(0.035, 0.055, 0.06).lerp(line, k))
 
 
 func _build_extras(def: CarDefinition) -> void:
@@ -1231,30 +1263,33 @@ func _build_extras(def: CarDefinition) -> void:
 		# Where the plate is, and how far it leans back.
 		var at := Vector3(0, 0.40, hl + 0.053) if rear else Vector3(0, 0.41, -hl - 0.017)
 		var lean := 0.0
+		var small := 1.0             # a front plate narrower than the usual 52 cm has smaller writing
 		if _model != null:
 			var key := "plate_rear" if rear else "plate_front"
 			at = _model.place(key, at)
 			var all: Array = _model.facts.get(key, [])
 			lean = deg_to_rad(float(all[3])) if all.size() > 3 else 0.0
+			if not rear and _model.facts.has("plate_size_front"):
+				small = float(_model.facts["plate_size_front"][0]) / 0.52
 		var turned := Basis(Vector3.UP, 0.0 if rear else PI) * Basis(Vector3.RIGHT, -lean)
 		var label := Label3D.new()
 		if european:
 			var strip := MeshInstance3D.new()
 			var blue := QuadMesh.new()
-			blue.size = Vector2(0.045, 0.108)
+			blue.size = Vector2(0.045, 0.108) * small
 			blue.material = _mat(Color(0.02, 0.09, 0.42), 0.4, 0.0)
 			strip.mesh = blue
-			strip.transform = Transform3D(turned, at + turned * Vector3(-0.227, 0.0, 0.0005))
+			strip.transform = Transform3D(turned, at + turned * Vector3(-0.227 * small, 0.0, 0.0005))
 			strip.visibility_range_end = 60.0
 			add_child(strip)
 			_on_plates.append([strip, strip.transform, "plate_r" if rear else "plate_f"])
 		label.text = number
 		label.font_size = 96
-		label.pixel_size = 0.00074 if european else 0.00082
+		label.pixel_size = (0.00074 if european else 0.00082) * small
 		label.outline_size = 0
 		label.modulate = Color(0.04, 0.04, 0.05)
 		label.alpha_cut = Label3D.ALPHA_CUT_DISCARD
-		label.transform = Transform3D(turned, at + turned * Vector3(0.022 if european else 0.0, 0.0, 0.001))
+		label.transform = Transform3D(turned, at + turned * Vector3(0.022 * small if european else 0.0, 0.0, 0.001))
 		label.visibility_range_end = 60.0
 		add_child(label)
 		_on_plates.append([label, label.transform, "plate_r" if rear else "plate_f"])

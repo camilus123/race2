@@ -8,7 +8,7 @@ extends RefCounted
 
 var facts: Dictionary = {}
 var nodes: Dictionary = {}      # node name -> Array of [material name, the arrays of the surface]
-var parts_material: StandardMaterial3D
+var table: Texture2D            # how rough (green) and how metallic (blue) the parts are, looked up with their UV
 var _meshes: Dictionary = {}
 var _shadow: Array = []
 
@@ -35,6 +35,7 @@ func _load(path: String) -> bool:
 		push_warning("CarModel: cannot read %s" % sheet)
 		return false
 	facts = said
+	_sort_out(sheet)
 	var doc := GLTFDocument.new()
 	var state := GLTFState.new()
 	if doc.append_from_file(path, state) != OK:
@@ -49,8 +50,8 @@ func _load(path: String) -> bool:
 		for s in from.get_surface_count():
 			var mat := from.get_surface_material(s) as StandardMaterial3D
 			var key := mat.resource_name if mat != null else "parts"
-			if key == "parts" and parts_material == null and mat != null:
-				parts_material = mat
+			if key == "parts" and table == null and mat != null:
+				table = mat.roughness_texture
 			var all := from.get_surface_arrays(s)
 			var arrays: Array = []
 			arrays.resize(Mesh.ARRAY_MAX)
@@ -58,11 +59,37 @@ func _load(path: String) -> bool:
 				arrays[k] = all[k]
 			out.append([key, arrays])
 		nodes[String(node.original_name if node.original_name != "" else node.resource_name)] = out
-	if parts_material != null:
-		parts_material.vertex_color_use_as_albedo = true
-		parts_material.vertex_color_is_srgb = true
-		parts_material.cull_mode = BaseMaterial3D.CULL_BACK
+	if table == null:
+		table = CarVisual._flat_table(0.6, 0.0)
 	return nodes.has("body")
+
+
+## Leaves out of look.json what is not what it should be, so that the usual values stand in for it.
+func _sort_out(sheet: String) -> void:
+	var wrong: Array = []
+	for key: String in ["nose", "tail", "half_width", "half_width_mirrors", "height"]:
+		if facts.has(key) and not _is_number(facts[key]):
+			wrong.append(key)
+	for key: String in ["headlights", "plate_front", "plate_rear", "plate_size", "plate_size_front", "real"]:
+		if facts.has(key) and not (facts[key] is Array and (facts[key] as Array).size() >= (2 if key.begins_with("plate_size") else 3) and (facts[key] as Array).all(_is_number)):
+			wrong.append(key)
+	if facts.has("wheels"):
+		if not facts["wheels"] is Dictionary:
+			wrong.append("wheels")
+		else:
+			for key: String in (facts["wheels"] as Dictionary).keys():
+				if not _is_number(facts["wheels"][key]):
+					push_warning("CarModel: wheels, %s in %s is not a number, ignored" % [key, sheet])
+					(facts["wheels"] as Dictionary).erase(key)
+	if facts.has("fog_colour") and not Color.html_is_valid(str(facts["fog_colour"])):
+		wrong.append("fog_colour")
+	for key: String in wrong:
+		push_warning("CarModel: %s in %s is not what it should be, ignored" % [key, sheet])
+		facts.erase(key)
+
+
+static func _is_number(v: Variant) -> bool:
+	return v is float or v is int
 
 
 ## The undamaged mesh of a node, shared.
