@@ -253,6 +253,40 @@ def petal_wheel(R, width, rim_r, face, d, inner=.146, back=.050, spokes=5):
     return P
 
 
+def split_wheel(R, width, rim_r, face, d, inner=.165, back=.045, spokes=5):
+    """A three-piece racing wheel: a polished, stepped lip with a ring of bolts, in it a plain star, and one big nut in the middle.
+    inner: radius of the star, back: how far it stands behind the edge of the lip."""
+    P = [tyre(R, width, rim_r, d)]
+    n = (48, 28, 16)[d]
+    r, f = rim_r, face - back
+    P.append(lathe([(r - .002, face - .010), (r + .0045, face - .004), (r + .004, face), (r - .003, face - .001), (r - .010, face - .006), (r - .014, face - back * .55), (r - .022, face - back * .75),
+                    (inner + .004, f + .003), (inner - .003, f - .003), (inner - .004, f - .012)], n, 'alloy_bright', 24))
+    if d < 2:
+        P.append(lathe([(r + .003, -width * .5), (r - .015, -width * .5 + .012), (r - .015, face - back - .010)][::-1], n, 'alloy_dark', 30).flipped())
+    P.append(lathe([(inner - .003, f - .064), (0, f - .064)], n, 'gap', 30))
+    P.append(lathe([(inner - .003, f - .008), (inner - .004, f - .064)], n, 'gap', 30))
+    dome = spline([(0, f + .010), (.045, f + .010), (.070, f + .006), (.110, f - .001), (inner, f - .006)])
+    half = lambda q: .046 - .24 * np.maximum(q - .060, 0)
+    if d == 2:
+        for a in np.arange(spokes) * 2 * np.pi / spokes:
+            c, q = np.array([np.cos(a), np.sin(a)]), np.array([-np.sin(a), np.cos(a)])
+            v = [c * .04 - q * .040, c * .04 + q * .040, c * inner + q * .020, c * inner - q * .020]
+            P.append(flat(np.array(v), lambda Q: np.stack([dome(np.hypot(Q[:, 0], Q[:, 1])), Q[:, 0], Q[:, 1]], 1), 'alloy', (1, 0, 0)))
+        P.append(lathe([(.060, float(dome(.06)) + .001), (0, f + .014)], 10, 'alloy', 60))
+        return P
+
+    def hole(p):
+        q = np.hypot(p[:, 1], p[:, 2]); g = np.arctan2(p[:, 2], p[:, 1]); step = 2 * np.pi / spokes
+        t = (g + step / 2) % step - step / 2
+        return smax(smax(q - (inner - .008), half(q) - np.abs(np.sin(t)) * q, .010), .070 - q, .006)
+    P += pierced(dome, [.0, .030, .050, .064, .076, .090, .105, .122, .140, inner - .002] if d == 0 else [.0, .050, .070, .090, .115, .140, inner - .002], (100, 50)[d], hole, .008 if d == 0 else .012, spokes, deep=.036)
+    P.append(lathe([(.046, f + .010), (.045, f + .016), (.034, f + .017), (.033, f + .030), (.030, f + .032), (.021, f + .032), (.020, f + .012), (0, f + .012)], (30, 16)[d], 'alloy_dark', 35))
+    if d == 0:
+        for a in (np.arange(20) + .5) * 2 * np.pi / 20:
+            P.append(_stud((f + .0045, np.cos(a) * (inner + .012), np.sin(a) * (inner + .012)), .0048, .0045))
+    return P
+
+
 def well(arch_r, arch_y, z, x_in, F, d, floor=.168, back=.012):
     """The inside of a wheel arch: roof, and the wall towards the engine or boot. F: the car's outside, which the roof stays behind."""
     n = (22, 12, 6)[d]

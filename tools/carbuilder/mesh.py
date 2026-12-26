@@ -111,8 +111,9 @@ def subdivide(T, te, new):
     return np.concatenate(out), np.concatenate(par)
 
 
-def surface(F, lo, hi, cell):
-    """Closed surface F = 0 as triangles of about one cell in size, one point to a cell."""
+def surface(F, lo, hi, cell, dense=()):
+    """Closed surface F = 0 as triangles of about one cell in size, one point to a cell. dense: [(axis, from, to, cell), ...],
+    where the grid is finer, for parts thinner than a cell. Along x it goes by the distance from the middle."""
     lo, hi = np.array(lo, float), np.array(hi, float)
     ax = []
     for k in range(3):
@@ -122,6 +123,11 @@ def surface(F, lo, hi, cell):
             a = a[(a > lo[0] - cell * 1.5) & (a < hi[0] + cell * 1.5)]
         else:
             a = np.arange(lo[k] - cell, hi[k] + 2 * cell, cell)
+        for axis, u, v, c in dense:
+            if axis == k:
+                h = np.abs(a) if k == 0 else a
+                w = u + c * (np.arange(int(round((v - u) / c))) + .5)
+                a = np.sort(np.concatenate([a[(h < u - c * .25) | (h > v + c * .25)], w, -w] if k == 0 else [a[(h < u - c * .25) | (h > v + c * .25)], w]))
         ax.append(a)
     nx, ny, nz = map(len, ax)
     G = np.stack(np.meshgrid(*ax, indexing='ij'), -1).reshape(-1, 3)
@@ -254,11 +260,11 @@ def flip(F, V, T, passes=2):
 class Shell:
     """A closed surface of which regions can be cut out along outlines. Each triangle has a label."""
 
-    def __init__(s, F, lo, hi, cell=0.05, tol=0.0005, lmin=0.006, lmax=0.12, label='body', guides=(), shade=None):
-        """guides: [(field, where or None[, fine]), ...], creases of the surface: edges are laid along field = 0,
+    def __init__(s, F, lo, hi, cell=0.05, tol=0.0005, lmin=0.006, lmax=0.12, label='body', guides=(), shade=None, dense=()):
+        """dense: see surface(). guides: [(field, where or None[, fine]), ...], creases of the surface: edges are laid along field = 0,
         the triangles round about first made as small as `fine` (one cell if not given)."""
         s.F, s.shade, s.taken = F, shade, set()
-        s.V, s.T = surface(F, lo, hi, cell)
+        s.V, s.T = surface(F, lo, hi, cell, dense)
         s.L = np.full(len(s.T), label, dtype=object)
         s.pin = np.zeros(len(s.V), bool)
         for field, where, *fine in guides:
@@ -526,7 +532,8 @@ class Shell:
         inside = fm & (lo < 0)
         found = patches(s.T[inside]) if count else int(inside.any())
         if found != (count or 1):
-            raise ValueError('cut %s: %d patches instead of %s (fine=%g)' % (label, found, count or 'at least 1', fine))
+            where_ = np.round(s.centres()[inside][::max(1, inside.sum() // 12)], 3).tolist()
+            raise ValueError('cut %s: %d patches instead of %s (fine=%g), some of it at %s' % (label, found, count or 'at least 1', fine, where_))
         if drop:
             s.T, s.L = s.T[~inside], s.L[~inside]
             s.tidy()

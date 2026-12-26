@@ -14,7 +14,7 @@ HALF_F, TOP_F = .345, .612          # wheel openings: half their width, height o
 HALF_R, TOP_R = .365, .618
 
 # ---------------------------------------------------------------- lines of the body, front to back
-wide = spline([(-1.95, .705), (-1.80, .735), (-1.60, .776), (-1.40, .815), (-1.136, .840), (-.90, .824), (-.65, .807), (-.3, .806), (.1, .807), (.45, .812), (.70, .838), (.95, .879), (1.136, .8925), (1.35, .885), (1.6, .845), (1.8, .792), (2.0, .735)])
+wide = spline([(-1.95, .705), (-1.80, .735), (-1.60, .776), (-1.40, .815), (-1.136, .840), (-.90, .824), (-.65, .807), (-.3, .806), (.1, .807), (.45, .812), (.70, .838), (.95, .878), (1.136, .8900), (1.35, .8835), (1.6, .845), (1.8, .792), (2.0, .735)])
 bonnet = spline([(-2.0, .380), (-1.94, .430), (-1.885, .487), (-1.80, .553), (-1.62, .620), (-1.3, .705), (-1.0, .768), (-.8, .802), (-.5, .845), (-.2, .870)])
 back = spline([(-.6, 1.05), (-.10, 1.252), (.10, 1.292), (.30, 1.3095), (.50, 1.305), (.72, 1.279), (.933, 1.222), (1.15, 1.123), (1.45, .950), (1.65, .835), (1.80, .750), (1.95, .668), (2.08, .598)])
 haunch = spline([(-.5, .850), (.2, .857), (.6, .864), (.95, .868), (1.25, .850), (1.50, .795), (1.70, .727), (1.90, .652), (2.05, .600)])
@@ -41,7 +41,7 @@ def wing(P):
     ax = spline([(-1.8, .604), (-1.5, .616), (-1.2, .625), (-.8, .630), (-.3, .600)])(z)
     top = spline([(-1.80, .735), (-1.70, .752), (-1.55, .768), (-1.35, .783), (-1.15, .796), (-.95, .809), (-.70, .825), (-.45, .836), (-.2, .840)])(z)
     r = spline([(-1.8, RING), (-1.5, .138), (-1.2, .165), (-.8, .20), (-.3, .24)])(z)
-    f = np.hypot(x - ax, y - top + r) - r
+    f = np.hypot(x - ax, y - top + r) - r + .09 * smooth(-.95, -.14, z)
     front = -(z - EYE[2] - .006) * np.cos(LEAN) + (y - EYE[1]) * np.sin(LEAN)
     return smax(f, np.maximum(front, z + .1), .014)
 
@@ -195,7 +195,7 @@ def build(d):
     bf = smooth_sheet(bumper_f, d, .415, -1.68, 97, deep=.10, keep=(.460, .361), fan=True)
     br = smooth_sheet(bumper_r, d, .41, 2.00, 97, deep=.10, keep=(.478,), fan=True)
     s.drop(bumper_f); s.drop(bumper_r); bf.drop(body); br.drop(body)
-    add(open_arches((s,), arch, d, lip=.009))
+    add(open_arches((s,), arch, d, lip=.004))
     # ---- windows
     up = lambda P, N: (np.abs(P[:, 0]) > .42) & (P[:, 1] > .80) & (np.abs(N[:, 0]) > .22)
     front = lambda P, N: (P[:, 2] < .1) & (N[:, 2] < -.25) & (P[:, 1] > .80)
@@ -401,20 +401,20 @@ def build(d):
         add(bench(.50, .98, 1.06, d, 'leather', high=.34, lean=16))
         add(shelf(shell, .925, 1.02, .56, d))
         wall = [(-.72, .45), (.72, .45), (.72, .79), (.668, .835), (.622, .924), (-.622, .924), (-.668, .835), (-.72, .79)]       # behind the rear seats
-        B.append(flat(np.array(wall), lambda Q: np.stack([Q[:, 0], Q[:, 1], np.full(len(Q), 1.05)], 1), 'dash', (0, 0, -1))); B.append(B[-1].flipped())
+        B.append(flat(np.array(wall), lambda Q: np.stack([Q[:, 0], Q[:, 1], np.full(len(Q), 1.05)], 1), 'dash', (0, 0, -1))); B.append(B[-1].flipped().moved((0, 0, .003)))
         add(steering_wheel((-.34, .815, .00), .185, 22, d))
         if d == 0:
             B.append(box((0, 1.165, .02), (.22, .055, .02), 'trim', .008))
     else:
         B.append(box((0, .57, .35), (1.24, .46, 1.4), 'gap'))
-    N = {'body': [p for p in B if p is not None and len(p.T)], 'wheel_f': petal_wheel(TYRE, .205, .2032, .092, d, .147, .040), 'wheel_r': petal_wheel(TYRE, .230, .2032, .104, d, .138, .078)}
+    N = {'body': [p for p in B if p is not None and len(p.T)], 'wheel_f': petal_wheel(TYRE, .195, .2032, .092, d, .147, .040), 'wheel_r': petal_wheel(TYRE, .230, .2032, .104, d, .138, .078)}
     if d < 2:
         N['wheel_f'] += disc(.140, -.050, d, hat=.07); N['wheel_r'] += disc(.140, -.066, d, hat=.07)
     if d == 0:
         N['hub_f'] = [caliper(.140, -.050, 0)]; N['hub_r'] = [caliper(.140, -.066, 0)]
     return N, {
-        'real': [4.291, 1.775, 1.310, 2.272], 'half_width': .8875, 'half_width_mirrors': .862, 'height': 1.310, 'fog_colour': '#fff1cf',
-        'wheels': {'radius': TYRE, 'half_track_f': .716, 'half_track_r': .7505, 'front_z': -WB, 'rear_z': WB},
+        'real': [4.291, 1.775, 1.310, 2.272], 'half_width': .8875, 'half_width_mirrors': .890, 'height': 1.310, 'fog_colour': '#fff1cf',
+        'wheels': {'radius': TYRE, 'half_track_f': .704, 'half_track_r': .7505, 'front_z': -WB, 'rear_z': WB},
         'headlights': [EYE[0], EYE[1], -1.75], 'plate_front': [0, .262, round(zp - .0145, 4), 0], 'plate_rear': [0, .395, round(zq + .0145, 4), 0], 'plate_size': [.52, .11],
         'exhausts': [[-.642, .262, 2.09], [-.712, .262, 2.05]], 'nose': -2.045, 'tail': 2.236,
     }
