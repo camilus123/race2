@@ -103,7 +103,7 @@ def pedestal(P):
     w = pline([(.60, .462), (.74, .468), (.80, .488), (.85, .520), (.90, .560)])(y) - .09 * smooth(1.70, 1.45, z)
     f = smax((x - w) * .9, (z - rear) * .85, .050)
     f = smax(f, 1.40 - z, .02)
-    return smax(smax(f, y - .895, .01), .60 - y, .01)
+    return smax(smax(f, y - .876, .01), .60 - y, .01)
 
 
 def tray(P):
@@ -114,7 +114,7 @@ def tray(P):
     lipy = spline([(1.40, .880), (1.60, .906), (1.80, .930), (2.0, .960), (2.14, .986)])(z)
     tip = np.maximum(x - .44, 0)
     top = lipy - .9 * tip ** 2 * smooth(2.15, 1.75, z) - .2 * tip ** 2
-    dish = .028 * smooth(0, .050, np.minimum(w - .035 - x, (rear - .045 - z))) * smooth(1.52, 1.64, z)
+    dish = .013 * smooth(0, .050, np.minimum(w - .035 - x, (rear - .045 - z))) * smooth(1.54, 1.60, z)
     under = spline([(1.40, .835), (1.60, .856), (1.85, .864), (2.02, .870), (2.10, .880), (2.15, .900)])(z) - .40 * tip ** 2
     f = smax((x - w) * .9, (z - rear) * .95, .05)
     f = smax(f, y - top + dish, .022)

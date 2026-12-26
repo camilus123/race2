@@ -110,7 +110,7 @@ else:
     cam.lens = (v[6] if len(v) > 6 else 1500) / 1280 * 36
 sc.render.resolution_x, sc.render.resolution_y = W, H
 sc.render.engine = 'CYCLES'
-sc.cycles.samples = int(opt.get('samples', 24)); sc.cycles.use_denoising = True; sc.cycles.device = 'CPU'; sc.cycles.max_bounces = 6
+sc.cycles.samples = int(opt.get('samples', 24)); sc.cycles.use_denoising = True; sc.cycles.denoising_use_gpu = False; sc.cycles.device = 'CPU'; sc.cycles.max_bounces = 6
 if 'wire' in opt:
     for o in list(sc.objects):
         if o.type == 'MESH' and o is not pl:
