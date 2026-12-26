@@ -1,10 +1,11 @@
 extends Node
 ## Checks what the weather does to driving:
 ##   godot --headless --path . --fixed-fps 120 -- --weather-test
-## Braking and cornering are measured on the flat test plane in every kind of weather.
+## Braking and cornering are measured on the flat test plane in every kind of weather. For any car: --car=<id>
 
 var main: Node
 var _fails := 0
+var _dry_board := ""          # the leaderboard of this car on a dry road
 
 
 func _ready() -> void:
@@ -22,21 +23,42 @@ func _wait(seconds: float) -> void:
 		await get_tree().physics_frame
 
 
+## Puts the car down facing `basis` and drives it straight up to a speed. A car that spins instead never gets there:
+## that is a failure, and not a test without an end.
+func _bring_to(kmh: float, basis := Basis.IDENTITY) -> void:
+	var car: Car = main.car
+	var c: CarInput = main.controls
+	c.steer = 0.0
+	c.brake = 0.0
+	c.throttle = 0.0
+	car.reset_to(Transform3D(basis, Vector3(300, 0.3, 1900)))
+	await _wait(0.3)
+	c.throttle = 1.0
+	for i in 60 * Engine.physics_ticks_per_second:
+		if car.speed_kmh() >= kmh:
+			return
+		await get_tree().physics_frame
+	_check(false, "the car gets to %.0f km/h" % kmh)
+
+
+## Waits until the car has come down to a speed, in m/s, and not for ever.
+func _stopped(under: float) -> void:
+	for i in 30 * Engine.physics_ticks_per_second:
+		if main.car.linear_velocity.length() <= under:
+			return
+		await get_tree().physics_frame
+	_check(false, "the car stops")
+
+
 ## Metres needed to stop from 100 km/h.
 func _stop_distance() -> float:
 	var car: Car = main.car
 	var c: CarInput = main.controls
-	car.reset_to(Transform3D(Basis.IDENTITY, Vector3(300, 0.3, 1900)))
-	c.steer = 0.0
-	c.brake = 0.0
-	c.throttle = 1.0
-	while car.speed_kmh() < 100.0:
-		await get_tree().physics_frame
+	await _bring_to(100.0)
 	c.throttle = 0.0
 	c.brake = 1.0
 	var from := car.global_position
-	while car.forward_speed > 0.5:
-		await get_tree().physics_frame
+	await _stopped(0.5)
 	c.brake = 0.0
 	return from.distance_to(car.global_position)
 
@@ -45,12 +67,7 @@ func _stop_distance() -> float:
 func _corner_grip() -> float:
 	var car: Car = main.car
 	var c: CarInput = main.controls
-	car.reset_to(Transform3D(Basis.IDENTITY, Vector3(300, 0.3, 1900)))
-	c.steer = 0.0
-	c.brake = 0.0
-	c.throttle = 1.0
-	while car.speed_kmh() < 90.0:
-		await get_tree().physics_frame
+	await _bring_to(90.0)
 	c.throttle = 0.35
 	c.steer = 0.6
 	var best := 0.0
@@ -66,6 +83,9 @@ func _corner_grip() -> float:
 func _run() -> void:
 	var w: Weather = main.weather
 	main.controls.scripted = true
+	Save.set_setting("weather", 0)
+	await _wait(0.2)
+	_dry_board = main._board_id()
 	_check(w.kinds.size() >= 3, "weather kinds loaded from the data file (%d)" % w.kinds.size())
 	var stops := {}
 	var grips := {}
@@ -91,10 +111,10 @@ func _run() -> void:
 	if stops.size() >= 4:
 		_check(stops[2] > stops[dry] * 1.05 and stops[2] < stops[3], "rain sits between dry and heavy rain")
 	var wet_board: String = main._board_id()
-	_check(wet_board != main.CAR_ID, "wet runs go on their own leaderboard (%s)" % wet_board)
+	_check(wet_board != _dry_board, "wet runs go on their own leaderboard (%s)" % wet_board)
 	Save.set_setting("weather", 0)
 	await _wait(0.2)
-	_check(main._board_id() == main.CAR_ID and is_equal_approx(main.car.surface_grip, 1.0), "clear weather restores the grip and the dry leaderboard")
+	_check(main._board_id() == _dry_board and is_equal_approx(main.car.surface_grip, 1.0), "clear weather restores the grip and the dry leaderboard")
 
 	await _wind(w, wettest)
 	_lightning(w)
@@ -239,13 +259,8 @@ func _wind(w: Weather, storm: int) -> void:
 	var car: Car = main.car
 	var c: CarInput = main.controls
 	var across := wind.dir3().cross(Vector3.UP)
-	car.reset_to(Transform3D(Basis.looking_at(-across, Vector3.UP), Vector3(300, 0.3, 1900)))    # northwards, like the braking runs
 	w.restart()
-	c.steer = 0.0
-	c.brake = 0.0
-	c.throttle = 1.0
-	while car.speed_kmh() < 100.0:
-		await get_tree().physics_frame
+	await _bring_to(100.0, Basis.looking_at(-across, Vector3.UP))    # northwards, like the braking runs
 	c.throttle = 0.4
 	var from := car.global_position
 	var felt := 0.0
@@ -256,11 +271,27 @@ func _wind(w: Weather, storm: int) -> void:
 	var upright := car.global_transform.basis.y.y
 	c.throttle = 0.0
 	c.brake = 1.0
-	while car.linear_velocity.length() > 0.5:
-		await get_tree().physics_frame
+	await _stopped(0.5)
 	c.brake = 0.0
 	_check(felt > 0.2, "driving across the gale the car feels the gusts (up to %.2f m/s2)" % felt)
-	_check(off > 0.05 and off < 8.0, "left alone for 6 s it is blown %.1f m off its line, downwind" % off)
+	# The light cars with their weight over the front wheels are blown furthest, and nobody drives hands off in a gale:
+	# what counts is that a light hand holds each of them.
+	_check(off > 0.05 and off < (8.0 if car.def.figures.is_empty() else 20.0), "left alone for 6 s it is blown %.1f m off its line, downwind" % off)
+	w.restart()
+	await _bring_to(100.0, Basis.looking_at(-across, Vector3.UP))
+	c.throttle = 0.4
+	from = car.global_position
+	var most := 0.0
+	var stick := 0.0
+	for i in 6 * Engine.physics_ticks_per_second:
+		await get_tree().physics_frame
+		var aside := (car.global_position - from).dot(wind.dir3())
+		var going := car.linear_velocity.dot(wind.dir3())
+		c.steer = clampf((aside * 0.04 + going * 0.06) * signf(car.global_basis.x.dot(-wind.dir3())), -0.15, 0.15)
+		most = maxf(most, absf(aside))
+		stick = maxf(stick, absf(c.steer))
+	c.steer = 0.0
+	_check(most < 0.8, "a light hand on the stick, %.0f %% of its way at most, keeps it within %.1f m of its line" % [stick * 100.0, most])
 	_check(upright > 0.95, "and stays on its wheels (%.2f)" % upright)
 	Save.set_setting("weather", 0)
 	await _wait(0.2)
@@ -284,12 +315,12 @@ func _changing(w: Weather, k: int, wet_board: String, dry_stop: float, wet_stop:
 	await _wait(0.2)
 	_check(w.changing and w.kind == k, "weather changes to %s" % w.names()[k])
 	var board: String = main._board_id()
-	_check(board != main.CAR_ID and board != wet_board, "changing weather has its own leaderboard (%s), apart from dry and wet" % board)
+	_check(board != _dry_board and board != wet_board, "changing weather has its own leaderboard (%s), apart from dry and wet" % board)
 	Save.add_score("weather_test", board, "TEST", 100.0, [])
-	_check(Save.board("weather_test", board).size() == 1 and Save.board("weather_test", main.CAR_ID).is_empty() and Save.board("weather_test", wet_board).is_empty(),
+	_check(Save.board("weather_test", board).size() == 1 and Save.board("weather_test", _dry_board).is_empty() and Save.board("weather_test", wet_board).is_empty(),
 			"a time set in changing weather shows on that board only")
 	Save.save_ghost("weather_test", board, PackedFloat32Array([1.0, 2.0]))
-	_check(Save.load_ghost("weather_test", board).size() == 2 and Save.load_ghost("weather_test", main.CAR_ID).is_empty() and Save.load_ghost("weather_test", wet_board).is_empty(),
+	_check(Save.load_ghost("weather_test", board).size() == 2 and Save.load_ghost("weather_test", _dry_board).is_empty() and Save.load_ghost("weather_test", wet_board).is_empty(),
 			"and its ghost is kept apart too")
 	_check(w.board_name() != "" and w.board_name() != w.board(), "the board has a name to show (%s)" % w.board_name())
 

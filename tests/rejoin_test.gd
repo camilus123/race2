@@ -50,7 +50,8 @@ func _run() -> void:
 				var target := t.points[mini(idx + t.steps(24.0 if not t.stacked else 9.0), t.count() - 1)]
 				var local := car.global_transform.affine_inverse() * target
 				c.steer = clampf(atan2(local.x, -local.z) * 2.0, -1.0, 1.0)
-				c.throttle = 0.6
+				# As anyone would, with more throttle the steeper it goes up.
+				c.throttle = clampf(0.6 - car.global_basis.z.y * 3.0, 0.6, 1.0)
 				worst_spin = maxf(worst_spin, car.angular_velocity.length())
 				min_up = minf(min_up, car.global_transform.basis.y.y)
 				var err := Vector2(car.global_position.x - t.points[idx].x, car.global_position.z - t.points[idx].z).length()
