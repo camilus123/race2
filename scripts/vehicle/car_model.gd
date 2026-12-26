@@ -5,12 +5,14 @@ extends RefCounted
 ## not spin), each of them again with _1 and _2 at the end, for use further away. The name of a surface's
 ## material says what it is: paint, glass, lens, lamp, fog, tail, reverse, amber_l, amber_r, plate_f, plate_r;
 ## "parts" is everything else, coloured by its corners. A model is read once and shared by all who show it.
+## Lamps that fold away are a node of their own, popup, drawn as they lie when shut; "popup" in look.json has the
+## hinge's height and place along the car, and by how many degrees they rise.
 
 var facts: Dictionary = {}
 var nodes: Dictionary = {}      # node name -> Array of [material name, the arrays of the surface]
 var table: Texture2D            # how rough (green) and how metallic (blue) the parts are, looked up with their UV
 var _meshes: Dictionary = {}
-var _shadow: Array = []
+var _shadows: Dictionary = {}
 
 static var _known: Dictionary = {}
 
@@ -81,6 +83,8 @@ func _sort_out(sheet: String) -> void:
 				if not _is_number(facts["wheels"][key]):
 					push_warning("CarModel: wheels, %s in %s is not a number, ignored" % [key, sheet])
 					(facts["wheels"] as Dictionary).erase(key)
+	if facts.has("popup") and not (facts["popup"] is Array and (facts["popup"] as Array).size() == 3 and (facts["popup"] as Array).all(_is_number)):
+		wrong.append("popup")
 	if facts.has("fog_colour") and not Color.html_is_valid(str(facts["fog_colour"])):
 		wrong.append("fog_colour")
 	for key: String in wrong:
@@ -101,7 +105,7 @@ func mesh(node: String) -> ArrayMesh:
 
 ## All that throws a shadow in a node, as one surface.
 func shadow_shape(node: String) -> Array:
-	if _shadow.is_empty():
+	if not _shadows.has(node):
 		var verts := PackedVector3Array()
 		var normals := PackedVector3Array()
 		var ix := PackedInt32Array()
@@ -121,8 +125,8 @@ func shadow_shape(node: String) -> Array:
 		arrays[Mesh.ARRAY_VERTEX] = verts
 		arrays[Mesh.ARRAY_NORMAL] = normals
 		arrays[Mesh.ARRAY_INDEX] = ix
-		_shadow = [["shade", arrays]]
-	return _shadow
+		_shadows[node] = [["shade", arrays]]
+	return _shadows[node]
 
 
 static func build(surfaces: Array) -> ArrayMesh:

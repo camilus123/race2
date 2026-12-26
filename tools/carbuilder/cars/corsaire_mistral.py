@@ -86,11 +86,11 @@ def bumper_f(P):
 def bumper_r(P):
     x, y, z = np.abs(P[:, 0]), P[:, 1], P[:, 2]
     v = np.maximum(.555 - y, 0)
-    w = spline([(1.20, .796), (1.4, .797), (1.6, .785), (1.8, .748)])(z) - .55 * v * v - .10 * np.maximum(y - .555, 0) ** 2
+    w = spline([(1.20, .796), (1.4, .794), (1.6, .776), (1.8, .734)])(z) - .70 * v * v - .10 * np.maximum(y - .555, 0) ** 2
     n = 1.795 - .075 * x * x - .15 * x ** 6 - .100 * smooth(.590, .300, y) - .3 * (y - .56) ** 2
     f = smax(x - w, (z - n) * .90, .13)
     f = smax(f, y - .612 + .010 * smooth(1.5, 1.3, z), .018)
-    f = smax(f, .262 - y, .010)
+    f = smax(f, .262 + .018 * smooth(.50, .68, x) - y, .010)
     return smax(f, 1.25 - z, .01)
 
 
@@ -289,7 +289,7 @@ def build(d):
         add([s.part('rec', 'paint')]); c = (0, .776, p0 + .006)
     add(plate(c, .520, .112, 'plate_r', True, lean, True, d))
     # ---- rear bumper: strip, ribbed panel, one big pipe
-    br.cut(lambda P: np.maximum(np.abs(P[:, 1] - .553) - .019, 1.385 - P[:, 2]), 'strip', round_, 'body', (.03, .035, .035)[d])
+    br.cut(lambda P: np.maximum(np.abs(P[:, 1] - .572) - .021, 1.385 - P[:, 2]), 'strip', round_, 'body', (.03, .035, .035)[d])
     add(br.raised('strip', 'trim', .003) if d < 2 else [br.part('strip', 'trim')])
     zr = lambda x, y: ahead(bumper_r, x, y, 2.0, 1.4)
     on_back = lambda P, N: (P[:, 2] > 1.5) & (N[:, 2] > .2)

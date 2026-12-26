@@ -123,7 +123,7 @@ def main():
             nodes = {n: [thin(p, slack(p.mat)[d], (.085 if p.mat == 'paint' else .17, .14 if p.mat == 'paint' else .3, .8)[d], shade=(.018, .03, .14)[d] if p.mat == 'paint' else None) for p in ps] for n, ps in nodes.items()}
             print('    thinned from', before, 'to', sum(len(p.T) for ps in nodes.values() for p in ps))
             print('    turned wrong:', {n: w for n, w in ((n, turned_wrong(ps)) for n, ps in nodes.items()) if w})
-            seen = lamps(nodes['body'])
+            seen = lamps(nodes['body'] + nodes.get('popup', []))
             if d == 0:
                 near = seen
             lost = [k for k in near if seen.get(k, 0) < near[k] * .3]
@@ -131,7 +131,7 @@ def main():
                 raise ValueError('%s level %d has lost lamps: %s' % (car, d, lost))
             if not quick:
                 for n, ps in nodes.items():
-                    ambient(ps, 48 if d == 0 else 24, road=n.startswith('body'))      # a wheel turns: no dark side of its own
+                    ambient(ps, 48 if d == 0 else 24, road=n in ('body', 'popup'))      # a wheel turns: no dark side of its own
             if quick:
                 tally = {}
                 for p in nodes['body']:

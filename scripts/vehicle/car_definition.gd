@@ -16,6 +16,8 @@ var yaw_damping := 0.0
 var max_angular_speed := 3.5
 
 var wheel_radius := 0.31
+var wheel_radius_rear := 0.31    # the same as in front unless the car says otherwise
+var drive_radius := 0.31         # of the driven wheels
 var wheel_width := 0.21
 var half_track := 0.74
 var front_z := -1.3
@@ -85,6 +87,7 @@ static func load_car(car_id: String) -> CarDefinition:
 
 	var w: Dictionary = d.get("wheels", {})
 	c.wheel_radius = w.get("radius", c.wheel_radius)
+	c.wheel_radius_rear = w.get("radius_rear", c.wheel_radius)
 	c.wheel_width = w.get("width", c.wheel_width)
 	c.half_track = w.get("half_track", c.half_track)
 	c.front_z = w.get("front_z", c.front_z)
@@ -125,6 +128,7 @@ static func load_car(car_id: String) -> CarDefinition:
 	c.shift_down_rpm = g.get("shift_down_rpm", c.shift_down_rpm)
 	c.shift_time = g.get("shift_time", c.shift_time)
 	c.front_drive_share = g.get("front_drive_share", c.front_drive_share)
+	c.drive_radius = lerpf(c.wheel_radius_rear, c.wheel_radius, c.front_drive_share)
 
 	var br: Dictionary = d.get("brakes", {})
 	c.brake_force = br.get("force", c.brake_force)

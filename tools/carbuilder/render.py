@@ -2,7 +2,7 @@
 Pictures of a model for judging its shape. view: right,up,back,target_right,target_up,target_back[,focal px at 1280 wide],
 or a name: front side rear f34 r34 top low, or @<file.json>:<name>, a camera solved from a photo.
 Options: --zebra (striped surroundings: bends in the stripes are bends in the surface), --clay, --level=<n>,
---paint=<rrggbb>, --size=<w>x<h>, --wire, --dark."""
+--paint=<rrggbb>, --size=<w>x<h>, --wire, --dark, --up (lamps that fold away stand open)."""
 import bpy, sys, os, json, math
 from mathutils import Vector, Matrix
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -38,6 +38,11 @@ if 'wheels' in facts:
                     q.matrix_world = Matrix.Translation((-x, -z, w['radius'])) @ (Matrix.Rotation(math.pi, 4, 'Z') if kind.startswith('wheel') else Matrix.Diagonal((-1, 1, 1, 1)))
                 else:
                     q.matrix_world = Matrix.Translation((x, -z, w['radius']))
+if 'up' in opt and 'popup' in facts:
+    y, z, deg = facts['popup']; at = Matrix.Translation((0, -z, y))
+    for o in sc.objects:
+        if o.name.startswith('popup'):
+            o.matrix_world = at @ Matrix.Rotation(math.radians(deg), 4, 'X') @ at.inverted()
 for m in bpy.data.materials:
     nt = m.node_tree; b = next((n for n in nt.nodes if n.type == 'BSDF_PRINCIPLED'), None)
     if b is None:

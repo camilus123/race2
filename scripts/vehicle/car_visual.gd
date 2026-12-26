@@ -45,12 +45,16 @@ var _pristine: Array = []       # the same before any damage, while there is dam
 
 const NEAR_END := 16.0          # metres up to which the model is shown in full, and up to which in half detail
 const MIDDLE_END := 55.0
+const LID_TIME := 0.7           # seconds for lamps that fold away to rise
 var _model: CarModel
 var _levels: Array = []         # of the model, near to far: [instance, own mesh or null, surfaces]
 var _whole: Array = []          # those surfaces before any damage, while there is damage
 var _task := -1                 # the dents being worked out on another thread
 var _waiting: Array = []        # dents that arrived meanwhile
 var _repairs := 0
+var _lids: Node3D               # lamps that fold away, turning about their hinge; null if there are none
+var _lift := 0.0                # how far up they are, 0 to 1
+var _lift_to := 0.0
 var _on_plates: Array = []      # what is written on the plates: node, its place on an undamaged car, surface
 
 
@@ -163,17 +167,34 @@ static func _shine(m: Material, energy: float) -> void:
 
 
 func set_lights(on: bool) -> void:
-	if on == _lights_on and (_beams.is_empty() or _beams[0].visible == (on and beams_allowed)) and _lit_once:
+	raise_lamps(on)
+	var shine := on and beams_allowed and (_lids == null or _lift > 0.6)
+	if on == _lights_on and (_beams.is_empty() or _beams[0].visible == shine) and _lit_once:
 		return
 	_lit_once = true
 	_lights_on = on
 	for beam in _beams:
-		beam.visible = on and beams_allowed
+		beam.visible = shine
 	# The generated cars' flat lamps always glow a little, or they would look like holes; a bowl does not need it.
 	_shine(_lamp, 4.0 if on else (0.25 if _model == null else 0.0))
 	if _model != null:
 		(_mats["plate_r"] as StandardMaterial3D).emission_energy_multiplier = 0.16 if on else 0.0      # the lamp over it
 	_update_tail()
+
+
+## Lamps that fold away rise or go down; at once on a car that has only just been made.
+func raise_lamps(on: bool) -> void:
+	if _lids == null or (_lift_to == (1.0 if on else 0.0) and _lit_once):
+		return
+	_lift_to = 1.0 if on else 0.0
+	if not _lit_once:
+		_lift = _lift_to
+		_turn_lids()
+	set_process(true)
+
+
+func _turn_lids() -> void:
+	_lids.rotation.x = deg_to_rad(float(_model.facts["popup"][2])) * smoothstep(0.0, 1.0, _lift)
 
 
 ## One wide beam in place of two, which fades out with distance: for the other cars on the road,
@@ -208,12 +229,17 @@ func set_blink(left: bool, right: bool) -> void:
 		return
 	_blink_l = left
 	_blink_r = right
-	set_process(left or right)
+	set_process(left or right or _lift != _lift_to)
 	_update_blink()
 
 
-func _process(_dt: float) -> void:
+func _process(dt: float) -> void:
 	_update_blink()
+	if _lift != _lift_to:
+		_lift = move_toward(_lift, _lift_to, dt / LID_TIME)
+		_turn_lids()
+	elif not _blink_l and not _blink_r:
+		set_process(false)
 
 
 func _update_blink() -> void:
@@ -724,6 +750,9 @@ func _show_model(own: bool) -> void:
 	for k in 2:
 		_amber[k] = _shader("car_lamp", {"colour": Color(0.95, 0.42, 0.05), "glow": Color(1.0, 0.5, 0.05)})
 		_mats[["amber_l", "amber_r"][k]] = _amber[k]
+	if said.get("plain_lamps") == true:          # smooth covers over light guides, without prisms
+		for key: String in ["tail", "reverse", "amber_l", "amber_r"]:
+			(_mats[key] as ShaderMaterial).set_shader_parameter("prisms", 0.0)
 	var plate := _mats["plate_r"] as StandardMaterial3D
 	plate.emission_enabled = true
 	plate.emission = plate.albedo_color
@@ -753,6 +782,34 @@ func _show_model(own: bool) -> void:
 		for l: Array in _levels:
 			(l[0] as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		_levels.append([shade, mesh, solid])
+	if _model.nodes.has("popup") and said.has("popup"):
+		_show_lids(near, first)
+
+
+## Lamps that fold away. Dents are pressed into them with the body, as they lie when shut; then they are turned.
+func _show_lids(near: bool, first: int) -> void:
+	var hinge := Vector3(0.0, _model.facts["popup"][0], _model.facts["popup"][1])
+	_lids = Node3D.new()
+	_lids.position = hinge
+	add_child(_lids)
+	var parts: Array = []
+	for level in range(first, 3):
+		var node := "popup" if level == 0 else "popup_%d" % level
+		if _model.nodes.has(node):
+			var mesh := CarModel.build(_model.nodes[node]) if near else null
+			var mi := _model_part(mesh if near else _model.mesh(node), _model.nodes[node], level, first, _next_level("popup", level))
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			parts.append([mi, mesh, _model.nodes[node]])
+	if near:
+		var solid := _model.shadow_shape("popup_1" if _model.nodes.has("popup_1") else "popup")
+		var shade := MeshInstance3D.new()
+		shade.mesh = CarModel.build(solid)
+		shade.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+		parts.append([shade, shade.mesh, solid])
+	for p: Array in parts:
+		(p[0] as MeshInstance3D).position = -hinge
+		_lids.add_child(p[0])
+	_levels.append_array(parts)
 
 
 ## first: the finest version this car shows; next: the one that takes over further away, 3 if none does.

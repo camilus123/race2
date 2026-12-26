@@ -31,7 +31,7 @@ func setup(def: CarDefinition) -> void:
 	_mat = mat
 	for i in 4:   # wheels sit at ride height
 		_visual.wheel_nodes[i].position = Vector3(
-			(-def.half_track if i % 2 == 0 else def.half_track), def.wheel_radius, def.front_z if i < 2 else def.rear_z)
+			(-def.half_track if i % 2 == 0 else def.half_track), def.wheel_radius if i < 2 else def.wheel_radius_rear, def.front_z if i < 2 else def.rear_z)
 	visible = false
 
 
@@ -46,6 +46,11 @@ func _tint(node: Node, mat: Material) -> void:
 ## 0 = invisible, 1 = normal ghost look.
 func set_fade(a: float) -> void:
 	_mat.set_shader_parameter("strength", clampf(a, 0.0, 1.0))
+
+
+## Raises or lowers lamps that fold away, so that the ghost looks like the car it runs against.
+func set_lights(on: bool) -> void:
+	_visual.raise_lamps(on)
 
 
 func frame_count() -> int:

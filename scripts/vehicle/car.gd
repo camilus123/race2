@@ -88,7 +88,7 @@ func setup(definition: CarDefinition, input: CarInput) -> void:
 		var w := Wheel.new()
 		w.front = i < 2
 		var x := -def.half_track if i % 2 == 0 else def.half_track
-		w.origin = Vector3(x, def.mount_height, def.front_z if w.front else def.rear_z)
+		w.origin = Vector3(x, def.mount_height + (0.0 if w.front else def.wheel_radius_rear - def.wheel_radius), def.front_z if w.front else def.rear_z)
 		w.length = def.susp_travel
 		w.node = visual.wheel_nodes[i]
 		w.spinner = visual.wheel_spinners[i]
@@ -241,7 +241,7 @@ func _manual_shift(way: int) -> void:
 	if to >= 1 and gear == -1 and forward_speed < -1.5:
 		refused = 0.0
 		return
-	var wheel_rpm := absf(forward_speed) / (TAU * def.wheel_radius) * 60.0
+	var wheel_rpm := absf(forward_speed) / (TAU * def.drive_radius) * 60.0
 	if way < 0 and to >= 1 and wheel_rpm * def.ratio(to) > def.redline_rpm * 1.04:
 		refused = 0.0
 		return
@@ -256,7 +256,7 @@ func _update_gearbox(dt: float, throttle: float) -> void:
 		return
 	if manual or gear < 1 or grounded_wheels < 2:
 		return
-	var wheel_rpm := forward_speed / (TAU * def.wheel_radius) * 60.0
+	var wheel_rpm := forward_speed / (TAU * def.drive_radius) * 60.0
 	var now := wheel_rpm * def.ratio(gear)
 	if now > def.shift_up_rpm and gear < def.gear_ratios.size():
 		gear += 1
@@ -270,7 +270,7 @@ func _update_gearbox(dt: float, throttle: float) -> void:
 
 func _drive_force(dt: float, throttle: float) -> float:
 	var ratio := def.ratio(gear)
-	var wheel_rpm := forward_speed / (TAU * def.wheel_radius) * 60.0
+	var wheel_rpm := forward_speed / (TAU * def.drive_radius) * 60.0
 	var wheel_side := absf(wheel_rpm * ratio)
 	var target := maxf(wheel_side, lerpf(def.idle_rpm, def.launch_rpm, throttle))
 	target = minf(target, def.redline_rpm)
@@ -283,12 +283,12 @@ func _drive_force(dt: float, throttle: float) -> float:
 	# Engine braking only while rolling in the gear's direction.
 	var rolling := clampf(forward_speed * signf(ratio) / 3.0, 0.0, 1.0)
 	torque -= def.engine_brake * (rpm / def.redline_rpm) * (1.0 - throttle) * rolling
-	return torque * ratio * def.efficiency / def.wheel_radius
+	return torque * ratio * def.efficiency / def.drive_radius
 
 
 func _update_wheel(w: Wheel, dt: float, xf: Transform3D, up: Vector3, com_global: Vector3,
 		space: PhysicsDirectSpaceState3D, drive: float, brake: float) -> void:
-	var r := def.wheel_radius
+	var r := def.wheel_radius if w.front else def.wheel_radius_rear
 	var max_len := def.susp_travel
 	var from := xf * w.origin
 	var query := PhysicsRayQueryParameters3D.create(from, from - up * (max_len + r))

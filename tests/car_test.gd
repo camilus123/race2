@@ -50,6 +50,12 @@ func _box(pts: PackedVector3Array) -> AABB:
 	return b
 
 
+## Where points of lamps that fold away are when those are up.
+func _raised(model: CarModel, pts: PackedVector3Array) -> PackedVector3Array:
+	var hinge := Vector3(0.0, model.facts["popup"][0], model.facts["popup"][1])
+	return Transform3D(Basis(Vector3.RIGHT, deg_to_rad(float(model.facts["popup"][2]))), hinge) * (Transform3D(Basis.IDENTITY, -hinge) * pts)
+
+
 ## How large each lamp is, by material, side and end of the car, in square metres.
 func _lamps(surfaces: Array) -> Dictionary:
 	var out := {}
@@ -154,7 +160,7 @@ func _one(id: String) -> void:
 	var whole := _box(paint)
 	var wide := 0.0
 	for p in paint:
-		if p.z > -0.25:
+		if p.y < 0.78:             # below the mirrors
 			wide = maxf(wide, absf(p.x) * 2.0)
 	var size := [whole.size.z, wide, whole.end.y, def.rear_z - def.front_z]
 	for k in 4:
@@ -162,6 +168,8 @@ func _one(id: String) -> void:
 
 	var lamp := model.place("headlights", Vector3.ZERO)
 	var lamps := _box(_points(near, "lamp"))
+	if model.facts.has("popup"):          # the beams come from the raised lamps
+		lamps = _box(_raised(model, _points(model.nodes["popup"], "lamp")))
 	_check("%s: headlights where the lamps are" % id, lamp.x > 0.2 and lamp.x < lamps.end.x and lamp.y > lamps.position.y and lamp.y < lamps.end.y and absf(lamp.z - lamps.position.z) < 0.2,
 		"beam at (%.2f, %.2f, %.2f), lamps from y %.2f to %.2f, z %.2f" % [lamp.x, lamp.y, lamp.z, lamps.position.y, lamps.end.y, lamps.position.z])
 	var tail := _box(_points(near, "tail"))
@@ -182,7 +190,8 @@ func _one(id: String) -> void:
 	# Wheels stand in the arches: no paint inside a tyre, and no tyre further out than the body over it.
 	var said: Dictionary = model.facts["wheels"]
 	for front: bool in [true, false]:
-		var hub := Vector3(float(said["half_track_f" if front else "half_track_r"]), def.wheel_radius, def.front_z if front else def.rear_z)
+		var radius := def.wheel_radius if front else def.wheel_radius_rear
+		var hub := Vector3(float(said["half_track_f" if front else "half_track_r"]), radius, def.front_z if front else def.rear_z)
 		var tyre := _box(_points(model.nodes["wheel_f" if front else "wheel_r"], "parts"))
 		var inside := 0
 		var over := 0.0
@@ -194,7 +203,7 @@ func _one(id: String) -> void:
 				over = maxf(over, p.x)
 		_check("%s: %s wheels stand free in their arches" % [id, "front" if front else "rear"], inside == 0 and hub.x + tyre.end.x < over + 0.004 and hub.x + tyre.end.x > over - 0.05,
 			"%d corners in the tyre; it ends %.0f mm inside the wing" % [inside, (over - hub.x - tyre.end.x) * 1000.0])
-		_check("%s: %s tyre as big as the one driven on" % [id, "front" if front else "rear"], absf(tyre.end.y - def.wheel_radius) < 0.003, "%.3f and %.3f m" % [tyre.end.y, def.wheel_radius])
+		_check("%s: %s tyre as big as the one driven on" % [id, "front" if front else "rear"], absf(tyre.end.y - radius) < 0.003, "%.3f and %.3f m" % [tyre.end.y, radius])
 
 	# What a dent sends to the graphics card has to be laid out the way the engine keeps it.
 	var alike := true
@@ -212,6 +221,14 @@ func _one(id: String) -> void:
 	look.set_lights(true)
 	var bowl := look._lamp as ShaderMaterial
 	_check("%s: the headlights glow when lit" % id, float(bowl.get_shader_parameter("energy")) > 1.0 and (bowl.get_shader_parameter("glow") as Color).v > 0.5)
+	if model.facts.has("popup"):
+		look._process(5.0)
+		look.set_lights(true)
+		var up := look._lids.rotation.x
+		var beams := look._beams[0].visible
+		look.set_lights(false)
+		look._process(5.0)
+		_check("%s: its lamps rise and go down again" % id, absf(up - deg_to_rad(float(model.facts["popup"][2]))) < 0.001 and beams and look._lids.rotation.x == 0.0 and not look._beams[0].visible)
 	look.set_lights(false)
 	_check("%s: and are dark when not" % id, float(bowl.get_shader_parameter("energy")) == 0.0)
 

@@ -727,6 +727,7 @@ func _process(dt: float) -> void:
 	hud.camera_name = camera.mode_name()
 	if track_world != null:
 		car.visual.set_lights(track_world.sky.lamps_needed())
+		ghost.set_lights(track_world.sky.lamps_needed())
 	car.visual.set_braking(controls.brake > 0.1 and not controls.locked and mode != Mode.MENU)
 	# Speed blur: off below about 90 km/h, full at about 230 km/h.
 	var blur_amount := 0.0

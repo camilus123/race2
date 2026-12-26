@@ -10,6 +10,7 @@ uniform vec3 colour : source_color = vec3(0.6, 0.01, 0.01);
 uniform vec3 glow : source_color = vec3(1.0, 0.03, 0.015);
 uniform float energy = 0.0;
 uniform float depth = 0.045;
+uniform float prisms = 1.0;       // 0: a smooth modern lamp
 
 varying vec3 to_eye;
 
@@ -28,8 +29,8 @@ void fragment() {
 	float bulb = exp(-dot(at, at) / (0.016 * 0.016));
 	float bowl = mix(0.30, 1.0, wall) * (0.62 + 0.45 * exp(-dot(q, q) * 1.3));
 	// Prisms: fine upright flutes, crossed by wider ones.
-	float a = flutes(UV.x, 0.0052);
-	float b = flutes(UV.y, 0.0085);
+	float a = flutes(UV.x, 0.0052) * prisms;
+	float b = flutes(UV.y, 0.0085) * prisms;
 	vec3 up = normalize((VIEW_MATRIX * MODEL_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
 	vec3 side = across(up, NORMAL);
 	vec3 smooth_normal = NORMAL;
