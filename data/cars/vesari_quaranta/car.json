@@ -1,0 +1,83 @@
+{
+  "id": "vesari_quaranta",
+  "name": "Vesari Quaranta",
+  "description": "Late-80s wedge with a twin-turbo V8 behind the seats, a full-width rear wing and no comforts. Rear-wheel drive.",
+  "paint": "#c0161c",
+
+  "body": {
+    "mass": 1250.0,
+    "center_of_mass": [0.0, 0.38, 0.20],
+    "collision_size": [1.92, 0.74, 4.24],
+    "collision_center": [0.0, 0.62, -0.06],
+    "angular_damp": 0.35,
+    "yaw_damping": 1800.0,
+    "max_angular_speed": 3.2
+  },
+
+  "wheels": {
+    "radius": 0.314,
+    "radius_rear": 0.333,
+    "width": 0.29,
+    "half_track": 0.795,
+    "front_z": -1.2250,
+    "rear_z": 1.2250,
+    "mount_height": 0.494
+  },
+
+  "suspension": {
+    "travel": 0.25,
+    "spring_front": 36800.0,
+    "spring_rear": 50800.0,
+    "damper_bump": 3900.0,
+    "damper_rebound": 4900.0,
+    "force_height": 0.20
+  },
+
+  "tyres": {
+    "grip_front": 1.52,
+    "grip_rear": 1.68,
+    "lateral_response": 0.55,
+    "slide_grip": 0.90,
+    "slide_falloff_speed": 5.0,
+    "combined_slip": 0.7,
+    "handbrake_grip": 0.45,
+    "rolling_resistance": 0.015
+  },
+
+  "engine": {
+    "idle_rpm": 1000.0,
+    "launch_rpm": 4500.0,
+    "redline_rpm": 7750.0,
+    "torque_curve": [[1000, 220], [2000, 300], [3000, 430], [4000, 577], [5000, 560], [6000, 530], [7000, 485], [7500, 420], [7750, 340]],
+    "engine_brake": 55.0,
+    "efficiency": 0.9
+  },
+
+  "gearbox": {
+    "ratios": [2.77, 1.71, 1.23, 0.96, 0.77],
+    "reverse": 2.90,
+    "final_drive": 2.90,
+    "shift_up_rpm": 7300.0,
+    "shift_down_rpm": 3600.0,
+    "shift_time": 0.18,
+    "front_drive_share": 0.00
+  },
+
+  "brakes": {
+    "force": 18000.0,
+    "front_bias": 0.58,
+    "handbrake_force": 15000.0
+  },
+
+  "steering": {
+    "max_deg": 28.0,
+    "min_deg": 5.0,
+    "speed_ref": 55.0,
+    "rate_deg": 105.0
+  },
+
+  "aero": {
+    "drag_cda": 0.63,
+    "downforce_cla": 0.95
+  }
+}

@@ -144,14 +144,15 @@ func _one(id: String) -> void:
 	_check("%s: no corner strays" % id, stray.is_empty(), "; ".join(stray.slice(0, 4)))
 
 	var near: Array = model.nodes["body"]
+	var all: Array = near + model.nodes.get("popup", [])
 	var missing: Array = []
 	for key: String in LAMPS:
-		if _points(near, key).is_empty():
+		if _points(all, key).is_empty():
 			missing.append(key)
 	_check("%s: every part has its material" % id, missing.is_empty(), ", ".join(missing))
-	var lit := _lamps(near)
+	var lit := _lamps(all)
 	for tail_: String in ["_1", "_2"]:
-		var there := _lamps(model.nodes["body" + tail_])
+		var there := _lamps(model.nodes["body" + tail_] + model.nodes.get("popup" + tail_, []))
 		var lost := lit.keys().filter(func(key: String) -> bool: return float(there.get(key, 0.0)) < float(lit[key]) * 0.3)
 		_check("%s: every lamp of the near version is in body%s, on both sides" % [id, tail_], lost.is_empty() and lit.size() >= 12, ", ".join(lost) if not lost.is_empty() else "%d lamps" % lit.size())
 	# The real car's length, width without mirrors, height, wheelbase.
@@ -165,7 +166,7 @@ func _one(id: String) -> void:
 	# The length runs over rubber bumpers and lips as well, though not over number plates and exhaust pipes.
 	var long := whole
 	for p in _points(near, "parts"):
-		if p.y > 0.3 and absf(p.x) > 0.3:
+		if (p.y > 0.3 or p.z < 0.0) and absf(p.x) > 0.3:
 			long = long.expand(p)
 	var size := [long.size.z, wide, whole.end.y, def.rear_z - def.front_z]
 	for k in 4:

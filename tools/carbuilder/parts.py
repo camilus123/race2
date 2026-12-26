@@ -287,6 +287,29 @@ def split_wheel(R, width, rim_r, face, d, inner=.165, back=.045, spokes=5):
     return P
 
 
+def web_wheel(R, width, rim_r, face, d, spokes=5):
+    """A large wheel of thin spokes: each runs out from the middle, forks half way and meets the rim in two places."""
+    P = [tyre(R, width, rim_r, d)] + rim_barrel(rim_r, width, face, d, 'alloy_dark', 'gap', rim_r - .010)
+    lr = rim_r - .010
+    n = (40, 24, 12)[d]
+    P.append(lathe([(lr, face - .085), (0, face - .085)], n, 'gap', 30))
+    dome = spline([(0, face - .026), (.05, face - .024), (rim_r * .5, face - .020), (lr, face - .008)])
+    fork, out = rim_r * .50, 2 * np.pi / spokes * .27
+    q = [(-.55, -.022), (-.72, -.004), (-.40, .003), (.40, .003), (.72, -.004), (.55, -.022)] if d < 2 else [(-.6, 0), (.6, 0)]
+    def spoke(r, t, w):
+        r, t, w = (np.array(v, float) for v in (r, t, w))
+        path = np.stack([dome(r) - .001, np.cos(t) * r, np.sin(t) * r], 1)
+        return bar([(a * .016, b) for a, b in q], path, 'alloy_dark', up=(1, 0, 0), angle=28, scale=list(w), caps=d < 2)
+    for a in np.arange(spokes) * 2 * np.pi / spokes:
+        P.append(spoke([.034, fork * .7, fork + .004], [a, a, a], [1.7, 1.25, 1.35]))
+        for sg in (-1, 1):
+            P.append(spoke([fork - .006, fork + (lr - fork) * .30, lr - .030, lr + .002], [a + sg * .02, a + sg * out * .62, a + sg * out * .98, a + sg * out], [1.0, .85, .85, 1.15]))
+            if d == 0:                       # the cross piece that closes the web near the rim
+                P.append(spoke([lr - .034, lr + .002], [a + sg * out * .98, a + sg * (out + .20)], [.7, .6]))
+    P.append(lathe([(.052, face - .040), (.050, face - .018), (.044, face - .012), (.028, face - .010), (.026, face - .004), (0, face - .003)], (30, 16, 8)[d], 'alloy_dark', 35))
+    return P
+
+
 def well(arch_r, arch_y, z, x_in, F, d, floor=.168, back=.012):
     """The inside of a wheel arch: roof, and the wall towards the engine or boot. F: the car's outside, which the roof stays behind."""
     n = (22, 12, 6)[d]

@@ -14,16 +14,16 @@ HALF_F, TOP_F = .362, .652          # wheel openings: half their width, height o
 HALF_R, TOP_R = .378, .690
 
 # ---------------------------------------------------------------- lines of the body, front to back
-wide = spline([(-2.2, .862), (-1.9, .893), (-1.55, .904), (-1.2, .912), (-.83, .922), (-.3, .930), (.3, .937), (.6, .950), (.85, .962), (1.2, .985), (1.55, .966), (1.8, .930), (2.06, .892)])
+wide = spline([(-2.2, .862), (-1.9, .893), (-1.55, .904), (-1.2, .912), (-.83, .922), (-.3, .930), (.3, .937), (.6, .950), (.85, .962), (1.2, .991), (1.55, .970), (1.8, .930), (2.06, .892)])
 deck = spline([(-2.25, .330), (-2.19, .384), (-2.137, .425), (-2.0, .496), (-1.893, .548), (-1.598, .660), (-1.40, .713), (-1.15, .765), (-.95, .794), (-.75, .788), (-.45, .752), (0, .755), (.5, .776), (1.0, .792), (1.5, .800), (1.8, .796), (2.06, .788)])
-roof = spline([(-.5, 1.03), (-.25, 1.102), (.05, 1.120), (.30, 1.124), (.52, 1.117), (.70, 1.096), (.95, 1.045), (1.2, .978), (1.5, .890), (1.75, .825), (2.0, .775)])
+roof = spline([(-.5, 1.03), (-.25, 1.102), (.05, 1.120), (.30, 1.124), (.52, 1.117), (.70, 1.096), (.95, 1.045), (1.2, .978), (1.5, .890), (1.75, .825), (2.0, .769)])
 _rf, _rr = low_arch(HALF_F, TOP_F, ARCH_Y, -WB + .012, square=2.1), low_arch(HALF_R, TOP_R, ARCH_Y, WB - .010, square=2.1)
 SEAM_F, SEAM_R, CREASE = .388, .482, .466
 
 
 def lean(z, y):
     u = smax(y - .52, 0 * y, .06)
-    return (.10 + .05 * smooth(.3, 1.2, z)) * u + .10 * np.maximum(.20 - y, 0) ** 2
+    return (.10 + .05 * smooth(.3, .8, z) - .09 * smooth(.85, 1.15, z) * smooth(1.75, 1.45, z)) * u + .10 * np.maximum(.20 - y, 0) ** 2
 
 
 def body(P):
@@ -33,9 +33,9 @@ def body(P):
     top = deck(z) + crest - .05 * np.maximum(x - .45, 0) ** 2
     r = .20 - .06 * smooth(-1.0, -.4, z) - .04 * smooth(.3, .9, z)
     f = smax((x - w) * .98, (y - top) * .92, r)
-    nose = -2.216 + .030 * smooth(.10, .40, y) + .06 * x ** 2 + .16 * x ** 8
+    nose = -2.224 + .030 * smooth(.10, .40, y) + .06 * x ** 2 + .16 * x ** 8
     f = smax(f, (nose - z) * .96, .24 - .20 * smooth(.45, .36, y) * smooth(.60, .30, x))
-    f = smax(f, (z - 2.066 + .05 * x ** 6 - .022 * smooth(SEAM_R + .0045, SEAM_R - .0045, y)) * .98, .035)
+    f = smax(f, (z - 2.072 + .05 * x ** 6 - .022 * smooth(SEAM_R - .004, SEAM_R - .024, y)) * .98, .035 - .020 * smooth(.70, .76, y))
     f = smin(f, wing(P), .040)
     low = .132 - .032 * smooth(-1.50, -1.62, z) + .035 * smooth(1.40, 1.62, z) + .080 * smooth(1.6, 2.05, z)
     tunnel = .335 - .03 * smooth(1.95, 1.75, z)
@@ -105,7 +105,7 @@ GLASS = [rounded([(-.600, .742), (-.215, .995), (-.12, 1.040), (0, 1.055), (.25,
          rounded([(.372, .785), (.458, 1.045), (.522, 1.038), (.710, .955), (.845, .873), (.890, .826)], [.010, .010, .04, .3, .2, .016])]
 WS = rounded([(-.690, .768), (0, .800), (.690, .768), (.462, 1.082), (0, 1.108), (-.462, 1.082)], [.03, 6, .03, .05, 6, .05])
 COVER_TOP = rounded([(-.445, .735), (0, .715), (.445, .735), (.535, 1.10), (.600, 1.47), (.555, 1.60), (.30, 1.700), (0, 1.720), (-.30, 1.700), (-.555, 1.60), (-.600, 1.47), (-.535, 1.10)], [.05, 5, .05, 1, .10, .10, 1, 5, 1, .10, .10, 1])
-LAMP = rounded([(.515, -2.145), (.741, -2.040), (.787, -1.843), (.525, -1.893)], [.016, .05, .016, .016])
+LAMP = rounded([(.515, -2.128), (.741, -2.040), (.787, -1.843), (.525, -1.893)], [.016, .05, .016, .016])
 LID = rounded([(.523, -1.840), (.800, -1.800), (.837, -1.584), (.535, -1.575)], .012)
 
 
@@ -151,34 +151,34 @@ def lids(s, d):
     down = lambda p: p.turned(rot('x', -RAISE), about=HINGE)
     out = [s.part('lid', 'paint')]
     if d < 2:
-        out.append(s.rim('lid', (0, -.014, 0), 'paint', flip=True))
+        out.append(s.rim('lid', (0, -.014, 0), 'paint', flip=True)); out.append(out[0].flipped().as_mat('gap').moved((0, -.013, 0)))
     front = lambda x: -1.840 + .145 * (x - .523)
     up = rot('x', RAISE)
     for sg in (-1, 1):
         # Everything here stands as it does when raised; `down` folds it into the nose.
-        edge = np.array([(x, float(deck(front(x))), front(x)) for x in (.533, .795)])
+        edge = np.array([(x, float(deck(front(x))), front(x)) for x in (.533, .787)])
         e = (edge - HINGE * [0, 1, 1]) @ up.T + HINGE * [0, 1, 1]
         foot = .578
-        for x, w in ((.533, .008), (.795, -.008)):
+        for x, w in ((.533, .008), (.787, -.008)):
             z = float(np.interp(x, e[:, 0], e[:, 2])); y = float(np.interp(x, e[:, 0], e[:, 1]))
-            q = [(HINGE[2] - .01, HINGE[1] - .012), (z + .008, y - .007), (z + .014, foot), (HINGE[2] - .03, foot + .02)]
+            q = [(HINGE[2] - .01, HINGE[1] - .012), (z + .012, y - .009), (z + .014, foot), (HINGE[2] - .03, foot + .02)]
             out.append(down(block(q, 0, sg, x, x + w, 'paint')))
         zf = lambda x: np.interp(np.abs(x), e[:, 0], e[:, 2]) + .018
         yf = lambda x: np.interp(np.abs(x), e[:, 0], e[:, 1]) - .013
-        low = float(yf(.790))
+        low = float(yf(.782))
         mid, h = (foot + low) / 2, (low - foot) / 2 - .010
         face = lambda q, back, mat: out.append(down(flat(np.array(q)[::sg] * [sg, 1], lambda Q: np.stack([Q[:, 0], Q[:, 1], zf(Q[:, 0]) + back], 1), mat, (0, 0, -1))))
         if d == 2:
-            face([(.538, foot), (.790, foot), (.790, yf(.790)), (.538, yf(.538))], 0, 'trim')
-            face([(.553, mid - h), (.775, mid - h), (.775, mid + h), (.553, mid + h)], -.006, 'lamp')
+            face([(.538, foot), (.782, foot), (.782, yf(.782)), (.538, yf(.538))], 0, 'trim')
+            face([(.553, mid - h), (.769, mid - h), (.769, mid + h), (.553, mid + h)], -.006, 'lamp')
             continue
-        face([(.538, foot), (.790, foot), (.790, yf(.790) - .035), (.538, yf(.538) - .035)], .055, 'gap')
+        face([(.538, foot), (.782, foot), (.782, yf(.782) - .035), (.538, yf(.538) - .035)], .055, 'gap')
         # The black frame around the two lamps.
-        face([(.534, foot), (.794, foot), (.794, mid - h), (.534, mid - h)], 0, 'trim')
-        face([(.534, mid + h), (.794, mid + h), (.794, yf(.794)), (.534, yf(.534))], 0, 'trim')
-        for x0, x1 in ((.534, .553), (.657, .671), (.775, .794)):
+        face([(.534, foot), (.786, foot), (.786, mid - h), (.534, mid - h)], 0, 'trim')
+        face([(.534, mid + h), (.786, mid + h), (.786, yf(.786)), (.534, yf(.534))], 0, 'trim')
+        for x0, x1 in ((.534, .553), (.654, .667), (.769, .786)):
             face([(x0, mid - h), (x1, mid - h), (x1, mid + h), (x0, mid + h)], 0, 'trim')
-        for cx in (.605, .723):
+        for cx in (.603, .718):
             lamp = bowl(sg * cx, mid, .053, h, float(zf(cx)) + .003, .046, 'lamp', d, power=7)
             glass = flat(rounded([(sg * cx - .052, mid - h), (sg * cx + .052, mid - h), (sg * cx + .052, mid + h), (sg * cx - .052, mid + h)], .006, seg=2), lambda Q: np.stack([Q[:, 0], Q[:, 1], 0 * Q[:, 0] + float(zf(cx)) + .001], 1), 'lens', (0, 0, -1))
             glass.UV = glass.V[:, :2].copy()
@@ -197,7 +197,7 @@ def engine(d):
         if d == 0:
             for k in range(9):
                 P.append(box((sg * .245, low(1.17) - .0235 - (k - 4) * .0082, 1.130 + (k - 4) * .031), (.196, .008, .008), 'alloy_dark', 0, rot('x', 14)))
-        P.append(bar(ring((10, 6)[d], .034), [(sg * .24, .80, 1.35), (sg * .20, .775, 1.44), (sg * .10, .755, 1.50), (sg * .04, .745, 1.56)], 'alloy', up=(0, 1, 0)))
+        P.append(bar(ring((10, 6)[d], .034), [(sg * .24, .80, 1.35), (sg * .20, .769, 1.44), (sg * .10, .755, 1.50), (sg * .04, .745, 1.56)], 'alloy', up=(0, 1, 0)))
         P.append(bar(ring((8, 5)[d], .014), [(sg * .53, .86, .80), (sg * .06, .90, 1.10)], 'trim', up=(0, 1, 0)))
         P.append(bar(ring((8, 5)[d], .014), [(sg * .06, .90, 1.10), (sg * .54, .76, 1.44)], 'trim', up=(0, 1, 0)))
         P.append(lathe([(.045, -.05), (.045, .015), (.038, .022), (0, .022)], (16, 8)[d], 'steel', 40).turned(rot('z', 90)).moved((sg * .47, .765, 1.42)))
@@ -214,9 +214,7 @@ def build(d):
     add = B.extend
     fine = FINE[d]
     F = lambda P: smin(body(P), house(P), .025)
-    around = lambda P, N: (np.abs(N[:, 1]) < .85) & (P[:, 1] > .30) & (P[:, 1] < .56)
-    guides = [(lambda P, e=e: P[:, 1] - seam(P) - e, around, (.03, .035, .1)[d]) for e in (-.0045, .0045)]
-    s = Shell(F, (-1.05, .05, -2.35), (1.05, 1.2, 2.2), cell, tol, lmin, .14, shade=(.018, .04, None)[d], guides=guides if d < 2 else (), dense=((0, .74, .86, .02), (1, 1.04, 1.13, .02)) if d < 2 else ((0, .74, .86, .03), (1, 1.04, 1.13, .03)))
+    s = Shell(F, (-1.05, .05, -2.35), (1.05, 1.2, 2.2), cell, tol, lmin, .14, shade=(.018, .04, None)[d], dense=((0, .74, .86, .02), (1, 1.04, 1.13, .02)) if d < 2 else ((0, .74, .86, .03), (1, 1.04, 1.13, .03)))
     add(open_arches((s,), arch, d, lip=.018))
     X = lambda P: np.abs(P[:, 0])
     sideways = lambda v: (lambda P, N: np.stack([-v * np.sign(P[:, 0]), 0 * P[:, 0], 0 * P[:, 0]], 1))
@@ -254,9 +252,37 @@ def build(d):
                 y = roof(z) - .05 * xs ** 2
                 B.append(bar([(-.017, .003), (.017, .003), (.022, .006), (.010, .021), (-.012, .017)], np.stack([xs, y, 0 * xs + z], 1), 'alloy_dark', up=(0, 1, 0), angle=50))
                 B.append(bar([(-.011, .0), (.011, .0), (.011, .004), (-.011, .004)], np.stack([xs, y, 0 * xs + z + .034], 1), 'gap', up=(0, 1, 0)))
-    # ---- the black groove around the car
+    # ---- the black strip around the car: laid on, for a groove this narrow would come out broken
     if d < 2:
-        s.cut(lambda P: np.abs(P[:, 1] - seam(P)) - .0045, 'seam', around, 'body', (.03, .035)[d]); add(s.raised('seam', 'gap', -.004))
+        n = (1, 2)[d]
+        for sg in (-1, 1):
+            for z0, z1 in ((-2.02, -1.60), (-.835, .835), (1.62, 1.97)):
+                z = np.linspace(z0, z1, max(3, int(24 * (z1 - z0)) // n)); y = seam(np.stack([0 * z + .9, z, z], 1))
+                Q = np.stack([sg * _aside(body, z, y), y, z], 1)
+                if z0 < -1 or z0 > 1:
+                    a = np.radians(np.linspace(0, 90, (15, 8)[d]))[1:]          # on around the corner to the middle of the car
+                    e = -1 if z0 < 0 else 1; c = np.array([.55, e * 1.70]); w = np.stack([np.cos(a), e * np.sin(a)], 1)
+                    more = np.array([_round(body, c, v, seam) for v in w])
+                    xs = np.linspace(.55, 0, (9, 5)[d])[1:]; more = np.concatenate([more, [_round(body, np.array([x, e * 1.70]), np.array([0, e]), seam) for x in xs]])
+                    keep = np.abs(Q[:, 2]) < 1.93
+                    Q = Q[keep]; Q = Q if e > 0 else Q[::-1]
+                    more = more[(np.abs(more[:, 2]) > 1.945) | (more[:, 0] < .7)]
+                    Q = np.concatenate([Q, more * [sg, 1, 1]])
+                m = np.gradient(Q, axis=0); m = np.stack([-m[:, 2], 0 * m[:, 0], m[:, 0]], 1)
+                if (m * (Q - [0, 0, 0]) * [1, 0, 1]).sum() < 0:
+                    m = -m
+                P_ = Q + unit(m) * .0008
+                s_ = np.array([(-.0045, -.003), (.0045, -.003), (.0045, .0012), (-.0045, .0012)])
+                k = len(Q); V = np.concatenate([P_ + np.array([0, 1, 0]) * a_ + unit(m) * b_ for a_, b_ in s_])
+                T = []
+                for r in range(4):
+                    u, v = r * k, (r + 1) % 4 * k
+                    for t in range(k - 1):
+                        T += [[u + t, v + t, v + t + 1], [u + t, v + t + 1, u + t + 1]]
+                T = np.array(T); f = V[T]; mid = np.tile(P_, (4, 1))[T].mean(1)
+                turn = (np.cross(f[:, 1] - f[:, 0], f[:, 2] - f[:, 0]) * (f.mean(1) - mid)).sum(1) < 0
+                T[turn] = T[turn][:, ::-1]
+                B.append(shaded(V, T, 'gap', 30))
     # ---- shut lines
     if d == 0:
         gap = lambda line, view, where, **k: add(s.gap(line, view, where, **k))
@@ -269,15 +295,16 @@ def build(d):
             gap([(-.57, z), (.57, z)], TOP, lambda P, N: (N[:, 1] > .5) & (P[:, 1] > .95), mirrored=False)
     # ---- openings: behind the front wheels, in the doors, in the sills, in the bonnet
     F_ = (.02, .04, .08)[d]
-    s.cut(seen(np.array([(-.90, .215), (-.70, .215), (-.70, .752), (-.90, .752)]), SIDE), 'vent', lambda P, N: (N[:, 2] > .5) & (X(P) > .80), 'body', F_)
+    far_ = lambda P, N: X(P) > .75            # too coarse for the walls themselves: dark patches where they are
+    s.cut(seen(np.array([(-.90, .215), (-.70, .215), (-.70, .752), (-.90, .752)]), SIDE), 'vent', lambda P, N: (N[:, 2] > .5) & (X(P) > .80), 'body', F_) if d < 2 else s.cut(seen(np.array([(-.845, .21), (-.77, .21), (-.77, .745), (-.845, .745)]), SIDE), 'vent', far_, 'body', .05)
     add([s.part('vent', 'gap')])
     if d < 2:
         w = lambda y: float(wide(-.83)) - float(lean(np.array([-.83]), np.array([y]))[0])
         for y in np.linspace(.245, .705, (15, 8)[d]):
             for sg in (-1, 1):
-                B.append(box((sg * (w(y) - .040), y, -.822), (.046, .006, .024), 'trim', 0, rot('x', 25)))
+                B.append(box((sg * (w(y) - .052), y, -.822), (.046, .006, .024), 'trim', 0, rot('x', 25)))
     for n_, q in (('duct', [(.49, .58), (.56, .58), (.56, .78), (.49, .78)]), ('sill', [(.64, .27), (.71, .27), (.71, .45), (.64, .45)])):
-        s.cut(seen(np.array(q), SIDE), n_, lambda P, N: (N[:, 2] < -.6) & (X(P) > .80), 'body', F_); add([s.part(n_, 'gap')])
+        s.cut(seen(np.array(q), SIDE), n_, lambda P, N: (N[:, 2] < -.6) & (X(P) > .80), 'body', F_) if d < 2 else s.cut(seen(np.array(q) - [(.05, 0)] * 4, SIDE), n_, far_, 'body', .05); add([s.part(n_, 'gap')])
     if d < 2:
         s.cut(seen(np.array([(.20, -1.42), (.34, -1.42), (.34, -1.38), (.20, -1.38)]), TOP), 'naca', lambda P, N: (N[:, 2] < -.5) & (P[:, 1] > .6), 'body', .015); add([s.part('naca', 'gap')])
     # ---- the lids and the fixed lamps under their clear covers
@@ -332,13 +359,13 @@ def build(d):
     xs = np.linspace(0, .80, (15, 9, 5)[d]); zs = np.linspace(-2.02, -1.64, (7, 4, 2)[d])
     q = np.concatenate([np.stack([xs, zf(xs, 0 * xs + .125)], 1), np.stack([_aside(body, zs, 0 * zs + .125), zs], 1)])
     q = np.concatenate([(q * [-1, 1])[:0:-1], q])
-    B.append(bar([(.05, .100), (.05, .126), (-.012, .126), (-.034, .117), (-.036, .106), (-.028, .098)][::-1], np.stack([q[:, 0], 0 * q[:, 0], q[:, 1]], 1), 'trim', up=(0, 1, 0), angle=35))
+    B.append(bar([(.05, .100), (.05, .126), (-.012, .126), (-.042, .117), (-.045, .106), (-.036, .098)][::-1], np.stack([q[:, 0], 0 * q[:, 0], q[:, 1]], 1), 'trim', up=(0, 1, 0), angle=35))
     zp = float(zf(0, .182))
     add(plate((0, .180, zp - .010), .460, .100, 'plate_f', False, 0, d < 1, d)); B.append(box((0, .180, zp + .004), (.44, .08, .020), 'trim'))
     # ---- rear: a dark panel with round lamps in it
     back = lambda P, N: (N[:, 2] > .5) & (P[:, 2] > 1.95)
-    zr = 2.066
-    s.cut(seen(rounded([(-.838, .560), (.838, .560), (.797, .784), (-.797, .784)], .030), FRONT, False), 'panel', back, 'body', (.03, .06, .1)[d], count=1)
+    zr = 2.072
+    s.cut(seen(rounded([(-.838, .560), (.838, .560), (.800, .772), (-.800, .772)], .030), FRONT, False), 'panel', back, 'body', (.03, .06, .1)[d], count=1)
     deep = (.034, .034, .004)[d]
     add([s.part('panel', 'grille', (0, 0, -deep))])
     if d < 2:
@@ -412,7 +439,7 @@ def build(d):
             x = float(_aside(body, [-1.62], [.488])[0])
             B.append(lathe([(.017, -.004), (.017, .003), (.010, .007), (0, .008)], 16, 'amber_l' if sg < 0 else 'amber_r', 60).turned(rot('y', 0 if sg > 0 else 180)).moved((sg * x, .488, -1.62)))
         g = lambda x, y: (x, y, -1.007 + (y - .762) * 2.20 + .52 * x * x - .008)
-        add(wiper(g(-.42, .800), g(.30, .835), (.02, .775, -.985), (0, .91, -.41), d))
+        add(wiper(g(-.42, .800), g(.30, .835), (.02, .769, -.985), (0, .91, -.41), d))
     # ---- wheel wells, underside, engine, inside
     for zc, r, xi, y in ((-WB + .012, .375, .56, ARCH_Y), (WB - .010, .390, .615, ARCH_Y)):
         inner = both(well(r, y, zc, xi, body, d, .150))
@@ -421,15 +448,15 @@ def build(d):
     if d < 2:
         add(engine(d))
         holes = [(seen(g, SIDE), up) for g in GLASS] + [(lambda P: ws(P) + .017, front), (lambda P: cov(P) + .012, top)]
-        keep = lambda c: (c[:, 2] < .69) & (c[:, 1] > .22) & (c[:, 2] > -.74) & ~((c[:, 1] < .78) & (c[:, 2] < -.52)) & ~((c[:, 1] < .70) & (X(c) < .60))
+        keep = lambda c: (c[:, 2] < .78) & (c[:, 1] > .22) & (c[:, 2] > -.74) & ~((c[:, 1] < .78) & (c[:, 2] < -.52)) & ~((c[:, 1] < .70) & (X(c) < .60))
         add(lining(F, holes, arch, d, keep))
         add([p.as_mat('gap') for p in lining(F, holes, arch, d, lambda c: (c[:, 2] >= .69) & (c[:, 2] < 1.80) & (c[:, 1] > .66))])
         add(cabin(F, .17, -.74, .66, .70, .72, d))
-        wall = [(-.70, .28), (.70, .28), (.70, .70), (.60, .86), (.50, 1.02), (.42, 1.055), (-.42, 1.055), (-.50, 1.02), (-.60, .86), (-.70, .70)]
-        for z, n in ((.664, -1), (.690, 1)):
+        wall = [(-.80, .28), (.80, .28), (.82, .46), (.82, .72), (.66, .75), (.60, .86), (.50, 1.02), (.42, 1.055), (-.42, 1.055), (-.50, 1.02), (-.60, .86), (-.66, .75), (-.82, .72), (-.82, .46)]
+        for z, n in ((.676, -1), (.677, 1)):
             B.append(flat(np.array(wall), lambda Q: np.stack([Q[:, 0], Q[:, 1], 0 * Q[:, 0] + z], 1), 'gap', (0, 0, n)))
         add(cowl(lambda x, y: -1.007 + (y - .762) * 2.20 + .52 * x * x, .772, -.46, .68, d))
-        add(dashboard(.775, -.46, 1.30, -.34, d, .32))
+        add(dashboard(.769, -.46, 1.30, -.34, d, .32))
         for x in (-.34, .34):
             for p in seat(x, .27, .30, d, 'cloth', lean=26, high=.56):
                 if p.mat == 'cloth':
@@ -447,10 +474,10 @@ def build(d):
         N['hub_f'] = [caliper(.150, -.024, 0)]; N['hub_r'] = [caliper(.148, -.034, 0)]
     return N, {
         'real': [4.358, 1.970, 1.124, 2.450], 'half_width': .985, 'half_width_mirrors': 1.003, 'height': 1.124, 'fog_colour': '#fff1cf',
-        'wheels': {'radius': TYRE, 'radius_rear': TYRE_R, 'half_track_f': .790, 'half_track_r': .800, 'front_z': -WB, 'rear_z': WB},
+        'wheels': {'radius': TYRE, 'radius_rear': TYRE_R, 'half_track_f': .785, 'half_track_r': .800, 'front_z': -WB, 'rear_z': WB},
         'headlights': [.665, .640, -1.825], 'popup': [float(HINGE[1]), float(HINGE[2]), RAISE],
         'plate_front': [0, .180, round(zp - .0125, 4), 0], 'plate_rear': [0, .671, round(zr - .0015, 4), 0], 'plate_size': [.52, .11], 'plate_size_front': [.46, .10],
-        'exhausts': [[-.082, .342, 2.11], [.082, .342, 2.11]], 'nose': -2.250, 'tail': 2.088,
+        'exhausts': [[-.082, .342, 2.11], [.082, .342, 2.11]], 'nose': -2.265, 'tail': 2.094,
     }
 
 
@@ -462,3 +489,16 @@ def _aside(G, z, y):
         m = (a + b) / 2; out = G(np.stack([m, y, z], 1)) > 0
         a, b = np.where(out, a, m), np.where(out, m, b)
     return a
+
+
+def _round(G, c, way, height):
+    """Where a level ray from c (x, z) comes out of the surface, at the height that belongs to that place."""
+    a, b = 0., 1.2
+    for _ in range(30):
+        m = (a + b) / 2; q = c + way * m
+        p = np.array([[q[0], 0, q[1]]]); p[0, 1] = height(p)[0]
+        if G(p)[0] > 0:
+            b = m
+        else:
+            a = m
+    return p[0]
