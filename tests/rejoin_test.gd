@@ -20,6 +20,8 @@ func _run() -> void:
 	c.scripted = true
 	# On a narrow verge the whole car has to fit beside the road without standing on the guard rail.
 	var clear := t.shoulder + t.verge - Roadside.RAIL_INSET - 0.2 - car.def.half_track
+	# Eight seconds for a car that does 0-100 in 5.2; a slower one gets as much longer.
+	var patience := 8.0 * maxf(1.0, float(car.def.figures.get("zero_100", 5.2)) / 5.2)
 	for d: float in SPOTS:
 		if d > t.finish_dist:
 			continue
@@ -41,7 +43,7 @@ func _run() -> void:
 			var min_up := 1.0
 			var back := false
 			var ticks := 0
-			while ticks < 120 * 8:
+			while ticks < 120 * patience:
 				await get_tree().physics_frame
 				ticks += 1
 				idx = t.nearest_index(car.global_position, idx)
