@@ -55,6 +55,8 @@ func setup(track_id: String, sync := false) -> bool:
 	lap("track data")
 	if track == null:
 		return false
+	var driven: Variant = track.scenery("traffic", {})
+	KnockableCar.wide_road = not (driven is Dictionary and float((driven as Dictionary).get("lane_share", 0.0)) > 0.0)
 	CarVisual.european = String(track.info.get("plates", "")) == "european"
 	places = Places.open(track)
 	sky = SkyEnv.new(0.00026, 650.0)

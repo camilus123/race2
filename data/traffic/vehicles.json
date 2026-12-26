@@ -1,9 +1,13 @@
 {
-  "_comment": "Body shapes of the other cars on the road. Each starts from the car named in 'base' (a folder under data/cars) and changes its size, wheel positions and weight. 'style' is one of saloon, estate, hatch, van. 'share' is how often it appears.",
+  "_comment": "The other vehicles on the road, see MODDING.md. Each shows a model from a folder here. 'share' is how often it appears, 'paints' the colours it comes in, 'black_bumpers' how many of them have bumpers that are not painted, 'wide_only' keeps it off narrow roads and 'parks' says whether it stands at the roadside too.",
   "vehicles": [
-    { "style": "saloon", "base": "saloon_t4", "share": 3 },
-    { "style": "estate", "base": "saloon_t4", "share": 2, "length": 4.62, "rear_z": 1.34, "mass": 1380 },
-    { "style": "hatch", "base": "saloon_t4", "share": 3, "length": 3.86, "front_z": -1.17, "rear_z": 1.2, "mass": 980 },
-    { "style": "van", "base": "saloon_t4", "share": 1, "length": 4.5, "mass": 1650 }
+    { "model": "saloon", "share": 3, "mass": 1020, "black_bumpers": 0.7, "paints": ["b9bab6", "7d1614", "20345c", "e2dfd2", "2f4a3a", "8a7656", "9fb0b8", "1c1d20", "c7b27a"] },
+    { "model": "hatch", "share": 4, "mass": 920, "black_bumpers": 0.6, "paints": ["8e1210", "e6e6e2", "1f3f73", "a9adb0", "16171a", "2c5b4a", "c9a227", "56728c", "6b2230"] },
+    { "model": "estate", "share": 2, "mass": 1360, "paints": ["2b3a55", "d9d6c8", "5b1a1a", "3a4b3a", "b3b6b4", "7c6a4c", "e4e4e0"] },
+    { "model": "city", "share": 3, "mass": 720, "paints": ["7fa3b8", "e6dfc4", "b23a1e", "a8bd9a", "d8b45a", "e8e6df", "2a4a6e", "8d2a22"] },
+    { "model": "offroader", "share": 1, "mass": 1150, "paints": ["5a6b3a", "d8cda8", "e8e8e4", "7e1b18", "31506b"] },
+    { "model": "van", "share": 2, "mass": 1500, "paints": ["e8e8e5", "e8e8e5", "d8a51e", "2a4f86", "8c2019", "c9ccca"] },
+    { "model": "camper", "share": 1, "mass": 1750, "paints": ["b5651d", "4a6b52", "7a1f1c", "2f5a7a", "8b7a4a"] },
+    { "model": "lorry", "share": 1, "mass": 4200, "wide_only": true, "parks": false, "paints": ["2d5f8a", "c2571a", "3f5c3a", "8f8f86", "a3271c", "d9c27a"] }
   ]
 }

@@ -90,12 +90,6 @@ func _build_stacks(scatter: Scatter, rng: RandomNumberGenerator) -> void:
 
 # ---------------------------------------------------------------- boats
 func _build_boats(rng: RandomNumberGenerator) -> void:
-	var hull_white := _mat(Color(0.92, 0.92, 0.88), 0.5)
-	var hull_blue := _mat(Color(0.10, 0.22, 0.40), 0.5)
-	var hull_red := _mat(Color(0.55, 0.10, 0.08), 0.5)
-	var sail := _mat(Color(0.96, 0.95, 0.90), 0.8)
-	sail.cull_mode = BaseMaterial3D.CULL_DISABLED
-	var wood := _mat(Color(0.35, 0.24, 0.15), 0.8)
 	var step := int(420.0 / track.spacing)
 	var i := step / 2
 	var count := 0
@@ -107,18 +101,10 @@ func _build_boats(rng: RandomNumberGenerator) -> void:
 		count += 1
 		if count % 9 == 4:
 			_ship(at, track.points[mini(i, track.points.size() - 1)], rng)
-		var boat := Node3D.new()
 		var sailing := rng.randf() < 0.55
-		var hull_mat: StandardMaterial3D = [hull_white, hull_blue, hull_red][rng.randi() % 3]
+		var hull: Color = [Color(0.92, 0.92, 0.88), Color(0.10, 0.22, 0.40), Color(0.55, 0.10, 0.08)][rng.randi() % 3]
 		var length := rng.randf_range(9.0, 15.0) if sailing else rng.randf_range(11.0, 22.0)
-		boat.add_child(_hull(length, length * 0.3, hull_mat))
-		if sailing:
-			boat.add_child(_box(Vector3(0.12, length * 1.15, 0.12), Vector3(0, length * 0.6, -length * 0.08), wood))
-			boat.add_child(_sail(length, sail))
-		else:
-			boat.add_child(_box(Vector3(length * 0.2, 1.9, length * 0.28), Vector3(0, 1.9, -length * 0.12), hull_white))
-			boat.add_child(_box(Vector3(length * 0.16, 0.5, length * 0.2), Vector3(0, 3.05, -length * 0.12), hull_mat))
-			boat.add_child(_box(Vector3(0.08, 3.0, 0.08), Vector3(0, 3.6, length * 0.2), wood))
+		var boat := _boat("yacht" if sailing else ("fisher" if length < 15.0 else "cruiser"), length, hull, 4000.0)
 		boat.position = at
 		var heading := track.tangent(mini(i, track.points.size() - 1))
 		var yaw := atan2(-heading.x, -heading.z) + (PI if rng.randf() < 0.5 else 0.0) + rng.randf_range(-0.4, 0.4)
@@ -127,23 +113,15 @@ func _build_boats(rng: RandomNumberGenerator) -> void:
 		_boats.append([boat, yaw, rng.randf_range(0.8, 2.6), rng.randf() * TAU])
 
 
-## A freighter further out, heading along the coast: dark hull, white bridge aft, rows of boxes.
+## A freighter further out, heading along the coast.
 func _ship(inshore: Vector3, road_point: Vector3, rng: RandomNumberGenerator) -> void:
 	var out := Vector3(inshore.x - road_point.x, 0, inshore.z - road_point.z).normalized()
-	var ship := Node3D.new()
 	var length := rng.randf_range(110.0, 170.0)
-	var hull: StandardMaterial3D = [_mat(Color(0.07, 0.09, 0.13), 0.6), _mat(Color(0.35, 0.07, 0.05), 0.6), _mat(Color(0.05, 0.16, 0.2), 0.6)][rng.randi() % 3]
-	var h := _hull(length, length * 0.15, hull)
-	h.scale.y = 9.0
-	ship.add_child(h)
-	ship.add_child(_box(Vector3(length * 0.11, 14.0, length * 0.09), Vector3(0, 15.0, length * 0.38), _mat(Color(0.9, 0.9, 0.87), 0.6)))
-	ship.add_child(_box(Vector3(3.0, 7.0, 4.0), Vector3(0, 24.0, length * 0.40), hull))
-	var boxes := [_mat(Color(0.5, 0.2, 0.12), 0.8), _mat(Color(0.15, 0.3, 0.45), 0.8), _mat(Color(0.55, 0.5, 0.4), 0.8), _mat(Color(0.2, 0.35, 0.25), 0.8)]
-	for k in 7:
-		var tall := rng.randf_range(3.0, 8.5)
-		ship.add_child(_box(Vector3(length * 0.12, tall, length * 0.085), Vector3(0, 8.2 + tall * 0.5, -length * 0.36 + k * length * 0.098), boxes[rng.randi() % boxes.size()]))
-	for child in ship.get_children():
-		(child as GeometryInstance3D).visibility_range_end = 12000.0
+	var hull: Color = [Color(0.07, 0.09, 0.13), Color(0.35, 0.07, 0.05), Color(0.05, 0.16, 0.2)][rng.randi() % 3]
+	for k in 7:                       # its load was once drawn by lot; the boats after it stay where they were
+		rng.randf()
+		rng.randi()
+	var ship := _boat("freighter", length, hull, 12000.0)
 	ship.position = inshore + out * rng.randf_range(1500.0, 3200.0)
 	var yaw := atan2(-out.z, out.x) + (PI if rng.randf() < 0.5 else 0.0)
 	ship.rotation.y = yaw
@@ -151,72 +129,21 @@ func _ship(inshore: Vector3, road_point: Vector3, rng: RandomNumberGenerator) ->
 	_boats.append([ship, yaw, rng.randf_range(5.0, 8.0), -1000.0])
 
 
-static func _mat(color: Color, rough: float) -> StandardMaterial3D:
-	var m := StandardMaterial3D.new()
-	m.albedo_color = color
-	m.roughness = rough
-	return m
-
-
-static func _box(size: Vector3, pos: Vector3, mat: Material) -> MeshInstance3D:
-	var mesh := BoxMesh.new()
-	mesh.size = size
-	var mi := MeshInstance3D.new()
-	mi.mesh = mesh
-	mi.position = pos
-	mi.material_override = mat
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	mi.visibility_range_end = 4000.0
-	return mi
-
-
-## A hull that tapers to a point at the bow (-Z) and narrows towards the keel.
-static func _hull(length: float, beam: float, mat: Material) -> MeshInstance3D:
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var hl := length * 0.5
-	var hb := beam * 0.5
-	var deck := 0.9
-	var keel := -0.5
-	# Deck outline and a narrower outline at the keel, bow first.
-	var top := [Vector3(0, deck + 0.3, -hl), Vector3(hb, deck, -hl * 0.35), Vector3(hb, deck, hl), Vector3(-hb, deck, hl), Vector3(-hb, deck, -hl * 0.35)]
-	var low: Array = []
-	for v: Vector3 in top:
-		low.append(Vector3(v.x * 0.55, keel, v.z * 0.9))
-	for k in top.size():
-		var k1 := (k + 1) % top.size()
-		for v: Vector3 in [top[k], top[k1], low[k1], top[k], low[k1], low[k]]:
-			st.add_vertex(v)
-	for k in range(1, top.size() - 1):
-		for v: Vector3 in [top[0], top[k + 1], top[k]]:
-			st.add_vertex(v)
-	st.generate_normals()
-	var mi := MeshInstance3D.new()
-	mi.mesh = st.commit()
-	(mat as StandardMaterial3D).cull_mode = BaseMaterial3D.CULL_DISABLED
-	mi.material_override = mat
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	mi.visibility_range_end = 4000.0
-	return mi
-
-
-static func _sail(length: float, mat: Material) -> MeshInstance3D:
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var mast_z := -length * 0.08
-	var top := length * 1.15
-	# Mainsail behind the mast and a jib in front of it, both slightly off the centre line.
-	for tri: Array in [[Vector3(0, 1.6, mast_z), Vector3(0, top, mast_z), Vector3(0.5, 1.7, length * 0.42)],
-			[Vector3(0, 1.3, -length * 0.46), Vector3(0, top * 0.86, mast_z - 0.1), Vector3(0.35, 1.4, mast_z - 0.2)]]:
-		for v: Vector3 in tri:
-			st.add_vertex(v)
-	st.generate_normals()
-	var mi := MeshInstance3D.new()
-	mi.mesh = st.commit()
-	mi.material_override = mat
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	mi.visibility_range_end = 4000.0
-	return mi
+## One of the models in data/traffic, enlarged to `length` metres.
+static func _boat(kind: String, length: float, hull: Color, seen_from: float) -> Node3D:
+	var boat := Node3D.new()
+	var model := CarModel.read(Data.resolve("traffic/%s/body.glb" % kind))
+	if model == null:
+		return boat
+	var size := length / float(model.facts["length"]) * float(model.facts["scale"])
+	for level in 2:
+		var mi := FleetVisual.still(model, "body" if level == 0 else "body_1", hull)
+		mi.scale = Vector3.ONE * size
+		var change := length * 35.0
+		mi.visibility_range_begin = 0.0 if level == 0 else change
+		mi.visibility_range_end = change if level == 0 else seen_from
+		boat.add_child(mi)
+	return boat
 
 
 # ---------------------------------------------------------------- birds

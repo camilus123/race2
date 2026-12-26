@@ -103,8 +103,8 @@ func mesh(node: String) -> ArrayMesh:
 	return _meshes[node]
 
 
-## All that throws a shadow in a node, as one surface.
-func shadow_shape(node: String) -> Array:
+## All that throws a shadow in a node, as one surface, slimmer than the car by so much all round.
+func shadow_shape(node: String, slimmer := 0.007) -> Array:
 	if not _shadows.has(node):
 		var verts := PackedVector3Array()
 		var normals := PackedVector3Array()
@@ -116,7 +116,7 @@ func shadow_shape(node: String) -> Array:
 			var v: PackedVector3Array = s[1][Mesh.ARRAY_VERTEX]
 			var n: PackedVector3Array = s[1][Mesh.ARRAY_NORMAL]
 			for i in v.size():
-				verts.append(v[i] - n[i] * 0.007)
+				verts.append(v[i] - n[i] * slimmer)
 			normals.append_array(n)
 			for i: int in s[1][Mesh.ARRAY_INDEX]:
 				ix.append(first + i)

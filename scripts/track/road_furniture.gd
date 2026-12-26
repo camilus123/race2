@@ -665,31 +665,15 @@ static func _viewpoints(track: TrackData, root: Node3D, scatter: Scatter, rng: R
 
 
 # ---------------------------------------------------------------- parked cars
-static var _car_def: CarDefinition
-
-
 static func _parked_car(parent: Node3D, xf: Transform3D, rng: RandomNumberGenerator) -> KnockableCar:
-	if _car_def == null:
-		_car_def = CarDefinition.load_car("saloon_t4")
-	if _car_def == null:
-		return null
 	var kind := KnockableCar.next_variant()
-	var body := KnockableCar.create(kind.get("def", _car_def), PAINTS[rng.randi() % PAINTS.size()], false, kind.get("style", "saloon"))
+	if kind.is_empty():
+		return null
+	var body := KnockableCar.of_kind(kind, false, rng.randi(), PAINTS)
 	body.transform = xf
-	_limit_range(body.visual, 450.0)
+	body.visual.limit_range(450.0)      # none of its parts need drawing from far away
 	parent.add_child(body)
 	return body
-
-
-## Parked cars need no headlights, and none of their parts need drawing from far away.
-static func _limit_range(node: Node, range_m: float) -> void:
-	for child in node.get_children():
-		if child is Light3D:
-			child.free()
-			continue
-		if child is GeometryInstance3D:
-			(child as GeometryInstance3D).visibility_range_end = range_m
-		_limit_range(child, range_m)
 
 
 static func _house_cars(track: TrackData, root: Node3D, house_spots: Array, rng: RandomNumberGenerator) -> void:

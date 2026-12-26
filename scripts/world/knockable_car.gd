@@ -22,15 +22,22 @@ var _grip := PhysicsMaterial.new()
 var _hit_wait := 0.0
 var _unseen := 0                 # steps left to wait for the contact of a knock that has shown in its speed
 var _unseen_knock := 0.0
+static var wide_road := true      # whether there is room for all of them; set with the track
+static var _narrow: Array = []
 static var _variants: Array = []
 static var _next_variant := 0
 var _held := Vector3.ZERO       # the velocity it was last told to hold
 
 
-## The body shapes listed in data/traffic/vehicles.json, as [{style, def, share}].
-static func variants() -> Array:
-	if not _variants.is_empty():
-		return _variants
+## The vehicles listed in data/traffic/vehicles.json, each as often as its share says: {name, style, def, paints,
+## black_bumpers, wide_only, parks}. wide: whether to count in those that only fit a two-lane road.
+static func variants(wide := true) -> Array:
+	if _variants.is_empty():
+		_read_variants()
+	return _variants if wide else _narrow
+
+
+static func _read_variants() -> void:
 	var listed: Array = Data.load_json("traffic/vehicles.json").get("vehicles", [])
 	if listed.is_empty():
 		listed = [{"style": "saloon", "base": "saloon_t4"}]
@@ -38,29 +45,77 @@ static func variants() -> Array:
 		var d := CarDefinition.load_car(String(v.get("base", "saloon_t4")))
 		if d == null:
 			continue
+		if v.has("model"):
+			d.model = "traffic/%s/body.glb" % v["model"]
+			if CarModel.read(Data.resolve(d.model)) == null:
+				d.model = ""
+		if d.model != "":
+			_measure(d, CarModel.read(Data.resolve(d.model)).facts)
 		d.collision_size.z = float(v.get("length", d.collision_size.z))
 		d.collision_size.x = float(v.get("width", d.collision_size.x))
+		d.collision_size.y = float(v.get("height", d.collision_size.y))
 		d.front_z = float(v.get("front_z", d.front_z))
 		d.rear_z = float(v.get("rear_z", d.rear_z))
 		d.mass = float(v.get("mass", d.mass))
+		var paints: Array[Color] = []
+		for c: String in v.get("paints", []):
+			paints.append(Color.html(c))
+		var kind := {"name": String(v.get("model", v.get("style", "saloon"))), "style": String(v.get("style", "saloon")), "def": d,
+				"paints": paints, "black_bumpers": float(v.get("black_bumpers", 0.0)), "wide_only": v.get("wide_only", false) == true, "parks": v.get("parks", true) == true}
 		for k in maxi(int(v.get("share", 1)), 1):
-			_variants.append({"style": String(v.get("style", "saloon")), "def": d})
-	return _variants
+			_variants.append(kind)
+			if not kind["wide_only"]:
+				_narrow.append(kind)
 
 
-## The next body shape in a fixed, mixed-up order.
+## What a vehicle's model says about its size and wheels.
+static func _measure(d: CarDefinition, said: Dictionary) -> void:
+	var nose := float(said.get("nose", -2.2))
+	var tail := float(said.get("tail", 2.2))
+	d.collision_size = Vector3(2.0 * float(said.get("half_width", 0.86)), float(said.get("height", 1.4)), 2.0 * maxf(-nose, tail))
+	var w: Dictionary = said.get("wheels", {})
+	d.wheel_radius = float(w.get("radius", d.wheel_radius))
+	d.half_track = float(w.get("half_track", d.half_track))
+	d.front_z = float(w.get("front_z", d.front_z))
+	d.rear_z = float(w.get("rear_z", d.rear_z))
+	d.mount_height = d.wheel_radius + d.susp_travel * 0.55      # so that it stands on its wheels
+
+
+## The one of that name, or the first there is.
+static func named(what: String) -> Dictionary:
+	for kind: Dictionary in variants():
+		if kind["name"] == what:
+			return kind
+	return variants()[0]
+
+
+## The next vehicle to stand by the road, in a fixed, mixed-up order.
 static func next_variant() -> Dictionary:
-	var list := variants()
+	var list := variants(wide_road).filter(func(k: Dictionary) -> bool: return k["parks"])
 	_next_variant += 1
 	return list[(_next_variant * 7) % list.size()] if not list.is_empty() else {}
 
 
-static func create(def: CarDefinition, paint: Color, moving: bool, style := "saloon") -> KnockableCar:
+## One of the vehicles from the list. `dice`, any whole number, decides on its colour, wheels and bumpers;
+## usual: colours for those that have none of their own.
+static func of_kind(kind: Dictionary, moving: bool, dice: int, usual: Array) -> KnockableCar:
+	var luck := hash(dice)
+	return create(kind["def"], paint_for(kind, dice, usual), moving, kind["style"], luck % 2, (luck / 2) % 100 < float(kind.get("black_bumpers", 0.0)) * 100.0)
+
+
+static func paint_for(kind: Dictionary, dice: int, usual: Array) -> Color:
+	var own: Array = kind.get("paints", [])
+	return own[dice % own.size()] if not own.is_empty() else usual[dice % usual.size()]
+
+
+static func create(def: CarDefinition, paint: Color, moving: bool, style := "saloon", wheels := 0, black_bumpers := false) -> KnockableCar:
 	var car := KnockableCar.new()
 	car.def = def
 	car.mass = def.mass
+	# Low, as in the player's car: what is knocked about should land on its wheels. A tall one leans over a little sooner.
+	var tall := maxf(def.collision_size.y - 1.5, 0.0) if def.model != "" else 0.0
 	car.center_of_mass_mode = RigidBody3D.CENTER_OF_MASS_MODE_CUSTOM
-	car.center_of_mass = Vector3(0, 0.32, 0)
+	car.center_of_mass = Vector3(0, 0.32 + 0.25 * tall, 0)
 	car.freeze_mode = RigidBody3D.FREEZE_MODE_KINEMATIC if moving else RigidBody3D.FREEZE_MODE_STATIC
 	car.freeze = true
 	car.continuous_cd = true
@@ -71,7 +126,14 @@ static func create(def: CarDefinition, paint: Color, moving: bool, style := "sal
 	car._grip.friction = 0.7
 	car._grip.bounce = 0.05
 	car.physics_material_override = car._grip
-	car.visual = CarVisual.new()
+	if FleetVisual.has_model(def):
+		var fleet := FleetVisual.new()
+		fleet.driven = moving
+		fleet.wheels = wheels
+		fleet.black_bumpers = black_bumpers
+		car.visual = fleet
+	else:
+		car.visual = CarVisual.new()
 	car.visual.style = style
 	car.add_child(car.visual)
 	car.visual.build(def)
@@ -87,10 +149,10 @@ static func create(def: CarDefinition, paint: Color, moving: bool, style := "sal
 		car.visual.wheel_nodes[k].position = Vector3(x, rest, def.front_z if k < 2 else def.rear_z)
 	car.visual.set_paint(paint)
 	var shape := BoxShape3D.new()
-	shape.size = Vector3(def.collision_size.x, 1.2, def.collision_size.z)
+	shape.size = Vector3(def.collision_size.x, 1.2 + tall, def.collision_size.z)
 	var cs := CollisionShape3D.new()
 	cs.shape = shape
-	cs.position.y = 0.62
+	cs.position.y = 0.62 + tall * 0.5
 	car.add_child(cs)
 	car.body_entered.connect(car._on_hit)
 	return car

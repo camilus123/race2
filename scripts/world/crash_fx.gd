@@ -101,8 +101,8 @@ func _multi(mesh: Mesh, count: int, colours: bool) -> MultiMesh:
 	return mm
 
 
-## Draws the things a crash shows for the first time (cracked glass, the smoke puff) once, small
-## and under the car, so that the graphics card prepares them now and not in the middle of a crash.
+## Draws the things a crash shows for the first time (cracked glass, the smoke puff) and one of the other
+## vehicles once, small and under the car, so that the graphics card prepares them now and not in the middle of a crash.
 func warm_up(visual: CarVisual, extra: Array[Material] = []) -> void:
 	if DisplayServer.get_name() == "headless" or visual == null:
 		return
@@ -121,6 +121,18 @@ func warm_up(visual: CarVisual, extra: Array[Material] = []) -> void:
 		mi.mesh = st.commit()
 		mi.material_override = m
 		holder.add_child(mi)
+	# One of the other vehicles with everything it can show: whole and dark, and lit with broken windows.
+	for kind: Dictionary in KnockableCar.variants():
+		if FleetVisual.has_model(kind["def"]):
+			for k in 2:
+				var other := FleetVisual.new()
+				holder.add_child(other)
+				other.build(kind["def"])
+				other.scale = Vector3.ONE * 0.01
+				other.beams_allowed = false
+				other.set_lights(k == 1)
+				other.set_cracked(k == 1)
+			break
 	for k in 6:
 		await get_tree().process_frame
 	holder.queue_free()

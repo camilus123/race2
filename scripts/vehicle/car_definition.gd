@@ -5,6 +5,7 @@ extends RefCounted
 var id := ""
 var display_name := ""
 var folder := ""
+var model := ""                      # a model that is not in that folder: what the other vehicles on the road look like
 var paint := Color("b01e24")
 var paint_metal := -1.0             # how much metal is in that paint, 0 to 1; below zero: greys are silver, colours are not
 

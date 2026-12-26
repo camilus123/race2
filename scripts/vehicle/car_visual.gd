@@ -162,6 +162,10 @@ func set_paint(color: Color) -> void:
 func _flakes(color: Color) -> float:
 	if _own_metal >= 0.0 and color.is_equal_approx(_own_paint):
 		return clampf(_own_metal, 0.0, 1.0)
+	return _usual_flakes(color)
+
+
+static func _usual_flakes(color: Color) -> float:
 	return smoothstep(0.22, 0.12, color.s) * smoothstep(0.2, 0.38, color.v) * smoothstep(0.86, 0.74, color.v)
 
 
@@ -979,6 +983,11 @@ func _exit_tree() -> void:
 		_task = -1
 
 
+## How low the pieces of a version may reach.
+func _lowest(_level: int) -> float:
+	return 0.05
+
+
 ## Corners of the model outside the measurements its own sheet gives.
 func _stray_model_points() -> Array:
 	var out: Array = []
@@ -988,7 +997,7 @@ func _stray_model_points() -> Array:
 		for s: Array in _levels[l][2]:
 			var glass: bool = s[0] == "glass"
 			for v: Vector3 in s[1][Mesh.ARRAY_VERTEX]:
-				if not v.is_finite() or absf(v.x) > (_hw if glass else wide) or absf(v.z) > _hl + 0.04 or v.y > high + (0.0 if glass else 0.45) or v.y < 0.05:
+				if not v.is_finite() or absf(v.x) > (_hw if glass else wide) or absf(v.z) > _hl + 0.04 or v.y > high + (0.0 if glass else 0.45) or v.y < _lowest(l):
 					out.append("%s at (%.2f, %.2f, %.2f), level %d, is outside the car" % [s[0], v.x, v.y, v.z, l])
 					if out.size() > 20:
 						return out
@@ -1162,6 +1171,13 @@ func draw_as_one(from: float, to: float) -> void:
 	add_child(shade)
 
 
+## Nothing of it is drawn beyond so many metres.
+func limit_range(far: float) -> void:
+	for mi: GeometryInstance3D in find_children("*", "GeometryInstance3D", true, false):
+		if mi.visibility_range_end <= 0.0 or mi.visibility_range_end > far:
+			mi.visibility_range_end = far
+
+
 ## Several surfaces as one, each with its colour put into its corners.
 static func _joined(parts: Array) -> Array:
 	var verts := PackedVector3Array()
@@ -1327,8 +1343,33 @@ static func _draw_crack(img: Image, a: Vector2, b: Vector2, wide: float, strong:
 
 
 func _build_extras(def: CarDefinition) -> void:
+	_write_plates(def, 60.0)
+	# A soft dark patch on the road under the car, where the sky cannot reach.
+	var plane := PlaneMesh.new()
+	plane.size = Vector2(def.collision_size.x + 0.75, def.collision_size.z + 0.9)
+	var m := StandardMaterial3D.new()
+	m.albedo_color = Color(0, 0, 0)
+	m.albedo_texture = _texture("blob")
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.render_priority = -1
+	contact_shadow = MeshInstance3D.new()
+	contact_shadow.mesh = plane
+	contact_shadow.material_override = m
+	contact_shadow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	contact_shadow.position.y = def.mount_height - def.susp_travel * 0.55 - def.wheel_radius + 0.05
+	add_child(contact_shadow)
+
+
+## Hides the patch under the car while it is in the air.
+func set_grounded(on: bool) -> void:
+	if contact_shadow != null:
+		contact_shadow.visible = on
+
+
+## Number plates with made-up numbers: white at the front, yellow at the back. up_to: metres they are readable from.
+func _write_plates(def: CarDefinition, up_to: float) -> void:
 	var hl := def.collision_size.z * 0.5
-	# Number plates with made-up numbers: white at the front, yellow at the back.
 	var number := "%d %s%s %02d" % [randi_range(1000, 9999), char(65 + randi() % 26), char(65 + randi() % 26), randi_range(1, 95)]
 	if european:
 		var parts := number.split(" ")
@@ -1351,10 +1392,12 @@ func _build_extras(def: CarDefinition) -> void:
 			var strip := MeshInstance3D.new()
 			var blue := QuadMesh.new()
 			blue.size = Vector2(0.045, 0.108) * small
-			blue.material = _mat(Color(0.02, 0.09, 0.42), 0.4, 0.0)
+			if not _one_cache.has("blue"):
+				_one_cache["blue"] = _mat(Color(0.02, 0.09, 0.42), 0.4, 0.0)
+			blue.material = _one_cache["blue"]
 			strip.mesh = blue
 			strip.transform = Transform3D(turned, at + turned * Vector3(-0.227 * small, 0.0, 0.0005))
-			strip.visibility_range_end = 60.0
+			strip.visibility_range_end = up_to
 			add_child(strip)
 			_on_plates.append([strip, strip.transform, "plate_r" if rear else "plate_f"])
 		label.text = number
@@ -1364,27 +1407,6 @@ func _build_extras(def: CarDefinition) -> void:
 		label.modulate = Color(0.04, 0.04, 0.05)
 		label.alpha_cut = Label3D.ALPHA_CUT_DISCARD
 		label.transform = Transform3D(turned, at + turned * Vector3(0.022 * small if european else 0.0, 0.0, 0.001))
-		label.visibility_range_end = 60.0
+		label.visibility_range_end = up_to
 		add_child(label)
 		_on_plates.append([label, label.transform, "plate_r" if rear else "plate_f"])
-	# A soft dark patch on the road under the car, where the sky cannot reach.
-	var plane := PlaneMesh.new()
-	plane.size = Vector2(def.collision_size.x + 0.75, def.collision_size.z + 0.9)
-	var m := StandardMaterial3D.new()
-	m.albedo_color = Color(0, 0, 0)
-	m.albedo_texture = _texture("blob")
-	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	m.render_priority = -1
-	contact_shadow = MeshInstance3D.new()
-	contact_shadow.mesh = plane
-	contact_shadow.material_override = m
-	contact_shadow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	contact_shadow.position.y = def.mount_height - def.susp_travel * 0.55 - def.wheel_radius + 0.05
-	add_child(contact_shadow)
-
-
-## Hides the patch under the car while it is in the air.
-func set_grounded(on: bool) -> void:
-	if contact_shadow != null:
-		contact_shadow.visible = on

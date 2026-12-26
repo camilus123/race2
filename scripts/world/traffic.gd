@@ -18,6 +18,7 @@ const PAINTS := [Color(0.75, 0.75, 0.73), Color(0.12, 0.2, 0.42), Color(0.5, 0.0
 
 class Driver:
 	var car: KnockableCar
+	var kind: Dictionary        # which vehicle it is, from the list
 	var dir := -1               # -1 comes towards the player's start, 1 goes the player's way
 	var slot := 0
 	var active := true
@@ -71,7 +72,7 @@ func setup(track_data: TrackData, player: Node3D, sky_env: SkyEnv) -> void:
 	_rng.seed = 99
 	if track.scenery("traffic", true) is Dictionary:
 		_read(track.scenery("traffic", {}))
-	var kinds := KnockableCar.variants()
+	var kinds := KnockableCar.variants(lane_share <= 0.0)
 	if kinds.is_empty():
 		return
 	for dir: int in [-1, 1]:
@@ -80,10 +81,11 @@ func setup(track_data: TrackData, player: Node3D, sky_env: SkyEnv) -> void:
 			for arg in OS.get_cmdline_user_args():     # --traffic-style=van: all of one shape, for looking at it
 				if arg.begins_with("--traffic-style="):
 					for other: Dictionary in kinds:
-						if other["style"] == arg.get_slice("=", 1):
+						if arg.get_slice("=", 1) in [other["style"], other["name"]]:
 							kind = other
 			var dr := Driver.new()
-			dr.car = KnockableCar.create(kind["def"], PAINTS[_rng.randi() % PAINTS.size()], true, kind["style"])
+			dr.car = KnockableCar.of_kind(kind, true, _rng.randi(), PAINTS)
+			dr.kind = kind
 			if lane_share > 0.0:
 				# Clear of the road underneath, which twists and bulges in a hairpin.
 				var body := dr.car.get_child(1) as CollisionShape3D
@@ -92,7 +94,7 @@ func setup(track_data: TrackData, player: Node3D, sky_env: SkyEnv) -> void:
 			dr.dir = dir
 			dr.slot = k + 1
 			dr.caution = fposmod(dr.slot * 0.618 + (0.5 if dir > 0 else 0.0), 1.0)
-			_limit_range(dr.car.visual)
+			dr.car.visual.limit_range(900.0)
 			add_child(dr.car)
 			drivers.append(dr)
 	set_amount(amount)
@@ -195,13 +197,6 @@ func _park(car: KnockableCar) -> void:
 	car.visible = false
 	car.restore(Transform3D(Basis.IDENTITY, Vector3(0, -500, 0)))
 	(car.get_child(1) as CollisionShape3D).disabled = true
-
-
-static func _limit_range(node: Node) -> void:
-	for child in node.get_children():
-		if child is GeometryInstance3D:
-			(child as GeometryInstance3D).visibility_range_end = 900.0
-		_limit_range(child)
 
 
 ## Where a point is in road terms: [distance along the road, metres right of the centreline, index].
@@ -319,7 +314,7 @@ func _respawn(dr: Driver, me: float) -> void:
 	dr.recover = 0.0
 	dr.wrecked_for = 0.0
 	dr.heading = Vector3.ZERO
-	dr.car.visual.set_paint(PAINTS[_rng.randi() % PAINTS.size()])
+	dr.car.visual.set_paint(KnockableCar.paint_for(dr.kind, _rng.randi(), PAINTS))
 	dr.car.visual.repair()
 	dr.car.restore(dr.car.global_transform)
 
