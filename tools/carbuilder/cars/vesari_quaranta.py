@@ -79,7 +79,7 @@ def wing(P):
     f = smax(np.abs(out + thick / 2) - thick / 2, smax((front - z) * .8, z - rear, .02), .022)
     f = smax(f, np.maximum(y - 1.113, .60 - y), .022)
     by = 1.090 + .012 * smooth(1.80, 2.04, z)
-    blade = smax(np.abs(y - by) - .021 + .012 * smooth(1.95, 2.05, z), np.abs(z - 1.925) - .122, .022)
+    blade = smax(np.abs(y - by) - .021 + .004 * smooth(1.95, 2.05, z), np.abs(z - 1.925) - .122, .016)
     return smin(f, smax(blade, x - .78, .01), .030)
 
 
@@ -214,7 +214,7 @@ def build(d):
     add = B.extend
     fine = FINE[d]
     F = lambda P: smin(body(P), house(P), .025)
-    s = Shell(F, (-1.05, .05, -2.35), (1.05, 1.2, 2.2), cell, tol, lmin, .14, shade=(.018, .04, None)[d], dense=((0, .74, .86, .02), (1, 1.04, 1.13, .02)) if d < 2 else ((0, .74, .86, .03), (1, 1.04, 1.13, .03)))
+    s = Shell(F, (-1.05, .05, -2.35), (1.05, 1.2, 2.2), cell, tol, lmin, .14, shade=(.018, .04, None)[d], dense=((0, .74, .86, .02), (1, 1.04, 1.13, (.010, .015)[d]), (2, 2.00, 2.07, (.012, .02)[d])) if d < 2 else ((0, .74, .86, .03), (1, 1.04, 1.13, .03)))
     add(open_arches((s,), arch, d, lip=.018))
     X = lambda P: np.abs(P[:, 0])
     sideways = lambda v: (lambda P, N: np.stack([-v * np.sign(P[:, 0]), 0 * P[:, 0], 0 * P[:, 0]], 1))
@@ -245,13 +245,12 @@ def build(d):
         for sg in (-1, 1):         # the post of the small front window
             q = np.array([(-.236, 1.012), (-.36, .885), (-.480, .762)])
             B.append(bar([(-.011, -.002), (.011, -.002), (.011, .004), (-.011, .004)], np.stack([sg * bar_(q[:, 0], q[:, 1]), q[:, 1], q[:, 0]], 1), 'trim', up=(sg, 0, 0)))
-        # Louvres in the clear cover: five on either side of its spine and a wide one behind them.
+        # Slots cut in the clear cover, flush with it: five on either side of its middle and a wide one behind them.
         for z, x0, x1 in [(z, .055, w) for z, w in ((.80, .40), (.90, .425), (1.00, .45), (1.12, .475), (1.25, .50))] + [(1.40, -.42, .42)]:
             for sg in ((-1, 1) if x0 > 0 else (1,)):
                 xs = np.linspace(x0, x1, (7, 4)[d]) * sg
                 y = roof(z) - .05 * xs ** 2
-                B.append(bar([(-.017, .003), (.017, .003), (.022, .006), (.010, .021), (-.012, .017)], np.stack([xs, y, 0 * xs + z], 1), 'alloy_dark', up=(0, 1, 0), angle=50))
-                B.append(bar([(-.011, .0), (.011, .0), (.011, .004), (-.011, .004)], np.stack([xs, y, 0 * xs + z + .034], 1), 'gap', up=(0, 1, 0)))
+                B.append(bar([(-.010, -.004), (.010, -.004), (.009, .0012), (-.009, .0012)], np.stack([xs, y, 0 * xs + z], 1), 'gap', up=(0, 1, 0)))
     # ---- the black strip around the car: laid on, for a groove this narrow would come out broken
     if d < 2:
         n = (1, 2)[d]
@@ -296,13 +295,9 @@ def build(d):
     # ---- openings: behind the front wheels, in the doors, in the sills, in the bonnet
     F_ = (.02, .04, .08)[d]
     far_ = lambda P, N: X(P) > .75            # too coarse for the walls themselves: dark patches where they are
-    s.cut(seen(np.array([(-.90, .215), (-.70, .215), (-.70, .752), (-.90, .752)]), SIDE), 'vent', lambda P, N: (N[:, 2] > .5) & (X(P) > .80), 'body', F_) if d < 2 else s.cut(seen(np.array([(-.845, .21), (-.77, .21), (-.77, .745), (-.845, .745)]), SIDE), 'vent', far_, 'body', .05)
+    slit_ = lambda P: np.maximum(np.maximum(P[:, 2] + .822, np.maximum(P[:, 1] - .757, .213 - P[:, 1])), X(P) - wide(P[:, 2]) + lean(P[:, 2], P[:, 1]) + .006)
+    s.cut(slit_, 'vent', lambda P, N: (P[:, 2] > -.836) & (P[:, 2] < -.79) & (X(P) > .75), 'body', (.012, .025, 0)[d], count=2) if d < 2 else s.cut(seen(np.array([(-.845, .21), (-.77, .21), (-.77, .745), (-.845, .745)]), SIDE), 'vent', far_, 'body', .05)
     add([s.part('vent', 'gap')])
-    if d < 2:
-        w = lambda y: float(wide(-.83)) - float(lean(np.array([-.83]), np.array([y]))[0])
-        for y in np.linspace(.245, .705, (15, 8)[d]):
-            for sg in (-1, 1):
-                B.append(box((sg * (w(y) - .052), y, -.822), (.046, .006, .024), 'trim', 0, rot('x', 25)))
     for n_, q in (('duct', [(.49, .58), (.56, .58), (.56, .78), (.49, .78)]), ('sill', [(.64, .27), (.71, .27), (.71, .45), (.64, .45)])):
         s.cut(seen(np.array(q), SIDE), n_, lambda P, N: (N[:, 2] < -.6) & (X(P) > .80), 'body', F_) if d < 2 else s.cut(seen(np.array(q) - [(.05, 0)] * 4, SIDE), n_, far_, 'body', .05); add([s.part(n_, 'gap')])
     if d < 2:
@@ -344,7 +339,7 @@ def build(d):
     for n_, q, m in (('grille', rounded([(-.420, .222), (.420, .222), (.468, .306), (-.468, .306)], .022), False), ('brake', rounded([(.572, .208), (.708, .232), (.722, .311), (.584, .305)], .010), True)):
         s.cut(seen(q, FRONT, m), n_, face, 'body', (.02, .04, .08)[d], count=2 if m else 1)
         if d < 2:
-            add([s.part(n_, 'grille', (0, 0, .048)), s.rim(n_, (0, 0, .048), 'paint')])
+            add([s.part(n_, 'gap', (0, 0, .048)), s.rim(n_, (0, 0, .048), 'paint')])          # not shiny: dented, it would mirror the sky
         else:
             add([s.part(n_, 'gap')])
     if d == 0:         # wire mesh in the big opening
