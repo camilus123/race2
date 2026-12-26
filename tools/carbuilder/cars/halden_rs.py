@@ -244,10 +244,11 @@ def build(d):
             bf.name('ind' + mat, lambda P, N: P[:, 0] * sg > 0, 'ind')
             add([chamber(bf.part('ind' + mat, mat, .003), .543, .391, .063, .027), bf.rim('ind' + mat, (0, 0, .006), 'trim')])
     else:
-        bf.cut(seen([(.480, .364), (.606, .364), (.606, .418), (.480, .418)], FRONT), 'ind', face, 'body', .2)
+        bf.cut(seen([(.480, .364), (.606, .364), (.606, .418), (.480, .418)], FRONT), 'ind', face, 'body', .06, count=2)
         for sg, mat in ((-1, 'amber_l'), (1, 'amber_r')):
             bf.name(mat, lambda P, N: P[:, 0] * sg > 0, 'ind'); add([chamber(bf.part(mat, mat), .543, .391, .063, .027)])
         bf.cut(seen([(-.18, .23), (.18, .23), (.18, .35), (-.18, .35)], FRONT, False), 'hole', face, 'body', .2); add([bf.part('hole', 'gap')])
+        bf.cut(seen([(.490, .250), (.632, .250), (.632, .326), (.490, .326)], FRONT), 'fog', face, 'body', .06, count=2); add([bf.part('fog', 'fog')])
     add(plate((0, .396, -2.0625), .440, .098, 'plate_f', False, 3, True, d))
     # ---- tail lamps, plate recess
     tail = lambda P, N: (P[:, 2] > 2.05) & ((N[:, 2] > .3) | (np.abs(P[:, 0]) > .6))

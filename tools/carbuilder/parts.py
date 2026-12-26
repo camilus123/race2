@@ -123,7 +123,7 @@ def slotted_wheel(R, width, rim_r, face, d, slots=22, bolts=0):
         u = ((g + step / 2) % step - step / 2) * r
         q = np.maximum(np.stack([np.abs(u) - .0062 + .004, np.abs(r - .147) - .0200 + .004], 1), 0)
         return np.linalg.norm(q, axis=1) - .004
-    s.cut(slot, 'hole', fine=.009 if d == 0 else .025)
+    s.cut(slot, 'hole', fine=.009 if d == 0 else .011, count=slots)
     P.append(s.part('face', 'alloy'))
     P.append(s.rim('hole', (-.032, 0, 0), 'alloy_dark'))
     P.append(lathe([(lr, face - .034), (.03, face - .034)], 40, 'alloy_dark', 30))
@@ -235,7 +235,7 @@ def ahead(F, x, y, z0, z1):
 # ---------------------------------------------------------------- inside
 def seat(x, y, z, d, mat='cloth', lean=22, head=True, wide=.50, high=.60):
     """A front seat. (x, y, z): middle of the cushion's rear edge."""
-    tol, lmin, cell = ((.006, .045, .07), (.009, .07, .10), (.02, .1, .12))[d]
+    tol, lmin, cell = ((.004, .035, .05), (.009, .05, .07), (.02, .1, .12))[d]
     a = np.radians(lean)
     up, back = np.array([0, np.cos(a), np.sin(a)]), np.array([0, -np.sin(a), np.cos(a)])
 
@@ -246,18 +246,26 @@ def seat(x, y, z, d, mat='cloth', lean=22, head=True, wide=.50, high=.60):
         width = wide / 2 - .045 * smooth(.38, .66, u)
         g = np.stack([np.abs(w) - width + .045, np.abs(u - high / 2) - high / 2 + .045, np.abs(b - .03 - .02 * (np.abs(w) / .2) ** 2 * -1) - .055 + .045], 1)
         bk = np.linalg.norm(np.maximum(g, 0), axis=1) + np.minimum(g.max(1), 0) - .045
-        f = smin(cush, bk, .03)
-        if head:
-            # Narrower than the shoulders and close above them, or it looks like a hat on a head.
-            h = np.stack([np.abs(w) - .118 + .035 + .20 * np.maximum(u - high - .06, 0), np.abs(u - high - .072) - .078 + .035, np.abs(b - .025) - .045 + .035], 1)
-            f = np.minimum(f, np.linalg.norm(np.maximum(h, 0), axis=1) + np.minimum(h.max(1), 0) - .035)
-        return f
-    p = solid(F, (x - .32, y - .18, z - .6), (x + .32, y + .9, z + .55), cell, mat, tol, lmin)
-    return [p]
+        return smin(cush, bk, .03)
+    out = [solid(F, (x - .32, y - .18, z - .6), (x + .32, y + .9, z + .55), cell, mat, tol, lmin)]
+    if head:
+        # A cushion of its own on two posts: smaller than the back, so it needs a finer grid.
+        mid = np.array([x, y, z]) + up * (high + .098) + back * .022
+
+        def H(P):
+            q = P - mid
+            g = np.abs(np.stack([q[:, 0] / .128, q @ up / .080, q @ back / .046], 1))
+            return ((g ** 3).sum(1) ** (1 / 3) - 1) * .046
+        out.append(solid(H, mid - (.16, .13, .12), mid + (.16, .13, .12), (.03, .04, .06)[d], mat, (.0012, .004, .01)[d], (.014, .03, .06)[d]))
+        if d == 0:
+            for sx in (-.055, .055):
+                foot = np.array([x + sx, y, z]) + back * .022
+                out.append(bar([(-.005, -.005), (.005, -.005), (.005, .005), (-.005, .005)], [foot + up * (high - .03), foot + up * (high + .05)], 'chrome', up=(1, 0, 0)))
+    return out
 
 
 def bench(y, z, width, d, mat='cloth', high=.50, lean=24):
-    tol, lmin, cell = ((.007, .06, .09), (.009, .08, .11), (.02, .12, .14))[d]
+    tol, lmin, cell = ((.005, .04, .055), (.009, .06, .07), (.02, .12, .14))[d]
     a = np.radians(lean)
     up, back = np.array([0, np.cos(a), np.sin(a)]), np.array([0, -np.sin(a), np.cos(a)])
 

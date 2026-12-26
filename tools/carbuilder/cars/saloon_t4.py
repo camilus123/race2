@@ -24,8 +24,9 @@ def side_w(z, y):
     w, bx, by = low(z), belt_x(z), belt_y(z)
     k = np.clip((y - .60) / (by - .60), 0, 1.2)
     upper = w + (bx - w) * k + .032 * k * (1 - k)
-    # Below a line along the doors the side stands out a little, then falls away to the skirt.
-    out = .012 * smooth(LEDGE + .030, LEDGE - .030, y) * smooth(-1.72, -1.60, z)
+    # Below a line along the doors the side stands out a little, then falls away to the skirt. The line starts
+    # inside the front wheel opening: ahead of it, it would make a dent where it meets the opening's lip.
+    out = .012 * smooth(LEDGE + .030, LEDGE - .030, y) * smooth(-1.35, -1.25, z)
     x = upper + out - .30 * np.maximum(LEDGE - .03 - y, 0) ** 1.35
     # Behind the bumpers it is narrower, so that nothing shows through their openings.
     x = x - .07 * smooth(.545, .47, y) * smooth(1.62, 1.72, np.abs(z))
@@ -69,7 +70,8 @@ def house(P):
 def bumper_f(P):
     x, y, z = np.abs(P[:, 0]), P[:, 1], P[:, 2]
     tuck, lip = smooth(.408, .352, y), smooth(.306, .262, y)
-    w = spline([(-2.35, .705), (-2.1, .800), (-1.85, .835), (-1.55, .852)])(z) - .034 * tuck + .020 * lip
+    # Two centimetres wider than the wings ahead of the wheel, almost level with them where it meets the opening.
+    w = low(z) + flare(P) + .003 + .019 * smooth(-1.70, -1.98, z) - .024 * smooth(-2.12, -2.35, z) - .034 * tuck + .020 * lip
     n = -2.296 + .12 * x * x + .22 * x ** 6 + .070 * tuck - .038 * lip
     f = smax(x - w, (n - z) * .97, .10)
     f = smax(f, y - .533 + .02 * x * x, .020)
@@ -79,7 +81,7 @@ def bumper_f(P):
 
 def bumper_r(P):
     x, y, z = np.abs(P[:, 0]), P[:, 1], P[:, 2]
-    tuck, lip = smooth(.40, .33, y), smooth(.315, .285, y)
+    tuck, lip = smooth(.40, .33, y), smooth(.350, .270, y)
     w = spline([(1.45, .861), (1.9, .856), (2.3, .815)])(z) - .022 * tuck + .014 * lip
     n = 2.222 - .04 * x * x - .08 * x ** 6 - .030 * tuck + .018 * lip
     f = smax(x - w, (z - n) * .97, .07)
@@ -126,8 +128,10 @@ def mirror(P):
     front = np.clip((-.590 - z) / .115, 0, 1)
     a = np.abs(np.stack([(x - .880) / (.103 - .030 * front ** 2), (y - .962) / (.066 - .020 * front ** 2)], 1))
     f = smax(((a ** 3.2).sum(1) + front ** 2.6) ** (1 / 3) * .066 - .066, z + .578, .012)      # rounded all over, cut off flat for the glass
-    foot = smax(smax(np.abs(y - .940) - .040, np.abs(z + .640) - .052, .024), np.maximum(x - .87, .66 - x), .016)      # it ends inside the door
-    return smin(f, foot, .045)
+    # Round, and tapering away inside the shell, so that no edge and no end of it shows in the bend.
+    s = 1 - .65 * smooth(.77, .88, x)
+    arm = (np.hypot((y - .938 - .02 * (1 - s)) / (.040 * s), (z + .642 - .02 * (1 - s)) / (.050 * s)) - 1) * .040 * s
+    return smin(f, smax(arm, np.maximum(x - .89, .66 - x), .012), .050)      # it ends inside the door
 
 
 def build(d):
@@ -207,7 +211,7 @@ def build(d):
             B.append(box((sg * .640, .629, float(zn(.64, .629)) + .014), (.003, .108, .018), 'smoke'))
     else:
         add([s.part('slot', 'gap')])
-        s.cut(lambda P: .645 - np.abs(P[:, 0]), 'hla', lambda P, N: P[:, 2] < -1.9, 'hl', .1)
+        s.cut(lambda P: .645 - np.abs(P[:, 0]), 'hla', lambda P, N: P[:, 2] < -1.9, 'hl', .1, count=2)
         for sg, mat in ((-1, 'amber_l'), (1, 'amber_r')):
             s.name(mat, lambda P, N: P[:, 0] * sg > 0, 'hla'); add([chamber(s.part(mat, mat), .70, .629, .052, .050, True)])
         add([s.part('hl', 'lamp')])
@@ -230,7 +234,8 @@ def build(d):
                 xs = np.linspace(-.21, .21, 5)
                 B.append(bar([(-.010, -.003), (.010, -.003), (.010, .003), (-.010, .002)], np.stack([xs, xs * 0 + y, zb(xs, xs * 0 + .325) + .028], 1), 'grille', angle=30))
     else:
-        add([bf.part('hole', 'gap')])
+        bf.cut(seen([(.329, .304), (.461, .304), (.461, .350), (.329, .350)], FRONT), 'fog', face, 'hole', .05, count=2)
+        add([bf.part('hole', 'gap'), bf.part('fog', 'fog')])
     add(plate((0, .447, -2.3065), .520, .112, 'plate_f', False, 0, True, d))
     # ---- tail: a black band with four-part lamps, the plate in its middle
     back = lambda P, N: (P[:, 2] > 2.073) & ((N[:, 2] > .3) | (np.abs(P[:, 0]) > .6))
@@ -241,7 +246,7 @@ def build(d):
     names = []
     for n, (mat, x0, x1, y0, y1) in enumerate(cells):
         f = seen(rounded([(x0, y0), (x1, y0), (x1, y1), (x0, y1)], .006, seg=2), FRONT)
-        s.cut(f, 'c%d' % n, back, 'band', (.03, .08, .2)[d]); names.append('c%d' % n)
+        s.cut(f, 'c%d' % n, back, 'band', (.03, .06, .06)[d], count=2); names.append('c%d' % n)
     s.name('al', lambda P, N: P[:, 0] < 0, 'c3'); s.name('ar', lambda P, N: P[:, 0] > 0, 'c3')
     names = names[:3] + ['al', 'ar']
     for tag, mat, n in zip(names, ('tail', 'tail', 'reverse', 'amber_l', 'amber_r'), (0, 1, 2, 3, 3)):
@@ -266,7 +271,7 @@ def build(d):
     # ---- parts bolted on
     if d < 2:
         add(wing(d))
-        m = Shell(mirror, (-1.08, .82, -.76), (1.08, 1.08, -.52), .03, tol, lmin)
+        m = Shell(mirror, (-1.08, .82, -.76), (1.08, 1.08, -.52), (.022, .03)[d], (.0007, .003)[d], (.008, .02)[d])
         m.cut(lambda P: rbox(np.stack([np.abs(P[:, 0]), P[:, 1], P[:, 2]], 1), (.880, .962, -.578), (.083, .047, .05), .030), 'glass', lambda P, N: N[:, 2] > .5, fine=.02)
         add([m.part('body', 'paint'), m.part('glass', 'mirror', .006), m.rim('glass', (0, 0, -.006), 'trim')])
     else:

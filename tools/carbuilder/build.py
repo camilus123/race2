@@ -49,6 +49,36 @@ def ambient(pieces, rays=48, reach=.9, road=True):
         p.shade = out
 
 
+INSIDE = ('cloth', 'cloth_light', 'dash', 'headlining', 'carpet', 'under', 'liner')       # seen through dark glass, or hardly at all
+LAMPS = ('lamp', 'fog', 'tail', 'reverse', 'amber_l', 'amber_r')
+
+
+def lamps(pieces):
+    """Which lamps there are, by material, side and end of the car, and how large."""
+    out = {}
+    for p in pieces:
+        if p.mat in LAMPS:
+            c = p.V[p.T].mean(1); a = np.linalg.norm(np.cross(p.V[p.T[:, 1]] - p.V[p.T[:, 0]], p.V[p.T[:, 2]] - p.V[p.T[:, 0]]), axis=1) / 2
+            for side, end in ((-1, -1), (1, -1), (-1, 1), (1, 1)):
+                k = (c[:, 0] * side > 0) & (c[:, 2] * end > 1.2)
+                if k.any():
+                    key = (p.mat, 'left' if side < 0 else 'right', 'front' if end < 0 else 'rear')
+                    out[key] = out.get(key, 0) + a[k].sum()
+    return out
+
+
+def turned_wrong(pieces):
+    """Triangles that face against their own corners, by material."""
+    out = {}
+    for p in pieces:
+        if len(p.T):
+            n = np.cross(p.V[p.T[:, 1]] - p.V[p.T[:, 0]], p.V[p.T[:, 2]] - p.V[p.T[:, 0]])
+            k = int((np.einsum('ij,ij->i', n, p.N[p.T].sum(1)) < 0).sum())
+            if k:
+                out[p.mat] = out.get(p.mat, 0) + k
+    return out
+
+
 def finish(pieces):
     """Joins pieces of one material and works colour and shading into their corners."""
     groups = {}
@@ -89,8 +119,16 @@ def main():
             if d == 0:
                 facts = f
             before = sum(len(p.T) for ps in nodes.values() for p in ps)
-            nodes = {n: [thin(p, (.0006 if p.mat in ('paint', 'glass') else .0013, .0016 if p.mat in ('paint', 'glass') else .003, .006)[d], (.085 if p.mat == 'paint' else .17, .14 if p.mat == 'paint' else .3, .8)[d], shade=(.018, .03, .14)[d] if p.mat == 'paint' else None) for p in ps] for n, ps in nodes.items()}
+            slack = lambda m: (.0006, .0016, .006) if m in ('paint', 'glass') else (.0028, .004, .006) if m in INSIDE else (.0013, .003, .006)
+            nodes = {n: [thin(p, slack(p.mat)[d], (.085 if p.mat == 'paint' else .17, .14 if p.mat == 'paint' else .3, .8)[d], shade=(.018, .03, .14)[d] if p.mat == 'paint' else None) for p in ps] for n, ps in nodes.items()}
             print('    thinned from', before, 'to', sum(len(p.T) for ps in nodes.values() for p in ps))
+            print('    turned wrong:', {n: w for n, w in ((n, turned_wrong(ps)) for n, ps in nodes.items()) if w})
+            seen = lamps(nodes['body'])
+            if d == 0:
+                near = seen
+            lost = [k for k in near if seen.get(k, 0) < near[k] * .3]
+            if lost:
+                raise ValueError('%s level %d has lost lamps: %s' % (car, d, lost))
             if not quick:
                 for n, ps in nodes.items():
                     ambient(ps, 48 if d == 0 else 24, road=n.startswith('body'))      # a wheel turns: no dark side of its own

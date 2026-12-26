@@ -442,12 +442,12 @@ class Shell:
         s.pin |= on
         s._split(E, te, mark, P)
 
-    def gap(s, line, view, where, width=0.0048, depth=0.011, only='body', paint='paint', fine=0.03, mirrored=True):
-        """A shut line: a groove along a line seen from one side. Returns its pieces."""
+    def gap(s, line, view, where, width=0.0048, depth=0.011, only='body', paint='gap', fine=0.03, mirrored=True):
+        """A shut line: a groove along a line seen from one side. Returns its pieces. Its walls are black: painted, one
+        side of it would light up as a bright line."""
         tag = 'gap%d' % len(s.V)
         s.strip(line, view, width, tag, where, only, fine, mirrored)
         wall = s.rim(tag, None, paint, depth)
-        wall.C = np.full((len(wall.V), 3), .22)       # deep in a slit: in full paint one side of it would light up as a bright line
         out = [s.part(tag, 'gap', depth), wall]
         s.L[s.L == tag] = 'gone'; s.taken.add('gone')
         return out
@@ -458,9 +458,11 @@ class Shell:
     def centres(s):
         return s.V[s.T].mean(1)
 
-    def cut(s, field, label=None, where=None, only=None, fine=0.02, near=0.0, drop=False):
+    def cut(s, field, label=None, where=None, only=None, fine=0.02, near=0.0, drop=False, count=None):
         """Splits along field = 0 and names what lies inside (field < 0). where(P, N) -> which part of the
-        surface is meant at all; only: labels it may touch; fine: edges near the line are first split to this."""
+        surface is meant at all; only: labels it may touch; fine: edges near the line are first split to this.
+        Stops the build if nothing lies inside, or not as many separate patches as `count`: a shape narrower than
+        the grid slips through it unseen, and the part is then simply missing."""
         N = s.normals()
         ok = np.ones(len(s.V), bool) if where is None else where(s.V, N)
         for _ in range(4):
@@ -511,6 +513,9 @@ class Shell:
         mid = field(s.centres())
         lo = np.where(np.abs(f[s.T]).max(1) > 1e-6, f[s.T].sum(1), mid)
         inside = fm & (lo < 0)
+        found = patches(s.T[inside]) if count else int(inside.any())
+        if found != (count or 1):
+            raise ValueError('cut %s: %d patches instead of %s (fine=%g)' % (label, found, count or 'at least 1', fine))
         if drop:
             s.T, s.L = s.T[~inside], s.L[~inside]
             s.tidy()
@@ -577,6 +582,20 @@ class Shell:
         k = np.isin(s.L.astype(str), labels)
         return walls(s.V, s.T, k, (lambda P, N: -N * depth) if vec is None else (vec if callable(vec) else lambda P, N: np.broadcast_to(np.asarray(vec, float), P.shape)),
                      mat, s.F, flip)
+
+
+def patches(T):
+    """How many separate patches these triangles make up."""
+    if not len(T):
+        return 0
+    _, T = np.unique(T, return_inverse=True)
+    T = T.reshape(-1, 3); at = np.arange(T.max() + 1)
+    while True:
+        low = at[T].min(1); new = at.copy()
+        np.minimum.at(new, T.ravel(), np.repeat(low, 3))
+        if (new == at).all():
+            return len(np.unique(at))
+        at = new
 
 
 def border(T, k):
