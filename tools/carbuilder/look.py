@@ -16,7 +16,7 @@ PARTS = {
 }
 NAMES = list(PARTS)
 # Materials the game treats on its own.
-OWN = ['paint', 'glass', 'lamp', 'fog', 'lens', 'tail', 'reverse', 'amber_l', 'amber_r', 'plate_f', 'plate_r']
+OWN = ['paint', 'glass', 'lamp', 'fog', 'lens', 'tail', 'reverse', 'amber_l', 'amber_r', 'plate_f', 'plate_r', 'window']
 
 
 def srgb_to_linear(c):

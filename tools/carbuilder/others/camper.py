@@ -99,7 +99,7 @@ def build(d):
     r.cut(seen(UPFRONT, FRONT, False), 'pane', lambda P, N: (N[:, 2] < -.3) & (P[:, 2] < 0), 'body', (.04, .08, .1)[d])
     for g in (rounded([(-.30, 1.900), (.42, 1.900), (.42, 2.060), (-.30, 2.060)], .04), rounded([(.85, 1.900), (1.45, 1.900), (1.45, 2.060), (.85, 2.060)], .04)):
         r.cut(seen(g, SIDE), 'pane', lambda P, N: np.abs(N[:, 0]) > .3, 'body', (.04, .06, .08)[d])
-    c.add(tint(r.part('body', 'white_plastic'), .90, .90, .87), r.part('pane', 'gloss_black'))
+    c.add(tint(r.part('body', 'white_plastic'), .90, .90, .87), r.part('pane', 'window' if d == 2 else 'gloss_black'))
     if d == 0:
         c.add(r.rim('pane', None, 'rubber', .004))
     c.add(tint(box((0, 2.272, .75), (.42, .060, .42), 'white_plastic', .02 if d == 0 else 0), .82, .82, .80))

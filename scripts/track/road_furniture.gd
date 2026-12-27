@@ -676,6 +676,18 @@ static func _parked_car(parent: Node3D, xf: Transform3D, rng: RandomNumberGenera
 	return body
 
 
+## Something that stands level at a place, stood on its four wheels on the ground there.
+static func _on_slope(track: TrackData, at: Transform3D) -> Transform3D:
+	const HALF := Vector2(0.72, 1.25)
+	var under: Array[Vector3] = []
+	for k: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]:
+		var q := at * Vector3(k.x * HALF.x, 0.0, k.y * HALF.y)
+		under.append(Vector3(q.x, track.near.height_at(q.x, q.z), q.z))
+	var back := (under[2] + under[3] - under[0] - under[1]).normalized()
+	var up := back.cross(under[1] + under[2] - under[0] - under[3]).normalized()
+	return Transform3D(Basis(up.cross(back), up, back), (under[0] + under[1] + under[2] + under[3]) * 0.25)
+
+
 static func _house_cars(track: TrackData, root: Node3D, house_spots: Array, rng: RandomNumberGenerator) -> void:
 	for spot: Array in house_spots:
 		if rng.randf() > 0.6:
@@ -688,6 +700,6 @@ static func _house_cars(track: TrackData, root: Node3D, house_spots: Array, rng:
 		if absf(g - xf.origin.y) > 0.45:
 			continue   # the ground in front is too uneven to park on
 		var holder := Node3D.new()
-		holder.transform = Transform3D(xf.basis * Basis(Vector3.UP, PI * 0.5 + rng.randf_range(-0.2, 0.2)), Vector3(p.x, g, p.z))
+		holder.transform = _on_slope(track, Transform3D(xf.basis * Basis(Vector3.UP, PI * 0.5 + rng.randf_range(-0.2, 0.2)), Vector3(p.x, g, p.z)))
 		root.add_child(holder)
 		_parked_car(holder, Transform3D.IDENTITY, rng)

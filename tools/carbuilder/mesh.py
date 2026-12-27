@@ -777,6 +777,56 @@ def box(centre, size, mat, r=0.0, R=None, seg=1):
     return p.moved(centre)
 
 
+def slab(centre, size, mat, most):
+    """A long block with points along its length, no further apart than `most`: a plain one has them at its ends only, and
+    between them a dent would not bend it."""
+    c, h = np.asarray(centre, float), np.asarray(size, float) / 2
+    k = int(np.argmax(h)); n = max(int(np.ceil(2 * h[k] / most)), 1) + 1
+    path = np.tile(c, (n, 1)); path[:, k] += np.linspace(-h[k], h[k], n)
+    a, b = (h[0], h[1]) if k == 2 else (h[2], h[1])
+    return bar([(-a, -b), (a, -b), (a, b), (-a, b)], path, mat, up=(0, 1, 0), angle=30)
+
+
+def split(p, most, beyond=0.):
+    """The same piece with more points along its long edges, none longer than `most`: a dent bends only where there are points.
+    beyond: only edges that lie further out to the side than this."""
+    p = p.copy()
+    for _ in range(24):
+        E = np.sort(np.stack([p.T, np.roll(p.T, -1, 1)], 2).reshape(-1, 2), 1)
+        E, of = np.unique(E, axis=0, return_inverse=True)
+        of = of.reshape(-1, 3)
+        long = np.linalg.norm(p.V[E[:, 0]] - p.V[E[:, 1]], axis=1) * (np.abs(p.V[E, 0]).min(1) >= beyond)
+        cut = long > most
+        if not cut.any():
+            break
+        new = np.full(len(E), -1)
+        new[cut] = len(p.V) + np.arange(cut.sum())
+        a, b = E[cut].T
+        p.V = np.concatenate([p.V, (p.V[a] + p.V[b]) / 2])
+        p.N = np.concatenate([p.N, unit(p.N[a] + p.N[b])])
+        for k in ('C', 'UV'):
+            q = getattr(p, k)
+            if q is not None:
+                setattr(p, k, np.concatenate([q, (q[a] + q[b]) / 2]))
+        T = []
+        for t, e in zip(p.T, new[of]):
+            t = [int(i) for i in t]
+            n = int((e >= 0).sum())
+            if n == 0:
+                T.append(t)
+            elif n == 1:
+                k = int(np.argmax(e >= 0)); x, y, z = t[k], t[(k + 1) % 3], t[(k + 2) % 3]; m = int(e[k])
+                T += [[x, m, z], [m, y, z]]
+            elif n == 2:
+                k = int(np.argmin(e >= 0)); x, y, z = t[k], t[(k + 1) % 3], t[(k + 2) % 3]; m, o = int(e[(k + 1) % 3]), int(e[(k + 2) % 3])
+                T += [[x, y, m], [x, m, o], [o, m, z]]
+            else:
+                m, o, q = (int(i) for i in e)
+                T += [[t[0], m, q], [m, t[1], o], [q, o, t[2]], [m, o, q]]
+        p.T = np.array(T)
+    return p
+
+
 def flat(poly, place, mat, normal):
     """A flat shape (convex or nearly) from an outline. place(Q) puts its 2D points in space."""
     q = np.asarray(poly, float)

@@ -73,6 +73,8 @@ def build(d):
     # bumpers: a bent rail with rubber ends
     for s, e in ((-1, L0 - .060), (1, L1 + .060)):
         x = np.array([-.790, -.760, -.690, 0, .690, .760, .790]); z = np.array([.17, .06, .010, 0, .010, .06, .17])
+        if d < 2:                   # points along the straight as well, so that a knock bends it
+            more = np.sort(np.concatenate([x, [-.55, -.41, -.27, -.13, .13, .27, .41, .55]])); x, z = more, np.interp(more, x, z)
         c.add(bar([(-.022, -.050), (.022, -.050), (.022, .050), (-.022, .050)], np.stack([x, 0 * x + .510, e - s * z], 1), 'alloy', up=(0, 1, 0), angle=30))
         c.add(both(box((.42, .510, e + s * .024), (.05, .13, .03), 'rubber', .008 if d == 0 else 0)), both(box((.42, .510, e - s * .06), (.06, .06, .12), 'under')))
     c.plates((0, .565, L0 - .086), (0, .690, L1 + .004))

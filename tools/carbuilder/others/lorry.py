@@ -67,15 +67,15 @@ def build(d):
     c.add(box((.74, .590, .10), (.46, .38, .90), 'under', .05 if d < 2 else 0), box((-.74, .610, .05), (.40, .30, .52), 'under'))
     if d < 2:
         c.add(both(box((.760, .575, AR + .62), (.44, .46, .012), 'rubber')), box((0, .90, -1.12), (1.2, .55, .10), 'under'))
-    c.add(box((0, .615, B1 - .045), (2.04, .150, .06), 'trim'))
+    c.add(slab((0, .615, B1 - .045), (2.04, .150, .06), 'trim', (.13, .2, .4)[d]))        # with points enough to give way in a knock, as the bed below
     for sg, m in ((-1, 'amber_l'), (1, 'amber_r')):
         c.add(box((sg * .925, .620, B1 - .010), (.090, .092, .022), m), box((sg * .815, .620, B1 - .010), (.110, .092, .022), 'tail'), box((sg * .715, .620, B1 - .010), (.070, .092, .022), 'reverse'))
     # bed with drop sides
-    wood = (.40, .31, .21)
-    c.add(tint(box((0, .840, (B0 + B1) / 2), (2.080, .075, B1 - B0), 'white_plastic'), *wood))
+    wood, most = (.40, .31, .21), (.15, .20, .30)[d]
+    c.add(tint(slab((0, .840, (B0 + B1) / 2), (2.040, .075, B1 - B0 - .03), 'white_plastic', most), *wood))
     for i in range(3):
         y = .945 + i * .135
-        c.add(both(box((1.045, y, (B0 + B1) / 2), (.032, .127, B1 - B0), 'paint')), box((0, y, B1 - .010), (2.120, .127, .032), 'paint'), box((0, y, B0 + .010), (2.120, .127, .032), 'paint'))
+        c.add(both(slab((1.045, y, (B0 + B1) / 2), (.032, .127, B1 - B0), 'paint', most)), slab((0, y, B1 - .010), (2.120, .127, .032), 'paint', most), slab((0, y, B0 + .010), (2.120, .127, .032), 'paint', most))
     if d < 2:
         for z in np.linspace(B0 + .05, B1 - .05, 4):
             c.add(both(box((1.062, 1.075, z), (.026, .42, .050), 'trim')))
@@ -87,15 +87,15 @@ def build(d):
         x, y, z = np.abs(P[:, 0]), P[:, 1], P[:, 2]
         sag = .020 * (.5 - .5 * np.cos((z - B0) / (B1 - B0) * 8 * np.pi)) * smooth(1.35, 1.7, y)
         f = smax(x - (1.055 - sag), y - (2.930 - 1.4 * sag - .070 * x * x), .130)
-        f = smax(f, np.abs(z - (B0 + B1) / 2) - (B1 - B0) / 2 - .012 + .02 * smooth(1.4, 2.2, y) * smooth(1.0, .3, x), .050)
-        return smax(f, 1.300 - y, .01)
+        f = smax(f, np.abs(z - (B0 + B1) / 2) - (B1 - B0) / 2 + .002 + .02 * smooth(1.4, 2.2, y) * smooth(1.0, .3, x), .050)
+        return smax(f, 1.240 - y, .01)             # its lower edge is behind the boards
     c.add(tint(solid(tarp, (-1.2, 1.2, B0 - .15), (1.2, 3.05, B1 + .15), (.09, .13, .22)[d], 'white_plastic', (.004, .010, .025)[d], (.05, .12, .3)[d]), *TARP, mat='cloth'))
     if d == 0:                                          # ropes and eyelets along the lower edge
         for z in np.linspace(B0 + .15, B1 - .15, 13):
             c.add(both(box((1.060, 1.330, z), (.012, .070, .012), 'headlining')))
         c.add(both(box((1.063, 1.372, (B0 + B1) / 2), (.008, .010, B1 - B0 - .1), 'headlining')))
         for x in np.linspace(-.9, .9, 7):
-            c.add(box((x, 1.330, B1 + .018), (.012, .070, .012), 'headlining'))
+            c.add(box((x, 1.330, B1 + .008), (.012, .070, .012), 'headlining'))
     c.underneath((AF,), ARCH, ARCH_Y, y=.56, x_in=.55, floor=.55, pipe=(-.45, -1.3), ends=(-2.70, -1.30))
     c.inside(lambda q: (q[:, 1] > .8) & (q[:, 2] > -2.72) & (q[:, 2] < -1.10), .78, (-2.65, -1.24), 1.38, .86, dash=(1.430, -2.42, 1.70, .30, .24), seats=[(-.50, 1.10, -1.62), (.46, 1.10, -1.62)],
              wheel=((-.50, 1.400, -2.16), .225, 58), screen=(lambda x, y: L0 + .13 * x * x + .30 * max(y - 1.39, 0) if np.isscalar(y) else L0 + .13 * x * x + .30 * np.maximum(y - 1.39, 0), 1.420, -2.36))

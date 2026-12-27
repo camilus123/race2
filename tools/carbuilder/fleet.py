@@ -91,7 +91,7 @@ class Coach:
 
     def glaze(s, frame='trim'):
         if s.far:
-            s.add(s.s.part('pane', 'gloss_black')); return
+            s.add(s.s.part('pane', 'window')); return          # the same glass, but nothing to be seen through it
         s.add(s.s.part('pane', 'glass', .005), s.s.rim('pane', None, 'rubber', .035))
         for tag, mat in (('dlo', frame), ('seal', 'rubber')):
             if (s.s.L == tag).any():
@@ -204,7 +204,8 @@ class Coach:
         if s.far:
             return
         s.add(lining(s.F, s.openings, s.arch, 1, keep, lo=s.box[0], hi=s.box[1]))
-        s.add(cabin(s.F, floor, z[0], z[1], belt, half, 1))
+        at, *rest = cabin(s.F, floor, z[0], z[1], belt, half, 1)
+        s.add(slab(at.V.min(0) / 2 + at.V.max(0) / 2, np.ptp(at.V, axis=0), at.mat, .15), rest)
         if dash:
             s.add(dashboard(dash[0], dash[1], dash[2], -.37, 1, *dash[3:]))
         if screen:
@@ -224,14 +225,17 @@ class Coach:
             s.add(tailpipe(at, r, .25, 1))
 
     def body(s):
-        return [p for p in s.P if p is not None and len(p.T)]
+        """All pieces. What lies close behind the sheet metal gets points as near to each other as that has, or its long edges
+        stay where they are when the metal is pushed in, and come out through it."""
+        most = dict.fromkeys(('carpet', 'liner', 'under'), (.20, .24, .22)[s.d]) | dict.fromkeys(('headlining', 'dash'), .42)
+        return [split(p, most[p.mat], .43) if p.mat in most else p for p in s.P if p is not None and len(p.T)]
 
 
-# ---------------------------------------------------------------- wheels: seen from outside only, 700 to 2000 triangles
+# ---------------------------------------------------------------- wheels: closed on the inside by a plain dark disc, 700 to 2000 triangles
 def _tyre(R, width, r, n):
     w, h = width / 2, R - r
     p = [(r - .004, .80 * w), (r + .10 * h, .93 * w), (r + .45 * h, 1.0 * w), (r + .80 * h, .94 * w), (R - .001, .74 * w)]
-    return lathe([(a, -x) for a, x in p[1:]] + p[::-1], n, 'tyre', 34)
+    return lathe([(0, -.80 * w)] + [(a, -x) for a, x in p[1:]] + p[::-1], n, 'tyre', 34)
 
 
 def _squeezed(pieces, k):
@@ -307,7 +311,7 @@ def wheels_far(R, width, r, places, colour=(.62, .63, .64)):
     P = []
     w = width / 2
     for x, z in places:
-        t = [lathe([(R * .93, -w), (R, -w * .6), (R, w * .6), (R * .93, w * .98), (r, w * .9)], 10, 'tyre', 60), tint(lathe([(r, w * .9), (r * .55, w * .78), (0, w * .8)], 10, 'alloy', 60), *colour, mat='wheel_grey')]
+        t = [lathe([(0, -w), (R * .93, -w), (R, -w * .6), (R, w * .6), (R * .93, w * .98), (r, w * .9)], 10, 'tyre', 60), tint(lathe([(r, w * .9), (r * .55, w * .78), (0, w * .8)], 10, 'alloy', 60), *colour, mat='wheel_grey')]
         P += both([p.moved((x, R, z)) for p in t])
     return P
 
@@ -321,7 +325,7 @@ def driver(x, y, z, shirt=(.25, .30, .42), hair=(.13, .09, .06), wheel=None):
         q = P - c
         f = capsule(P, c + (0, .02, -.08), c + (0, .36, .02), .13)
         f = smin(f, capsule(P, c + (-.13, .46, .02), c + (.13, .46, .02), .075), .10)
-        return smin(f, capsule(P, c + (0, .48, 0), c + (0, .60, -.01), .052), .05)
+        return smin(f, capsule(P, c + (0, .47, 0), c + (0, .53, 0), .060), .05)
     out = [tint(solid(torso, c - (.35, .2, .4), c + (.35, .8, .35), .07, 'cloth', .008, .05), *shirt, mat='cloth')]
     if wheel is not None:
         for sg in (-1, 1):
@@ -329,8 +333,14 @@ def driver(x, y, z, shirt=(.25, .30, .42), hair=(.13, .09, .06), wheel=None):
             arm = lambda P: smin(capsule(P, a, b, .048), capsule(P, b, h, .036), .03)
             out.append(tint(solid(arm, np.minimum(np.minimum(a, b), h) - .08, np.maximum(np.maximum(a, b), h) + .08, .05, 'cloth', .008, .04), *shirt, mat='cloth'))
     e = lambda P, m, r: (np.linalg.norm((P - m) / r, axis=1) - 1) * min(r)
-    skull = lambda P: smin(e(P, head, (.078, .112, .096)), e(P, head + (0, -.045, -.030), (.056, .070, .070)), .03)
-    face = solid(skull, head - .2, head + .2, .035, 'cloth', .003, .025)
+    skull = lambda P: smin(e(P, head + (0, .012, .006), (.076, .100, .096)), e(P, head + (0, -.052, -.036), (.050, .062, .056)), .03)
+    def features(P):
+        Q = P * [1, 1, 1]; Q[:, 0] = head[0] + np.abs(P[:, 0] - head[0])
+        f = smin(skull(P), capsule(P, head + (0, .008, -.090), head + (0, -.026, -.112), .010), .014)              # nose
+        f = smax(f, -e(Q, head + (.031, .010, -.106), (.022, .013, .022)), .010)                                    # hollows of the eyes
+        f = smin(f, e(Q, head + (.078, -.004, .012), (.010, .030, .018)), .006)                                     # ears
+        return smin(f, capsule(P, c + (0, .54, .012), head + (0, -.05, .010), .050), .022)                          # neck
+    face = solid(features, head - .24, head + .24, .035, 'cloth', .002, .010)
     out.append(tint(face, .74, .55, .44, mat='cloth'))
     cap = lambda P: smax(skull(P) - .012, -((P[:, 1] - head[1] - .030) * .8 + (P[:, 2] - head[2] + .045) * .6), .015)
     out.append(tint(solid(cap, head - .2, head + .2, .035, 'cloth', .004, .03), *hair, mat='cloth'))

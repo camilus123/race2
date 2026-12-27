@@ -155,11 +155,9 @@ static func pressed(p: Vector3, at: Vector3, dir: Vector3, depth: float, radius:
 	return p + dir * (depth * k * (0.55 + 0.45 * fold)) + Vector3(0.0, (fold - 0.6) * depth * 0.25 * k, 0.0)
 
 
-## How a number plate goes with a dent: as one stiff piece, turned and pushed in, and lying on what is crumpled.
-static func _plate_moved(v: PackedVector3Array, d: Array) -> Transform3D:
-	var middle := Vector3.ZERO
-	for p in v:
-		middle += p / v.size()
+## How a number plate with its middle here goes with a dent: as one stiff piece, turned and pushed in, and lying on
+## what is crumpled.
+static func _plate_moved(middle: Vector3, d: Array) -> Transform3D:
 	var side := Vector3(0.2, 0.0, 0.0)
 	var a := pressed(middle + side, d[0], d[1], d[2], d[3])
 	var b := pressed(middle - side, d[0], d[1], d[2], d[3])
@@ -214,9 +212,11 @@ static func way(before: PackedVector3Array, now: PackedVector3Array) -> Transfor
 ## Presses dents into surfaces ([name, arrays] as in `nodes`), giving new arrays where something moved.
 ## Returns for each surface whether it did. May run on another thread.
 ## A surface that has number plates among other things says so with two more entries: its points before any damage,
-## and where the plates are. They go in one piece, as plates on their own do.
+## and where the plates are. They go in one piece, as plates on their own do. A plate's face, its frame and its writing may
+## be parts of several surfaces: all of them go the way of the plate's own middle.
 static func press(surfaces: Array, dents: Array) -> PackedInt32Array:
 	var moved := PackedInt32Array()
+	var gone := {}                # place of a plate -> how it goes with each of the dents
 	for s: Array in surfaces:
 		var arrays: Array = s[1]
 		# Copies: packed arrays are shared, and these belong to every car of the kind.
@@ -226,7 +226,19 @@ static func press(surfaces: Array, dents: Array) -> PackedInt32Array:
 		var plates: Array[PackedInt32Array] = []
 		for place: Vector3 in (s[3] if s.size() > 3 else []):
 			plates.append(corners_of_plate(s[2], place))
-		for d: Array in dents:
+			if plates.back().size() >= 4 and not gone.has(place):
+				var before := PackedVector3Array()
+				var now := PackedVector3Array()
+				for i in plates.back():
+					before.append(s[2][i])
+					now.append(v[i])
+				var middle := way(before, now) * place
+				gone[place] = []
+				for d: Array in dents:
+					gone[place].append(_plate_moved(middle, d))
+					middle = gone[place].back() * middle
+		for n_dent in dents.size():
+			var d: Array = dents[n_dent]
 			var at: Vector3 = d[0]
 			var dir: Vector3 = d[1]
 			var depth: float = d[2]
@@ -235,7 +247,10 @@ static func press(surfaces: Array, dents: Array) -> PackedInt32Array:
 			var z1 := at.z + radius
 			var r2 := radius * radius
 			if String(s[0]).begins_with("plate"):
-				var go := _plate_moved(v, d)
+				var middle := Vector3.ZERO
+				for p in v:
+					middle += p / v.size()
+				var go := _plate_moved(middle, d)
 				if go != Transform3D.IDENTITY:
 					any = 1
 					for i in v.size():
@@ -243,14 +258,15 @@ static func press(surfaces: Array, dents: Array) -> PackedInt32Array:
 						nm[i] = go.basis * nm[i]
 				continue
 			var going: Array = []
-			for of_plate in plates:
+			for n_plate in plates.size():
+				var of_plate := plates[n_plate]
 				var here := PackedVector3Array()
 				var ways := PackedVector3Array()
 				for i in of_plate:
 					here.append(v[i])
 					ways.append(nm[i])
-				if not here.is_empty():
-					going.append([of_plate, here, ways, _plate_moved(here, d)])
+				if here.size() >= 4:
+					going.append([of_plate, here, ways, gone[s[3][n_plate]][n_dent]])
 			for i in v.size():
 				var p := v[i]
 				if p.z <= z0 or p.z >= z1 or p.distance_squared_to(at) >= r2:

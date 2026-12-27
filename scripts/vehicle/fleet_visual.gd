@@ -43,6 +43,11 @@ static func _material(what: String) -> Material:
 			if what != "glass":
 				_crack(glass, true)
 			m = glass
+		"window":                       # the glass of the far version: nothing inside to be seen
+			var dark := _mat(Color(0.035, 0.055, 0.06), 0.16, 0.0)
+			dark.metallic_specular = 0.72
+			dark.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+			m = dark
 		"lights":
 			m = _shader("car_lights")
 		"patch":
@@ -122,6 +127,8 @@ func _piece(node: String, level: int) -> MeshInstance3D:
 			"glass":
 				_panes.append([mi, s])
 				mi.set_surface_override_material(s, _material("glass"))
+			"window":
+				mi.set_surface_override_material(s, _material("window"))
 			"lights":
 				_lit.append([mi, s])
 				mi.set_surface_override_material(s, _material("lights"))

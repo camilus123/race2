@@ -30,11 +30,13 @@ def house(P):
     x, y, z = np.abs(P[:, 0]), P[:, 1], P[:, 2]
     h = y - .95
     w = .695 - .155 * h - .10 * h * h - spline([(-.8, .020), (-.2, .004), (.5, 0), (1.2, .008), (1.8, .030)])(z)
+    k = smooth(.78, .96, y)                             # its foot runs into the doors without a step
+    w = k * w + (1 - k) * (side_w(z, y) - .003)
     roof = 1.512 - .040 * (np.maximum(.10 - z, 0) / .6) ** 2 - .020 * (np.maximum(z - .5, 0) / .7) ** 2 - .050 * x * x - .10 * x ** 4
     f = smax((x - w) * .97, y - roof, .075)
     f = smax(f, (-.705 + (y - .97) * .74 + .15 * x * x - z) * .80, .045)
-    f = smax(f, (z - (1.765 - (y - .95) * .46 - .10 * x * x)) * .90, .070)
-    return smax(f, .88 - y, .02)
+    f = smax(f, (z - (1.765 - (y - .95) * .46 - .10 * x * x - .12 * smooth(.89, .78, y))) * .90, .070)
+    return smax(f, .74 - y, .02)
 
 
 def pipe(z, y, turn, d, r=.032):

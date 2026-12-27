@@ -80,7 +80,8 @@ def build(d):
         c.gap([(0, .478), (1, .478)], FRONT, lambda P, N: np.abs(N[:, 1]) < .7, .014, shell=q)
     # nose: round lamps in a black band
     nose = lambda P, N: (N[:, 2] < -.4) & (P[:, 2] < -1.70) & (P[:, 1] > .55)
-    c.s.cut(seen(rounded([(-.735, .570), (.735, .570), (.735, .752), (-.735, .752)], .020), FRONT, False), 'band', nose, 'body', c.fine)
+    front = lambda P, N: (N[:, 2] < -.3) & (P[:, 2] < -1.70) & (P[:, 1] > .46)       # well past the band's lower edge, or that edge comes out in teeth
+    c.s.cut(seen(rounded([(-.735, .570), (.735, .570), (.735, .752), (-.735, .752)], .020), FRONT, False), 'band', front, 'body', c.fine)
     c.lamp(lambda P: np.hypot(np.abs(P[:, 0]) - .610, P[:, 1] - .661) - .078, 'lamp', nose, only='band', rim='alloy_dark', fine=(.025, .05, .06)[d])
     c.patch(seen(rounded([(-.505, .585), (.505, .585), (.505, .738), (-.505, .738)], .010), FRONT, False), 'grille', 'gap', nose, only='band', deep=.040)
     c.bars(-.502, .502, np.linspace(.603, .720, 6), .008, h=.0045)

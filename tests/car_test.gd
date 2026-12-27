@@ -411,4 +411,178 @@ func _other(id: String, kind: Dictionary) -> void:
 				bent = maxf(bent, absf(was[a].distance_to(was[b]) - is_now[a].distance_to(is_now[b])))
 	_check("%s: a dented nose takes its plate along in one piece" % id, corners >= 8 and gone > 0.02 and bent < 0.002, "%d corners, moved %.0f mm, bent by %.1f mm" % [corners, gone * 1000.0, bent * 1000.0])
 	look.repair()
+	_plates_after_knocks(id, look)
+	_sills_after_knocks(id, look)
+	_wheels_closed(id, model, def)
 	car.queue_free()
+
+
+# ---------------------------------------------------------------- what is seen first, looking straight along an axis
+## Looks at surfaces along an axis (0: x, 2: z) from its plus side (from = 1) or minus side, once every `cell` metres within
+## `window` (the two other axes, in order). For each place: how far out the first thing lies, and its [surface, triangle], or null.
+## Faces that look away are not seen, as in the game.
+func _first_seen(surfaces: Array, axis: int, from: float, window: Rect2, cell: float, only := Callable()) -> Array:
+	var a := 1 if axis == 0 else 0
+	var b := 2 if axis == 0 else 1
+	var wide := roundi(window.size.x / cell)
+	var high := roundi(window.size.y / cell)
+	var out := PackedFloat32Array()
+	out.resize(wide * high)
+	out.fill(-INF)
+	var what: Array = []
+	what.resize(wide * high)
+	for s in surfaces.size():
+		var v: PackedVector3Array = surfaces[s][1][Mesh.ARRAY_VERTEX]
+		var nm: PackedVector3Array = surfaces[s][1][Mesh.ARRAY_NORMAL]
+		var ix: PackedInt32Array = surfaces[s][1][Mesh.ARRAY_INDEX]
+		for t in range(0, ix.size(), 3):
+			var p := v[ix[t]]
+			var q := v[ix[t + 1]]
+			var r := v[ix[t + 2]]
+			var face := (q - p).cross(r - p)
+			if face.dot(nm[ix[t]] + nm[ix[t + 1]] + nm[ix[t + 2]]) < 0.0:
+				face = -face
+			if face[axis] * from <= 0.0 or (only.is_valid() and not only.call((p + q + r) / 3.0)):
+				continue
+			var pa := (p[a] - window.position.x) / cell - 0.5
+			var pb := (p[b] - window.position.y) / cell - 0.5
+			var qa := (q[a] - window.position.x) / cell - 0.5
+			var qb := (q[b] - window.position.y) / cell - 0.5
+			var ra := (r[a] - window.position.x) / cell - 0.5
+			var rb := (r[b] - window.position.y) / cell - 0.5
+			var whole := (qa - pa) * (rb - pb) - (qb - pb) * (ra - pa)
+			if absf(whole) < 1e-9:
+				continue
+			for j in range(maxi(ceili(minf(pb, minf(qb, rb))), 0), mini(floori(maxf(pb, maxf(qb, rb))), high - 1) + 1):
+				for i in range(maxi(ceili(minf(pa, minf(qa, ra))), 0), mini(floori(maxf(pa, maxf(qa, ra))), wide - 1) + 1):
+					var to_q := ((i - pa) * (rb - pb) - (j - pb) * (ra - pa)) / whole
+					var to_r := ((qa - pa) * (j - pb) - (qb - pb) * (i - pa)) / whole
+					if to_q < -1e-6 or to_r < -1e-6 or to_q + to_r > 1.000001:
+						continue
+					var d := (p[axis] + (q[axis] - p[axis]) * to_q + (r[axis] - p[axis]) * to_r) * from
+					if d > out[j * wide + i]:
+						out[j * wide + i] = d
+						what[j * wide + i] = [s, t]
+	return [out, what, wide, high]
+
+
+## A knock from ahead or behind: the plate and its frame stay together, and nothing comes through them.
+func _plates_after_knocks(id: String, look: FleetVisual) -> void:
+	for rear: bool in [false, true]:
+		var place := look._model.place("plate_rear" if rear else "plate_front", Vector3.ZERO)
+		var from := 1.0 if rear else -1.0
+		var bad: Array = []
+		var least := 1.0
+		for hit: Array in [[-0.3, 0.45, 0.16], [0.35, 0.6, 0.16], [0.0, 0.5, 0.38], [-0.5, 0.7, 0.38], [0.2, 0.4, 0.06]]:
+			look.dent(Vector3(hit[0], hit[1], from * look._hl), Vector3(-0.2 * signf(hit[0]), 0.0, -from).normalized(), hit[2])
+			var ways: Array[Transform3D] = []
+			for k in look._whole[0].size():
+				var before := PackedVector3Array()
+				var now := PackedVector3Array()
+				for i in CarModel.corners_of_plate(look._whole[0][k][1][Mesh.ARRAY_VERTEX], place):
+					before.append(look._whole[0][k][1][Mesh.ARRAY_VERTEX][i])
+					now.append(look._levels[0][2][k][1][Mesh.ARRAY_VERTEX][i])
+				if before.size() >= 4:
+					ways.append(CarModel.way(before, now))
+			var apart := 0.0
+			for w in ways:
+				for corner: Vector2 in [Vector2(-0.26, -0.056), Vector2(0.26, -0.056), Vector2(0.26, 0.056), Vector2(-0.26, 0.056)]:
+					var c := place + Vector3(corner.x, corner.y, 0.0)
+					apart = maxf(apart, (w * c).distance_to(ways[0] * c))
+			if ways.is_empty() or (rear and ways.size() < 2) or apart > 0.0005:
+				bad.append("%.2f deep: plate and frame %.1f mm apart" % [hit[2], apart * 1000.0])
+			if ways.is_empty():
+				look.repair()
+				continue
+			# What is seen there now, all over the plate.
+			var middle := ways[0] * place
+			var near: Array = look._levels[0][2]
+			var corner := Vector2(middle.x - 0.35, middle.y - 0.2)
+			var view := _first_seen(near, 2, from, Rect2(corner, Vector2(0.7, 0.4)), 0.01)
+			var own := 0
+			var other := 0
+			var back := ways[0].affine_inverse()
+			for n in (view[1] as Array).size():
+				if view[1][n] == null:
+					continue
+				var at := back * Vector3(corner.x + (n % int(view[2]) + 0.5) * 0.01, corner.y + (n / int(view[2]) + 0.5) * 0.01, view[0][n] * from)
+				if absf(at.x - place.x) < 0.24 and absf(at.y - place.y) < 0.045:
+					if absf(at.z - place.z) < 0.0045 and near[view[1][n][0]][0] == ("lights" if rear else "parts"):
+						own += 1
+					elif (at.z - place.z) * from > 0.0:       # what lies behind it is only looked at past its edge
+						other += 1
+						if OS.get_cmdline_user_args().has("--tell"):#T
+							var su: Array = near[view[1][n][0]]#T
+							print("PLA %s %s %.2f %s %s %.0fmm" % [id, rear, hit[2], su[0], "-" if su[1][Mesh.ARRAY_COLOR] == null else (su[1][Mesh.ARRAY_COLOR][su[1][Mesh.ARRAY_INDEX][view[1][n][1]]] as Color).to_html(false), (at.z - place.z) * from * 1000.0])#T
+			least = minf(least, float(own) / maxf(own + other, 1.0))
+			look.repair()
+		_check("%s: the %s plate stays whole and in sight after knocks" % [id, "rear" if rear else "front"], bad.is_empty() and least > 0.985, "at least %.0f %% of it seen%s" % [least * 100.0, "" if bad.is_empty() else "; " + "; ".join(bad)])
+
+
+## Knocks in the side: nothing from inside or below comes through the paint. Two of the places looked at, 2 cm apart, may
+## fall on a corner that just touches it.
+func _sills_after_knocks(id: String, look: FleetVisual) -> void:
+	const CELL := 0.02
+	var window := Rect2(0.12, -look._hl, 1.1, 2.0 * look._hl)
+	for level in 3:
+		var fresh: Array = look._levels[level][2]
+		var view := _first_seen(fresh, 0, 1.0, window, CELL)
+		var worst := 0
+		var where := ""
+		for depth: float in [0.16, 0.38]:
+			for along: float in [-0.5, 0.0, 0.5]:
+				look.dent(Vector3(look._hw, 0.5, along * look._hl), Vector3(-1, 0, 0), depth)
+				var bent: Array = look._levels[level][2]
+				var now := _first_seen(bent, 0, 1.0, window, CELL)
+				var metal := _first_seen(bent.filter(func(s: Array) -> bool: return s[0] in ["paint", "bumper"]), 0, 1.0, window, CELL)
+				var through := 0
+				var from := Vector3.ZERO
+				for n in (now[1] as Array).size():
+					if now[1][n] == null or view[1][n] == null or not fresh[view[1][n][0]][0] in ["paint", "bumper"]:
+						continue
+					var it: Array = now[1][n]
+					# Where no paint lies behind it, the edge of the metal has moved and one looks past it: into a wheel arch, say.
+					if bent[it[0]][0] in ["paint", "bumper"] or metal[1][n] == null:
+						continue
+					# A piece that lay well behind the paint has no business in front of it now.
+					var ix: PackedInt32Array = fresh[it[0]][1][Mesh.ARRAY_INDEX]
+					var v: PackedVector3Array = fresh[it[0]][1][Mesh.ARRAY_VERTEX]
+					var most := maxf(v[ix[it[1]]].x, maxf(v[ix[it[1] + 1]].x, v[ix[it[1] + 2]].x))
+					if view[0][n] - most > 0.008:
+						through += 1
+						if OS.get_cmdline_user_args().has("--tell"):#T
+							var cc: Color = Color.BLACK if fresh[it[0]][1][Mesh.ARRAY_COLOR] == null else fresh[it[0]][1][Mesh.ARRAY_COLOR][ix[it[1]]]#T
+							var ey := maxf(v[ix[it[1]]].y, maxf(v[ix[it[1] + 1]].y, v[ix[it[1] + 2]].y))#T
+							print("TELL %s_%d %.2f %.1f %s %s x%.2f y%.2f len%.2f" % [id, level, depth, along, fresh[it[0]][0], cc.to_html(false), most, ey, maxf(v[ix[it[1]]].distance_to(v[ix[it[1] + 1]]), v[ix[it[1]]].distance_to(v[ix[it[1] + 2]]))])#T
+						if from == Vector3.ZERO:
+							from = Vector3(most, (n % int(now[2]) + 0.5) * CELL + window.position.x, (n / int(now[2]) + 0.5) * CELL + window.position.y)
+				if through > worst:
+					worst = through
+					where = "; %.2f deep at %.1f m: a piece from x %.2f, seen at y %.2f, z %.2f" % [depth, along * look._hl, from.x, from.y, from.z]
+				look.repair()
+		_check("%s: nothing comes through the paint after knocks in the side%s" % [id, ["", ", middle version", ", far version"][level]], worst <= 2, "at most %.0f cm2%s" % [worst * CELL * CELL * 10000.0, where])
+
+
+## From under the car one sees the inner side of the wheels on the other side: no daylight through any of them.
+func _wheels_closed(id: String, model: CarModel, def: CarDefinition) -> void:
+	const CELL := 0.01
+	var worst := 0
+	var which := ""
+	for node: String in ["wheel_a", "wheel_b", "wheel_a_1", "wheel_b_1", "body_2"]:
+		if not model.nodes.has(node):
+			continue
+		for front: bool in ([true, false] if node == "body_2" else [true]):
+			var hub := Vector2(def.wheel_radius, def.front_z if front else def.rear_z) if node == "body_2" else Vector2.ZERO
+			var from_x := def.half_track - 0.14 if node == "body_2" else -1.0
+			var r := def.wheel_radius
+			var only := func(c: Vector3) -> bool: return c.x > from_x and Vector2(c.y, c.z).distance_to(hub) < r
+			var view := _first_seen(model.nodes[node], 0, -1.0, Rect2(hub.x - r, hub.y - r, 2.0 * r, 2.0 * r), CELL, only)
+			var open := 0
+			for n in (view[1] as Array).size():
+				var p := Vector2((n % int(view[2]) + 0.5) * CELL - r, (n / int(view[2]) + 0.5) * CELL - r)
+				if view[1][n] == null and p.length() < r * 0.9:
+					open += 1
+			if open > worst:
+				worst = open
+				which = " (%s)" % node
+	_check("%s: no daylight through its wheels" % id, worst == 0, "%.0f cm2 open%s" % [worst * CELL * CELL * 10000.0, which])

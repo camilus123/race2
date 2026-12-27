@@ -36,6 +36,9 @@ func _straightest(t: TrackData, length: float, not_at: float) -> float:
 
 
 func _run() -> void:
+	if OS.get_cmdline_user_args().has("--probe"):#T
+		await _probe()#T
+		return#T
 	var car: Car = main.car
 	var c: CarInput = main.controls
 	var t: TrackData = main.track_world.track
@@ -328,6 +331,9 @@ func _bits_on_a_hill(t: TrackData, car: Car, fx: CrashFx) -> void:
 			worst = maxf(worst, gap)
 			far = maxf(far, p.distance_to(xf.origin))
 			if gap > 0.08:
+				var q2 := PhysicsRayQueryParameters3D.create(p + Vector3.UP * 0.1, p + Vector3.DOWN * 1.0, Breakables.GROUND)#T
+				var g2 := car.get_world_3d().direct_space_state.intersect_ray(q2)#T
+				print("BIT %.3f below what is seen from above: %s; under it %s %s" % [ground.position.y - p.y, (ground.collider as Node).get_path(), "" if g2.is_empty() else str((g2.collider as Node).get_path()), "" if g2.is_empty() else "%.3f lower" % (p.y - g2.position.y)])#T
 				off += 1
 		var ok := bits.size() >= 20 and off == 0
 		if not ok:
@@ -376,3 +382,46 @@ func _camera_on_a_hill(t: TrackData, car: Car) -> void:
 			_failures += 1
 		print("  [%s] camera on the %s stretch, %.0f m, %.0f %%: looks down on the car by %.1f degrees (level road %.1f)" % ["ok" if ok else "FAIL", what, at, along.y * 100.0, seen, level])
 	main.controls.handbrake = false
+
+
+func _probe() -> void:#T
+	var t: TrackData = main.track_world.track
+	var car: Car = main.car
+	var fx: CrashFx = CrashFx.instance
+	var n := 0
+	var bad := 0
+	for round in 60:
+		var at := 4260.0 if round < 20 else 4260.0 + (round - 20) * 90.0
+		fx._rng.seed = 1000 + round
+		fx.clear()
+		var xf := t.frame_at(at, 0.0)
+		main.track_world.streamer.prime(xf.origin)
+		car.reset_to(Transform3D(xf.basis, xf.origin + Vector3.UP * 0.5))
+		for k in 10:
+			await get_tree().physics_frame
+		var way := 1.0 if round % 2 == 0 else -1.0
+		car.linear_velocity = -xf.basis.z * 16.0 * way
+		fx.hit(xf.origin + Vector3.UP * 0.6, 9.0, car, null)
+		car.linear_velocity = Vector3.ZERO
+		for k in 720:
+			await get_tree().physics_frame
+		for p in fx.bits():
+			n += 1
+			var from := p + Vector3.UP * 20.0
+			var line := ""
+			var skip: Array[RID] = []
+			var top := INF
+			for hit in 4:
+				var q := PhysicsRayQueryParameters3D.create(from, p + Vector3.DOWN * 3.0, Breakables.GROUND, skip)
+				var g := car.get_world_3d().direct_space_state.intersect_ray(q)
+				if g.is_empty():
+					break
+				if top == INF:
+					top = g.position.y
+				line += " %s%+.3f" % [str((g.collider as Node).get_path()).right(34), g.position.y - p.y]
+				skip.append(g.rid)
+			if absf(p.y - top) > 0.08:
+				bad += 1
+				print("PROBE %d m: %s" % [at, line])
+	print("PROBE DONE %d of %d" % [bad, n])
+	get_tree().quit(0)
