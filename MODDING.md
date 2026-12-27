@@ -49,6 +49,7 @@ These entries of `car.json` can be left out; a car without them drives as every 
 | Entry | What it does | Without it |
 |---|---|---|
 | `tyres.traction` | Share of the grip that can be put down when pulling away | 1 |
+| `tyres.traction_wet` | How much further that share falls in the wet, for each part of the grip that the weather takes: with 1.2, heavy rain (26 % less grip) leaves 69 % of it | 0 |
 | `tyres.combined_slip_front` | How much pulling or braking takes away of the front tyres' sideways grip, 0 to 1. High on a front-wheel-drive car: it runs wide on the throttle | the same as `combined_slip` |
 | `tyres.overrun_slip` | Share of the rear tyres' sideways grip lost when the throttle is shut in a bend: the car tucks in, or its tail comes round | 0 |
 | `tyres.overrun_fade` | How many seconds that loss lasts; it dies away over as long again. Gives time to catch the car | 0: it lasts as long as the throttle is shut |

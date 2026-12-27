@@ -42,6 +42,7 @@ var combined_slip := 0.7
 var handbrake_grip := 0.55
 var rolling_resistance := 0.015
 var traction := 1.0              # share of the grip that can be put down when pulling away
+var traction_wet := 0.0          # how much further that share falls, for each part of the grip the weather takes
 var combined_slip_front := 0.7   # combined_slip for the front wheels alone; the same unless the car says otherwise
 var overrun_fade := 0.0          # seconds that loss lasts, and as long again in which it dies away; 0: it stays while the throttle is shut
 var brake_wet := 0.0             # share of the weather's loss of grip that the brakes feel too, for brakes weaker than the tyres
@@ -133,6 +134,7 @@ static func load_car(car_id: String) -> CarDefinition:
 	c.handbrake_grip = t.get("handbrake_grip", c.handbrake_grip)
 	c.rolling_resistance = t.get("rolling_resistance", c.rolling_resistance)
 	c.traction = t.get("traction", c.traction)
+	c.traction_wet = t.get("traction_wet", c.traction_wet)
 	c.combined_slip_front = t.get("combined_slip_front", c.combined_slip)
 	c.overrun_slip = t.get("overrun_slip", c.overrun_slip)
 	c.overrun_fade = t.get("overrun_fade", c.overrun_fade)

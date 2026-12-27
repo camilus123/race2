@@ -79,10 +79,12 @@ func _run() -> void:
 				car.def.set(pair.get_slice(":", 0), float(pair.get_slice(":", 1)))
 	print("HANDLING OF %s" % car.def.id)
 	if only != "":
-		if only != "away":
+		if only == "lift":
 			await _lift_offs(await _corner())
-		if only != "lift":
+		if only == "away":
 			await _pull_away()
+		if only == "back":
+			await _backwards()
 		print("HANDLING TEST, PARTS: %s (%d failed)" % ["PASSED" if _failures == 0 else "FAILED", _failures])
 		get_tree().quit(0 if _failures == 0 else 1)
 		return
@@ -95,6 +97,7 @@ func _run() -> void:
 	await _tail_out()
 	await _lift_offs(grip)
 	await _pull_away()
+	await _backwards()
 	print("HANDLING TEST %s (%d failed)" % ["PASSED" if _failures == 0 else "FAILED", _failures])
 	get_tree().quit(0 if _failures == 0 else 1)
 
@@ -277,12 +280,12 @@ func _catch(want: float) -> void:
 
 
 ## Somebody with a keyboard, or in a fright: sees the car `late` seconds late and then gives all the stick there is.
-func _late_catch(late: float) -> void:
+func _late_catch(late: float, notice := 0.14) -> void:
 	_seen.append([_slide() if car.forward_speed > 0.5 else signf(_slide()) * 1.6, car.angular_velocity.y])
 	if _seen.size() <= int(late * 120.0):
 		return
 	var s: Array = _seen.pop_front()
-	if absf(float(s[0])) > 0.14:
+	if absf(float(s[0])) > notice:
 		_woke = true
 	if not _woke:
 		return
@@ -357,7 +360,7 @@ func _pull_away() -> void:
 	for kind in 3:
 		var line := ""
 		for stick: float in [0.03, 0.1, 0.25]:
-			for late: float in [9.0, 0.5]:
+			for late: float in [99.0, 0.3, 0.5]:
 				await _place(0.0)
 				_road(kind)
 				c.steer = stick
@@ -365,9 +368,9 @@ func _pull_away() -> void:
 				_seen.clear()
 				_woke = false
 				var most := 0.0
-				for i in 120 * 5:
-					if late < 1.0:
-						_late_catch(late)
+				for i in 120 * 10:         # some only swing after five seconds, at 60 km/h
+					if late < 1.0 and car.linear_velocity.length() > 5.0:
+						_late_catch(late, 0.21)        # not the small twitch as it sets off
 					await _tick()
 					if car.linear_velocity.length() > 2.0:
 						most = maxf(most, rad_to_deg(absf(_slide())) if car.forward_speed > 0.0 else 180.0)
@@ -376,10 +379,43 @@ func _pull_away() -> void:
 					worst = maxf(worst, most)
 				else:
 					caught = maxf(caught, most)
-		print("  full throttle from rest, %s: slide at most with the stick 3 %% over, held and then answered after 0.5 s; 10 %%; 25 %%: %s" % [["dry", "rain", "heavy rain"][kind], line])
+		print("  full throttle from rest, %s: slide at most with the stick 3 %% over, held, answered after 0.3 and after 0.5 s; 10 %%; 25 %%: %s" % [["dry", "rain", "heavy rain"][kind], line])
 	_road(0)
 	if not car.def.character.is_empty():
 		_check("pulling away at full throttle never turns it round", worst < 30.0 and caught < 30.0, "at most %.0f degrees, %.0f if answered" % [worst, caught])
+
+
+## Straight back with the wheel held straight: from rest, slowing down out of it, and thrown back by a knock.
+func _backwards() -> void:
+	var worst := 0.0
+	var where := ""
+	for kind in 3:
+		var line := ""
+		for case: String in ["whole pedal", "40 % pedal", "and braked", "thrown back at 6 m/s", "at 12 m/s"]:
+			await _place(0.0)
+			_road(kind)
+			if case.contains("m/s"):
+				car.linear_velocity = Vector3(0, 0, 6.0 if case.contains("6") else 12.0)
+			else:
+				c.brake = 0.4 if case == "40 % pedal" else 1.0
+			var most := 0.0
+			var fastest := 0.0
+			for i in 120 * 5:
+				if case == "and braked" and i == 120 * 2:
+					c.brake = 0.0
+					c.throttle = 1.0
+				await _tick()
+				fastest = minf(fastest, car.forward_speed)
+				most = maxf(most, rad_to_deg(absf(wrapf(car.global_rotation.y, -PI, PI))))
+			line += "  %s %.0f km/h, turned %.1f" % [case, -fastest * 3.6, most]
+			if most > worst:
+				worst = most
+				where = "%s, %s" % [["dry", "rain", "heavy rain"][kind], case]
+			c.brake = 0.0
+			c.throttle = 0.0
+		print("  backwards, %s: %s" % [["dry", "rain", "heavy rain"][kind], line])
+	_road(0)
+	_check("it goes straight back with the wheel straight", worst < 3.0, "turned by %.1f degrees at most%s" % [worst, "" if where == "" else " (%s)" % where])
 
 
 func _handbrake_turn() -> void:

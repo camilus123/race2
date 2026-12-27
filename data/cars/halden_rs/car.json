@@ -42,7 +42,8 @@
     "handbrake_grip": 0.45,
     "rolling_resistance": 0.015,
     "traction": 0.8,
-    "slide_damping": 2000
+    "traction_wet": 1.2,
+    "slide_damping": 4000
   },
 
   "engine": {
