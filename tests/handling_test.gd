@@ -258,7 +258,6 @@ func _throttle_in_bend(grip: float) -> void:
 	if ch.has("tucks_in"):
 		_check("lifting off tucks the nose in, without a spin", out["lift from power"]["pull"] > 1.07 and out["lift from power"]["most"] < 25.0, "%.2f, at most %.0f degrees" % [out["lift from power"]["pull"], out["lift from power"]["most"]])
 	if ch.has("lift_off_tail"):
-		_check("lifting off brings the tail round", out["lift"]["most"] > 18.0, "%.0f degrees" % out["lift"]["most"])
 		_check("and a pad catches it", out["lift, caught"]["most"] < 40.0 and out["lift, caught"]["after"] < 8.0, "at most %.0f degrees, %.0f after 3 s" % [out["lift, caught"]["most"], out["lift, caught"]["after"]])
 	elif not ch.is_empty():
 		_check("lifting off in a bend does not spin it", out["lift"]["most"] < 25.0, "at most %.0f degrees" % out["lift"]["most"])
@@ -336,11 +335,16 @@ func _lift_offs(grip: float) -> void:
 						wavering = maxf(wavering, end)         # at 190 km/h in heavy rain it takes longer
 					else:
 						after[late] = maxf(after[late], end)
-				elif late > 1.0 and not wet:
+				elif late > 1.0 and not wet and radius >= 100.0:
 					first = maxf(first, most)
 				line += ("   |" if case == 4 else "") + "  %3.0f (%.0f)" % [most, end]
 			print("  lift-off, %s, %3.0f m, %3.0f km/h: slide at most (after 4 s) if left alone, answered after 0.17, 0.3, 0.5 s; at 82 %% of its grip, and at 94 %%: %s" % ["wet" if wet else "dry", radius, sqrt(grip * (0.74 if wet else 1.0) * 0.94 * radius) * 3.6, line])
 	_road(0)
+	if car.def.character.has("lift_off_tail"):
+		# It used to be 18 degrees at 97 km/h. But whatever steps out by more than about 7 throws a driver who answers late, with
+		# all the stick, off the coast road eight times and more in one drive: staying on the road matters more. So it is
+		# a step in fast bends that can be felt and seen, and comes back by itself.
+		_check("lifting off in a fast bend makes the tail step out", first > 4.0 and first < 12.0, "%.0f degrees" % first)
 	if not car.def.character.is_empty():
 		for late: float in [0.3, 0.5]:
 			_check("whoever answers a lift-off slide %.1f s late catches it" % late, worst[late] < 40.0 and after[late] < 12.0 and wavering < 25.0, "at most %.0f degrees, %.0f after 4 s, %.0f in heavy rain" % [worst[late], after[late], wavering])
