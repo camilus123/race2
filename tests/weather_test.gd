@@ -215,6 +215,23 @@ func _wind(w: Weather, storm: int) -> void:
 			Save.set_setting("weather", k)
 			await _wait(0.2)
 			_check(float(_gusts(w).max()) < 0.25, "%s: wind of %.0f m/s is hardly felt (strongest push %.2f m/s2)" % [id, wind.speed, float(_gusts(w).max())])
+	# The Wind setting brings every weather to the same storm, but the cars are pushed by the weather's own wind only.
+	for k in w.kinds.size():
+		var kind: Dictionary = w.kinds[k]
+		if kind.has("next") or not kind.has("wind"):
+			continue
+		var own := float(kind["wind"])
+		Save.set_setting("weather", k)
+		var got: Array = []
+		for s: float in [0.5, 1.0, 2.0, 3.0]:
+			Save.set_setting("wind", s)
+			await _wait(0.2)
+			got.append(wind.speed)
+		var push := float(_gusts(w).max())
+		Save.set_setting("wind", 1.0)
+		_check(absf(got[0] - own * 0.5) < 1e-3 and absf(got[1] - own) < 1e-3 and got[2] > got[1] and absf(got[3] - wind.strongest) < 1e-3,
+				"%s: the Wind setting takes %.1f m/s at 100 %% to %.1f at 200 %% and %.1f at 300 %%" % [kind.get("id", "?"), got[1], got[2], got[3]])
+		_check(own >= wind.push_from or push < 0.4, "%s: a car is still hardly pushed at 300 %% (%.2f m/s2)" % [kind.get("id", "?"), push])
 	Save.set_setting("weather", storm)
 	await _wait(0.2)
 	var gale := _gusts(w)

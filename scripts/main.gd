@@ -50,6 +50,7 @@ var track_world: TrackWorld
 var car: Car
 var car_id := Save.FIRST_CAR     # the car that is driven; in the menu another one may be on show
 var garage: Garage
+var dents_ahead: DentsAhead
 var controls: CarInput
 var camera: ChaseCamera
 var menu_camera: Camera3D
@@ -385,6 +386,10 @@ func _ready() -> void:
 		set_process(true)
 		set_process_input(true)
 		set_process_unhandled_input(true)
+	if DisplayServer.get_name() != "headless":       # there a dent is pressed in at once
+		dents_ahead = DentsAhead.new()
+		dents_ahead.car = car
+		add_child(dents_ahead)
 
 	var free := track_world == null or args.has("sound-test") or args.has("place-record") or args.has("leg-test") or args.has("mirror-test") or args.has("traffic-test") or args.has("free") or args.has("at") or args.has("fast-test") or args.has("handling-test") or args.has("autotest") or args.has("rejoin-test") or args.has("crash-test") or args.has("knock-test") or args.has("terrain-test") or args.has("car-test") or args.has("car-shots")
 	if args.has("drive-test"):

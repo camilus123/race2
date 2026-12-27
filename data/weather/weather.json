@@ -8,7 +8,8 @@
 		{ "id": "changing", "name": "Changing", "changing": true, "board": "changing" }
 	],
 	"wind": {
-		"_about": "Each kind of weather and each stage of changing weather has 'wind': its steady speed in metres a second (3 is a light breeze, 12 a strong wind, 19 a gale). from_deg: compass bearing it blows from (250 = off the sea from the west-south-west). gust: gusts reach this fraction above the steady speed and lulls fall as far below it. Cars feel nothing below push_from metres a second and the whole force from push_full; push scales that force (1 = a flat plate the size of the car's side) and push_limit is the hardest sideways shove allowed, in metres a second squared. The push acts push_ahead metres in front of the car's middle, which turns the nose downwind.",
+		"_about": "Each kind of weather and each stage of changing weather has 'wind': its steady speed in metres a second (3 is a light breeze, 12 a strong wind, 19 a gale). strongest: what the Wind setting brings any weather to at 300 %; at 100 % each blows as it says itself. from_deg: compass bearing it blows from (250 = off the sea from the west-south-west). gust: gusts reach this fraction above the steady speed and lulls fall as far below it. Cars feel nothing below push_from metres a second and the whole force from push_full; push scales that force (1 = a flat plate the size of the car's side) and push_limit is the hardest sideways shove allowed, in metres a second squared. The push acts push_ahead metres in front of the car's middle, which turns the nose downwind.",
+		"strongest": 42,
 		"from_deg": 250,
 		"gust": 0.45,
 		"push_from": 14,

@@ -13,7 +13,8 @@ var nodes: Dictionary = {}      # node name -> Array of [material name, the arra
 var table: Texture2D            # how rough (green) and how metallic (blue) the parts are, looked up with their UV
 var _meshes: Dictionary = {}
 var _shadows: Dictionary = {}
-var _inside: Dictionary = {}    # name of a version -> depth_inside() of it, worked out for the first dent
+var _inside: Dictionary = {}    # name of a version -> depth_inside() of it, worked out once, see DentsAhead
+var inside_asked: Dictionary = {}      # the versions for which that has been started ahead; for the main thread only
 var _inside_lock := Mutex.new()
 var _spare: Dictionary = {}     # meshes made ahead for the one car that will have them to itself
 

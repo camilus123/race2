@@ -729,3 +729,8 @@ After the third check:
 - On screens of 4:3 and 16:10 the menu's camera stands further off, so that the longest car fits all the way round. Dark colours have a thin edge in the list. Two car descriptions are worded better.
 - Tests: the car test knocks both sides of every car and vehicle at three places, once with 0.16, 0.3 and 0.38 m and twice with 0.2, with the driver in; with the old code it fails 36 times. The handling test reverses with steering and on a slope, and pulls away at six grips with up to 45 % of the stick. The car choice test moves the mouse and then uses the pad, counts engines and models in memory, changes away from a dented car, puts faulty files in the mods folder, and measures from the first picture on whether a car stands still: at most 12 mm on the coast and 15 on Vršič.
 - Not done: the side window of the van is very slightly paler beyond 75 m. A start does not put back the springs and the engine speed, so two starts can differ by thousandths. Judged by scripted drivers and from pictures, not with a pad in hand.
+
+Modelled cars, after Marko's first drive:
+
+- The first dent on each kind of car no longer waits until the game has worked out what lies inside that car (up to 0.7 s): that is now done in the background once the game has loaded.
+- The Wind setting reaches the strongest wind in every weather, under a clear sky too: from 100 % to 300 % it goes from the weather's own wind to 42 m/s, which is what heavy rain had at 300 %. At 100 % and below nothing has changed, and the push on the cars is as before at every setting, so a dry run is no harder. What goes with the wind, such as its sound, the clouds and blown smoke, follows.

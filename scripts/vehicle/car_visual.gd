@@ -929,6 +929,18 @@ func _inner(level: int) -> Array:
 	return _model.inside_of(_with_inside[level], _hw, _hl) if _with_inside.has(level) else []
 
 
+## What the next of those that nobody has asked for yet is worked out from: the model, which several cars may share, and
+## what inside_of() wants to know. Empty once all have been asked for.
+func inside_to_work_out() -> Array:
+	if _model != null:
+		for level: int in _with_inside:
+			var node: String = _with_inside[level]
+			if not _model.inside_asked.has(node):
+				_model.inside_asked[node] = true
+				return [_model, node, _hw, _hl]
+	return []
+
+
 func _press(work: Array, dents: Array, repairs: int) -> void:
 	var bytes: Array = []
 	for level in work.size():
