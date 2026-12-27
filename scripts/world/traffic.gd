@@ -346,10 +346,11 @@ func _physics_process(dt: float) -> void:
 		var dr: Driver = by_car.get(other)
 		if dr == null and not other.crashed:
 			continue    # parked where it belongs, off the road
-		if other.global_position.distance_squared_to(target.global_position) > 700.0 * 700.0:
-			continue
 		if dr != null and not other.crashed:
+			# However far away: out there too the faster one would drive into the slower one, and stay in it.
 			hazards.append([dr.d, dr.lat, other, dr.dir, dr.dir * dr.speed])
+			continue
+		if other.global_position.distance_squared_to(target.global_position) > 700.0 * 700.0:
 			continue
 		var rc := _road_coords(other.global_position, int(other.get_meta("road_i", -1)))
 		other.set_meta("road_i", rc[2])
