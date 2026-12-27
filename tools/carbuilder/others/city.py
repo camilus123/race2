@@ -42,7 +42,7 @@ def house(P):
 def pipe(z, y, turn, d, r=.032):
     """A bumper bent from one pipe, round both corners."""
     a = np.linspace(0, np.pi / 2, (6, 4, 3)[d])
-    x = np.concatenate([np.linspace(0, turn - .13, 4)[:-1], turn - .13 + .10 * np.sin(a), [turn - .03]])
+    x = np.concatenate([np.linspace(0, turn - .13, 4)[:-1], turn - .13 + .10 * np.sin(a), [turn - .13]])
     out = np.concatenate([np.zeros(3), .10 * (1 - np.cos(a)), [.30]]) + .10 * x * x + r
     x, out = np.concatenate([-x[:0:-1], x]), np.concatenate([out[:0:-1], out])
     return bar(ring((10, 6, 4)[d], r, r / .62), np.stack([x, 0 * x + y, np.sign(z) * (abs(z) - out)], 1), 'chrome' if d < 2 else 'alloy', up=(0, 1, 0), angle=50)

@@ -42,8 +42,10 @@ var combined_slip := 0.7
 var handbrake_grip := 0.55
 var rolling_resistance := 0.015
 var traction := 1.0              # share of the grip that can be put down when pulling away
+var traction_damp := 0.0         # a road that is only damp takes as much of it as one with this part of the grip gone
 var traction_wet := 0.0          # how much further that share falls, for each part of the grip the weather takes
 var combined_slip_front := 0.7   # combined_slip for the front wheels alone; the same unless the car says otherwise
+var combined_slip_front_wet := -1.0          # and that on a wet road; below 0: the same as on a dry one
 var overrun_fade := 0.0          # seconds that loss lasts, and as long again in which it dies away; 0: it stays while the throttle is shut
 var brake_wet := 0.0             # share of the weather's loss of grip that the brakes feel too, for brakes weaker than the tyres
 var slide_damping := 0.0         # holds back how quickly a slide grows or swings over, in Nm for each radian a second
@@ -92,7 +94,9 @@ var character: Array = []        # how it is meant to behave at the limit, for t
 
 
 static func load_car(car_id: String) -> CarDefinition:
-	var d := Data.load_json("cars/%s/car.json" % car_id)
+	var d := Data.car(car_id)
+	if d.is_empty():
+		push_error("There is no car %s that can be driven" % car_id)
 	var c := CarDefinition.new()
 	c.id = car_id
 	c.folder = "cars/%s" % car_id
@@ -136,8 +140,10 @@ static func load_car(car_id: String) -> CarDefinition:
 	c.handbrake_grip = t.get("handbrake_grip", c.handbrake_grip)
 	c.rolling_resistance = t.get("rolling_resistance", c.rolling_resistance)
 	c.traction = t.get("traction", c.traction)
+	c.traction_damp = t.get("traction_damp", c.traction_damp)
 	c.traction_wet = t.get("traction_wet", c.traction_wet)
 	c.combined_slip_front = t.get("combined_slip_front", c.combined_slip)
+	c.combined_slip_front_wet = t.get("combined_slip_front_wet", c.combined_slip_front_wet)
 	c.overrun_slip = t.get("overrun_slip", c.overrun_slip)
 	c.overrun_fade = t.get("overrun_fade", c.overrun_fade)
 	c.slide_damping = t.get("slide_damping", c.slide_damping)

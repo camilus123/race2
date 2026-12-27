@@ -46,6 +46,7 @@
     "rolling_resistance": 0.015,
     "traction": 0.8,
     "traction_wet": 1.2,
+    "traction_damp": 0.26,
     "slide_damping": 4000
   },
 

@@ -110,6 +110,62 @@ def finish(pieces, one_light=False):
     return out
 
 
+def split(groups, where, size):
+    """Splits what is coarse at a place, or a dent there tears it apart: a large flat piece stays where it was while its
+    neighbours go in. where(middles of edges) -> which. That alone decides, so that all who share an edge stay together."""
+    out = []
+    for m, V, N, T, C, U in groups:
+        for _ in range(6):
+            E = np.sort(np.stack([T, np.roll(T, -1, 1)], 2), 2)           # (triangle, side, two corners)
+            a, b = V[E[..., 0]], V[E[..., 1]]
+            long = (np.linalg.norm(a - b, axis=2) > size) & where(((a + b) * .5).reshape(-1, 3)).reshape(E.shape[:2])
+            if not long.any():
+                break
+            pairs, back = np.unique(E[long], axis=0, return_inverse=True)
+            mid = np.full(long.shape, -1); mid[long] = len(V) + back.reshape(-1)
+            i, j = pairs.T
+            n = N[i] + N[j]
+            V, C, U = (np.concatenate([x, (x[i] + x[j]) * .5]) for x in (V, C, U))
+            N = np.concatenate([N, n / np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-9)])
+            new = [T[~long.any(1)]]
+            count = long.sum(1)
+            for s in range(3):                      # turned so that the split sides come first
+                t, q, l = np.roll(T, -s, 1), np.roll(mid, -s, 1), np.roll(long, -s, 1)
+                k = (count == 1) & l[:, 0]
+                new += [np.stack([t[k, 0], q[k, 0], t[k, 2]], 1), np.stack([q[k, 0], t[k, 1], t[k, 2]], 1)]
+                k = (count == 2) & l[:, 0] & l[:, 1]
+                new += [np.stack([q[k, 0], t[k, 1], q[k, 1]], 1), np.stack([t[k, 0], q[k, 0], q[k, 1]], 1), np.stack([t[k, 0], q[k, 1], t[k, 2]], 1)]
+            k = count == 3
+            new += [np.stack([T[k, 0], mid[k, 0], mid[k, 2]], 1), np.stack([mid[k, 0], T[k, 1], mid[k, 1]], 1), np.stack([mid[k, 2], mid[k, 1], T[k, 2]], 1), mid[k]]
+            T = np.concatenate(new)
+        out.append((m, V, N, T, C, U))
+    return out
+
+
+def seam(groups, y0, y1, z0):
+    """A shut line down the middle, between two doors: a thin strip with a corner wherever it crosses an edge of the metal,
+    so that it stays on it whatever a dent does."""
+    V, N, T = next((g[1], g[2], g[3]) for g in groups if g[0] == 'paint')
+    T = T[N[T].mean(1)[:, 2] > .4]
+    a, b = V[T].reshape(-1, 3), V[np.roll(T, -1, 1)].reshape(-1, 3)
+    k = (a[:, 0] < 0) & (b[:, 0] >= 0) | (a[:, 0] >= 0) & (b[:, 0] < 0)
+    a, b = a[k], b[k]
+    P = a + (b - a) * (a[:, 0] / (a[:, 0] - b[:, 0]))[:, None]
+    P = P[(P[:, 2] > z0) & (P[:, 1] > y0) & (P[:, 1] < y1)]
+    P = P[np.unique(np.round(P[:, 1] / .012), return_index=True)[1]]
+    if len(P) < 4 or np.diff(P[:, 1]).max() > .5:
+        raise ValueError('no metal in the middle to put the shut line on')
+    n = len(P)
+    S = np.concatenate([P + (-.0045, 0, .009), P + (.0045, 0, .009)])
+    i = np.arange(n - 1)
+    T = np.concatenate([np.stack([i, i + n, i + n + 1], 1), np.stack([i, i + n + 1, i + 1], 1)])
+    e = look.PARTS['gap']
+    C = np.tile(np.append(look.linear_to_srgb(look.srgb_to_linear(np.asarray(e[:3], float))[None])[0], 1.), (2 * n, 1))
+    U = np.tile([(look.NAMES.index('gap') + .5) / len(look.NAMES), .5], (2 * n, 1))
+    return [(m, np.concatenate([v, S]), np.concatenate([q, np.tile([0., 0., 1.], (2 * n, 1))]), np.concatenate([t, T + len(v)]), np.concatenate([c, C]), np.concatenate([u, U]))
+            if m == 'parts' else (m, v, q, t, c, u) for m, v, q, t, c, u in groups]
+
+
 def main():
     a = sys.argv[sys.argv.index('--') + 1:]
     quick = '--quick' in a
@@ -146,6 +202,11 @@ def main():
                 print('   ', sorted(tally.items(), key=lambda t: -t[1]))
             for n, ps in nodes.items():
                 meshes[n if d == 0 else '%s_%d' % (n, d)] = finish(ps, other)
+                for where, size in getattr(mod, 'SPLIT', ()) if n == 'body' and d < 2 else ():
+                    k = n if d == 0 else '%s_%d' % (n, d)
+                    meshes[k] = split(meshes[k], where, size * (1, 1.6)[d])
+                if n == 'body' and d == 0 and hasattr(mod, 'SEAM'):
+                    meshes[n] = seam(meshes[n], *mod.SEAM)
             print('%s level %d: %s  (%.0f s)' % (car, d, ', '.join('%s %d' % (n, sum(len(p.T) for p in ps)) for n, ps in nodes.items()), time.time() - t0), flush=True)
         for n, ps in meshes.items():
             if any(not np.isfinite(np.asarray(a, float)).all() for m in ps for a in m[1:4] if a is not None):

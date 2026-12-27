@@ -8,6 +8,7 @@ const CAR_CLASSES := ["Everyday", "Sport", "Supercar", "Electric"]      # in the
 
 var _endings := PackedStringArray()
 var _model_car := {}
+var _told := {}              # what has been said about cars that cannot be used, so that each is said once
 var mods_at := ""            # another mods folder, for the tests
 
 
@@ -35,7 +36,10 @@ func resolve(rel: String) -> String:
 
 
 func load_json(rel: String) -> Dictionary:
-	var path := resolve(rel)
+	return _read_json(resolve(rel))
+
+
+func _read_json(path: String) -> Dictionary:
 	var text := FileAccess.get_file_as_string(path)
 	if text.is_empty():
 		push_error("Data: cannot read %s" % path)
@@ -94,45 +98,72 @@ func cars() -> Array[Dictionary]:
 	return out
 
 
-## What a car's car.json says, or nothing if there is no such car or it cannot be driven.
+## What a car's car.json says, or nothing if there is no such car or it cannot be driven. If the one in the mods folder
+## is no good, the game's own is taken, where there is one.
 func car(id: String) -> Dictionary:
-	if id == "" or not id.is_valid_filename() or id.contains("|") or not FileAccess.file_exists(resolve("cars/%s/car.json" % id)):
+	if id == "" or not id.is_valid_filename() or id.contains("|"):
 		return {}
 	for ending: String in _board_endings():
 		if id.ends_with(ending):
 			# Its times on a dry road would be kept where another car's times in the wet are.
-			push_warning("Data: a car's folder cannot end in %s, %s is left out" % [ending, id])
+			_tell(id, "a car's folder cannot end in %s" % ending)
 			return {}
-	var info := load_json("cars/%s/car.json" % id)
+	for base: String in [mods_dir(), data_dir()]:
+		var path := base.path_join("cars/%s/car.json" % id)
+		if not FileAccess.file_exists(path):
+			continue
+		var info := _read_json(path)
+		var fault := _car_fault(info) if not info.is_empty() else "the file cannot be read"
+		if fault == "":
+			info["id"] = id
+			return info
+		_tell(path, fault)
+	return {}
+
+
+func _tell(what: String, why: String) -> void:
+	if _told.get(what, "") != why:
+		_told[what] = why
+		push_warning("Data: %s is left out: %s" % [what, why])
+
+
+## Why a car cannot be driven with this car.json, or nothing.
+func _car_fault(info: Dictionary) -> String:
 	for part: String in ["body", "wheels", "engine", "gearbox"]:
 		if not info.get(part) is Dictionary:
-			return {}
+			return "\"%s\" is missing or not a group of entries" % part
 	for part: String in ["suspension", "tyres", "brakes", "steering", "aero", "sound", "figures", "measured"]:
 		if info.has(part) and not info[part] is Dictionary:
-			return {}
+			return "\"%s\" is not a group of entries" % part
 	var curve: Variant = info["engine"].get("torque_curve")
 	if not curve is Array or (curve as Array).size() < 2 or not (curve as Array).all(func(p: Variant) -> bool: return p is Array and (p as Array).size() == 2 and _is_number(p[0]) and _is_number(p[1])):
-		return {}
+		return "engine.torque_curve needs at least two pairs of numbers"
 	var ratios: Variant = info["gearbox"].get("ratios")
 	if not ratios is Array or (ratios as Array).is_empty() or not (ratios as Array).all(_is_number):
-		return {}
+		return "gearbox.ratios needs at least one number"
 	# Every entry must be of the same sort as in the first car's file, or the car would stop the game.
 	if _model_car.is_empty():
-		_model_car = load_json("cars/%s/car.json" % Save.FIRST_CAR)
+		_model_car = _read_json(data_dir().path_join("cars/%s/car.json" % Save.FIRST_CAR))
 	for part: String in _model_car:
 		if not info.has(part):
 			continue
 		if typeof(info[part]) != typeof(_model_car[part]):
-			return {}
+			return "\"%s\" is of the wrong kind" % part
 		if info[part] is Dictionary:
 			for key: String in info[part]:
 				var usual: Variant = _model_car[part].get(key)
 				if usual != null and typeof(info[part][key]) != typeof(usual):
-					return {}
+					return "%s.%s is of the wrong kind" % [part, key]
 				if key in ["center_of_mass", "collision_size", "collision_center"] and not (info[part][key].size() == 3 and info[part][key].all(_is_number)):
-					return {}
-	info["id"] = id
-	return info
+					return "%s.%s needs three numbers" % [part, key]
+	# And what a car cannot be without must be more than nothing.
+	for one: Array in [["body", "mass"], ["wheels", "radius"], ["wheels", "radius_rear"], ["gearbox", "final_drive"]]:
+		var value: Variant = info[one[0]].get(one[1], 1.0)
+		if not _is_number(value) or float(value) <= 0.0:
+			return "%s.%s must be more than 0" % one
+	if (ratios as Array).any(func(r: Variant) -> bool: return float(r) <= 0.0):
+		return "gearbox.ratios must be more than 0"
+	return ""
 
 
 static func _is_number(v: Variant) -> bool:

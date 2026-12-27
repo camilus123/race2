@@ -54,7 +54,7 @@ Every folder with a `car.json` in `data/cars/` or `mods/cars/` is on the Car scr
 | `colours` | The paints offered under Car colour, as `"#rrggbb"`, best ten of them. Without it the usual ones |
 | `paint` | The paint it comes in. Put it among `colours` too |
 
-Power, weight and driven wheels are worked out from the rest of the file. The name of the folder is what times, ghosts, colour and choice are kept under, so do not change it later. It cannot end in `_wet` or `_changing`, which stand for the weather there. A car whose file is broken is left out, and if the chosen car is gone the game takes the Corsaire T4 until it is back.
+Power, weight and driven wheels are worked out from the rest of the file. The name of the folder is what times, ghosts, colour and choice are kept under, so do not change it later. It cannot end in `_wet` or `_changing`, which stand for the weather there. A car whose file is broken is left out, and a line in the log says which entry is wrong; for one of the game's own cars its own file is used then. If the chosen car is gone the game takes the Corsaire T4 until it is back.
 
 ### How a car behaves at its limit
 
@@ -64,7 +64,9 @@ These entries of `car.json` can be left out; a car without them drives as every 
 |---|---|---|
 | `tyres.traction` | Share of the grip that can be put down when pulling away | 1 |
 | `tyres.traction_wet` | How much further that share falls in the wet, for each part of the grip that the weather takes: with 1.2, heavy rain (26 % less grip) leaves 69 % of it | 0 |
+| `tyres.traction_damp` | How much of the grip the weather has to take for a road that is only damp: with 0.16, one with 5 % less grip counts as one with 16 % less where `traction_wet` is concerned | 0 |
 | `tyres.combined_slip_front` | How much pulling or braking takes away of the front tyres' sideways grip, 0 to 1. High on a front-wheel-drive car: it runs wide on the throttle | the same as `combined_slip` |
+| `tyres.combined_slip_front_wet` | The same on a wet road, where the throttle uses up all the grip there is and a high value leaves no steering | as on a dry one |
 | `tyres.overrun_slip` | Share of the rear tyres' sideways grip lost when the throttle is shut in a bend: the car tucks in, or its tail comes round | 0 |
 | `tyres.overrun_fade` | How many seconds that loss lasts; it dies away over as long again. Gives time to catch the car | 0: it lasts as long as the throttle is shut |
 | `tyres.slide_damping` | Nm for each radian a second: holds back how quickly a slide grows or swings over. Not while the handbrake is pulled | 0 |

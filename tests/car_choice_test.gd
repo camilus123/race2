@@ -13,6 +13,8 @@ const ORDER := [0, 5, 2, 7, 1, 4, 3, 6]
 var _failures := 0
 var _drawn := DisplayServer.get_name() != "headless"
 var _args := {}
+var _dropped := 0.0               # and how far it has moved up or down since
+var _first_y := 0.0               # how high the car stood in the first picture it was there
 
 
 func _ready() -> void:
@@ -103,11 +105,27 @@ func _seen(id: String) -> Array:
 		worst = maxf(worst, (Time.get_ticks_usec() - last) / 1000.0)
 		last = Time.get_ticks_usec()
 	var took := (last - t0) / 1000.0
+	_first_y = _main().car.global_position.y
+	_dropped = 0.0
 	for k in 6:                       # drawing it for the first time comes after
 		await get_tree().process_frame
 		worst = maxf(worst, (Time.get_ticks_usec() - last) / 1000.0)
 		last = Time.get_ticks_usec()
+		_dropped = maxf(_dropped, absf(_main().car.global_position.y - _first_y))
 	return [worst, took]
+
+
+func _engines() -> int:
+	return _main().world.get_children().filter(func(n: Node) -> bool: return n is CarAudio and not n.is_queued_for_deletion()).size()
+
+
+## Names of the cars whose models are in memory besides this one.
+func _still_read(but: String) -> PackedStringArray:
+	var out := PackedStringArray()
+	for info: Dictionary in _main().garage.cars:
+		if info["id"] != but and CarModel.is_known(Data.resolve("cars/%s/body.glb" % info["id"])):
+			out.append(info["id"])
+	return out
 
 
 func _is_whole(car: Car) -> String:
@@ -197,12 +215,11 @@ func _picking() -> void:
 		_check("%s stands behind the menu with its figures" % id, m.car.def.id == id and _is_whole(m.car) == "" and told,
 				"%s; %s, %s, %s, %s, %s" % [_is_whole(m.car), facts["Power"].text, facts["Weight"].text, facts["Drive"].text, facts["0-100 km/h"].text, facts["Top speed"].text])
 		print("CHANGE %s: seen after %.0f ms, longest picture %.1f ms" % [id, said[1], said[0]])
-		var was: float = m.car.global_position.y
-		var moved := 0.0
+		var moved := _dropped
 		for j in 30:
 			await get_tree().physics_frame
-			moved = maxf(moved, absf(m.car.global_position.y - was))
-		_check("%s stands still" % id, moved < 0.025, "moves %.1f mm" % (moved * 1000.0))
+			moved = maxf(moved, absf(m.car.global_position.y - _first_y))
+		_check("%s stands still" % id, moved < (0.012 if m.track_world.track.id == "cormorant_coast" else 0.015), "moves %.1f mm" % (moved * 1000.0))
 	_check("looking does not choose", m.car_id == started and Save.settings["car"] == Save.FIRST_CAR, Save.settings["car"])
 	await _press(JOY_BUTTON_DPAD_DOWN)
 	await _press(JOY_BUTTON_DPAD_DOWN)
@@ -232,14 +249,40 @@ func _picking() -> void:
 			await _mouse(m.menu._car_buttons[k], false)
 			await _seen("corsaire_16s")
 			_check("the car under the mouse is shown", m.car.def.id == "corsaire_16s" and m.car_id == "falkner_turbo", m.car.def.id)
+			_check("and lit, with its figures", _focus() == m.menu._car_buttons[k] and m.menu._car_name.text == cars[k]["name"], "%s, %s" % [_focus().text if _focus() != null else "nothing", m.menu._car_name.text])
+			await _press(JOY_BUTTON_DPAD_DOWN)
+			_check("the pad goes on from there while the mouse rests", _focus() != m.menu._car_buttons[k] and m.menu._car_name.text == cars[(k + 1) % cars.size()]["name"] and _focus().text == m.menu._car_name.text, "%s, %s" % [_focus().text, m.menu._car_name.text])
+			await _mouse(m.menu._car_buttons[k], false)
+			await _press(JOY_BUTTON_A)
+			_check("A takes the car the mouse was moved to", m.car_id == "corsaire_16s", m.car_id)
+			m.change_car("falkner_turbo")
+			await _seen("falkner_turbo")
+			await _mouse(m.menu._car_button, true)
 			await _mouse(m.menu._car_buttons[k], true)
+	await _seen("corsaire_16s")
 	_check("and a click chooses", m.car_id == "corsaire_16s" and _in_file().get("car") == "corsaire_16s", m.car_id)
 	m.start_race()
 	await _frames(3)
 	_check("the race is run in it", m.car.def.id == "corsaire_16s" and m.ghost.of_car == "corsaire_16s" and m.car_audio.of_car == "corsaire_16s"
 			and _is_whole(m.car) == "", "%s, ghost %s, sound %s" % [m.car.def.id, m.ghost.of_car, m.car_audio.of_car])
-	_check("the others are put away", m.garage.looks.size() == 1, "%d" % m.garage.looks.size())
+	_check("the others are put away", m.garage.looks.size() == 1 and _still_read("corsaire_16s").is_empty(), "%d, still read: %s" % [m.garage.looks.size(), ", ".join(_still_read("corsaire_16s"))])
+	_check("one engine is heard", _engines() == 1, "%d" % _engines())
 	m._to_menu()
+	await _frames(3)
+	# A dented car is whole again when one comes back to it, and none is dented by another's knocks.
+	m.car.visual.dent(Vector3(0.8, 0.6, 0.0), Vector3(-1, 0, 0), 0.2)
+	var dented: bool = m.car.visual.damaged
+	for id: String in ["halden_1600", "corsaire_16s"]:
+		m.show_car(id)
+		await _seen(id)
+		_check("%s is whole after a change" % id, dented and not m.car.visual.damaged, "dented first: %s, now: %s" % [dented, m.car.visual.damaged])
+	# The same on the list of tracks.
+	m.menu.show_screen("tracks")
+	await _frames(3)
+	for k in m.menu._track_buttons.size():
+		await _mouse(m.menu._track_buttons[k], false)
+		_check("the track under the mouse is lit and described", _focus() == m.menu._track_buttons[k] and m.menu._track_name.text == _focus().text, m.menu._track_name.text)
+	m.menu.show_screen("main")
 	await _frames(3)
 
 
@@ -549,10 +592,7 @@ func _strange_cars() -> void:
 	var wrong_sort := good.duplicate(true)
 	wrong_sort["body"]["mass"] = "heavy"
 	for pair: Array in [["mod_car", JSON.stringify(good)], ["mod_wet", JSON.stringify(good)], ["mod_text", "this is no car {"], ["mod_engine", JSON.stringify(broken)], ["mod_mass", JSON.stringify(wrong_sort)]]:
-		DirAccess.make_dir_recursive_absolute(Data.mods_at.path_join("cars").path_join(pair[0]))
-		var f := FileAccess.open(Data.mods_at.path_join("cars").path_join(pair[0]).path_join("car.json"), FileAccess.WRITE)
-		f.store_string(pair[1])
-		f.close()
+		_write_car(pair[0], pair[1])
 	await _again()
 	var m := _main()
 	var ids: Array = m.garage.cars.map(func(c: Dictionary) -> String: return c["id"])
@@ -573,8 +613,42 @@ func _strange_cars() -> void:
 		await _again()
 		m = _main()
 		_check("\"%s\" gives the first car, and is left in the file" % gone, m.car.def.id == Save.FIRST_CAR and m.car_id == Save.FIRST_CAR and _in_file()["car"] == gone, "%s, %s" % [m.car.def.id, _in_file()["car"]])
+	# Values a car cannot have, and a faulty file for one of the game's own cars: its own is used then.
+	for wrong: Array in [["wheels", "radius", 0.0], ["body", "mass", -900.0], ["gearbox", "ratios", []], ["gearbox", "final_drive", 0.0]]:
+		var bad := good.duplicate(true)
+		bad[wrong[0]][wrong[1]] = wrong[2]
+		_write_car("mod_car", JSON.stringify(bad))
+		_check("a car with %s.%s %s is left out, and the log says why" % wrong, Data.car("mod_car").is_empty() and str(Data._told).contains("%s.%s" % [wrong[0], wrong[1]]), str(Data._told.values()))
+	var own := Data.data_dir().path_join("cars/saloon_t4/car.json")
+	var first: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(own))
+	var faulty := first.duplicate(true)
+	faulty["name"] = "Faulty"
+	faulty["gearbox"]["ratios"] = []
+	Save.settings["car"] = Save.FIRST_CAR
+	Save.save_settings()
+	for text: String in [JSON.stringify(faulty), "this is no car {"]:
+		_write_car(Save.FIRST_CAR, text)
+		await _again()
+		m = _main()
+		ids = m.garage.cars.map(func(c: Dictionary) -> String: return c["id"])
+		_check("a faulty file for the first car is passed over", ids.has(Save.FIRST_CAR) and m.car.def.id == Save.FIRST_CAR and m.car.def.display_name == first["name"] and m.car.def.gear_ratios.size() == first["gearbox"]["ratios"].size(), "%s, %d gears" % [m.car.def.display_name, m.car.def.gear_ratios.size()])
+		m.menu.show_screen("cars")
+		await _frames(3)
+		m.show_car("halden_rs")
+		await _seen("halden_rs")
+		m.menu.show_screen("main")
+		await _seen(Save.FIRST_CAR)
+		_check("and one comes back to it from the list", m.car.def.id == Save.FIRST_CAR and _is_whole(m.car) == "", m.car.def.id)
 	_remove(Data.mods_at)
 	Data.mods_at = ""
+
+
+func _write_car(id: String, text: String) -> void:
+	var folder := Data.mods_at.path_join("cars").path_join(id)
+	DirAccess.make_dir_recursive_absolute(folder)
+	var f := FileAccess.open(folder.path_join("car.json"), FileAccess.WRITE)
+	f.store_string(text)
+	f.close()
 
 
 func _remove(folder: String) -> void:

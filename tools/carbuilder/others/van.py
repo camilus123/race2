@@ -54,6 +54,9 @@ FRAME = rounded([(-1.560, 1.165), (-1.150, 1.745), (-.560, 1.755), (-.530, 1.725
 PANES = [rounded([(-1.440, 1.185), (-1.120, 1.715), (-.575, 1.722), (-.575, 1.180)], [.03, .05, .02, .02])]
 WS = rounded([(-.790, 1.170), (0, 1.190), (.790, 1.170), (.735, 1.755), (0, 1.785), (-.735, 1.755)], [.06, 4, .06, .07, 4, .07])
 
+SPLIT = [(lambda P: (P[:, 2] > 2.12) & (np.abs(P[:, 0]) < .03) & (P[:, 1] > .55) & (P[:, 1] < 1.2), .05)]
+SEAM = (.52, 1.86, 2.0)           # between the two doors at the back: the shell has only one half, and a line cut along its edge breaks up
+
 
 def build(d):
     c = Coach(d, lambda P: smin(body(P), house(P), .020), (-1.0, .1, L0 - .12), (1.0, 2.05, L1 + .12))
@@ -76,8 +79,6 @@ def build(d):
     c.gap([(.745, 1.800), (.745, .36)], where=right)
     if d < 2:
         c.add(bar([(-.016, -.010), (.016, -.010), (.016, .010), (-.016, .010)], [(c.wide(z, 1.100) + .004, 1.100, z) for z in (.78, 1.4, 2.03)], 'gap' if d == 0 else 'trim', up=(1, 0, 0)))
-    if d == 0:                      # between the two doors: the shell has only one half, and a line cut along its edge breaks up
-        c.add(bar([(-.0045, -.004), (.0045, -.004), (.0045, .004), (-.0045, .004)], [(0, y, L1 - .035 * max(y - 1.0, 0) + .008 * np.exp(-((y - 1.06) / .13) ** 2)) for y in np.linspace(.525, 1.85, 24)], 'gap', up=(0, 0, 1)))
     c.gap(rounded([(.735, 1.86), (.800, 1.10), (.800, .52), (0, .52)], [0, .1, .03, 0], closed=False), FRONT, tail)
     top = lambda P, N: (N[:, 1] > .3) & (P[:, 1] > .8) & (P[:, 1] < 1.2)
     c.gap(rounded([(0, -2.085), (.640, -2.030), (.720, -1.690)], [0, .06, 0], closed=False), TOP, top)

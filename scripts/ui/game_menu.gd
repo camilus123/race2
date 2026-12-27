@@ -382,7 +382,7 @@ func _build_tracks() -> void:
 		var id: String = info["id"]
 		var b := _button(String(info.get("name", id)), func() -> void: track_picked.emit(id))
 		b.focus_entered.connect(_show_track.bind(info))
-		b.mouse_entered.connect(_show_track.bind(info))
+		_follow_mouse(b)
 		list.add_child(b)
 		_track_buttons.append(b)
 	var scroll := ScrollContainer.new()         # mods can bring any number of them
@@ -413,6 +413,14 @@ func _build_tracks() -> void:
 	_add_screen("tracks", row, _track_buttons[0] if not _track_buttons.is_empty() else back, Control.PRESET_CENTER_LEFT)
 
 
+## The focus goes where the mouse is moved, so that what is lit, what is shown and what A or Enter takes are the same.
+## A mouse that only rests there while the pad is used leaves it alone.
+func _follow_mouse(b: Button) -> void:
+	b.gui_input.connect(func(event: InputEvent) -> void:
+		if event is InputEventMouseMotion and (event as InputEventMouseMotion).relative != Vector2.ZERO and not b.has_focus():
+			b.grab_focus())
+
+
 func _show_track(info: Dictionary) -> void:
 	_track_name.text = String(info.get("name", info["id"]))
 	var board := Save.board(info["id"], car_id)
@@ -436,7 +444,7 @@ func _build_cars() -> void:
 		b.custom_minimum_size.x = 280
 		b.clip_text = true
 		b.focus_entered.connect(_show_car.bind(info))
-		b.mouse_entered.connect(_show_car.bind(info))
+		_follow_mouse(b)
 		list.add_child(b)
 		_car_buttons.append(b)
 	var scroll := ScrollContainer.new()         # mods can bring any number of them
@@ -501,7 +509,8 @@ func _show_car(info: Dictionary) -> void:
 	var board := Save.board(track_id, id + car_id.trim_prefix(driven))      # in the weather that is set
 	_car_facts["Best time"].text = Save.format_time(board[0]["time"]) if not board.is_empty() else "none yet"
 	_car_about.text = String(info.get("description", ""))
-	car_shown.emit(id)
+	if current == "cars":          # not if one has left before the focus got here
+		car_shown.emit(id)
 
 
 func _build_colour() -> void:
@@ -547,7 +556,10 @@ func _offer_paints() -> void:
 		var b := Button.new()
 		b.custom_minimum_size = Vector2(76, 56)
 		for state: String in ["normal", "hover", "pressed"]:
-			b.add_theme_stylebox_override(state, _flat(color, 8, 0))
+			var plain := _flat(color, 8, 0)
+			plain.border_color = Color(1, 1, 1, 0.35)          # or black ones cannot be told from the panel
+			plain.set_border_width_all(1)
+			b.add_theme_stylebox_override(state, plain)
 		var focus := _flat(color, 8, 0)
 		focus.border_color = Color.WHITE
 		focus.set_border_width_all(5)

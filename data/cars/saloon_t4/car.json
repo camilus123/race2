@@ -1,7 +1,7 @@
 {
   "id": "saloon_t4",
   "name": "Corsaire T4",
-  "description": "Original late-80s style four-wheel-drive turbo saloon.",
+  "description": "Late-80s saloon with a turbocharged engine and four-wheel drive. The car this game began with.",
   "class": "Sport",
   "paint": "#b01e24",
   "measured": {"zero_100": 5.16, "top": 241},

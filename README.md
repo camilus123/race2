@@ -136,7 +136,7 @@ The sounds of a track that asks for its own (`sounds` in its `track.json`) are r
 .\.tools\concept-engine\editor\godot.windows.editor.x86_64.console.exe --display-driver headless --audio-driver WASAPI --path . --max-fps 120 -- --track=vrsic --place-record=C:/temp/vrsic
 ```
 
-The cars' models are checked for their size against the real thing, stray points, lamps and plates in their places, wheels free in their arches, and dents that go in and come out again:
+The cars' models are checked for their size against the real thing, stray points, lamps and plates in their places, wheels free in their arches, dents that go in and come out again, and nothing from inside coming through the metal after knocks in either side (`--of=saloon,city` looks at some of them only):
 
 ```powershell
 .\.tools\concept-engine\editor\godot.windows.editor.x86_64.console.exe --headless --path . --fixed-fps 120 -- --car-test
@@ -148,6 +148,8 @@ Crashes into a parked car and an oncoming car are checked for sane results (both
 .\.tools\concept-engine\editor\godot.windows.editor.x86_64.console.exe --headless --path . --fixed-fps 120 -- --crash-test
 .\.tools\concept-engine\editor\godot.windows.editor.x86_64.console.exe --headless --path . --fixed-fps 120 -- --knock-test
 ```
+
+Run the crash, knock and traffic tests on both tracks, with and without `--track=vrsic`: some faults show on only one of them. Traffic cars that end up inside each other were found only on the coast, bits of wreck hanging in the air only on Vršič.
 
 On Vršič the knock test picks posts, signs and a house that a car can get at, and drives into the steepest banks too. It checks that every parked car has its wheels on the ground. It also checks the puddle splashes, on both tracks: a wheel in standing water throws a splash, a wheel on the wet road beside it does not, nothing does on a dry day, and the pull of the water on the car is zero when dry and never more than the `drag` set under `splash` in `data/weather/weather.json` (where the splash's size, reach and loudness are set too).
 

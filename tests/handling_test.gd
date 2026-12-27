@@ -386,8 +386,51 @@ func _pull_away() -> void:
 					caught = maxf(caught, most)
 		print("  full throttle from rest, %s: slide at most with the stick 3 %% over, held, answered after 0.3 and after 0.5 s; 10 %%; 25 %%: %s" % [["dry", "rain", "heavy rain"][kind], line])
 	_road(0)
+	await _pull_away_steered()
 	if not car.def.character.is_empty():
 		_check("pulling away at full throttle never turns it round", worst < 30.0 and caught < 30.0, "at most %.0f degrees, %.0f if answered" % [worst, caught])
+
+
+## The same with more of the wheel, and on roads between dry and wet, as weather that changes makes them.
+func _pull_away_steered() -> void:
+	var worst := 0.0
+	var caught := 0.0
+	var dry := 0.0              # there a car with much power may slide wide if it is held
+	var where := ""
+	for grip: float in [1.0, 0.95, 0.91, 0.87, 0.84, 0.74]:
+		car.surface_grip = grip
+		car.surface_slide = 1.0 - (1.0 - grip) * 0.52
+		var line := ""
+		for stick: float in [0.1, 0.25, 0.35, 0.45]:
+			for late: float in [99.0, 0.5]:
+				var most := 0.0
+				var grips := [car.surface_grip, car.surface_slide]
+				await _place(0.0)
+				car.surface_grip = grips[0]
+				car.surface_slide = grips[1]
+				c.steer = stick
+				c.throttle = 1.0
+				_seen.clear()
+				_woke = false
+				for i in 120 * 10:
+					if late < 1.0 and car.linear_velocity.length() > 5.0:
+						_late_catch(late, 0.21)
+					await _tick()
+					if car.linear_velocity.length() > 2.0:
+						most = maxf(most, rad_to_deg(absf(_slide())) if car.forward_speed > 0.0 else 180.0)
+				line += " %3.0f" % most
+				if grip == 1.0 and late > 1.0:
+					dry = maxf(dry, most)
+				elif late > 1.0:
+					if most > worst:
+						where = "grip %.2f, stick %.2f" % [grip, stick]
+					worst = maxf(worst, most)
+				else:
+					caught = maxf(caught, most)
+		print("  full throttle from rest, grip %.2f: slide at most with the stick 10 %% over, held and answered after 0.5 s; 25 %%; 35 %%; 45 %%: %s" % [grip, line])
+	_road(0)
+	if not car.def.character.is_empty():
+		_check("nor does it on a damp road or with more of the wheel", worst < 30.0 and dry < 60.0 and caught < 30.0, "at most %.0f degrees (%s), %.0f in the dry, %.0f if answered" % [worst, where, dry, caught])
 
 
 ## Straight back with the wheel held straight: from rest, slowing down out of it, and thrown back by a knock.

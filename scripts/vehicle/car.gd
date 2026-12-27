@@ -446,9 +446,15 @@ func _update_wheel(w: Wheel, dt: float, xf: Transform3D, up: Vector3, com_global
 		var mu := (def.grip_front if w.front else def.grip_rear) * surface_grip
 		var limit := mu * n_force
 		var spinning := absf(fx) > limit * 1.3 and absf(v_long) > 2.0 and absf(v_long) < 18.0
-		var traction := def.traction * maxf(1.0 - def.traction_wet * (1.0 - surface_grip), 0.0)
+		var lost := maxf(1.0 - surface_grip, def.traction_damp * clampf((1.0 - surface_grip) / 0.04, 0.0, 1.0))
+		var traction := def.traction * maxf(1.0 - def.traction_wet * lost, 0.0)
 		fx = clampf(fx, -limit, limit * (traction if drive > 0.0 else 1.0))
-		var lat_limit := sqrt(maxf(limit * limit - pow(fx * (def.combined_slip_front if w.front and gear != -1 else def.combined_slip), 2.0), 0.0))
+		var takes := def.combined_slip
+		if w.front and gear != -1:
+			takes = def.combined_slip_front
+			if def.combined_slip_front_wet >= 0.0:
+				takes = lerpf(takes, def.combined_slip_front_wet, clampf((1.0 - surface_grip) / 0.16, 0.0, 1.0))
+		var lat_limit := sqrt(maxf(limit * limit - pow(fx * takes, 2.0), 0.0))
 		if _overrun > 0.0 and not w.front:
 			lat_limit *= 1.0 - def.overrun_slip * _overrun * (smoothstep(2.0, 1.0, _overrun_for / def.overrun_fade) if def.overrun_fade > 0.0 else 1.0)
 		if handbrake:   # locked wheels still brake hard but give up most of their side grip

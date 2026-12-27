@@ -22,7 +22,7 @@ def body(P):
     f = smax((x - side_w(z, y)) * .97, y - 1.20, .03)
     f = smax(f, (L0 + .015 + .15 * x * x + .06 * x ** 6 + .13 * np.maximum(y - .74, 0) + .06 * np.maximum(.55 - y, 0) - z) * .97, .110)
     f = smax(f, z - (L1 - .01 - .06 * x * x - .05 * np.maximum(y - .9, 0)), .100)
-    return smax(f, .25 + .09 * smooth(1.50, 2.20, np.abs(z)) - y, .02)
+    return smax(f, .25 + .09 * smooth(1.50, 2.0, np.abs(z)) + .08 * smooth(1.95, 2.06, np.abs(z)) - y, .02)
 
 
 def house(P):
