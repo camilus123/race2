@@ -58,6 +58,7 @@ RS = rounded([(-.690, 1.010), (.690, 1.010), (.625, 1.365), (0, 1.378), (-.625, 
 
 def build(d):
     c = Coach(d, lambda P: smin(body(P), house(P), .016), (-.97, .1, L0 - .12), (.97, 1.55, L1 + .12), guides=[(lambda P: P[:, 1] - crease(P[:, 2]), lambda P, N: (np.abs(P[:, 0]) > .6) & (P[:, 1] < .85))])
+    c.give = (.20, .42, .22)[d]
     f, r = c.bumper(bumper_f, .45, -1.72), c.bumper(bumper_r, .45, 1.72)
     c.arches(lambda P: np.where(P[:, 2] < 0, circle_arch(ARCH, ARCH_Y, AF, AF)(P), low_arch(.360, .650, ARCH_Y, AR)(P)), .024)
     c.side_windows(FRAME, PANES, .90)

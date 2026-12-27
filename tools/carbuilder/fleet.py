@@ -51,6 +51,8 @@ class Coach:
         s.s = Shell(F, lo, hi, cell, tol, lmin, (.16, .25, .5)[d], guides=guides if d < 2 else (), shade=(.03, .07, None)[d], dense=dense if d < 2 else ())
         s.s.loose = s.loose = (3, 4, 4)[d]
         s.shells, s.P, s.openings = [s.s], [], []
+        s.give = (.20, .24, .22)[d]     # how far apart the points are of what a dent must push along (see body())
+        s.behind = .02                  # how far the wheel wells stay behind the sheet metal
 
     def add(s, *pieces):
         for p in pieces:
@@ -182,7 +184,7 @@ class Coach:
     def underneath(s, axles, arch_r, arch_y, y=.19, x_in=.46, floor=.22, pipe=(-.45, 2.1), ends=None):
         solidF = lambda P: np.minimum.reduce([f(P) for f in s.outside])
         for z in axles:
-            w = both(well(arch_r + .015, arch_y, z, x_in, solidF, max(s.d, 1), floor, .02))
+            w = both(well(arch_r + .015, arch_y, z, x_in, solidF, max(s.d, 1), floor, s.behind))
             s.add(w, [q.flipped() for q in w] if not s.far else [])
         s.add(underbody(max(s.d, 1), ends[0], ends[1], y, pipe[0], pipe[1], axles) if not s.far else [])
 
@@ -227,7 +229,7 @@ class Coach:
     def body(s):
         """All pieces. What lies close behind the sheet metal gets points as near to each other as that has, or its long edges
         stay where they are when the metal is pushed in, and come out through it."""
-        most = dict.fromkeys(('carpet', 'liner', 'under'), (.20, .24, .22)[s.d]) | dict.fromkeys(('headlining', 'dash'), .42)
+        most = dict.fromkeys(('carpet', 'liner', 'under'), s.give) | dict.fromkeys(('headlining', 'dash'), .42)
         return [split(p, most[p.mat], .43) if p.mat in most else p for p in s.P if p is not None and len(p.T)]
 
 

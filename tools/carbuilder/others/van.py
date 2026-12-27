@@ -31,7 +31,7 @@ def body(P):
     f = smax((x - side_w(z, y)) * .97, (y - top) * .92, .070)
     f = smax(f, L0 + .02 + .13 * x * x + .30 * np.maximum(y - .72, 0) ** 1.6 - z, .075)
     f = smax(f, z - (L1 - .03 * x * x), .045)
-    return smax(f, .24 + .12 * smooth(1.60, 1.85, np.abs(z)) - y, .02)
+    return smax(f, .24 + .08 * smooth(1.45, 2.15, np.abs(z)) - y, .02)
 
 
 def house(P):
@@ -57,6 +57,7 @@ WS = rounded([(-.790, 1.170), (0, 1.190), (.790, 1.170), (.735, 1.755), (0, 1.78
 
 def build(d):
     c = Coach(d, lambda P: smin(body(P), house(P), .020), (-1.0, .1, L0 - .12), (1.0, 2.05, L1 + .12))
+    c.give = (.28, .24, .22)[d]
     f = c.bumper(bumper_f, .45, -1.72)
     c.arches(circle_arch(ARCH, ARCH_Y, AF, AR), .028)
     c.side_windows(FRAME, PANES, 1.10)
@@ -66,7 +67,7 @@ def build(d):
         g = rounded([(sg * .070, 1.180), (sg * .690, 1.180), (sg * .660, 1.700), (sg * .070, 1.700)][::sg], .05)
         c.screen(g, tail)
     c.glaze()
-    c.patch(lambda P: np.maximum(np.maximum(np.abs(P[:, 1] - .640) - .030, .390 - np.abs(P[:, 2] - AF)), .390 - np.abs(P[:, 2] - AR)), 'rub', 'trim', lambda P, N: (np.abs(N[:, 0]) > .6) & (np.abs(P[:, 2]) < 2.05), high=.008)
+    c.patch(lambda P: np.maximum.reduce([np.abs(P[:, 1] - .640) - .030, np.abs(P[:, 2]) - 2.03, .390 - np.abs(P[:, 2] - AF), .390 - np.abs(P[:, 2] - AR)]), 'rub', 'trim', lambda P, N: (np.abs(N[:, 0]) > .6) & (np.abs(P[:, 2]) < 2.12), high=.008)
     # doors: at the front on both sides, sliding on the right, two at the back
     c.gap(rounded([(-1.610, 1.120), (-1.650, .90), (-1.020, .80), (-.955, .55), (-.945, .36)], [0, .06, .15, .2, 0], closed=False))
     c.gap([(-.505, 1.800), (-.505, 1.10), (-.505, .36)])
@@ -75,7 +76,8 @@ def build(d):
     c.gap([(.745, 1.800), (.745, .36)], where=right)
     if d < 2:
         c.add(bar([(-.016, -.010), (.016, -.010), (.016, .010), (-.016, .010)], [(c.wide(z, 1.100) + .004, 1.100, z) for z in (.78, 1.4, 2.03)], 'gap' if d == 0 else 'trim', up=(1, 0, 0)))
-    c.gap([(0, .52), (0, 1.86)], FRONT, tail, width=.009)
+    if d == 0:                      # between the two doors: the shell has only one half, and a line cut along its edge breaks up
+        c.add(bar([(-.0045, -.004), (.0045, -.004), (.0045, .004), (-.0045, .004)], [(0, y, L1 - .035 * max(y - 1.0, 0) + .008 * np.exp(-((y - 1.06) / .13) ** 2)) for y in np.linspace(.525, 1.85, 24)], 'gap', up=(0, 0, 1)))
     c.gap(rounded([(.735, 1.86), (.800, 1.10), (.800, .52), (0, .52)], [0, .1, .03, 0], closed=False), FRONT, tail)
     top = lambda P, N: (N[:, 1] > .3) & (P[:, 1] > .8) & (P[:, 1] < 1.2)
     c.gap(rounded([(0, -2.085), (.640, -2.030), (.720, -1.690)], [0, .06, 0], closed=False), TOP, top)

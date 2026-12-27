@@ -35,7 +35,8 @@ RS = rounded([(-.42, 1.56), (.42, 1.56), (.42, 1.98), (-.42, 1.98)], .05)
 
 
 def build(d):
-    c = Coach(d, cab, (-1.08, .40, L0 - .14), (1.08, 2.36, L1 + .12))
+    c = Coach(d, cab, (-1.08, .40, L0 - .14), (1.08, 2.36, L1 + .12), dense=[(2, AF - .7, AF + .7, .045)] if d == 1 else ())
+    c.give, c.behind = (.20, .17, .22)[d], (.02, .05, .02)[d]       # the middle version has few points to bend at round its arches
     c.arches(circle_arch(ARCH, ARCH_Y, AF, AF), .030)
     c.side_windows(FRAME, PANES, 1.36)
     c.screen(WS, lambda P, N: (P[:, 2] < -2.2) & (N[:, 2] < -.4) & (P[:, 1] > 1.38), .024)
@@ -72,7 +73,7 @@ def build(d):
         c.add(box((sg * .925, .620, B1 - .010), (.090, .092, .022), m), box((sg * .815, .620, B1 - .010), (.110, .092, .022), 'tail'), box((sg * .715, .620, B1 - .010), (.070, .092, .022), 'reverse'))
     # bed with drop sides
     wood, most = (.40, .31, .21), (.15, .20, .30)[d]
-    c.add(tint(slab((0, .840, (B0 + B1) / 2), (2.040, .075, B1 - B0 - .03), 'white_plastic', most), *wood))
+    c.add(tint(slab((0, .822, (B0 + B1) / 2), (1.900, .075, B1 - B0 - .03), 'white_plastic', most), *wood))
     for i in range(3):
         y = .945 + i * .135
         c.add(both(slab((1.045, y, (B0 + B1) / 2), (.032, .127, B1 - B0), 'paint', most)), slab((0, y, B1 - .010), (2.120, .127, .032), 'paint', most), slab((0, y, B0 + .010), (2.120, .127, .032), 'paint', most))

@@ -511,9 +511,6 @@ func _plates_after_knocks(id: String, look: FleetVisual) -> void:
 						own += 1
 					elif (at.z - place.z) * from > 0.0:       # what lies behind it is only looked at past its edge
 						other += 1
-						if OS.get_cmdline_user_args().has("--tell"):#T
-							var su: Array = near[view[1][n][0]]#T
-							print("PLA %s %s %.2f %s %s %.0fmm" % [id, rear, hit[2], su[0], "-" if su[1][Mesh.ARRAY_COLOR] == null else (su[1][Mesh.ARRAY_COLOR][su[1][Mesh.ARRAY_INDEX][view[1][n][1]]] as Color).to_html(false), (at.z - place.z) * from * 1000.0])#T
 			least = minf(least, float(own) / maxf(own + other, 1.0))
 			look.repair()
 		_check("%s: the %s plate stays whole and in sight after knocks" % [id, "rear" if rear else "front"], bad.is_empty() and least > 0.985, "at least %.0f %% of it seen%s" % [least * 100.0, "" if bad.is_empty() else "; " + "; ".join(bad)])
@@ -550,10 +547,6 @@ func _sills_after_knocks(id: String, look: FleetVisual) -> void:
 					var most := maxf(v[ix[it[1]]].x, maxf(v[ix[it[1] + 1]].x, v[ix[it[1] + 2]].x))
 					if view[0][n] - most > 0.008:
 						through += 1
-						if OS.get_cmdline_user_args().has("--tell"):#T
-							var cc: Color = Color.BLACK if fresh[it[0]][1][Mesh.ARRAY_COLOR] == null else fresh[it[0]][1][Mesh.ARRAY_COLOR][ix[it[1]]]#T
-							var ey := maxf(v[ix[it[1]]].y, maxf(v[ix[it[1] + 1]].y, v[ix[it[1] + 2]].y))#T
-							print("TELL %s_%d %.2f %.1f %s %s x%.2f y%.2f len%.2f" % [id, level, depth, along, fresh[it[0]][0], cc.to_html(false), most, ey, maxf(v[ix[it[1]]].distance_to(v[ix[it[1] + 1]]), v[ix[it[1]]].distance_to(v[ix[it[1] + 2]]))])#T
 						if from == Vector3.ZERO:
 							from = Vector3(most, (n % int(now[2]) + 0.5) * CELL + window.position.x, (n / int(now[2]) + 0.5) * CELL + window.position.y)
 				if through > worst:
