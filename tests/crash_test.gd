@@ -363,7 +363,9 @@ func _bits_on_the_edge(t: TrackData, car: Car, fx: CrashFx) -> void:
 		for k in fx._d_pos.size():
 			if fx._d_life[k] > 0.0:
 				# Two millimetres apart, from the road out over its edge, and let fall.
-				fx._d_pos[k] = spot + out * (n * 0.002 - 0.15) + t.tangent(i) * (n % 5) * 0.2 + Vector3.UP * 0.3
+				var over := spot + out * (n * 0.002 - 0.15) + t.tangent(i) * (n % 5) * 0.2
+				var under := space.intersect_ray(PhysicsRayQueryParameters3D.create(over + Vector3.UP * 5.0, over + Vector3.DOWN * 60.0, Breakables.GROUND))
+				fx._d_pos[k] = (over if under.is_empty() else under.position as Vector3) + Vector3.UP * 0.3
 				fx._d_vel[k] = Vector3.ZERO
 				n += 1
 		for k in 360:
