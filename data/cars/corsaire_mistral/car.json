@@ -2,7 +2,10 @@
   "id": "corsaire_mistral",
   "name": "Corsaire Mistral T",
   "description": "Small, light late-80s hatchback with a turbocharged four and front-wheel drive.",
+  "class": "Everyday",
   "paint": "#dcdcd6",
+  "colours": ["#dcdcd6", "#b3161d", "#1b1c1f", "#1d4b94", "#e8c31c", "#7d848b", "#c65a1e", "#2b6d86", "#2e5b38", "#4c4f55"],
+  "measured": {"zero_100": 8.18, "top": 201},
 
   "body": {
     "mass": 930.0,

@@ -2,7 +2,10 @@
   "id": "falkner_turbo",
   "name": "Falkner Turbo",
   "description": "Early-80s coupe with a turbocharged flat six behind the rear wheels, broad arches and rear-wheel drive.",
+  "class": "Supercar",
   "paint": "#1b3324",
+  "colours": ["#1b3324", "#a3181f", "#15161a", "#a9adb1", "#e6e2d6", "#1f335e", "#5a3a26", "#8c8357", "#c8571b", "#d6b33a"],
+  "measured": {"zero_100": 5.37, "top": 260},
 
   "body": {
     "mass": 1400.0,

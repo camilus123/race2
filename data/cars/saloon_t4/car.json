@@ -2,7 +2,9 @@
   "id": "saloon_t4",
   "name": "Corsaire T4",
   "description": "Original late-80s style four-wheel-drive turbo saloon.",
+  "class": "Sport",
   "paint": "#b01e24",
+  "measured": {"zero_100": 5.16, "top": 241},
 
   "body": {
     "mass": 1320.0,

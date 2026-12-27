@@ -777,7 +777,7 @@ func _show_model(own: bool) -> void:
 			continue
 		var surfaces: Array = _model.nodes[node]
 		# A car that can be dented has a mesh of its own from the start, so that the first knock costs nothing.
-		var mesh := CarModel.build(surfaces) if near else null
+		var mesh := _model.own_mesh(node) if near else null
 		var mi := _model_part(mesh if near else _model.mesh(node), surfaces, level, first, _next_level("body", level))
 		add_child(mi)
 		_levels.append([mi, mesh, surfaces])
@@ -785,7 +785,7 @@ func _show_model(own: bool) -> void:
 		# One plain shape throws the shadow: the middle level without its glass, a little slimmer than the
 		# body, so that it does not shade the body itself.
 		var solid := _model.shadow_shape("body_1")
-		var mesh := CarModel.build(solid)
+		var mesh := _model.own_mesh("body_1", true)
 		var shade := MeshInstance3D.new()
 		shade.mesh = mesh
 		shade.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
@@ -807,14 +807,15 @@ func _show_lids(near: bool, first: int) -> void:
 	for level in range(first, 3):
 		var node := "popup" if level == 0 else "popup_%d" % level
 		if _model.nodes.has(node):
-			var mesh := CarModel.build(_model.nodes[node]) if near else null
+			var mesh := _model.own_mesh(node) if near else null
 			var mi := _model_part(mesh if near else _model.mesh(node), _model.nodes[node], level, first, _next_level("popup", level))
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			parts.append([mi, mesh, _model.nodes[node]])
 	if near:
-		var solid := _model.shadow_shape("popup_1" if _model.nodes.has("popup_1") else "popup")
+		var lid := "popup_1" if _model.nodes.has("popup_1") else "popup"
+		var solid := _model.shadow_shape(lid)
 		var shade := MeshInstance3D.new()
-		shade.mesh = CarModel.build(solid)
+		shade.mesh = _model.own_mesh(lid, true)
 		shade.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 		parts.append([shade, shade.mesh, solid])
 	for p: Array in parts:

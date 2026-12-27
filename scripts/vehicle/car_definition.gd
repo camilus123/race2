@@ -86,6 +86,7 @@ var downforce_cla := 0.55
 
 var sound := {}                  # which engine it sounds like, see CarAudio
 var figures := {}                # what the real car does, for the tests (and to show)
+var colours: Array[Color] = []   # the paints the menu offers for it; none: the usual ones
 var character: Array = []        # how it is meant to behave at the limit, for the tests
 
 
@@ -184,7 +185,21 @@ static func load_car(car_id: String) -> CarDefinition:
 	c.sound = d.get("sound", {})
 	c.figures = d.get("figures", {})
 	c.character = d.get("character", [])
+	if d.get("colours") is Array:
+		for hex: Variant in d["colours"]:
+			if Color.html_is_valid(str(hex)):
+				c.colours.append(Color(str(hex)))
 	return c
+
+
+## The most power, in metric horsepower, that comes of a torque curve.
+static func most_power(curve: Array) -> float:
+	var most := 0.0
+	for i in curve.size() - 1:
+		for k in 21:
+			var rpm := lerpf(curve[i][0], curve[i + 1][0], k / 20.0)
+			most = maxf(most, lerpf(curve[i][1], curve[i + 1][1], k / 20.0) * rpm * TAU / 60.0 / 735.5)
+	return most
 
 
 ## Signed overall ratio for a gear (-1 = reverse, 1..n forward).

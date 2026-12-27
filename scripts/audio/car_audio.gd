@@ -21,6 +21,7 @@ var turbo := {}               # empty: the engine has none
 var pops := 0.45
 
 var car: Car
+var of_car := ""             # whose sound it is
 var track: TrackData
 var wet := 0.0                # of the road, from the weather
 var active := true            # false in the menu: the car stands silent
@@ -69,6 +70,7 @@ var _rng := RandomNumberGenerator.new()
 
 func setup(player: Car) -> void:
 	car = player
+	of_car = car.def.id
 	_rng.seed = 5
 	var own := car.def.sound
 	var folder := String(own.get("voice", ""))

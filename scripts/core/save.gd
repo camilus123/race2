@@ -11,10 +11,14 @@ const UPSCALER_FSR2 := 1
 const UPSCALER_FSR4 := 2
 ## Concept Engine's own scaling mode for AMD's library. Official Godot does not know it.
 const SCALING_3D_MODE_FSR4 := 8
+## The car there was before there was a choice. What was saved without saying for which car is this one's.
+const FIRST_CAR := "saloon_t4"
 const DEFAULTS := {
 	"player_name": "PLAYER",
 	"track": "cormorant_coast",  # the folder of the track chosen in the menu
-	"paint": "#b01e24",
+	"car": FIRST_CAR,            # the folder of the car chosen there
+	"paints": {},                # car -> the colour chosen for it; one that is not in here has the paint it comes in
+	"paint": "#b01e24",          # the first car's colour once more, where a game from before there was a choice looks for it
 	"fullscreen": true,
 	"vsync": true,
 	"max_fps": 0,
@@ -95,6 +99,7 @@ func load_all() -> void:
 				settings[k] = s[k]
 			elif s.has(k) and typeof(DEFAULTS[k]) in [TYPE_FLOAT, TYPE_INT] and typeof(s[k]) in [TYPE_FLOAT, TYPE_INT]:
 				settings[k] = s[k]
+		_sort_paints(s)
 		if s.has("gfx_shadows") and not s.has("gfx_car_lights"):
 			settings["gfx_car_lights"] = int(settings["quality"]) != 0   # a file from before this option
 		if s.has("gfx_shadows") and not s.has("gfx_reflect"):
@@ -108,6 +113,29 @@ func load_all() -> void:
 	var sc: Variant = _read_json(dir + "scores.json")
 	if typeof(sc) == TYPE_DICTIONARY and typeof(sc.get("boards")) == TYPE_DICTIONARY:
 		scores = sc["boards"]
+
+
+## The colours as they were saved: a file from before each car had its own has one, the first car's.
+func _sort_paints(saved: Dictionary) -> void:
+	var good := {}
+	for car: Variant in (settings["paints"] as Dictionary):
+		if settings["paints"][car] is String and Color.html_is_valid(settings["paints"][car]):
+			good[String(car)] = settings["paints"][car]
+	if not saved.get("paints") is Dictionary and saved.get("paint") is String and Color.html_is_valid(saved["paint"]):
+		good[FIRST_CAR] = saved["paint"]
+	settings["paints"] = good
+
+
+## The colour chosen for a car, or `fallback`, the paint it comes in.
+func paint_of(car_id: String, fallback: Color) -> Color:
+	return Color(String(settings["paints"][car_id])) if (settings["paints"] as Dictionary).has(car_id) else fallback
+
+
+func set_paint(car_id: String, color: Color) -> void:
+	settings["paints"][car_id] = "#" + color.to_html(false)
+	if car_id == FIRST_CAR:
+		settings["paint"] = settings["paints"][car_id]
+	save_settings()
 
 
 ## Sets every graphics option to what a preset stands for.
@@ -259,11 +287,13 @@ func _ghost_path(track_id: String, car_id: String) -> String:
 	return dir + "ghosts/%s_%s.ghost" % [track_id, car_id]
 
 
-func save_ghost(track_id: String, car_id: String, frames: PackedFloat32Array) -> void:
+## The colour the car had goes in behind the run itself: a game from before that reads the run and leaves it.
+func save_ghost(track_id: String, car_id: String, frames: PackedFloat32Array, paint := Color.TRANSPARENT) -> void:
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(dir + "ghosts"))
 	var f := FileAccess.open(_ghost_path(track_id, car_id), FileAccess.WRITE)
 	if f != null:
 		f.store_var(frames)
+		f.store_var(paint)
 
 
 func load_ghost(track_id: String, car_id: String) -> PackedFloat32Array:
@@ -273,6 +303,16 @@ func load_ghost(track_id: String, car_id: String) -> PackedFloat32Array:
 	var f := FileAccess.open(path, FileAccess.READ)
 	var v: Variant = f.get_var()
 	return v if typeof(v) == TYPE_PACKED_FLOAT32_ARRAY else PackedFloat32Array()
+
+
+## The colour of the car in that run, or `fallback` for a run saved without one.
+func ghost_paint(track_id: String, car_id: String, fallback: Color) -> Color:
+	var f := FileAccess.open(_ghost_path(track_id, car_id), FileAccess.READ)
+	if f == null:
+		return fallback
+	f.get_var()
+	var v: Variant = f.get_var() if f.get_position() < f.get_length() else null
+	return v if v is Color and (v as Color).a > 0.0 else fallback
 
 
 # ---------------------------------------------------------------- helpers

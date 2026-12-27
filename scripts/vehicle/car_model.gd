@@ -13,19 +13,46 @@ var nodes: Dictionary = {}      # node name -> Array of [material name, the arra
 var table: Texture2D            # how rough (green) and how metallic (blue) the parts are, looked up with their UV
 var _meshes: Dictionary = {}
 var _shadows: Dictionary = {}
+var _spare: Dictionary = {}     # meshes made ahead for the one car that will have them to itself
 
 static var _known: Dictionary = {}
 
 
 ## The model in a file, or null if there is none, or none of this kind (see MODDING.md).
 static func read(path: String) -> CarModel:
-	if _known.has(path):
-		return _known[path]
+	if not _known.has(path):
+		var m: CarModel = CarModel.new()
+		_known[path] = m if m._load(path) else null
+	return _known[path]
+
+
+## The same for another processor core, which hands over what it has read with know(). All that takes time in
+## showing the car is done here too.
+static func from_file(path: String) -> CarModel:
 	var m: CarModel = CarModel.new()
 	if not m._load(path):
-		m = null
-	_known[path] = m
+		return null
+	for node: String in m.nodes:
+		m.mesh(node)
+		if node.begins_with("body") or node.begins_with("popup"):
+			m._spare[node] = build(m.nodes[node])
+	for node: String in ["body_1", "popup_1" if m.nodes.has("popup_1") else "popup"]:
+		if m.nodes.has(node):
+			m._spare[node + " shade"] = build(m.shadow_shape(node))
 	return m
+
+
+static func know(path: String, m: CarModel) -> void:
+	if not _known.has(path):
+		_known[path] = m
+
+
+static func is_known(path: String) -> bool:
+	return _known.has(path)
+
+
+static func forget(path: String) -> void:
+	_known.erase(path)
 
 
 func _load(path: String) -> bool:
@@ -101,6 +128,16 @@ func mesh(node: String) -> ArrayMesh:
 	if not _meshes.has(node):
 		_meshes[node] = build(nodes[node])
 	return _meshes[node]
+
+
+## A mesh of a node, or of the shape that throws its shadow, for one car alone: dents are pressed into it.
+func own_mesh(node: String, shade := false) -> ArrayMesh:
+	var key := node + (" shade" if shade else "")
+	if _spare.has(key):
+		var made: ArrayMesh = _spare[key]
+		_spare.erase(key)
+		return made
+	return build(shadow_shape(node) if shade else nodes[node])
 
 
 ## All that throws a shadow in a node, as one surface, slimmer than the car by so much all round.

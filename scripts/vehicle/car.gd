@@ -48,6 +48,7 @@ var _slide := 0.0             # radians the car points away from where it is goi
 var _slide_rate := 0.0
 var _overrun := 0.0           # 0..1, the throttle has shut and the weight has moved off the rear wheels
 var _most_power := 0.0
+var _shape: CollisionShape3D
 var _hit_wait := 0.0
 var _last_velocity := Vector3.ZERO
 
@@ -60,7 +61,9 @@ const CRUMPLE_DRAG := 2.5      # metres a second squared lost to the body foldin
 var tumbling := 0.0            # 0 on its wheels .. 1 on its side or roof
 
 
-func setup(definition: CarDefinition, input: CarInput) -> void:
+## Also makes another car of it, in place: everything that holds on to the player's car keeps doing so. `look` is
+## the car's body if it has been put together before; the one before it is only taken off, whoever made it keeps it.
+func setup(definition: CarDefinition, input: CarInput, look: CarVisual = null) -> void:
 	def = definition
 	controls = input
 	mass = def.mass
@@ -79,18 +82,28 @@ func setup(definition: CarDefinition, input: CarInput) -> void:
 	pm.bounce = 0.05
 	physics_material_override = pm
 
-	var shape := CollisionShape3D.new()
+	if _shape == null:
+		_shape = CollisionShape3D.new()
+		add_child(_shape)
 	var box := BoxShape3D.new()
 	box.size = def.collision_size
-	shape.shape = box
-	shape.position = def.collision_center
-	add_child(shape)
+	_shape.shape = box
+	_shape.position = def.collision_center
 
-	visual = CarVisual.new()
-	visual.modelled = true
+	if visual != null:
+		remove_child(visual)
+	visual = look
+	if visual == null:
+		visual = CarVisual.new()
+		visual.modelled = true
 	add_child(visual)
-	visual.build(def)
+	if look == null:
+		visual.build(def)
 
+	wheels.clear()
+	_most_power = 0.0
+	power_now = 0.0
+	throttle_now = 0.0
 	for i in 4:
 		var w := Wheel.new()
 		w.front = i < 2
@@ -159,6 +172,25 @@ func reset_to(xf: Transform3D) -> void:
 		w.grounded = false
 		w.prev_compression = 0.0
 	reset_physics_interpolation()
+
+
+## Stands it on level ground as it comes to rest there by itself, sunk into its springs, so that it does not drop
+## and rock. `ground` is the place on the ground under its middle.
+func settle_at(ground: Transform3D) -> void:
+	var share := clampf((center_of_mass.z - def.front_z) / (def.rear_z - def.front_z), 0.0, 1.0)      # of the weight on the rear axle
+	var high: Array[float] = []       # of the car's own middle over the ground, by the front wheels and by the rear ones
+	for front: bool in [true, false]:
+		var load := mass * GRAVITY * 0.5 * ((1.0 - share) if front else share)
+		var w := wheels[0 if front else 2]
+		w.length = clampf(def.susp_travel - load / (def.spring_front if front else def.spring_rear), 0.0, def.susp_travel)
+		wheels[1 if front else 3].length = w.length
+		high.append(w.length + (def.wheel_radius if front else def.wheel_radius_rear) - w.origin.y)
+	var lean := atan((high[1] - high[0]) / (def.rear_z - def.front_z))
+	var xf := ground.translated_local(Vector3.UP * lerpf(high[0], high[1], -def.front_z / (def.rear_z - def.front_z)))
+	reset_to(xf.rotated_local(Vector3.RIGHT, -lean))
+	for w in wheels:
+		w.node.position = w.origin - Vector3.UP * w.length
+		w.node.rotation.y = 0.0
 
 
 func speed_kmh() -> float:

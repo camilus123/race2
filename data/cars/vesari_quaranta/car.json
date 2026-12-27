@@ -2,7 +2,10 @@
   "id": "vesari_quaranta",
   "name": "Vesari Quaranta",
   "description": "Late-80s wedge with a twin-turbo V8 behind the seats, a full-width rear wing and no comforts. Rear-wheel drive.",
+  "class": "Supercar",
   "paint": "#a5121a",
+  "colours": ["#a5121a", "#d9b21c", "#121316", "#e9e8e4", "#8b9096", "#1c2f5e", "#6d0f18", "#3d4248", "#0f4a3a", "#c4511c"],
+  "measured": {"zero_100": 4.12, "top": 324},
 
   "body": {
     "mass": 1320.0,

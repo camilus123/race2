@@ -2,7 +2,10 @@
   "id": "corsaire_16s",
   "name": "Corsaire 16S",
   "description": "Around-1990 five-door hatchback with a keen sixteen-valve four and front-wheel drive.",
+  "class": "Everyday",
   "paint": "#8f959c",
+  "colours": ["#8f959c", "#a81c22", "#16181b", "#e8e8e6", "#1f3f78", "#4a4f54", "#2c5a4e", "#c9b23a", "#5a2233", "#39566e"],
+  "measured": {"zero_100": 9.02, "top": 205},
 
   "body": {
     "mass": 1205.0,

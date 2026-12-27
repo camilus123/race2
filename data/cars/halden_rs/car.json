@@ -2,7 +2,10 @@
   "id": "halden_rs",
   "name": "Halden RS",
   "description": "Late-80s two-door with a high-revving four and rear-wheel drive.",
+  "class": "Sport",
   "paint": "#b01e24",
+  "colours": ["#b01e24", "#e8e8ea", "#16171a", "#9299a0", "#22365c", "#5c6168", "#6e1a2a", "#3f5f8c", "#c9a227", "#2e4a40"],
+  "measured": {"zero_100": 6.53, "top": 236},
 
   "body": {
     "mass": 1275.0,

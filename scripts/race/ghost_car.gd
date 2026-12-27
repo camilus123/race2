@@ -2,15 +2,24 @@ class_name GhostCar
 extends Node3D
 ## Translucent replay of the best run. Frames are 7 floats each: position xyz, rotation quaternion xyzw.
 
+const PALE := Color(0.6, 0.85, 1.0)
+
 var frames := PackedFloat32Array()
+var tint := PALE
 var playing := false            # true while the replay is running, also when the ghost is faded out
 var _dists := PackedFloat32Array()    # how far along the road the ghost was at each frame
 var _seek := 0
+var of_car := ""                # whose body it has
 var _visual: CarVisual
 var _mat: ShaderMaterial
 
 
+## Also gives it the body of another car.
 func setup(def: CarDefinition) -> void:
+	if _visual != null:
+		remove_child(_visual)
+		_visual.queue_free()
+	of_car = def.id
 	_visual = CarVisual.new()
 	_visual.modelled = true
 	add_child(_visual)
@@ -41,6 +50,14 @@ func _tint(node: Node, mat: Material) -> void:
 			child.material_override = mat
 			child.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		_tint(child, mat)
+
+
+## The colour of the car in the run, light enough to be seen through. Runs saved without one keep the pale blue.
+func set_paint(paint: Color) -> void:
+	tint = PALE
+	if paint.a > 0.0:
+		tint = Color.from_hsv(paint.h, paint.s * 0.8, maxf(paint.v, 0.8))
+	_mat.set_shader_parameter("tint", tint)
 
 
 ## 0 = invisible, 1 = normal ghost look.

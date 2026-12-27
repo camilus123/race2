@@ -2,7 +2,10 @@
   "id": "halden_1600",
   "name": "Halden 1600",
   "description": "Early-90s four-door saloon with a modest four and rear-wheel drive. The gentle one.",
+  "class": "Everyday",
   "paint": "#324656",
+  "colours": ["#324656", "#e6e5e0", "#8d9196", "#17181a", "#7c1d22", "#27476b", "#2f4a3c", "#b9a98a", "#4b5257", "#5b3a4a"],
+  "measured": {"zero_100": 12.57, "top": 183},
 
   "body": {
     "mass": 1265.0,
