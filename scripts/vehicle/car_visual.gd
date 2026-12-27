@@ -1001,7 +1001,7 @@ func _stray_model_points() -> Array:
 	var high := float(_model.facts.get("height", 1.45)) + 0.02
 	for l in _levels.size():
 		for s: Array in _levels[l][2]:
-			var glass: bool = s[0] == "glass"
+			var glass: bool = s[0] in ["glass", "window"]
 			for v: Vector3 in s[1][Mesh.ARRAY_VERTEX]:
 				if not v.is_finite() or absf(v.x) > (_hw if glass else wide) or absf(v.z) > _hl + 0.04 or v.y > high + (0.0 if glass else 0.45) or v.y < _lowest(l):
 					out.append("%s at (%.2f, %.2f, %.2f), level %d, is outside the car" % [s[0], v.x, v.y, v.z, l])

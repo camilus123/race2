@@ -550,22 +550,23 @@ func _run() -> void:
 	await _splashes()
 	car.visual.repair()
 
-	# No glass or cabin trim may stick out of a car's cabin, on any body shape, whole or dented.
+	await _parked_cars_stand()
+
+	# No glass or cabin trim may stick out of a car's cabin, on any vehicle of the traffic, whole or dented.
 	var stray: Array = []
-	for shape: String in ["saloon", "estate", "hatch", "van"]:
-		var look := CarVisual.new()
-		look.style = shape
-		main.add_child(look)
-		look.build(car.def, false)
-		for line: String in look.stray_points():
-			stray.append("%s: %s" % [shape, line])
-		look.dent(Vector3(-0.6, 1.3, -0.4), Vector3(1, -0.3, 0).normalized(), 0.12)
-		for line: String in look.stray_points():
-			stray.append("%s, dented: %s" % [shape, line])
-		look.queue_free()
+	var kinds := KnockableCar.variants()
+	for kind: Dictionary in kinds:
+		var one := KnockableCar.of_kind(kind, false, 1, [Color(0.4, 0.4, 0.45)])
+		main.add_child(one)
+		for line: String in one.visual.stray_points():
+			stray.append("%s: %s" % [kind["name"], line])
+		one.visual.dent(Vector3(-0.6, 1.3, -0.4), Vector3(1, -0.3, 0).normalized(), 0.12)
+		for line: String in one.visual.stray_points():
+			stray.append("%s, dented: %s" % [kind["name"], line])
+		one.queue_free()
 	for line: String in car.visual.stray_points():
 		stray.append("player's car: %s" % line)
-	_check("no glass sticks out of any car", stray.is_empty(), "4 plain body shapes, whole and dented, and the player's car%s" % ("" if stray.is_empty() else ": " + "; ".join(stray.slice(0, 4))))
+	_check("no glass sticks out of any car", stray.is_empty(), "%d vehicles of the traffic, whole and dented, and the player's car%s" % [kinds.size(), "" if stray.is_empty() else ": " + "; ".join(stray.slice(0, 4))])
 
 	# No camera may sit inside the car's body, looking forward or back.
 	var inside := ""
@@ -666,3 +667,33 @@ func _run() -> void:
 	_check("camera stays above the ground", _least_clear > 0.3 and _blocked * 200 < _ticks, "least clearance %.2f m, ground between camera and car in %d of %d steps" % [_least_clear, _blocked, _ticks])
 	print("KNOCK TEST %s (%d failed)" % ["PASSED" if _failures == 0 else "FAILED", _failures])
 	get_tree().quit(0 if _failures == 0 else 1)
+
+
+## Cars standing by the road and by the houses have all four wheels on the ground, on a slope too.
+func _parked_cars_stand() -> void:
+	var seen := 0
+	var worst := 0.0
+	var where := ""
+	var car: Car = main.car
+	var space := car.get_world_3d().direct_space_state
+	for one: KnockableCar in KnockableCar.all.duplicate():
+		if one.cruise != Vector3.ZERO or one.crashed or one.live:
+			continue
+		main.track_world.streamer.prime(one.global_position)
+		for i in 3:
+			await get_tree().physics_frame
+		var lie: float = one.global_position.y - main.track_world.track.near.height_at(one.global_position.x, one.global_position.z)
+		for x: float in [-1.0, 1.0]:
+			for front: bool in [true, false]:
+				var p := one.global_transform * Vector3(x * one.def.half_track, 0.0, one.def.front_z if front else one.def.rear_z)
+				var ground := space.intersect_ray(PhysicsRayQueryParameters3D.create(p + Vector3.UP * 1.0, p + Vector3.DOWN * 5.0, Breakables.GROUND))
+				if ground.is_empty() and lie > 0.15:
+					continue        # on the pad of a viewpoint, which is level
+				# Away from the road the ground is only there to be seen.
+				var high: float = main.track_world.track.near.height_at(p.x, p.z) if ground.is_empty() else (ground.position as Vector3).y
+				seen += 1
+				var off := absf(p.y - high)
+				if off > worst:
+					worst = off
+					where = str(one.global_position)
+	_check("parked cars stand on the ground", seen > 0 and worst < 0.12, "%d wheels looked at, at most %.2f m off it, at %s" % [seen, worst, where])

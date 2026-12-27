@@ -779,9 +779,15 @@ func _park_cars(park: Array, hint: int, reach: int) -> void:
 		if not free or absf(y0 - y1) > 0.4:
 			continue
 		_placed.append(at)
-		var tilted := (nose * 2.6 + Vector3.UP * (y0 - y1)).normalized()
+		# On its four wheels: tilted lengthwise and to the side as the ground is under them.
+		var right := nose.cross(Vector3.UP) * 0.72
+		var y := PackedFloat32Array()
+		for q: Vector3 in [fore - right, fore + right, aft - right, aft + right]:
+			y.append(_pad_height(q.x, q.z, i))
+		var back := (-nose * 2.6 + Vector3.UP * (y[2] + y[3] - y[0] - y[1]) * 0.5).normalized()
+		var up := back.cross(right * 2.0 + Vector3.UP * (y[1] + y[3] - y[0] - y[2]) * 0.5).normalized()
 		var holder := Node3D.new()
-		holder.transform = Transform3D(Basis.looking_at(tilted, Vector3.UP), Vector3(at.x, (y0 + y1) * 0.5 + 0.02, at.z))
+		holder.transform = Transform3D(Basis(up.cross(back), up, back), Vector3(at.x, (y[0] + y[1] + y[2] + y[3]) * 0.25 + 0.02, at.z))
 		add_child(holder)
 		var car := RoadFurniture._parked_car(holder, Transform3D.IDENTITY, rng)
 		if car != null:
