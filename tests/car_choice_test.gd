@@ -151,8 +151,11 @@ func _run() -> void:
 		await _same_as_new()
 		await _colours()
 		await _times()
-		await _old_save()
-		await _strange_cars()
+		if _args.has("car"):
+			print("  not looked at with --car, which goes before what was saved: old saves, and choices that are gone")
+		else:
+			await _old_save()
+			await _strange_cars()
 	print("CAR CHOICE TEST %s (%d failed)" % ["PASSED" if _failures == 0 else "FAILED", _failures])
 	get_tree().quit(0 if _failures == 0 else 1)
 
