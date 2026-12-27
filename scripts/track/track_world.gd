@@ -7,6 +7,7 @@ const SWAP_RADIUS := 980.0
 var track: TrackData
 var streamer: TerrainStreamer
 var sea: MeshInstance3D
+var life: AmbientLife          # gulls and boats, where there is a sea
 var focus: Node3D
 var sky: SkyEnv
 var scatter: Scatter
@@ -250,7 +251,7 @@ func setup(track_id: String, sync := false) -> bool:
 		add_child(sea)
 
 	if has_sea() and DisplayServer.get_name() != "headless" and not sync:    # gulls, boats and rocks off the shore
-		var life := AmbientLife.new()
+		life = AmbientLife.new()
 		life.visible = not OS.get_cmdline_user_args().has("--no-life")
 		add_child(life)
 		life.setup(track, scatter)

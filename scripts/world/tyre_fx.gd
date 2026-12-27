@@ -104,7 +104,7 @@ func setup(player: Car) -> void:
 		p.lifetime = 1.5
 		p.emitting = false
 		p.local_coords = false
-		p.visibility_aabb = AABB(Vector3(-30, -10, -30), Vector3(60, 20, 60))
+		p.visibility_aabb = AABB(Vector3(-80, -15, -80), Vector3(160, 30, 160))     # a storm carries it far
 		p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(p)
 		_smoke.append(p)

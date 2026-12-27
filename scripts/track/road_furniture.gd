@@ -405,9 +405,8 @@ static func _poles(track: TrackData, root: Node3D) -> void:
 	var wires := _new_tool()
 	var wire_origin := Vector3.ZERO
 	var wire_spans := 0
-	var wire_mat := _mat(Color(0.04, 0.04, 0.045), 0.6)
-	wire_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	wire_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	var wire_mat := ShaderMaterial.new()
+	wire_mat.shader = load("res://shaders/wires.gdshader")
 	var prev: Transform3D
 	var has_prev := false
 	var side := 1.0
@@ -447,16 +446,24 @@ static func _poles(track: TrackData, root: Node3D) -> void:
 				var a := prev * Vector3(x, HEIGHT - 0.46, 0) - wire_origin
 				var b := xf * Vector3(x, HEIGHT - 0.46, 0) - wire_origin
 				var last := a
+				var way := (b - a).normalized()
+				var hang := 0.0           # how far the wire hangs at the end of the last piece, as a share of the most
 				for k in range(1, 9):
 					var f := k / 8.0
 					var q := a.lerp(b, f) - Vector3.UP * 1.1 * (4.0 * f * (1.0 - f))
 					var along := q - last
 					var wide := along.cross(Vector3.UP).normalized() * 0.022
 					var tall := Vector3.UP * 0.022
+					var hangs := 4.0 * f * (1.0 - f)
+					# For the shader: which way the span runs, and how low each corner hangs.
+					wires.set_color(Color(way.x * 0.5 + 0.5, way.z * 0.5 + 0.5, fposmod(i * 0.37 + x * 0.09, 1.0)))
 					for w: Vector3 in [wide, tall]:
-						for v: Vector3 in [last - w, q - w, q + w, last - w, q + w, last + w]:
-							wires.add_vertex(v)
+						var corners: Array[Vector3] = [last - w, q - w, q + w, last - w, q + w, last + w]
+						for c in 6:
+							wires.set_uv(Vector2(hang if c in [0, 3, 5] else hangs, 0.0))
+							wires.add_vertex(corners[c])
 					last = q
+					hang = hangs
 		if wire_spans >= 8:
 			_wire_section(root, wires, wire_mat, wire_origin)
 			wires = _new_tool()

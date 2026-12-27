@@ -269,6 +269,8 @@ func _ready() -> void:
 	weather.seed_text = track_id
 	if track_world != null and track_world.track != null:
 		weather.wind.terrain = track_world.track.near
+	if track_world != null and track_world.life != null:
+		track_world.life.wind = weather.wind
 	if track_world != null and track_world.track != null:
 		puddles = Puddles.new()
 		world.add_child(puddles)
@@ -325,6 +327,7 @@ func _ready() -> void:
 	KnockableCar.player = car
 	crash_fx = CrashFx.new()
 	world.add_child(crash_fx)
+	crash_fx.wind = weather.wind if weather != null else null
 	if track_world != null:
 		breakables = Breakables.new()
 		world.add_child(breakables)
@@ -543,8 +546,9 @@ func _apply_world_settings() -> void:
 		if mode != Mode.RACE or not _weather_set:
 			_weather_set = true
 			weather.apply(int(Save.settings.get("weather", 0)))
+			weather.windy = weather.blows_harder()
 			_name_board()
-			hud.board_name = "" if weather.board() == "dry" else weather.board_name()
+	_follow_wind_setting()
 	_follow_weather()
 	if track_world != null:
 		track_world.sky_closed = weather != null and not weather.changing and weather.overcast > 0.9
@@ -559,6 +563,40 @@ func _apply_world_settings() -> void:
 		traffic.amount = int(Save.settings.get("traffic_amount", 1))
 	if mode == Mode.MENU or menu.current == "":
 		_reset_clock()
+
+
+## The wind may be turned up in a run. Once the run goes on in it, it counts among those in a strong wind, to its end,
+## against their best time and ghost; turning it down again does not change that. What the slider passes on its way
+## while the game is paused does not count, nor before the start. A run that is over stays what it was.
+func _follow_wind_setting() -> void:
+	if weather == null:
+		return
+	var harder := weather.blows_harder()
+	if mode == Mode.RACE:
+		if get_tree().paused or race.state == RaceSession.State.FINISHED or harder == weather.windy:
+			return
+		if race.state == RaceSession.State.RACING:
+			if not harder:
+				return
+			hud.set_notice("Strong wind: this run has its own best times")
+		weather.windy = harder
+		_name_board()
+		_load_rival()
+	elif harder != weather.windy:
+		weather.windy = harder
+		_name_board()
+
+
+## The best time and the ghost that this run is up against.
+func _load_rival() -> void:
+	var t := track_world.track
+	var best := Save.board(t.id, _board_id())
+	race.reference_splits = best[0].get("splits", []) if not best.is_empty() else []
+	race.reference_time = best[0].get("time", 0.0) if not best.is_empty() else 0.0
+	ghost.frames = Save.load_ghost(t.id, _board_id()) if Save.settings["ghost"] else PackedFloat32Array()
+	ghost.set_paint(Save.ghost_paint(t.id, _board_id(), Color.TRANSPARENT))
+	ghost.index(t)
+
 
 ## Passes the weather of this moment on to whatever depends on it. Changing weather moves all the time.
 func _follow_weather() -> void:
@@ -603,6 +641,7 @@ func _to_menu() -> void:
 	_set_paused(false)
 	mode = Mode.MENU
 	race.stop()
+	_follow_wind_setting()
 	weather.restart()
 	ghost.visible = false
 	controls.locked = true
@@ -627,14 +666,15 @@ func start_race() -> void:
 	if weather.kind != int(Save.settings.get("weather", 0)):
 		_weather_set = false
 		_apply_world_settings()
+	weather.windy = weather.blows_harder()
+	_name_board()
 	weather.restart()     # changing weather starts over, the same for every run
 	track_world.streamer.prime(level.spawn_transform().origin)
 	car.reset_to(level.spawn_transform())
 	controls.locked = true
 	camera.make_current()
 	camera.snap()
-	var board := Save.board(t.id, _board_id())
-	race.begin(t, car, board[0] if not board.is_empty() else {})
+	race.begin(t, car, {})
 	KnockableCar.reset_all()
 	car.visual.repair()
 	crash_fx.clear()
@@ -643,9 +683,7 @@ func start_race() -> void:
 	tyre_fx.clear()
 	if traffic != null:
 		traffic.reset()
-	ghost.frames = Save.load_ghost(t.id, _board_id()) if Save.settings["ghost"] else PackedFloat32Array()
-	ghost.set_paint(Save.ghost_paint(t.id, _board_id(), Color.TRANSPARENT))
-	ghost.index(t)
+	_load_rival()
 	ghost.playing = false
 	ghost.visible = false
 	hud.visible = true
@@ -712,6 +750,7 @@ func _fit_out() -> void:
 
 
 func _name_board() -> void:
+	hud.board_name = "" if weather.board() == "dry" else weather.board_name()
 	if track_world != null:
 		menu.set_context(track_world.track.id, _board_id(), track_world.track.display_name, garage.definition(car_id).display_name, weather.board_name())
 
@@ -843,6 +882,8 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _process(dt: float) -> void:
+	if mode == Mode.RACE:
+		_follow_wind_setting()
 	_follow_weather()
 	camera.look_back = (Input.is_action_pressed("look_back") or _args.has("look-back")) and mode != Mode.MENU and menu.current == ""
 	hud.camera_name = camera.mode_name()

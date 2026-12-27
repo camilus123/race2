@@ -2,7 +2,7 @@ shader_type spatial;
 render_mode depth_draw_always;
 // Sea: layered moving ripples, clear turquoise shallows that deepen to blue, foam at the shore.
 // It follows the weather: waves run with the wind and grow with it, a gale turns the water grey-green
-// with whitecaps, streaks of foam and heavy surf, and rain pocks the surface close by.
+// (under cloud) with whitecaps, streaks of foam and heavy surf, and rain pocks the surface close by.
 
 uniform sampler2D depth_tex : hint_depth_texture, filter_linear, repeat_disable;
 uniform sampler2D screen_tex : hint_screen_texture, filter_linear_mipmap, repeat_disable;
@@ -15,6 +15,8 @@ uniform vec3 shallow_color : source_color = vec3(0.05, 0.36, 0.38);
 
 global uniform vec4 wind;          // xy: the way it blows, z: metres a second, w: metres the gusts have travelled
 global uniform float rain;
+global uniform float wind_extra;   // metres a second the Wind setting adds to the weather's own
+global uniform float cloudy;       // 0 a fair sky .. 1 a closed grey one
 
 
 // Three sizes of ripple, each carried downwind at its own pace and a little off the wind's line,
@@ -45,7 +47,8 @@ void fragment() {
 	float h0 = wave(p);
 	// 0 in a light breeze .. 1 in a gale; `grey` is how far the weather has taken the colour out of the water.
 	float rough = smoothstep(4.0, 19.0, wind.z);
-	float grey = clamp(max(rough, rain), 0.0, 1.0);
+	// It takes a grey sky for that: on a clear day in a storm the sea is a deep blue full of white.
+	float grey = clamp(max(rough * mix(1.0, smoothstep(0.0, 0.7, cloudy), clamp(wind_extra / 5.0, 0.0, 1.0)), rain), 0.0, 1.0);
 	float flat_far = 1.0 - smoothstep(300.0, 2500.0, dist) * 0.75;   // calmer towards the horizon
 	float chop = mix(4.2, 10.0, rough) * flat_far;                    // wind waves are steeper in a blow
 	vec3 n = vec3((h0 - wave(p + vec2(e, 0.0))) * chop, 1.0, (h0 - wave(p + vec2(0.0, e))) * chop);

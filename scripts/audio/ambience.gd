@@ -41,7 +41,7 @@ func setup(sky_env: SkyEnv, weather_node: Weather, player: Node3D, sea: float, w
 ## How loud the sea is, in dB, from `height` metres above it with the wind at `blowing` m/s and
 ## the car doing `speed` m/s.
 static func surf_db(height: float, blowing: float, speed: float) -> float:
-	return lerpf(-13.0, -46.0, smoothstep(8.0, 220.0, height)) + lerpf(0.0, 5.0, clampf(blowing / 25.0, 0.0, 1.0)) - 7.0 * clampf(speed / 45.0, 0.0, 1.0)
+	return lerpf(-13.0, -46.0, smoothstep(8.0, 220.0, height)) + lerpf(0.0, 5.0, clampf(blowing / 25.0, 0.0, 1.0)) + 3.0 * smoothstep(25.0, 45.0, blowing) - 7.0 * clampf(speed / 45.0, 0.0, 1.0)
 
 
 func _process(dt: float) -> void:

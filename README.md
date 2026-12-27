@@ -47,7 +47,7 @@ A name can be typed from the pad: the Keyboard button next to a name field opens
 
 Sound has a volume for the whole game and one each for the engine, effects (tyres, crashes, traffic, splashes), weather and surroundings, and the menu and race sounds, under Settings, Audio. There is no music.
 
-Settings, best times and ghosts are saved in `%APPDATA%\Godot\app_userdata\Race2` (`settings.json`, `scores.json`, `ghosts\`). Best times are kept as a top ten per track and car, with separate boards and ghosts for a dry road, a wet road and changing weather.
+Settings, best times and ghosts are saved in `%APPDATA%\Godot\app_userdata\Race2` (`settings.json`, `scores.json`, `ghosts\`). Best times are kept as a top ten per track and car, with separate boards and ghosts for a dry road, a wet road and changing weather, and for each of these another for runs in which the Wind setting pushes the car harder than the weather itself does.
 
 ## Upscaling
 

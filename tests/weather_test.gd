@@ -215,7 +215,8 @@ func _wind(w: Weather, storm: int) -> void:
 			Save.set_setting("weather", k)
 			await _wait(0.2)
 			_check(float(_gusts(w).max()) < 0.25, "%s: wind of %.0f m/s is hardly felt (strongest push %.2f m/s2)" % [id, wind.speed, float(_gusts(w).max())])
-	# The Wind setting brings every weather to the same storm, but the cars are pushed by the weather's own wind only.
+	# The Wind setting brings every weather to the same storm, and it pushes the cars alike in all of them.
+	var pushes: Array = []
 	for k in w.kinds.size():
 		var kind: Dictionary = w.kinds[k]
 		if kind.has("next") or not kind.has("wind"):
@@ -228,11 +229,18 @@ func _wind(w: Weather, storm: int) -> void:
 			await _wait(0.2)
 			got.append(wind.speed)
 		var push := float(_gusts(w).max())
+		pushes.append(push)
+		var apart: String = main._board_id()
+		Save.set_setting("wind", 0.5)
+		await _wait(0.1)
+		var weaker: String = main._board_id()
 		Save.set_setting("wind", 1.0)
+		await _wait(0.1)
+		_check(apart != main._board_id() and weaker == main._board_id(), "%s: times at 300 %% go on a board of their own (%s), those up to 100 %% stay on %s" % [kind.get("id", "?"), apart, weaker])
 		_check(absf(got[0] - own * 0.5) < 1e-3 and absf(got[1] - own) < 1e-3 and got[2] > got[1] and absf(got[3] - wind.strongest) < 1e-3,
 				"%s: the Wind setting takes %.1f m/s at 100 %% to %.1f at 200 %% and %.1f at 300 %%" % [kind.get("id", "?"), got[1], got[2], got[3]])
-		if own < wind.push_from:
-			_check(push < 0.4, "%s: a car is still hardly pushed at 300 %% (%.2f m/s2)" % [kind.get("id", "?"), push])
+	_check(pushes.size() > 2 and float(pushes.min()) > 0.8 and float(pushes.max()) - float(pushes.min()) < 0.01,
+			"at 300 %% a car is pushed as hard under a clear sky as in heavy rain (up to %.2f to %.2f m/s2)" % [float(pushes.min()), float(pushes.max())])
 	Save.set_setting("weather", storm)
 	await _wait(0.2)
 	var gale := _gusts(w)
@@ -314,6 +322,28 @@ func _wind(w: Weather, storm: int) -> void:
 	Save.set_setting("weather", 0)
 	await _wait(0.2)
 	_check(absf(w.push) < 1e-6, "back in clear weather the push is gone")
+
+	# A storm under a clear sky, asked for with the setting: the car is blown about, and a light hand still holds it.
+	Save.set_setting("wind", 3.0)
+	await _wait(0.2)
+	w.restart()
+	await _bring_to(100.0, Basis.looking_at(-across, Vector3.UP))
+	c.throttle = 0.4
+	from = car.global_position
+	most = 0.0
+	felt = 0.0
+	for i in 6 * Engine.physics_ticks_per_second:
+		await get_tree().physics_frame
+		felt = maxf(felt, absf(w.push))
+		var aside := (car.global_position - from).dot(wind.dir3())
+		var going := car.linear_velocity.dot(wind.dir3())
+		c.steer = clampf((aside * 0.04 + going * 0.06) * signf(car.global_basis.x.dot(-wind.dir3())), -0.25, 0.25)
+		most = maxf(most, absf(aside))
+	c.steer = 0.0
+	c.throttle = 0.0
+	_check(felt > 0.6 and most < 1.5 and car.global_basis.y.y > 0.95, "clear at 300 %%: the car is pushed by up to %.2f m/s2, and steering keeps it within %.1f m of its line" % [felt, most])
+	Save.set_setting("wind", 1.0)
+	await _wait(0.2)
 
 
 ## Runs the sequence on its own, without the clock: [time, overcast, rain, wetness, puddles, grip] every quarter second.

@@ -36,6 +36,7 @@ var plan: Array = []          # the stages so far, each {at, len, id, stage}
 var _road := {}
 var _sequence := {}
 var _boards := {}
+var windy := false            # this run counts as one in a stronger wind than the weather's own, see board()
 var _rng := RandomNumberGenerator.new()
 var _stage := 0
 var _owed := 0.0
@@ -189,7 +190,7 @@ func setup(sky_env: SkyEnv, player: Car) -> void:
 	_leaves.lifetime = 2.6
 	_leaves.local_coords = false
 	_leaves.emitting = false
-	_leaves.visibility_aabb = AABB(Vector3(-90, -20, -90), Vector3(180, 40, 180))
+	_leaves.visibility_aabb = AABB(Vector3(-160, -30, -160), Vector3(320, 60, 320))
 	_leaves.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_leaves.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	add_child(_leaves)
@@ -216,13 +217,28 @@ func names() -> Array:
 
 
 ## Which leaderboard and ghost a run in this weather belongs to ("dry", "wet", ...).
+## A run in which the Wind setting pushes the cars harder than the weather itself does has one of its own.
 func board() -> String:
+	return _plain_board() + ("_windy" if windy else "")
+
+
+func _plain_board() -> String:
 	return String((kinds[kind] as Dictionary).get("board", "dry"))
+
+
+## Whether the Wind setting, as it is now, makes this weather harder on the cars at any time.
+func blows_harder() -> bool:
+	var most := float((kinds[kind] as Dictionary).get("wind", 3.0))
+	if changing:
+		most = 0.0
+		for st: Dictionary in (_sequence.get("stages", {}) as Dictionary).values():
+			most = maxf(most, float(st.get("wind", 3.0)))
+	return wind.harder_on_cars(most)
 
 
 ## The name of that board as the menus show it ("Wet road").
 func board_name() -> String:
-	return String(_boards.get(board(), board().capitalize()))
+	return String(_boards.get(_plain_board(), _plain_board().capitalize())) + (", strong wind" if windy else "")
 
 
 func apply(index: int) -> void:
@@ -383,6 +399,8 @@ func _show() -> void:
 	RenderingServer.global_shader_parameter_set("wetness", wetness)
 	RenderingServer.global_shader_parameter_set("puddles", puddles)
 	RenderingServer.global_shader_parameter_set("rain", rain)
+	RenderingServer.global_shader_parameter_set("cloudy", overcast)
+	RenderingServer.global_shader_parameter_set("wind_extra", wind.extra())
 	var blows := wind.dir()
 	# The gusts move on with the physics, 120 times a second; frames fall between those steps, so
 	# what is drawn is carried on by the part of a step that has passed, and moves evenly.

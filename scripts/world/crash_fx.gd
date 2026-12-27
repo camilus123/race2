@@ -8,6 +8,7 @@ const SPARKS := 140
 
 static var instance: CrashFx
 
+var wind: Wind                 # what the Wind setting adds to the weather's own carries bits and sparks off
 var _debris: MultiMesh
 var _sparks: MultiMesh
 var _d_pos := PackedVector3Array()
@@ -236,11 +237,20 @@ func clear() -> void:
 		_sparks.set_instance_transform(i, Transform3D(Basis.IDENTITY.scaled(Vector3.ZERO), Vector3.ZERO))
 
 
+## How the extra wind speeds up something light that moves at `v`, in metres a second squared.
+func _blown(v: Vector3, light: float) -> Vector3:
+	var extra := wind.extra() if wind != null else 0.0
+	if extra <= 0.0:
+		return Vector3.ZERO
+	var short := wind.dir3() * extra - v
+	return Vector3(short.x, 0.0, short.z) * light * minf(extra / 20.0, 1.0)
+
+
 ## Moves one bit through the air. It looks for the ground along its own way, because on a hill the
 ## ground where a bit comes down is higher or lower than under the crash.
 func _fly(i: int, dt: float) -> void:
 	var half := _d_size[i].y * 0.5
-	var v := _d_vel[i] + Vector3.DOWN * 9.81 * dt
+	var v := _d_vel[i] + Vector3.DOWN * 9.81 * dt + _blown(_d_vel[i], 0.35) * dt
 	var p := _d_pos[i] + v * dt
 	_look.from = _d_pos[i] + Vector3.UP * 0.1
 	_look.to = p + Vector3.DOWN * half
@@ -302,6 +312,7 @@ func _process(dt: float) -> void:
 		active = true
 		_s_life[i] -= dt
 		var v := _s_vel[i]
+		v += _blown(v, 1.2) * dt
 		v.y -= 9.81 * dt
 		_s_vel[i] = v
 		_s_pos[i] += v * dt

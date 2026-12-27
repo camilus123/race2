@@ -14,6 +14,7 @@ var _flock_centre: Array[Vector3] = []
 var _bird_params: Array = []      # [flock, radius, speed, phase, height, flap offset]
 var _boats: Array = []            # [node, heading, speed, phase]
 var _clock := 0.0
+var wind: Wind                    # what the Wind setting adds to the weather's own tosses the boats and carries the gulls
 
 
 func setup(track_data: TrackData, scatter: Scatter) -> void:
@@ -209,15 +210,22 @@ void fragment() {
 
 func _process(dt: float) -> void:
 	_clock += dt
+	var extra := wind.extra() if wind != null else 0.0
+	var storm := smoothstep(0.0, 30.0, extra)
+	var blows := wind.dir3() if wind != null else Vector3.ZERO
 	for b: Array in _boats:
 		var boat: Node3D = b[0]
 		var forward := -Basis(Vector3.UP, b[1]).z
 		boat.position += forward * (float(b[2]) * dt)
 		if float(b[3]) < -100.0:
-			boat.position.y = sea_y    # a ship is too heavy to bob
+			boat.position.y = sea_y    # a ship is too heavy to bob; only a storm moves it, slowly
+			boat.rotation = Vector3(sin(_clock * 0.45) * 0.012 * storm, b[1], sin(_clock * 0.38 + 1.0) * 0.03 * storm)
 			continue
-		boat.position.y = sea_y + sin(_clock * 0.9 + float(b[3])) * 0.18
-		boat.rotation = Vector3(sin(_clock * 0.7 + float(b[3])) * 0.035, b[1], sin(_clock * 0.9 + float(b[3]) * 1.7) * 0.06)
+		var toss := 1.0 + 2.2 * storm
+		boat.position.y = sea_y + sin(_clock * 0.9 + float(b[3])) * 0.18 * toss
+		# It also leans away from the wind: rolling is about its own length, so what counts is the wind from its side.
+		var lean := -blows.dot(Basis(Vector3.UP, b[1]).x) * 0.22 * storm
+		boat.rotation = Vector3(sin(_clock * 0.7 + float(b[3])) * 0.035 * toss, b[1], sin(_clock * 0.9 + float(b[3]) * 1.7) * 0.06 * toss + lean)
 	var cam := get_viewport().get_camera_3d()
 	if cam == null or _birds == null:
 		return
@@ -225,6 +233,8 @@ func _process(dt: float) -> void:
 	var ahead := -cam.global_transform.basis.z
 	ahead = Vector3(ahead.x, 0, ahead.z).normalized()
 	for f in FLOCKS:
+		if _flock_centre[f] != Vector3.INF:
+			_flock_centre[f] += blows * (extra * 0.2 * dt)     # they hold against a storm, but not quite
 		# A flock that has been left behind settles again somewhere ahead of the viewer.
 		if _flock_centre[f] == Vector3.INF or _flock_centre[f].distance_to(eye) > 520.0:
 			var side := ahead.cross(Vector3.UP) * (float(f) - 1.0) * 110.0
@@ -236,6 +246,9 @@ func _process(dt: float) -> void:
 		var ang: float = float(p[3]) + _clock * float(p[2])
 		var radius: float = p[1]
 		var pos := c + Vector3(cos(ang) * radius, float(p[4]) + sin(ang * 0.7) * 2.5, sin(ang) * radius * 0.8)
+		if storm > 0.0:               # thrown about by the gusts, each in its own way
+			var own := float(p[3])
+			pos += (blows * sin(_clock * 0.8 + own * 3.0) * 4.0 + Vector3.UP * (sin(_clock * 1.3 + own * 5.0) + 0.6 * sin(_clock * 2.3 + own)) * 1.6) * storm
 		var dir := Vector3(-sin(ang), 0, cos(ang) * 0.8) * signf(float(p[2]))
 		var basis := Basis.looking_at(dir, Vector3.UP).rotated(dir.normalized(), -0.35 * signf(float(p[2]))).scaled(Vector3.ONE * 1.5)
 		_birds.set_instance_transform(k, Transform3D(basis, pos))

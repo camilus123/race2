@@ -146,7 +146,50 @@ func _finish() -> void:
 	main.ghost.frames = g
 	main.ghost.show_at(_race.time * 0.5)
 	_check("ghost replays on the road", main.ghost.visible and _on_road(main.ghost.global_position), "")
+	_turn_up_wind()
 	_end()
+
+
+## The Wind setting turned up in the middle of a run: from then on it counts as one in a strong wind, to its end.
+func _turn_up_wind() -> void:
+	var before := float(Save.settings["wind"])
+	Save.set_setting("wind", 1.0)
+	main.start_race()
+	# The run just driven may have been in a storm itself: whichever board it is not on is given a slower time.
+	var other: String = main._board_id()
+	if Save.board(_track.id, other).is_empty():
+		Save.add_score(_track.id, other, "CALM", 2000.0, [])
+		main.start_race()
+	var plain: String = main._board_id()
+	var rival := _race.reference_time
+	var frames: int = main.ghost.frame_count()
+	get_tree().paused = true
+	Save.set_setting("wind", 3.0)
+	main._follow_wind_setting()
+	Save.set_setting("wind", 1.0)
+	get_tree().paused = false
+	main._follow_wind_setting()
+	_check("pulling the slider there and back in a pause changes nothing", main._board_id() == plain and _race.reference_time == rival, "")
+	Save.set_setting("wind", 3.0)
+	main._follow_wind_setting()
+	var before_start: String = main._board_id()
+	Save.set_setting("wind", 1.0)
+	main._follow_wind_setting()
+	_check("before the start it goes both ways", before_start != plain and main._board_id() == plain and _race.reference_time == rival, "")
+	_race.state = RaceSession.State.RACING
+	Save.set_setting("wind", 3.0)
+	main._follow_wind_setting()
+	var windy: String = main._board_id()
+	var there := Save.board(_track.id, windy)
+	var best := float(there[0]["time"]) if not there.is_empty() else 0.0
+	_check("wind turned up in a run gives it other best times and another ghost", windy != plain and rival > 0.0 and rival != best
+			and _race.reference_time == best and main.ghost.frame_count() != frames, "%s, then %s" % [plain, windy])
+	Save.set_setting("wind", 1.0)
+	main._follow_wind_setting()
+	_check("turning it down again does not take that back", main._board_id() == windy, "")
+	main.start_race()
+	_check("the next run is an ordinary one", main._board_id() == plain and _race.reference_time == rival and main.ghost.frame_count() == frames, "")
+	Save.set_setting("wind", before)
 
 
 func _on_road(p: Vector3) -> bool:

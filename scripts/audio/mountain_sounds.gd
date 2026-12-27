@@ -70,7 +70,7 @@ func _voice(near: float, reach: float) -> AudioStreamPlayer3D:
 ## How loud the wind is from its place alone, in dB: `up` is 0 in the valley and 1 at the pass, `open` 0 in
 ## the forest and 1 on bare ground.
 static func wind_db(up: float, open: float, blowing: float, speed: float) -> float:
-	return lerpf(-44.0, -19.5, clampf(up * (0.45 + 0.55 * open), 0.0, 1.0)) + lerpf(-3.0, 9.0, clampf(blowing / 20.0, 0.0, 1.0)) - 6.0 * clampf(speed / 40.0, 0.0, 1.0)
+	return lerpf(-44.0, -19.5, clampf(up * (0.45 + 0.55 * open), 0.0, 1.0)) + lerpf(-3.0, 9.0, clampf(blowing / 20.0, 0.0, 1.0)) + 3.0 * smoothstep(21.0, 45.0, blowing) - 6.0 * clampf(speed / 40.0, 0.0, 1.0)
 
 
 func _process(dt: float) -> void:
@@ -90,7 +90,7 @@ func _process(dt: float) -> void:
 	var up := clampf((here.y - _low) / (_high - _low), 0.0, 1.0)
 	levels["wind"] = wind_db(up, bare, blowing, speed)
 	Sounds.drive(_wind, levels["wind"], lerpf(0.88, 1.12, clampf(blowing / 20.0, 0.0, 1.0)))
-	levels["trees"] = lerpf(-62.0, -31.0, 1.0 - bare) - 6.0 * smoothstep(0.0, -7.0, sun) + lerpf(-5.0, 10.0, clampf(blowing / 16.0, 0.0, 1.0)) - 8.0 * clampf(speed / 40.0, 0.0, 1.0)
+	levels["trees"] = lerpf(-62.0, -31.0, 1.0 - bare) - 6.0 * smoothstep(0.0, -7.0, sun) + lerpf(-5.0, 10.0, clampf(blowing / 16.0, 0.0, 1.0)) + 4.0 * smoothstep(21.0, 45.0, blowing) - 8.0 * clampf(speed / 40.0, 0.0, 1.0)
 	Sounds.drive(_trees, levels["trees"], lerpf(0.92, 1.1, clampf(blowing / 16.0, 0.0, 1.0)))
 
 	# Birds and bells keep to fair weather, birds to daylight, and cows are not about in the dark either.
@@ -107,7 +107,8 @@ func _process(dt: float) -> void:
 				kind = "drum"
 			_call(kind, "drum" if kind == "drum" else "%s_%d" % [kind, _rng.randi_range(1, 5 if kind == "wood" else 2)], here, fair)
 	levels["bells"] = -80.0
-	var grazing := smoothstep(-2.0, 4.0, sun) * (1.0 - smoothstep(0.3, 0.8, rain))
+	# In a storm the setting asks for they stand still with their backs to it.
+	var grazing := smoothstep(-2.0, 4.0, sun) * (1.0 - smoothstep(0.3, 0.8, rain)) * (1.0 - smoothstep(6.0, 24.0, weather.wind.extra() if weather != null else 0.0))
 	if grazing > 0.05:
 		for herd: Array in _herds:
 			var far := here.distance_to(herd[0])
