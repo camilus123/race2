@@ -83,6 +83,8 @@ The shaders are `shaders/car_*.gdshader`. Two things in them are there for a rea
 
 - `rim` and `walls` face into the opening. An edge that is folded inwards, like a wheel arch, needs `flip=True`. Look for magenta. (Wheel wells have a face to either side, so there the preview shows magenta although the game does not. The same goes for the lining round the windows.)
 - What lies behind an opening must be further in than the opening is deep, or the body shows through it.
+- A dent moves only points. A long plain box behind the sheet metal has points at its ends alone, stays straight and comes out through the paint: use `slab()` for it, or let `split()` add points (`Coach.give` says how far apart, `Coach.behind` how far the wheel wells stay back).
+- A shell is one half, mirrored. A line cut along its middle breaks up: lay a thin strip there instead.
 - An outline closer than about 1 cm to a tight bend tears the surface there. Give the bend a larger radius or move the outline.
 - A strip or groove narrower than the triangles tears. `trace` a line along its middle first (`strip` does), then cut. A fine groove in a door is a `strip` with `raised(..., 'paint', -.0025)`, not a step in the formula.
 - No panel is quite flat. Give sides and bumpers a slight bow, the same above and below (`(y - y0) ** 2`): stripes then run through without a kink. Where a fold fades out along the car, round it more and more on the way.

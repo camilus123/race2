@@ -73,13 +73,13 @@ A scripted drive checks acceleration, top speed, braking, reverse, cornering, ha
 .\.tools\concept-engine\editor\godot.windows.editor.x86_64.console.exe --headless --path . --fixed-fps 120 -- --autotest
 ```
 
-Every car is measured against the real one it was drawn after (acceleration, top speed and braking within a tenth) and for how it behaves at its limit: running wide on the throttle, tucking in or swinging its tail when the throttle shuts, being caught with a pad, turbo lag, a slide held on the throttle. It also lifts off in tight and fast bends, dry and in heavy rain, with a driver who does nothing or answers 0.17, 0.3 or 0.5 s late with all the stick, and pulls away at full throttle with the wheels turned a little (`--only=lift` or `--only=away` for one of the two, `--try=overrun_slip:0.4,slide_damping:4000` for other values):
+Every car is measured against the real one it was drawn after (acceleration, top speed and braking within a tenth) and for how it behaves at its limit: running wide on the throttle, tucking in or swinging its tail when the throttle shuts, being caught with a pad, turbo lag, a slide held on the throttle. It also lifts off in tight and fast bends, dry and in heavy rain, with a driver who does nothing or answers 0.17, 0.3 or 0.5 s late with all the stick, pulls away at full throttle with the wheels turned a little, and backs up in a straight line (`--only=lift`, `--only=away` or `--only=back` for one of the three, `--try=overrun_slip:0.4,slide_damping:4000` for other values):
 
 ```powershell
 .\.tools\concept-engine\editor\godot.windows.editor.x86_64.console.exe --headless --path . --fixed-fps 120 -- --handling-test --car=falkner_turbo
 ```
 
-At 412 km/h the ground, the camera and collisions have to keep up. This leads a car along the whole road at that speed, in real time (three minutes), and then lets it hit a parked and an oncoming car and leave the road on both sides:
+At 412 km/h the ground, the camera and collisions have to keep up. This leads a car along the whole road at that speed, in real time (three minutes), and then lets it hit a parked and an oncoming car and leave the road on both sides (`--only=hits` leaves out the drive along the road):
 
 ```powershell
 .\.tools\concept-engine\editor\godot.windows.editor.x86_64.console.exe --headless --path . --max-fps 120 -- --fast-test --car=velebit_burja
@@ -140,14 +140,14 @@ The cars' models are checked for their size against the real thing, stray points
 .\.tools\concept-engine\editor\godot.windows.editor.x86_64.console.exe --headless --path . --fixed-fps 120 -- --car-test
 ```
 
-Crashes into a parked car and an oncoming car are checked for sane results (both cars pushed, speed lost, nothing thrown into the air), and the bits thrown off on the steepest stretch must come to lie on the ground; the chase camera must see the car from the same angle up and down hill as on the level:
+Crashes into a parked car and an oncoming car are checked for sane results (both cars pushed, speed lost, nothing thrown into the air), and the bits thrown off on the steepest stretch must come to lie on the ground, as must those dropped along the edges of the road; the chase camera must see the car from the same angle up and down hill as on the level:
 
 ```powershell
 .\.tools\concept-engine\editor\godot.windows.editor.x86_64.console.exe --headless --path . --fixed-fps 120 -- --crash-test
 .\.tools\concept-engine\editor\godot.windows.editor.x86_64.console.exe --headless --path . --fixed-fps 120 -- --knock-test
 ```
 
-On Vršič the knock test picks posts, signs and a house that a car can get at, and drives into the steepest banks too. It also checks the puddle splashes, on both tracks: a wheel in standing water throws a splash, a wheel on the wet road beside it does not, nothing does on a dry day, and the pull of the water on the car is zero when dry and never more than the `drag` set under `splash` in `data/weather/weather.json` (where the splash's size, reach and loudness are set too).
+On Vršič the knock test picks posts, signs and a house that a car can get at, and drives into the steepest banks too. It checks that every parked car has its wheels on the ground. It also checks the puddle splashes, on both tracks: a wheel in standing water throws a splash, a wheel on the wet road beside it does not, nothing does on a dry day, and the pull of the water on the car is zero when dry and never more than the `drag` set under `splash` in `data/weather/weather.json` (where the splash's size, reach and loudness are set too).
 
 Traffic is checked for keeping apart from walls, rails, trees and, on a narrow road, from cars it meets, for going round a car parked in its lane, for stopping at a fully blocked road and for throwing up water from puddles in heavy rain but not on a dry day, and on a track with hairpins for never touching a player who stands in one, at some ninety places in both lanes (`--hairpin=5176,1301` looks at places of your choice only and says what every car does), for making room when "back to road" puts the player where another car is, and the menus for working from a gamepad alone (this one opens a window):
 
