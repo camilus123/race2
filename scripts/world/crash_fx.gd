@@ -247,7 +247,8 @@ func _fly(i: int, dt: float) -> void:
 	var ground := get_world_3d().direct_space_state.intersect_ray(_look)
 	if not ground.is_empty():
 		var n: Vector3 = ground.normal
-		p = ground.position + n * half
+		# Straight up from where it touches: out along the slope would carry a bit at the road's edge past that edge.
+		p = ground.position + (Vector3.UP * (half / n.y) if n.y > 0.4 else n * half)
 		var into := v.dot(n)
 		var along := v - n * into
 		v = along * 0.55 - n * (into * 0.28 if into < -1.0 else 0.0)

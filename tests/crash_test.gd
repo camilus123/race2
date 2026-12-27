@@ -36,9 +36,6 @@ func _straightest(t: TrackData, length: float, not_at: float) -> float:
 
 
 func _run() -> void:
-	if OS.get_cmdline_user_args().has("--probe"):#T
-		await _probe()#T
-		return#T
 	var car: Car = main.car
 	var c: CarInput = main.controls
 	var t: TrackData = main.track_world.track
@@ -222,6 +219,7 @@ func _run() -> void:
 	await _brushes(t, car, def)
 	await _bits_on_a_hill(t, car, fx)
 	await _camera_on_a_hill(t, car)
+	await _bits_on_the_edge(t, car, fx)
 	print("CRASH TEST %s (%d failed)" % ["PASSED" if _failures == 0 else "FAILED", _failures])
 	get_tree().quit(0 if _failures == 0 else 1)
 
@@ -331,15 +329,73 @@ func _bits_on_a_hill(t: TrackData, car: Car, fx: CrashFx) -> void:
 			worst = maxf(worst, gap)
 			far = maxf(far, p.distance_to(xf.origin))
 			if gap > 0.08:
-				var q2 := PhysicsRayQueryParameters3D.create(p + Vector3.UP * 0.1, p + Vector3.DOWN * 1.0, Breakables.GROUND)#T
-				var g2 := car.get_world_3d().direct_space_state.intersect_ray(q2)#T
-				print("BIT %.3f below what is seen from above: %s; under it %s %s" % [ground.position.y - p.y, (ground.collider as Node).get_path(), "" if g2.is_empty() else str((g2.collider as Node).get_path()), "" if g2.is_empty() else "%.3f lower" % (p.y - g2.position.y)])#T
 				off += 1
 		var ok := bits.size() >= 20 and off == 0
 		if not ok:
 			_failures += 1
 		print("  [%s] bits on a %.0f %% slope at %.0f m, thrown %s: %d lying, up to %.0f m away, %d off the ground, worst %.2f m" % [
 			"ok" if ok else "FAIL", steepest * 100.0, best, "on along the road" if way > 0.0 else "back", bits.size(), far, off, worst])
+
+
+## A bit that comes to rest on the very edge of the road lies on the road, not in the air beside it. On the steepest stretch,
+## where the edge leans the most.
+func _bits_on_the_edge(t: TrackData, car: Car, fx: CrashFx) -> void:
+	var space := car.get_world_3d().direct_space_state
+	var lying := 0
+	var off := 0
+	var worst := 0.0
+	for place: Array in _edges(t):
+		var i: int = place[0]
+		var out: Vector3 = t.tangent(i).cross(Vector3.UP).normalized() * float(place[1])
+		var spot := t.points[i] + out * t.edges_at(i, place[1]).z
+		main.track_world.streamer.prime(spot)
+		car.reset_to(Transform3D(Basis.IDENTITY, spot + Vector3.UP * 30.0))
+		for k in 3:
+			await get_tree().physics_frame
+		var top := space.intersect_ray(PhysicsRayQueryParameters3D.create(spot - out * 0.15 + Vector3.UP * 5.0, spot - out * 0.15 + Vector3.DOWN * 20.0, Breakables.GROUND))
+		if top.is_empty():
+			continue
+		spot.y = top.position.y
+		fx.clear()
+		fx.hit(spot + Vector3.UP * 0.5, 9.0, car, null)
+		fx.hit(spot + Vector3.UP * 0.5, 9.0, car, null)
+		var n := 0
+		for k in fx._d_pos.size():
+			if fx._d_life[k] > 0.0:
+				# Two millimetres apart, from the road out over its edge, and let fall.
+				fx._d_pos[k] = spot + out * (n * 0.002 - 0.15) + t.tangent(i) * (n % 5) * 0.2 + Vector3.UP * 0.3
+				fx._d_vel[k] = Vector3.ZERO
+				n += 1
+		for k in 360:
+			await get_tree().physics_frame
+		for k in fx._d_pos.size():
+			if fx._d_up[k] == Vector3.ZERO or fx._d_life[k] <= 1.0:
+				continue        # still on its way
+			var p := fx._d_pos[k]
+			lying += 1
+			var ground := space.intersect_ray(PhysicsRayQueryParameters3D.create(p + Vector3.UP * 0.5, p + Vector3.DOWN * 60.0, Breakables.GROUND))
+			var gap: float = absf(p.y - ground.position.y) if not ground.is_empty() else 99.0
+			worst = maxf(worst, gap)
+			off += int(gap > 0.08)
+	fx.clear()
+	var ok := lying >= 100 and off == 0
+	if not ok:
+		_failures += 1
+	print("  [%s] bits dropped along the edge of the road: %d lying, %d off the ground, worst %.2f m" % ["ok" if ok else "FAIL", lying, off, worst])
+
+
+## Points on the outer edge of what is built beside the road, on its twelve steepest stretches: [place on the road, side].
+func _edges(t: TrackData) -> Array:
+	var steep: Array = []
+	var d := t.start_dist + 50.0
+	while d + 50.0 < t.finish_dist:
+		steep.append([absf(t.tangent(t.index_at(d)).y), d])
+		d += 40.0
+	steep.sort_custom(func(a: Array, b: Array) -> bool: return a[0] > b[0])
+	var out: Array = []
+	for k in mini(12, steep.size()):
+		out.append_array([[t.index_at(steep[k][1]), -1.0], [t.index_at(steep[k][1]), 1.0]])
+	return out
 
 
 ## The chase camera looks at the car from the same angle on a hill as on a level road.
@@ -382,46 +438,3 @@ func _camera_on_a_hill(t: TrackData, car: Car) -> void:
 			_failures += 1
 		print("  [%s] camera on the %s stretch, %.0f m, %.0f %%: looks down on the car by %.1f degrees (level road %.1f)" % ["ok" if ok else "FAIL", what, at, along.y * 100.0, seen, level])
 	main.controls.handbrake = false
-
-
-func _probe() -> void:#T
-	var t: TrackData = main.track_world.track
-	var car: Car = main.car
-	var fx: CrashFx = CrashFx.instance
-	var n := 0
-	var bad := 0
-	for round in 60:
-		var at := 4260.0 if round < 20 else 4260.0 + (round - 20) * 90.0
-		fx._rng.seed = 1000 + round
-		fx.clear()
-		var xf := t.frame_at(at, 0.0)
-		main.track_world.streamer.prime(xf.origin)
-		car.reset_to(Transform3D(xf.basis, xf.origin + Vector3.UP * 0.5))
-		for k in 10:
-			await get_tree().physics_frame
-		var way := 1.0 if round % 2 == 0 else -1.0
-		car.linear_velocity = -xf.basis.z * 16.0 * way
-		fx.hit(xf.origin + Vector3.UP * 0.6, 9.0, car, null)
-		car.linear_velocity = Vector3.ZERO
-		for k in 720:
-			await get_tree().physics_frame
-		for p in fx.bits():
-			n += 1
-			var from := p + Vector3.UP * 20.0
-			var line := ""
-			var skip: Array[RID] = []
-			var top := INF
-			for hit in 4:
-				var q := PhysicsRayQueryParameters3D.create(from, p + Vector3.DOWN * 3.0, Breakables.GROUND, skip)
-				var g := car.get_world_3d().direct_space_state.intersect_ray(q)
-				if g.is_empty():
-					break
-				if top == INF:
-					top = g.position.y
-				line += " %s%+.3f" % [str((g.collider as Node).get_path()).right(34), g.position.y - p.y]
-				skip.append(g.rid)
-			if absf(p.y - top) > 0.08:
-				bad += 1
-				print("PROBE %d m: %s" % [at, line])
-	print("PROBE DONE %d of %d" % [bad, n])
-	get_tree().quit(0)
