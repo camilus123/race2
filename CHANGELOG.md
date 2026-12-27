@@ -707,12 +707,12 @@ Choosing a car:
 
 - Car in the main menu goes through all eight cars with the gamepad, the keyboard or the mouse. The one under the focus stands behind the menu, on its wheels and still, and beside the list are its class, power, weight, driven wheels, 0-100 km/h, top speed and your best time in it on this track in this weather. A takes it, B leaves the one you had. It is remembered for the next start.
 - The figures are what each car does in this game on a flat dry road, not the figures of a real car. The handling test fails if the menu is more than 1 % off.
-- Changing takes no loading screen. @CHANGE@
+- Changing takes no loading screen. The first time a car is looked at it is there after at most 0.08 s, later at once, and going through all eight no picture takes longer than 9 ms. The start of the first race after a change takes up to 0.12 s longer, for its sound and its ghost.
 - Each car has a colour of its own and is offered ten that suit it. The Corsaire T4 keeps the ten there were, and the colour you had is now its colour. Opening Car colour no longer paints the car in the first colour of the list: it starts at the one the car has.
 - Best times and ghosts are kept for each track, car and kind of weather. The ghost has the body of the car it was driven in, and from now on its colour too, lightened. Ghosts saved before stay pale blue. All old times, ghosts and settings belong to the Corsaire T4 and are not changed.
 - At night the car is lit from the side while you choose it or its colour; it could hardly be seen otherwise. The camera steps back a metre on the Car screen, so that the longest car fits beside the list.
 - Cars in the mods folder are on the list. A broken one is left out, and if the chosen car is gone the game starts with the Corsaire T4 (see MODDING.md).
 - `--car` starts with a car without changing the one that is remembered, and `--windowed` keeps the game out of full screen.
-@COLD@
+- With all caches emptied, as on a first start: the longest picture was 10 ms while going through the cars, and 16 to 26 ms in the 45 s race after it, on Vršič at 3440x1440 on Ultra with FSR 4. The game is loaded as quickly as before (5.2 s; first start 13.5 s, now 13.5 to 13.9 s).
 - Tests: `--car-choice-test` chooses with gamepad, keyboard and mouse, sets 48 times on two tracks in one order and looks at them in another, loads a made-up save from before there was a choice, and compares every car changed in the menu with one straight from its file. `--drive-test --through-cars` turns the car into all the others and back first: the Corsaire T4 then still needs 8:44.727 on the coast and 16:25.391 on Vršič.
 - Not done: the cars' sounds cannot be heard in the menu. If the version from before this one is started with the same save folder, it forgets the chosen car and the colours of the others. Judged from pictures and scripted gamepads, not by hand.
