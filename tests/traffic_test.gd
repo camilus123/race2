@@ -132,6 +132,49 @@ func _meetings(t: TrackData, traffic: Traffic) -> void:
 	_say(met.size() > 0 and touching.is_empty() and not crashed, "cars meeting where the road twists most, at %.0f m" % at, "%d meetings in 60 s, middles %.1f m apart at least, bodies overlap at %s, crash=%s" % [met.size(), least, touching.keys(), crashed])
 
 
+## The player goes 15 km along the road, held in the air beside it: cars are left behind and come back further on all the
+## time, and none may ever be inside another.
+func _long_way(t: TrackData, traffic: Traffic) -> void:
+	const SPEED := 32.0
+	var car: Car = main.car
+	var from := 700.0
+	var to := minf(from + 15000.0, t.length - 700.0)
+	car.freeze = true
+	var place := func(d: float) -> Transform3D:
+		var xf := t.frame_at(d, 0.0)
+		return Transform3D(xf.basis, xf.origin + xf.basis.x * 20.0 + Vector3.UP * 25.0)
+	car.global_transform = place.call(from)
+	traffic.reset()
+	var near_first := traffic._near_first
+	traffic._near_first = false
+	var together := {}          # pair -> for how many steps in a row
+	var reports: PackedStringArray = []
+	var back := 0               # how often a car was put back on the road
+	var was := {}
+	for tick in int((to - from) / SPEED * 120.0):
+		car.global_transform = place.call(from + SPEED * tick / 120.0)
+		await get_tree().physics_frame
+		var out: Array = traffic.drivers.filter(func(dr: Traffic.Driver) -> bool: return dr.active and dr.car.visible)
+		for dr: Traffic.Driver in out:
+			if absf(dr.d - float(was.get(dr, dr.d))) > 50.0:
+				back += 1
+			was[dr] = dr.d
+		for i in out.size():
+			for j in i:
+				var a: Traffic.Driver = out[i]
+				var b: Traffic.Driver = out[j]
+				var pair := [a, b]
+				if absf(a.d - b.d) < 12.0 and Traffic._touch(a.car.global_position, -a.car.global_basis.z, a.car.def.collision_size, b.car.global_transform, Vector3.ZERO, b.car.def.collision_size, -0.02):
+					if not together.has(pair):
+						reports.append("%s and %s going %s at %d m" % [a.kind["name"], b.kind["name"], "the same way" if a.dir == b.dir else "opposite ways", a.d])
+					together[pair] = true
+				else:
+					together.erase(pair)
+	traffic._near_first = near_first
+	car.freeze = false
+	_say(back > 10 and reports.is_empty(), "no car is ever inside another on a long drive", "%.1f km, %d times put back on the road, %d times one in another%s" % [(to - from) / 1000.0, back, reports.size(), "" if reports.is_empty() else ": " + "; ".join(reports.slice(0, 6))])
+
+
 ## The player stands in every hairpin, in its middle and at one of its ends, in either lane. Whoever comes,
 ## from either side, goes round where there is room and stops short where there is not, but touches nobody.
 ## `--hairpin=5176,1301` tries only those places and nothing else, `--hairpin=all` only the hairpins.
@@ -310,6 +353,11 @@ func _run() -> void:
 	c.scripted = true
 	c.handbrake = true
 	for a in OS.get_cmdline_user_args():
+		if a == "--long-way":
+			await _long_way(t, traffic)
+			print("TRAFFIC TEST, THE LONG DRIVE ONLY: %s" % ("PASSED" if _failures == 0 else "FAILED"))
+			get_tree().quit(0 if _failures == 0 else 1)
+			return
 		if a.begins_with("--hairpin="):
 			await _hairpins(t, traffic)
 			print("TRAFFIC TEST, HAIRPINS ONLY: %s" % ("PASSED" if _failures == 0 else "FAILED"))
@@ -443,6 +491,7 @@ func _run() -> void:
 	car.freeze = false
 	await _whole_road(t, traffic)
 	await _put_back(t, traffic)
+	await _long_way(t, traffic)
 
 	print("TRAFFIC TEST %s (%d failed)" % ["PASSED" if _failures == 0 else "FAILED", _failures])
 	get_tree().quit(0 if _failures == 0 else 1)

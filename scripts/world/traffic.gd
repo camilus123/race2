@@ -294,13 +294,13 @@ func _respawn(dr: Driver, me: float) -> void:
 		dr.cruise = _rng.randf_range(cruise_same.x, cruise_same.y)     # slow enough to be caught and passed
 	if _near_first:
 		dr.d = me + (20.0 + 45.0 * dr.slot) * (1.0 if dr.dir < 0 else 0.8)   # --traffic-near: for tests and screenshots
-	elif track.stacked:
-		# The road ahead may lie just across the slope: not where the player would see it appear, nor on top
-		# of another car.
+	else:
+		# Not on top of another car; and where the road ahead may lie just across the slope, not where the player would
+		# see it appear.
 		for k in 12:
-			var free := track.points[track.index_at(dr.d)].distance_to(target.global_position) > OUT_OF_SIGHT
+			var free := not track.stacked or track.points[track.index_at(dr.d)].distance_to(target.global_position) > OUT_OF_SIGHT
 			for other in drivers:
-				if other != dr and other.active and other.d >= 0.0 and absf(other.d - dr.d) < 30.0:
+				if other != dr and other.active and other.d >= 0.0 and absf(other.d - dr.d) < 30.0 and (track.stacked or other.dir == dr.dir):
 					free = false
 			if free:
 				break
@@ -444,6 +444,8 @@ func _physics_process(dt: float) -> void:
 				if int(h[3]) == -dr.dir and not across and ahead > 0.0 and ahead < look and float(h[1]) * s > 0.0:
 					# Someone is coming round something on this side: wait far enough back for them to finish.
 					limit = minf(limit, sqrt(maxf(2.0 * 4.0 * (ahead - 17.0), 0.0)))
+			if lane_share <= 0.0 and h[2] != car and int(h[3]) == dr.dir and ahead > 0.0 and ahead < 6.0 and absf(float(h[1]) - lat) < body_room:
+				limit = minf(limit, maxf(float(h[4]) * s - 1.0, 0.0))         # too close behind: let the gap grow again
 			if h[2] != car and ahead > 3.0 and ahead < look and absf(float(h[1]) - lat) < body_room - 0.15:
 				limit = minf(limit, maxf(float(h[4]) * s, 0.0) + sqrt(maxf(2.0 * 5.0 * (ahead - 7.0), 0.0)))
 		var stands := lane_share <= 0.0         # whether what is in its lane stands still
