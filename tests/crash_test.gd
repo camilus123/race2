@@ -349,7 +349,9 @@ func _bits_on_the_edge(t: TrackData, car: Car, fx: CrashFx) -> void:
 		var out: Vector3 = t.tangent(i).cross(Vector3.UP).normalized() * float(place[1])
 		var spot := t.points[i] + out * t.edges_at(i, place[1]).z
 		main.track_world.streamer.prime(spot)
-		car.reset_to(Transform3D(Basis.IDENTITY, spot + Vector3.UP * 30.0))
+		# So high up that it is still falling when the bits are counted: where it comes down it throws bits of its own.
+		car.reset_to(Transform3D(Basis.IDENTITY, spot + Vector3.UP * 100.0))
+		car.angular_velocity = Vector3.UP * 0.5        # a car that never turns at all makes the camera's sums complain
 		for k in 3:
 			await get_tree().physics_frame
 		var top := space.intersect_ray(PhysicsRayQueryParameters3D.create(spot - out * 0.15 + Vector3.UP * 5.0, spot - out * 0.15 + Vector3.DOWN * 20.0, Breakables.GROUND))
