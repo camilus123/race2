@@ -17,7 +17,7 @@ Processor only, two threads at low priority, about five minutes. Writes to `data
 
 ## Known weak spots
 
-- The road by the station (12.55 to 12.8 km) follows the map, which is newer than the photo and the scan. Its width there is assumed and its height is that of the old surface. Buildings going up there (Emonika) have guessed heights.
+- The road by the station (12.55 to 12.8 km) is the same on the map, the photo and in the scan of 2015: there the westbound road swings north in front of the station. An earlier version of these notes called the map newer than the other two, which was wrong. The right-turn lane before Dunajska (12.70 to 12.77 km) is left out of the width. The Emonika buildings going up beside it have guessed heights.
 - The corner Tivolska to Celovška runs over a small traffic island.
 - 227 outlines cover two heights, such as a tower on a low part (flag `steps`): they need splitting, 45 of them within 60 m of the road. Some large outlines are underground garages and overlap the houses above.
 - Building heights from `register`, `floors` and `guess` have not been checked one by one. Of the four sources only the scan was compared with another.
