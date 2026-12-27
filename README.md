@@ -17,6 +17,8 @@ To open the project in the editor, add `--editor`. The game opens on the main me
 
 There are two tracks: Cormorant Coast, 20 km of wide coast road, and Vršič Pass, 15 km of narrow mountain road over the pass in Slovenia, with 46 numbered hairpins, some of them cobbled. Track in the main menu changes between them and shows where each one's map comes from; the choice is remembered. `-- --track=vrsic` or `-- --track=cormorant_coast` picks one for that start only.
 
+There are eight cars, from a gentle family saloon to an electric car of over 2000 horsepower. Car in the main menu goes through them: the one under the focus stands behind the menu, with its class, power, weight, driven wheels, 0-100 km/h, top speed and your best time in it on the track and weather that are set. A chooses it, B leaves everything as it was. The figures are those of the car in this game, measured on a flat dry road, not a real car's. The choice is remembered, and so is a colour for each car, picked under Car colour. Best times and ghosts are kept apart for each track, car and kind of weather. The names and the cars are made up.
+
 On Vršič legs of the road lie above each other, and dropping down the slope to a leg further on does not count: the clock runs on, but progress starts again only where you left the road, or at most 25 m further. Go back, or press X or T.
 
 The terrain, texture and sound files are stored with Git LFS, so run `git lfs install` once before cloning.
@@ -163,6 +165,12 @@ Traffic is checked for keeping apart from walls, rails, trees and, on a narrow r
 .\.tools\concept-engine\editor\godot.windows.editor.x86_64.console.exe --path . --quit-after 4 -- --timing
 ```
 
+The choice of car: with gamepad, keyboard and mouse, colours, times and ghosts on both tracks in every order, a save from before there was a choice, and cars from the mods folder, good and broken. Drawn (`--path . --` without `--headless --fixed-fps 60`) it also prints how long each change takes and checks that every view of the world smooths its edges alike; `--only-pick` stops after that. `--drive-test --through-cars` turns the car into all the others and back before it drives.
+
+```powershell
+.\.tools\concept-engine\editor\godot.windows.editor.x86_64.console.exe --headless --path . --fixed-fps 60 -- --car-choice-test
+```
+
 Weather from the command line (after `--`): `--weather=<0-4>` picks clear, overcast, rain, heavy rain or changing (the ids from `data/weather/weather.json` work too, as in `--weather=changing`). `--wind=<percent>` sets the Wind setting for that start (0 = no wind at all, 100 = as the weather has it, 300 = the most; the setting is under Settings, Game, and multiplies the wind of whatever weather is on). For changing weather, `--weather-speed=<x>` runs its clock x times as fast, `--weather-at=<seconds>` holds it at that moment of its sequence and `--weather-seed=<n>` gives a different sequence. `--no-flash` switches the lightning flashes off (thunder stays), `--strike=<seconds>` holds a stroke of lightning lit ahead of the camera for pictures.
 
 Frame-rate benchmark, in a window: the automatic driver runs for the given number of seconds and the average, the worst 1 % of frames, the graphics card's time per frame, the cost of the puddle mirror and any hitches are printed.
@@ -173,7 +181,7 @@ Frame-rate benchmark, in a window: the automatic driver runs for the given numbe
 
 `--quality=<0-3>` forces a preset (3 is Ultra), `--time=<hours>` the time of day, `--no-mirror` and `--no-reflect` switch the puddle mirror and the wet-road reflections off, `--upscaler=<off|fsr2|fsr4>` picks the upscaler, `--clouds=<0-1>` picks flat or volumetric clouds, `--scale=<0.5-1>` sets the render scale.
 
-`--car=<id>` drives another car from `data/cars/`. `--car-shots=<folder>` takes pictures of the car from around it and quits; `--shots=` says from where (see `tests/car_shots.gd`), `--brake`, `--blink` and `--dents` show it that way.
+`--car=<id>` starts with that car from `data/cars/` or `mods/cars/`, without changing which one is remembered. `--windowed` keeps the game out of full screen for that start, so that pictures get the size given with `--resolution`. `--car-shots=<folder>` takes pictures of the car from around it and quits; `--shots=` says from where (see `tests/car_shots.gd`), `--brake`, `--blink` and `--dents` show it that way.
 
 Pictures: `--screenshot=<png>` saves a frame after 3 s and quits; `--shot-after=<seconds>` waits longer, `--parked` keeps the car standing, `--camera=<0-2>` takes it through the chase close, chase far or bumper camera and `--look-back` looks behind, `--view=<right>,<up>,<back>,<yaw>[,<pitch>]` places the camera (pitch in degrees, positive looks up). `--burst=<n>` saves n frames one straight after the other as `<name>_0.png` and so on, to see how things move from frame to frame, and `--shift=<right>,<back>[,<turn degrees>]` (with `--at`) puts the car down off the road, on the ground there. `--speed=<km/h>` holds the car at that speed along the road for the picture, and `--ride` makes the camera of `--view` travel with the car. When the picture is taken a line starting `SPLASH` says how deep the wheels are in standing water (0 to 1) and how many particles of water have been thrown up so far.
 

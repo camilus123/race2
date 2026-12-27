@@ -86,6 +86,7 @@ var downforce_cla := 0.55
 
 var sound := {}                  # which engine it sounds like, see CarAudio
 var figures := {}                # what the real car does, for the tests (and to show)
+var measured := {}               # what it does in the game, for the menu to show; see MODDING.md
 var colours: Array[Color] = []   # the paints the menu offers for it; none: the usual ones
 var character: Array = []        # how it is meant to behave at the limit, for the tests
 
@@ -185,6 +186,7 @@ static func load_car(car_id: String) -> CarDefinition:
 	c.sound = d.get("sound", {})
 	c.figures = d.get("figures", {})
 	c.character = d.get("character", [])
+	c.measured = d.get("measured", {})
 	if d.get("colours") is Array:
 		for hex: Variant in d["colours"]:
 			if Color.html_is_valid(str(hex)):

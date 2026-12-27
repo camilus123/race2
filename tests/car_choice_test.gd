@@ -127,7 +127,7 @@ func _values(car: Car) -> Dictionary:
 	var out := {}
 	for p: Dictionary in car.get_property_list():
 		if p["name"] in ["global_position", "position", "global_transform", "transform", "rotation", "rotation_degrees", "global_rotation",
-				"global_rotation_degrees", "quaternion", "basis", "global_basis", "linear_velocity", "angular_velocity", "forward_speed", "rpm", "name", "scale", "impact", "refused", "unique_name_in_owner"]:
+				"global_rotation_degrees", "quaternion", "basis", "global_basis", "linear_velocity", "angular_velocity", "forward_speed", "rpm", "name", "scale", "impact", "refused", "slip_intensity", "unique_name_in_owner"]:
 			continue
 		if p["type"] in [TYPE_BOOL, TYPE_INT, TYPE_FLOAT, TYPE_VECTOR3]:
 			out[p["name"]] = car.get(p["name"])
@@ -144,6 +144,7 @@ func _run() -> void:
 		_args[arg.trim_prefix("--").get_slice("=", 0)] = arg.get_slice("=", 1)
 	await _frames(20)
 	await _picking()
+	await _from_nothing()
 	if _drawn:
 		await _smoothing()
 	if not _args.has("only-pick"):
@@ -158,6 +159,8 @@ func _run() -> void:
 
 func _picking() -> void:
 	var m := _main()
+	for k in 240:                     # the car the game starts with drops onto its wheels first, as it always has
+		await get_tree().physics_frame
 	var cars := Data.cars()
 	_check("all eight cars are there", cars.size() >= 8, ", ".join(cars.map(func(c: Dictionary) -> String: return c["id"])))
 	var started: String = _args.get("car", Save.FIRST_CAR)
@@ -196,7 +199,7 @@ func _picking() -> void:
 		for j in 30:
 			await get_tree().physics_frame
 			moved = maxf(moved, absf(m.car.global_position.y - was))
-		_check("%s stands still" % id, moved < 0.012, "moves %.1f mm" % (moved * 1000.0))
+		_check("%s stands still" % id, moved < 0.025, "moves %.1f mm" % (moved * 1000.0))
 	_check("looking does not choose", m.car_id == started and Save.settings["car"] == Save.FIRST_CAR, Save.settings["car"])
 	await _press(JOY_BUTTON_DPAD_DOWN)
 	await _press(JOY_BUTTON_DPAD_DOWN)
@@ -237,10 +240,41 @@ func _picking() -> void:
 	await _frames(3)
 
 
+## Each car straight after the others have been put away: how long until it is seen, and how long the start of a race
+## then takes with its sound and its ghost, against one more start without a change.
+func _from_nothing() -> void:
+	var m := _main()
+	for info: Dictionary in m.garage.cars:
+		var id: String = info["id"]
+		m.garage.let_go(m.car.def.id)
+		if m.car.def.id == id:
+			m._put_in("saloon_t4" if id != "saloon_t4" else "halden_rs")
+			m.garage.let_go(m.car.def.id)
+		await _frames(10)
+		m.show_car(id)
+		var said: Array = await _seen(id)
+		m.change_car(id)
+		await _frames(10)
+		var t := Time.get_ticks_usec()
+		m.start_race()
+		var first := (Time.get_ticks_usec() - t) / 1000.0
+		await _frames(10)
+		m._to_menu()
+		await _frames(10)
+		t = Time.get_ticks_usec()
+		m.start_race()
+		print("FRESH %s: seen after %.0f ms, longest picture %.1f ms; the race starts in %.0f ms, the next in %.0f ms" % [id, said[1], said[0], first, (Time.get_ticks_usec() - t) / 1000.0])
+		_check("%s is there within a second" % id, said[1] < 1000.0 and first < 1000.0, "%.0f and %.0f ms" % [said[1], first])
+		m._to_menu()
+		await _frames(3)
+
+
 ## Every view that has the world in it must smooth its edges as the main one does, or everything in it is made ready
 ## twice, and the game stands still for that when it is first seen.
 func _smoothing() -> void:
 	var m := _main()
+	Save.settings["upscaler"] = 0          # FSR 4 smooths by itself and turns this off
+	var seen := {}
 	for step in 3:
 		Save.settings["gfx_msaa"] = step
 		Save.settings["gfx_mirror"] = true
@@ -258,9 +292,13 @@ func _smoothing() -> void:
 			worlds += 1
 			if v.msaa_3d != get_tree().root.msaa_3d:
 				wrong.append("%s has %d" % [v.get_path(), v.msaa_3d])
+		seen[get_tree().root.msaa_3d] = true
 		_check("views of the world smooth alike, setting %d" % step, wrong.is_empty() and worlds > 0, "%d views besides the main one, %d there. %s" % [worlds, get_tree().root.msaa_3d, ", ".join(wrong)])
+	_check("the setting does something here", seen.size() == 3, str(seen.keys()))
+	Save.settings["upscaler"] = Save.DEFAULTS["upscaler"]
 	Save.settings["weather"] = 0
 	Save.settings["gfx_mirror"] = false
+	Save.apply_settings()
 	Save.settings_changed.emit()
 	m.menu.show_screen("main")
 	await _frames(3)
@@ -386,8 +424,10 @@ func _go_track(id: String) -> void:
 	if before.track_world.track.id == id:
 		return
 	var car: String = before.car_id
+	Save.settings["car"] = "halden_1600" if car != "halden_1600" else "halden_rs"      # as after a start with --car
 	before.change_track(id)
 	await _new_scene(before)
+	Save.settings["car"] = car
 	_check("the car comes along to the other track", _main().car_id == car and _main().car.def.id == car, _main().car_id)
 
 

@@ -36,11 +36,25 @@ These are loaded from plain files when the game starts, so dropping a file in is
 
 ### Cars with models of their own
 
-`data/cars/<id>/` holds `car.json` (how it drives), `body.glb` (how it looks) and `look.json` (where things are on it). `--car=<id>` starts the game with another car; there is no choice of car in the menu yet.
+`data/cars/<id>/` holds `car.json` (how it drives), `body.glb` (how it looks) and `look.json` (where things are on it). `--car=<id>` starts the game with that car once.
 
 The file has the nodes `body`, `wheel_f` and `wheel_r` (the right-hand wheels, middle at the origin; the left ones are mirrored), and if wanted `hub_f` and `hub_r` for what does not turn with the wheel. The same names with `_1` and `_2` at the end are simpler versions for more than 16 m and more than 55 m away. They can be left out: the last version there is stays in view at any distance. Cars in traffic start with `_1` if the file has it. Materials are recognised by name: `paint`, `glass`, `lens`, `lamp`, `fog`, `tail`, `reverse`, `amber_l`, `amber_r`, `plate_f`, `plate_r`; the rest goes into one material `parts`. `look.json` gives, in metres, `wheels`, `headlights` (where the right-hand beam starts), `plate_front` and `plate_rear` (place, and degrees it leans back). `plate_size` and `plate_size_front` (width and height) are for plates that are not 0.52 m wide. Lamps that fold away are a node `popup` (and `popup_1`, `popup_2`), modelled shut, with `popup` in `look.json`: height and z of the hinge, and the degrees they rise. Rear wheels of another size need `radius_rear` in the `wheels` of both `look.json` and `car.json`. `"plain_lamps": true` draws coloured lamps without prisms. An entry that makes no sense is left out with a warning in the log.
 
 Coloured lamps (`tail`, `reverse`, `amber_l`, `amber_r`) get their depth from the file: UV is the distance in metres from the middle of the lamp's chamber, right and up; in the vertex colour, red is shading, green and blue are the chamber's half width and half height (1 = half a metre), and alpha says how coloured the lens is (0 = clear, 1 = the lamp's colour). `lens` gets fine flutes where it has UVs in metres. Normal maps are not used. How the game's cars are made: [tools/carbuilder/README.md](tools/carbuilder/README.md).
+
+### Adding a car
+
+Every folder with a `car.json` in `data/cars/` or `mods/cars/` is on the Car screen of the main menu. To add one, copy `data/cars/halden_1600/` to `mods/cars/<your id>/`, change `name` and the rest, and restart the game. With only a `car.json` in the folder it gets a plain body.
+
+| Entry of `car.json` | What the menu does with it |
+|---|---|
+| `name`, `description` | Shown as they are |
+| `class` | `Everyday`, `Sport`, `Supercar` or `Electric`, in this order on the list. Others come after them. Within a class the list goes by power |
+| `measured` | `zero_100` in seconds and `top` in km/h, as the car does them in the game. `--handling-test --car=<id>` prints them, and fails if they are more than 1 % off. Without them the menu says "not measured" |
+| `colours` | The paints offered under Car colour, as `"#rrggbb"`, best ten of them. Without it the usual ones |
+| `paint` | The paint it comes in. Put it among `colours` too |
+
+Power, weight and driven wheels are worked out from the rest of the file. The name of the folder is what times, ghosts, colour and choice are kept under, so do not change it later. It cannot end in `_wet` or `_changing`, which stand for the weather there. A car whose file is broken is left out, and if the chosen car is gone the game takes the Corsaire T4 until it is back.
 
 ### How a car behaves at its limit
 
@@ -98,11 +112,6 @@ Players change these in the game (Settings, Controls, Buttons and keys); their c
 Such a model has the nodes `body`, `body_1` (from 22 m) and `body_2` (from 75 m, with the wheels on it and dark windows), `wheel_a` and `wheel_b`, two kinds of right-hand wheel with their simpler `_1`, and `driver`, seen only in a moving car. Its materials are `paint`, `bumper`, `glass`, `parts` and `lights`, one for all lamps: what a lamp does is in the last part of its vertex colours (see `tools/carbuilder/fleet.py`). The boats are in the same folder: `yacht`, `cruiser`, `fisher` and `freighter`, each with `body` and `body_1` in `paint` and `parts`. Copy a file or folder to the same place under `mods/` to change it.
 
 On a track with `"plates": "european"` all cars have white plates with a blue strip. How many cars there are and how fast they drive on a narrow road is in the track's `scenery.traffic`.
-
-## Coming in later milestones
-
-These are planned and will be documented here when they work:
-- Adding new cars as new folders, picked up automatically.
 
 ## Tracks
 

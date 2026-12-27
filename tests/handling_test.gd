@@ -59,6 +59,9 @@ func _place(speed: float, at := Vector3(900, 0.02, 600)) -> void:
 
 
 func _figure(what: String, key: String, got: float, unit: String) -> void:
+	if car.def.measured.has(key):
+		var shown := float(car.def.measured[key])
+		_check(what + " as the menu says", absf(got / shown - 1.0) <= 0.01, "%.2f %s, in the menu %.2f" % [got, unit, shown])
 	var real := float(car.def.figures.get(key, 0.0))
 	if real <= 0.0:
 		print("  %s: %.2f %s" % [what, got, unit])

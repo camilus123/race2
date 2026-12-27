@@ -702,3 +702,17 @@ Modelled cars and other vehicles, after the second check:
 - A bit of wreck that comes to rest at the very edge of the road lies on it. It could hang in the air beside it, up to 0.4 m high.
 - Tests: the handling test backs up and gets knocked backwards in every car, and pulls away for ten seconds instead of five (`--only=back`). The fast test passes with all eight cars on both roads. It holds its aim until the cars meet, because on a banked mountain road it could slip past the other one, and it counts height from the road or the start instead of from the valley floor: at most 25 m after a hit and 60 m off the road, before 45 and 90. The car test looks at sills, plates and wheels after knocks. The crash test drops bits along the road's edges, the traffic test drives 15 km looking for cars in each other, and the knock test looks at the vehicles the game uses instead of four old shapes and at how parked cars stand.
 - Not done: small white hinges stand out a little when the back of the van is dented. The lookalikes lean towards the seventies and eighties, none is clearly from the nineties. Judged by scripted drivers and from pictures, not with a pad in hand.
+
+Choosing a car:
+
+- Car in the main menu goes through all eight cars with the gamepad, the keyboard or the mouse. The one under the focus stands behind the menu, on its wheels and still, and beside the list are its class, power, weight, driven wheels, 0-100 km/h, top speed and your best time in it on this track in this weather. A takes it, B leaves the one you had. It is remembered for the next start.
+- The figures are what each car does in this game on a flat dry road, not the figures of a real car. The handling test fails if the menu is more than 1 % off.
+- Changing takes no loading screen. @CHANGE@
+- Each car has a colour of its own and is offered ten that suit it. The Corsaire T4 keeps the ten there were, and the colour you had is now its colour. Opening Car colour no longer paints the car in the first colour of the list: it starts at the one the car has.
+- Best times and ghosts are kept for each track, car and kind of weather. The ghost has the body of the car it was driven in, and from now on its colour too, lightened. Ghosts saved before stay pale blue. All old times, ghosts and settings belong to the Corsaire T4 and are not changed.
+- At night the car is lit from the side while you choose it or its colour; it could hardly be seen otherwise. The camera steps back a metre on the Car screen, so that the longest car fits beside the list.
+- Cars in the mods folder are on the list. A broken one is left out, and if the chosen car is gone the game starts with the Corsaire T4 (see MODDING.md).
+- `--car` starts with a car without changing the one that is remembered, and `--windowed` keeps the game out of full screen.
+@COLD@
+- Tests: `--car-choice-test` chooses with gamepad, keyboard and mouse, sets 48 times on two tracks in one order and looks at them in another, loads a made-up save from before there was a choice, and compares every car changed in the menu with one straight from its file. `--drive-test --through-cars` turns the car into all the others and back first: the Corsaire T4 then still needs 8:44.727 on the coast and 16:25.391 on Vršič.
+- Not done: the cars' sounds cannot be heard in the menu. If the version from before this one is started with the same save folder, it forgets the chosen car and the colours of the others. Judged from pictures and scripted gamepads, not by hand.
