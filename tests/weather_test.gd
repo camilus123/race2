@@ -231,7 +231,8 @@ func _wind(w: Weather, storm: int) -> void:
 		Save.set_setting("wind", 1.0)
 		_check(absf(got[0] - own * 0.5) < 1e-3 and absf(got[1] - own) < 1e-3 and got[2] > got[1] and absf(got[3] - wind.strongest) < 1e-3,
 				"%s: the Wind setting takes %.1f m/s at 100 %% to %.1f at 200 %% and %.1f at 300 %%" % [kind.get("id", "?"), got[1], got[2], got[3]])
-		_check(own >= wind.push_from or push < 0.4, "%s: a car is still hardly pushed at 300 %% (%.2f m/s2)" % [kind.get("id", "?"), push])
+		if own < wind.push_from:
+			_check(push < 0.4, "%s: a car is still hardly pushed at 300 %% (%.2f m/s2)" % [kind.get("id", "?"), push])
 	Save.set_setting("weather", storm)
 	await _wait(0.2)
 	var gale := _gusts(w)

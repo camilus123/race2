@@ -391,7 +391,7 @@ func _ready() -> void:
 		dents_ahead.car = car
 		add_child(dents_ahead)
 
-	var free := track_world == null or args.has("sound-test") or args.has("place-record") or args.has("leg-test") or args.has("mirror-test") or args.has("traffic-test") or args.has("free") or args.has("at") or args.has("fast-test") or args.has("handling-test") or args.has("autotest") or args.has("rejoin-test") or args.has("crash-test") or args.has("knock-test") or args.has("terrain-test") or args.has("car-test") or args.has("car-shots")
+	var free := track_world == null or args.has("sound-test") or args.has("place-record") or args.has("leg-test") or args.has("mirror-test") or args.has("traffic-test") or args.has("free") or args.has("at") or args.has("fast-test") or args.has("handling-test") or args.has("autotest") or args.has("rejoin-test") or args.has("crash-test") or args.has("knock-test") or args.has("terrain-test") or args.has("car-test") or args.has("car-shots") or args.has("dent-time-test")
 	if args.has("drive-test"):
 		_enter_free()
 		if args.has("through-cars"):       # it must drive the same after having been every other car
@@ -440,6 +440,8 @@ func _ready() -> void:
 			_add_test("res://tests/car_test.gd")
 		elif args.has("car-shots"):
 			_add_test("res://tests/car_shots.gd")
+		elif args.has("dent-time-test"):
+			_add_test("res://tests/dent_time_test.gd")
 		elif args.has("traffic-test"):
 			_add_test("res://tests/traffic_test.gd")
 	else:
