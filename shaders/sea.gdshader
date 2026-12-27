@@ -48,7 +48,8 @@ void fragment() {
 	// 0 in a light breeze .. 1 in a gale; `grey` is how far the weather has taken the colour out of the water.
 	float rough = smoothstep(4.0, 19.0, wind.z);
 	// It takes a grey sky for that: on a clear day in a storm the sea is a deep blue full of white.
-	float grey = clamp(max(rough * mix(1.0, smoothstep(0.0, 0.7, cloudy), clamp(wind_extra / 5.0, 0.0, 1.0)), rain), 0.0, 1.0);
+	float sunny = clamp(wind_extra / 5.0, 0.0, 1.0) * (1.0 - smoothstep(0.0, 0.7, cloudy));    // 1 = a storm under a clear sky
+	float grey = clamp(max(rough * (1.0 - sunny), rain), 0.0, 1.0);
 	float flat_far = 1.0 - smoothstep(300.0, 2500.0, dist) * 0.75;   // calmer towards the horizon
 	float chop = mix(4.2, 10.0, rough) * flat_far;                    // wind waves are steeper in a blow
 	vec3 n = vec3((h0 - wave(p + vec2(e, 0.0))) * chop, 1.0, (h0 - wave(p + vec2(0.0, e))) * chop);
@@ -108,6 +109,17 @@ void fragment() {
 	float caps = smoothstep(mix(0.80, 0.63, rough), mix(0.90, 0.80, rough), h0 + (streak - 0.5) * 0.25 * rough) * mix(0.25, 0.6, rough * rough);
 	caps += smoothstep(0.55, 0.95, crest + (foam_n - 0.5) * 0.5) * smoothstep(0.45, 0.62, streak) * rough * 0.45;
 	caps += smoothstep(0.60, 0.72, streak) * smoothstep(0.42, 0.55, foam_n) * rough * rough * 0.14;    // foam left lying in lines
+	if (sunny > 0.0) {
+		// In full sun the streaks above are too hard: here the crests break into patches of lace with soft trails.
+		vec2 drift = wind.xy * (wind.w * 0.12 + TIME * 0.5);
+		float lace = texture(noise_tex, (p - drift) * 0.017).r * 0.55 + texture(noise_tex, (p - drift * 0.7) * 0.071).r * 0.45;
+		vec2 q = p + (vec2(lace, h0) - 0.5) * 14.0;
+		float trail = texture(noise_tex, vec2(dot(q, wind.xy) * 0.006 - wind.w * 0.001, dot(q, vec2(-wind.y, wind.x)) * 0.021), 1.5).r;
+		float soft = smoothstep(0.35, 1.0, crest + (h0 - 0.5) * 1.4) * smoothstep(0.44, 0.66, lace) * 0.75;
+		soft += smoothstep(0.60, 0.76, h0 + (lace - 0.5) * 0.35) * 0.55;
+		soft += smoothstep(0.50, 0.72, trail) * smoothstep(0.38, 0.62, lace) * 0.16;
+		caps = mix(caps, soft * rough, sunny);
+	}
 	foam += caps * flat_far * (1.0 + 0.8 * wild);
 	// Surf: lines of breaking waves that roll in, and white water washing against the shore.
 	// A gale brings them in from further out, more of them and wider.
