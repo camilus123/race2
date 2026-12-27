@@ -49,6 +49,7 @@ const NEAR_END := 16.0          # metres up to which the model is shown in full,
 const MIDDLE_END := 55.0
 const LID_TIME := 0.7           # seconds for lamps that fold away to rise
 var _model: CarModel
+var _with_inside: Dictionary = {}       # number of a level, see the next -> node of the model, for those with an inside
 var _levels: Array = []         # of the model, near to far: [instance, own mesh or null, surfaces]
 var _whole: Array = []          # those surfaces before any damage, while there is damage
 var _task := -1                 # the dents being worked out on another thread
@@ -780,6 +781,7 @@ func _show_model(own: bool) -> void:
 		var mesh := _model.own_mesh(node) if near else null
 		var mi := _model_part(mesh if near else _model.mesh(node), surfaces, level, first, _next_level("body", level))
 		add_child(mi)
+		_with_inside[_levels.size()] = node
 		_levels.append([mi, mesh, surfaces])
 	if near and _model.nodes.has("body_1"):
 		# One plain shape throws the shadow: the middle level without its glass, a little slimmer than the
@@ -921,10 +923,17 @@ func _stiff(_level: int, _surface: int) -> Array:
 	return []
 
 
+## How far inside the car the points of a level lie, see CarModel.depth_inside(). What throws the shadow and lamps that
+## fold away have no inside.
+func _inner(level: int) -> Array:
+	return _model.inside_of(_with_inside[level], _hw, _hl) if _with_inside.has(level) else []
+
+
 func _press(work: Array, dents: Array, repairs: int) -> void:
 	var bytes: Array = []
-	for surfaces: Array in work:
-		var moved := CarModel.press(surfaces, dents)
+	for level in work.size():
+		var surfaces: Array = work[level]
+		var moved := CarModel.press(surfaces, dents, _inner(level))
 		var of_level: Array = []
 		for s in surfaces.size():
 			of_level.append(CarModel.packed(surfaces[s][1]) if moved[s] == 1 else PackedByteArray())

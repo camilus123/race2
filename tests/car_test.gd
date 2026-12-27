@@ -1,7 +1,7 @@
 extends Node
 ## Checks every car that has a model of its own: its size, that no corner strays, lamps on the right side
 ## and in the right place, wheels in their arches, dents and repairs. Then the same for the other vehicles, and the boats:
-##   godot --headless --path . --fixed-fps 120 -- --car-test
+##   godot --headless --path . --fixed-fps 120 -- --car-test [--of=saloon,city]
 
 const LAMPS := ["paint", "glass", "lens", "lamp", "tail", "reverse", "amber_l", "amber_r", "plate_f", "plate_r", "parts"]
 var main: Node
@@ -22,16 +22,24 @@ func _check(what: String, ok: bool, detail := "") -> void:
 func _run() -> void:
 	var seen := 0
 	for id in DirAccess.get_directories_at(Data.data_dir().path_join("cars")):
-		if FileAccess.file_exists(Data.data_dir().path_join("cars/%s/body.glb" % id)):
+		if _wanted(id) and FileAccess.file_exists(Data.data_dir().path_join("cars/%s/body.glb" % id)):
 			seen += 1
 			_one(id)
 	_few_versions()
 	_others()
 	_check("every car was looked at to the end", _done == seen)
-	_check("there are cars with models", seen > 0, "%d" % seen)
+	_check("there are cars with models", seen > 0 or not _wanted(""), "%d" % seen)
 	_check("the car being driven shows its model", main.car.visual._model != null)
 	print("CAR TEST: %s" % ("all passed" if _failures == 0 else "%d failed" % _failures))
 	get_tree().quit(1 if _failures > 0 else 0)
+
+
+## With --of=<name>,<name> only those are looked at.
+func _wanted(id: String) -> bool:
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--of="):
+			return id in a.get_slice("=", 1).split(",")
+	return true
 
 
 func _points(surfaces: Array, key: String) -> PackedVector3Array:
@@ -256,6 +264,7 @@ func _one(id: String) -> void:
 	_check("%s: a knock dents it" % id, look.damaged and most > 0.08 and most < 0.4 and stray.is_empty(), "%.0f mm at most, worked out in %.0f ms%s" % [most * 1000.0, took, "" if stray.is_empty() else ", " + String(stray[0])])
 	look.repair()
 	_check("%s: a repair undoes it" % id, not look.damaged and look._levels[0][2][0][1][Mesh.ARRAY_VERTEX] == before)
+	_sides_after_knocks(id, look)
 	look.queue_free()
 	var ghost := GhostCar.new()
 	main.add_child(ghost)
@@ -275,7 +284,7 @@ func _others() -> void:
 	for kind: Dictionary in KnockableCar.variants():
 		listed[kind["name"]] = kind
 	_check("there are eight other vehicles", listed.size() >= 8, ", ".join(listed.keys()))
-	for id: String in listed:
+	for id: String in listed.keys().filter(_wanted):
 		_other(id, listed[id])
 	for id: String in ["yacht", "cruiser", "fisher", "freighter"]:
 		var model := CarModel.read(Data.data_dir().path_join("traffic/%s/body.glb" % id))
@@ -412,7 +421,7 @@ func _other(id: String, kind: Dictionary) -> void:
 	_check("%s: a dented nose takes its plate along in one piece" % id, corners >= 8 and gone > 0.02 and bent < 0.002, "%d corners, moved %.0f mm, bent by %.1f mm" % [corners, gone * 1000.0, bent * 1000.0])
 	look.repair()
 	_plates_after_knocks(id, look)
-	_sills_after_knocks(id, look)
+	_sides_after_knocks(id, look)
 	_wheels_closed(id, model, def)
 	car.queue_free()
 
@@ -516,44 +525,77 @@ func _plates_after_knocks(id: String, look: FleetVisual) -> void:
 		_check("%s: the %s plate stays whole and in sight after knocks" % [id, "rear" if rear else "front"], bad.is_empty() and least > 0.985, "at least %.0f %% of it seen%s" % [least * 100.0, "" if bad.is_empty() else "; " + "; ".join(bad)])
 
 
-## Knocks in the side: nothing from inside or below comes through the paint. Two of the places looked at, 2 cm apart, may
-## fall on a corner that just touches it.
-func _sills_after_knocks(id: String, look: FleetVisual) -> void:
+## Knocks in the side, left and right, one and two on the same place: nothing from inside or below comes through the
+## paint, whoever sits at the wheel included. Two of the places looked at, 2 cm apart, may fall on a corner that just touches it.
+func _sides_after_knocks(id: String, look: CarVisual) -> void:
 	const CELL := 0.02
 	var window := Rect2(0.12, -look._hl, 1.1, 2.0 * look._hl)
-	for level in 3:
-		var fresh: Array = look._levels[level][2]
-		var view := _first_seen(fresh, 0, 1.0, window, CELL)
-		var worst := 0
-		var where := ""
-		for depth: float in [0.16, 0.38]:
-			for along: float in [-0.5, 0.0, 0.5]:
-				look.dent(Vector3(look._hw, 0.5, along * look._hl), Vector3(-1, 0, 0), depth)
-				var bent: Array = look._levels[level][2]
-				var now := _first_seen(bent, 0, 1.0, window, CELL)
-				var metal := _first_seen(bent.filter(func(s: Array) -> bool: return s[0] in ["paint", "bumper"]), 0, 1.0, window, CELL)
-				var through := 0
-				var from := Vector3.ZERO
-				for n in (now[1] as Array).size():
-					if now[1][n] == null or view[1][n] == null or not fresh[view[1][n][0]][0] in ["paint", "bumper"]:
-						continue
-					var it: Array = now[1][n]
-					# Where no paint lies behind it, the edge of the metal has moved and one looks past it: into a wheel arch, say.
-					if bent[it[0]][0] in ["paint", "bumper"] or metal[1][n] == null:
-						continue
-					# A piece that lay well behind the paint has no business in front of it now.
-					var ix: PackedInt32Array = fresh[it[0]][1][Mesh.ARRAY_INDEX]
-					var v: PackedVector3Array = fresh[it[0]][1][Mesh.ARRAY_VERTEX]
-					var most := maxf(v[ix[it[1]]].x, maxf(v[ix[it[1] + 1]].x, v[ix[it[1] + 2]].x))
-					if view[0][n] - most > 0.008:
-						through += 1
-						if from == Vector3.ZERO:
-							from = Vector3(most, (n % int(now[2]) + 0.5) * CELL + window.position.x, (n / int(now[2]) + 0.5) * CELL + window.position.y)
-				if through > worst:
-					worst = through
-					where = "; %.2f deep at %.1f m: a piece from x %.2f, seen at y %.2f, z %.2f" % [depth, along * look._hl, from.x, from.y, from.z]
+	var metal_only := func(s: Array) -> bool: return s[0] in ["paint", "bumper"]
+	var versions := 0
+	while versions < 3 and look._model.nodes.has("body" if versions == 0 else "body_%d" % versions):
+		versions += 1
+	var worst: Array = [0, 0, 0]
+	var where: Array = ["", "", ""]
+	for side: float in [-1.0, 1.0]:
+		var fresh: Array = []
+		var view: Array = []
+		for level in versions:
+			fresh.append(_with_driver(look, level))
+			view.append(_first_seen(fresh[level], 0, side, window, CELL))
+		for along: float in [-0.5, 0.0, 0.5]:
+			for knocks: Array in [[0.16], [0.3], [0.38], [0.2, 0.2]]:
+				var dents: Array = []
+				for depth: float in knocks:
+					dents.append([Vector3(side * look._hw, 0.5, along * look._hl), Vector3(-side, 0, 0), depth, 0.45 + depth * 1.6])
+					look.dent(Vector3(side * look._hw, 0.5, along * look._hl), Vector3(-side, 0, 0), depth)
+				for level in versions:
+					var bent := _with_driver(look, level)
+					var now := _first_seen(bent, 0, side, window, CELL)
+					var metal := _first_seen(bent.filter(metal_only), 0, side, window, CELL)
+					var through := 0
+					var from := Vector3.ZERO
+					var what := ""
+					for n in (now[1] as Array).size():
+						if now[1][n] == null or view[level][1][n] == null or not fresh[level][view[level][1][n][0]][0] in ["paint", "bumper"]:
+							continue
+						var it: Array = now[1][n]
+						# Where no paint lies behind it, or only some further in than the knocks have pushed what covered it, the
+						# edge of the metal has moved and one looks past it: into a wheel arch or under the sill, say.
+						if bent[it[0]][0] in ["paint", "bumper"] or metal[1][n] == null or metal[0][n] < _pressed_in(view[level][0][n] * side, n, now[2], window, dents) * side - 0.06:
+							continue
+						# A piece that lay well behind the paint has no business in front of it now.
+						var ix: PackedInt32Array = fresh[level][it[0]][1][Mesh.ARRAY_INDEX]
+						var v: PackedVector3Array = fresh[level][it[0]][1][Mesh.ARRAY_VERTEX]
+						var most := maxf(v[ix[it[1]]].x * side, maxf(v[ix[it[1] + 1]].x * side, v[ix[it[1] + 2]].x * side))
+						if view[level][0][n] - most > 0.008:
+							through += 1
+							if from == Vector3.ZERO:
+								what = "%s %s" % [fresh[level][it[0]][0], [v[ix[it[1]]], v[ix[it[1] + 1]], v[ix[it[1] + 2]]]]
+								from = Vector3(most * side, (n % int(now[2]) + 0.5) * CELL + window.position.x, (n / int(now[2]) + 0.5) * CELL + window.position.y)
+					if through > worst[level]:
+						worst[level] = through
+						where[level] = "; %s, %s deep at %.1f m: a piece from x %.2f, seen at y %.2f, z %.2f, of %s" % ["left" if side < 0.0 else "right", " and ".join(knocks.map(func(d: float) -> String: return "%.2f" % d)), along * look._hl, from.x, from.y, from.z, what]
 				look.repair()
-		_check("%s: nothing comes through the paint after knocks in the side%s" % [id, ["", ", middle version", ", far version"][level]], worst <= 2, "at most %.0f cm2%s" % [worst * CELL * CELL * 10000.0, where])
+	for level in versions:
+		_check("%s: nothing comes through the paint after knocks in the sides%s" % [id, ["", ", middle version", ", far version"][level]], worst[level] <= 2, "at most %.0f cm2%s" % [worst[level] * CELL * CELL * 10000.0, where[level]])
+
+
+## How far out the paint of place n in the window, which lay at x, is after some dents.
+func _pressed_in(x: float, n: int, wide: int, window: Rect2, dents: Array) -> float:
+	const CELL := 0.02
+	var p := Vector3(x, (n % wide + 0.5) * CELL + window.position.x, (n / wide + 0.5) * CELL + window.position.y)
+	for d: Array in dents:
+		p = CarModel.pressed(p, d[0], d[1], d[2], d[3])
+	return p.x
+
+
+## The surfaces of one version as they are now, with those of the driver, who is seen in the near and the middle one.
+func _with_driver(look: CarVisual, level: int) -> Array:
+	var out: Array = (look._levels[level][2] as Array).duplicate()
+	if level < 2 and look._model.nodes.has("driver"):
+		var at: Variant = look.get("_driver_level")
+		out.append_array(look._levels[at][2] if at != null and at >= 0 else look._model.nodes["driver"])
+	return out
 
 
 ## From under the car one sees the inner side of the wheels on the other side: no daylight through any of them.

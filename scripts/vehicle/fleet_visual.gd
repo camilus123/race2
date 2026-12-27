@@ -20,6 +20,7 @@ var _painted: Array = []        # [instance, surface] of all that takes the pain
 var _panes: Array = []          # and of the glass
 var _lit: Array = []            # and of the lamps
 var _lights: ShaderMaterial     # its own lamps, once it has lit any
+var _driver_level := -1        # number of the driver in _levels, if there is one
 var _energy := Vector4.ZERO
 
 
@@ -83,6 +84,7 @@ func build(def: CarDefinition, extras := true) -> void:
 			continue
 		var mi := _piece(node, level)
 		add_child(mi)
+		_with_inside[_levels.size()] = node
 		_levels.append([mi, null, _model.nodes[node]])
 	_add_shade(def.model)
 	for i in 4:
@@ -102,6 +104,10 @@ func build(def: CarDefinition, extras := true) -> void:
 		var who := _piece("driver", 0)
 		who.visibility_range_end = 60.0
 		add_child(who)
+		# Pressed in with the door, or an arm would come out through it.
+		_driver_level = _levels.size()
+		_with_inside[_driver_level] = "driver"
+		_levels.append([who, null, _model.nodes["driver"]])
 	_build_beams(def)
 	if extras and DisplayServer.get_name() != "headless":
 		_build_extras(def)

@@ -88,6 +88,7 @@ func _run() -> void:
 			await _pull_away()
 		if only == "back":
 			await _backwards()
+			await _backwards_steered()
 		print("HANDLING TEST, PARTS: %s (%d failed)" % ["PASSED" if _failures == 0 else "FAILED", _failures])
 		get_tree().quit(0 if _failures == 0 else 1)
 		return
@@ -101,6 +102,7 @@ func _run() -> void:
 	await _lift_offs(grip)
 	await _pull_away()
 	await _backwards()
+	await _backwards_steered()
 	print("HANDLING TEST %s (%d failed)" % ["PASSED" if _failures == 0 else "FAILED", _failures])
 	get_tree().quit(0 if _failures == 0 else 1)
 
@@ -419,6 +421,38 @@ func _backwards() -> void:
 		print("  backwards, %s: %s" % [["dry", "rain", "heavy rain"][kind], line])
 	_road(0)
 	_check("it goes straight back with the wheel straight", worst < 3.0, "turned by %.1f degrees at most%s" % [worst, "" if where == "" else " (%s)" % where])
+
+
+## The whole pedal in reverse with a little steering, and with the wheel straight on a road that leans to the side:
+## the car goes round its bend, or drifts down, but does not swing round.
+func _backwards_steered() -> void:
+	var worst := 0.0
+	var where := ""
+	for kind in 3:
+		var line := ""
+		for case: Array in [[0.05, 0.0], [0.1, 0.0], [0.2, 0.0], [0.4, 0.0], [0.0, 0.03], [0.0, 0.06]]:
+			await _place(0.0)
+			_road(kind)
+			car.constant_force = Vector3(case[1] * car.mass * 9.81, 0.0, 0.0)        # what such a slope pulls with
+			c.brake = 1.0
+			c.steer = case[0]
+			var most := 0.0
+			for i in 120 * 8:
+				await _tick()
+				var v := car.linear_velocity
+				if v.length() > 2.0:
+					most = maxf(most, rad_to_deg(absf(atan2(v.dot(car.global_transform.basis.x), v.dot(car.global_transform.basis.z)))))
+			var what := "stick %.2f" % case[0] if case[1] == 0.0 else "%.0f %% slope" % (case[1] * 100.0)
+			line += "  %s %.1f" % [what, most]
+			if most > worst:
+				worst = most
+				where = "%s, %s" % [["dry", "rain", "heavy rain"][kind], what]
+			car.constant_force = Vector3.ZERO
+			c.brake = 0.0
+			c.steer = 0.0
+		print("  backwards and steered, %s: slides by degrees%s" % [["dry", "rain", "heavy rain"][kind], line])
+	_road(0)
+	_check("it does not swing round when steered in reverse", worst < 12.0, "slides by %.1f degrees at most (%s)" % [worst, where])
 
 
 func _handbrake_turn() -> void:

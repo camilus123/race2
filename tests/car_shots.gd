@@ -4,6 +4,7 @@ extends Node
 ##         --shots=front:3.6,1.35,-5.2,0,0.55,-0.1,35;menu
 ## Each shot is a name, where the camera stands (right, up, back), what it looks at, and its angle of view.
 ## Without --shots a usual set is taken. --brake, --blink, --dents and --ghost show the car that way,
+## --dents=-1,0.5,0,0.38;1,0.5,0.3,0.2 knocks in the sides instead: left (-1) or right, height, place along the car, depth.
 ## --paint=1b3a8c in another colour.
 ## --vehicle=<name> puts one of the other vehicles on the road (see data/traffic/vehicles.json) in the car's place,
 ## --boat=<number> goes to one of the boats at sea; both as they are in the game. --lights lights its lamps.
@@ -31,7 +32,10 @@ func _run() -> void:
 		car.visual.set_blink(true, true)
 	if args.has("paint"):
 		car.visual.set_paint(Color.html(String(args["paint"])))
-	if args.has("dents"):
+	if args.has("dents") and String(args["dents"]).contains(",") and not args.has("vehicle"):
+		_knock_sides(car.visual, args["dents"])
+		await get_tree().create_timer(1.0).timeout
+	elif args.has("dents"):
 		for d: Array in [[Vector3(0.5, 0.6, -2.3), Vector3(-0.1, -0.15, 1), 0.3], [Vector3(0.86, 0.6, 0.3), Vector3(-1, -0.15, 0), 0.16], [Vector3(-0.6, 0.6, 2.3), Vector3(0, -0.1, -1), 0.2]]:
 			var t := Time.get_ticks_usec()
 			car.visual.dent(d[0], d[1], d[2])
@@ -83,6 +87,12 @@ func _run() -> void:
 	get_tree().quit()
 
 
+func _knock_sides(visual: CarVisual, list: String) -> void:
+	for one in list.split(";", false):
+		var v := one.split_floats(",")
+		visual.dent(Vector3(v[0] * visual._hw, v[1], v[2]), Vector3(-v[0], 0, 0), v[3])
+
+
 ## One of the other vehicles, standing where the player's car stood.
 func _vehicle(which: String, args: Dictionary) -> Node3D:
 	for kind: Dictionary in KnockableCar.variants():
@@ -99,7 +109,9 @@ func _vehicle(which: String, args: Dictionary) -> Node3D:
 		other.visual.set_lights(args.has("lights"))
 		other.visual.set_braking(args.has("brake"))
 		other.visual.set_blink(args.has("blink"), args.has("blink"))
-		if args.has("dents"):
+		if args.has("dents") and String(args["dents"]).contains(","):
+			_knock_sides(other.visual, args["dents"])
+		elif args.has("dents"):
 			other.visual.dent(Vector3(0.5, 0.6, -2.0), Vector3(-0.1, -0.15, 1), 0.3)
 			other.visual.dent(Vector3(0.86, 0.6, 0.3), Vector3(-1, -0.15, 0), 0.16)
 			other.visual.set_cracked(true)
