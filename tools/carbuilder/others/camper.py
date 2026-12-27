@@ -22,7 +22,7 @@ def body(P):
     f = smax((x - side_w(z, y)) * .97, y - 1.20, .03)
     f = smax(f, (L0 + .015 + .15 * x * x + .06 * x ** 6 + .13 * np.maximum(y - .74, 0) + .06 * np.maximum(.55 - y, 0) - z) * .97, .110)
     f = smax(f, z - (L1 - .01 - .06 * x * x - .05 * np.maximum(y - .9, 0)), .100)
-    return smax(f, .25 + .09 * smooth(1.50, 2.0, np.abs(z)) + .08 * smooth(1.95, 2.06, np.abs(z)) - y, .02)
+    return smax(f, .25 + .09 * smooth(1.50, 2.0, np.abs(z)) + .08 * smooth(1.80, 2.08, np.abs(z)) - y, .02)
 
 
 def house(P):
@@ -53,7 +53,7 @@ UPFRONT = rounded([(-.400, 1.905), (.400, 1.905), (.350, 2.110), (-.350, 2.110)]
 
 def build(d):
     c = Coach(d, lambda P: smin(body(P), house(P), .020), (-1.0, .1, L0 - .12), (1.0, 2.0, L1 + .12))
-    c.give = (.20, .24, .28)[d]
+    c.give = (.20, .24, .31)[d]
     c.arches(circle_arch(ARCH, ARCH_Y, AF, AR), .028)
     up = lambda P, N: (np.abs(P[:, 0]) > .5) & (P[:, 1] > 1.10) & (np.abs(N[:, 0]) > .22)
     c.side_windows(FRAME, PANES, 1.10)

@@ -503,7 +503,7 @@ func _circle_car(dt: float) -> void:
 	_step_back = lerpf(_step_back, 1.0 if menu.current == "cars" else 0.0, 1.0 - exp(-dt * 6.0))
 	# On a screen that is less wide it has to stand further off to fit.
 	var size := get_viewport().get_visible_rect().size
-	var away := 6.2 + _step_back + 7.0 * maxf(1.6 / maxf(size.x / size.y, 1.0) - 1.0, 0.0)
+	var away := 6.2 + _step_back + 7.0 * maxf(1.7 / maxf(size.x / size.y, 1.0) - 1.0, 0.0)
 	var offset := Vector3(cos(_orbit) * away, 1.3, sin(_orbit) * away)
 	# Aim a little to the left of the car so it sits right of the menu panel.
 	centre -= menu_camera.global_transform.basis.x * (1.6 + 0.4 * _step_back)

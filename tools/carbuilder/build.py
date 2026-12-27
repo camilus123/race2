@@ -202,9 +202,8 @@ def main():
                 print('   ', sorted(tally.items(), key=lambda t: -t[1]))
             for n, ps in nodes.items():
                 meshes[n if d == 0 else '%s_%d' % (n, d)] = finish(ps, other)
-                for where, size in getattr(mod, 'SPLIT', ()) if n == 'body' and d < 2 else ():
-                    k = n if d == 0 else '%s_%d' % (n, d)
-                    meshes[k] = split(meshes[k], where, size * (1, 1.6)[d])
+                for where, size in getattr(mod, 'SPLIT', ()) if n == 'body' and d == 0 else ():
+                    meshes[n] = split(meshes[n], where, size)
                 if n == 'body' and d == 0 and hasattr(mod, 'SEAM'):
                     meshes[n] = seam(meshes[n], *mod.SEAM)
             print('%s level %d: %s  (%.0f s)' % (car, d, ', '.join('%s %d' % (n, sum(len(p.T) for p in ps)) for n, ps in nodes.items()), time.time() - t0), flush=True)
