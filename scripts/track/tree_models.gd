@@ -29,6 +29,7 @@ static var _known := {}
 var info: Dictionary
 var trees: Array = []           # of info, in the order of their rows
 var near: Array = []            # for each tree its meshes, the fullest first
+var starts: Array[PackedFloat32Array] = []     # and how many heights away each of those starts
 var shade: Array[Mesh] = []
 var far_material: ShaderMaterial
 var far_shade_material: ShaderMaterial
@@ -59,10 +60,13 @@ func _load() -> void:
 	for t: Dictionary in trees:
 		var arrays := _arrays(Data.resolve("%s/%s" % [FOLDER, t["file"]]))
 		var own: Array = []
+		var from := PackedFloat32Array()
 		var mats: Array = [_leaves(t, twigs, twigs_relief), _bark(t)]
 		for level: Dictionary in t["meshes"]:
 			own.append(_part(arrays, int(level["leaves"]), int(level["bark"]), mats))
+			from.append(float(level["starts"]))
 		near.append(own)
+		starts.append(from)
 		var s: Dictionary = t["shade"]
 		var dark: Array = [_shade(t, twigs, false), _shade(t, twigs, true)]
 		shade.append(_part(arrays, int(s["leaves"]), int(s["bark"]), dark))
@@ -73,7 +77,7 @@ func _load() -> void:
 
 
 ## Without shadows, or with a shadow map too coarse for twigs, the picture throws the shadow from the start and the
-## crown shades itself. Cells that are there already need set_detail() after this.
+## crown shades itself. Cells that are there already have to begin() again after this.
 func set_twig_shadows(on: bool) -> void:
 	shade_to = SHADE_TO if on else 0.01
 	for m: ShaderMaterial in materials + [far_material, far_shade_material]:
@@ -272,7 +276,7 @@ static func own_size(x: float, z: float) -> float:
 func reach(detail: float) -> float:
 	var most := 0.0
 	for t: Dictionary in trees:
-		most = maxf(most, GrownCell._end(float(t["picture_from"]), BAND, 40.0))
+		most = maxf(most, GrownCell.end(float(t["picture_from"]), BAND, 40.0))
 	return metres(most, 40.0, 1.1, detail)
 
 

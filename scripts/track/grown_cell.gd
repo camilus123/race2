@@ -1,86 +1,114 @@
 class_name GrownCell
-extends Node
+extends RefCounted
 ## The trees of TreeModels that stand in one cell of the forest, near enough to be models. Each tree is an object of
-## its own for the engine, so what is out of view, or too near or too far for a mesh, costs nothing: a cell's trees
-## share no batch. The engine still draws all that use the same mesh in one go.
+## its own for the engine, so what is out of view costs nothing. It has only the mesh that it needs for the next few
+## metres of the viewer's way, and a second object for its shadow as long as twigs throw it. The engine still draws
+## all that use the same mesh in one go.
+## A lighter mesh merely leaves out what the shader has shrunk away by then, so a fuller one than needed looks the same
+## and only one that comes too early would show. That is why Forest looks at a cell again before the viewer has
+## gone RESERVE metres, and why a tree is always ready for that far ahead.
 
 static var without := PackedStringArray()
-const AT_ONCE := 24            # trees put up in one frame
+const RESERVE := 16.0          # metres the viewer may go before a cell has to be looked at again
+const STEP := 6.0              # and after which it is worth it
+const NONE := 255
 
 var trees := PackedFloat32Array()    # 16 numbers each, as Forest.trees_of gives them, in the last one its row
 var models: TreeModels
 var scenario: RID
-var detail := 1.0
-var hurry := false             # all at once: the loading screen hides it
-var _rids: Array[RID] = []
-var _ranges := PackedFloat32Array()  # for each of _rids: heights away it starts and ends (a shadow: minus how tall it is), metres in one height
-var _at := 0
+var seen_from := Vector3.INF         # where the viewer was when it was looked at last
+var _middle := PackedVector3Array()
+var _per := PackedFloat32Array()     # how many of its heights a metre is, for the viewer's picture
+var _row := PackedByteArray()
+var _ends := PackedFloat32Array()    # heights away where the picture has taken over, and where the shadow of the twigs ends
+var _has := PackedByteArray()        # which mesh each one has now
+var _tree: Array[RID] = []
+var _shade: Array[RID] = []
 
 
-func _ready() -> void:
-	process_mode = Node.PROCESS_MODE_ALWAYS
-	if hurry:
-		while _at < trees.size():
-			_plant()
-		set_process(false)
-
-
-func _process(_dt: float) -> void:
-	for k in AT_ONCE:
-		if _at >= trees.size():
-			set_process(false)
-			return
-		_plant()
-
-
-func _plant() -> void:
-	var i := _at
-	_at += 16
-	var t := trees.slice(i, i + 16)
-	var row := roundi(t[15] * 16.0)
-	var info: Dictionary = models.trees[row]
-	var place := Transform3D(Basis(Vector3(t[0], t[4], t[8]), Vector3(t[1], t[5], t[9]), Vector3(t[2], t[6], t[10])), Vector3(t[3], t[7], t[11]))
-	var metre := t[5] * TreeModels.own_size(t[3], t[11])      # a height of the tree, in metres of distance
-	var meshes: Array = info["meshes"]
-	for k in 0 if without.has("near") else meshes.size():
-		var from := float(meshes[k]["starts"])
-		var to := float(meshes[k + 1]["starts"]) if k + 1 < meshes.size() else _end(float(info["picture_from"]), TreeModels.BAND, t[5])
-		_put(models.near[row][k], place, from, to, metre, false)
-	if not without.has("shade"):
-		_put(models.shade[row], place, 0.0, -t[5], metre, true)
+## `detail`: Forest's.
+func begin(detail: float) -> void:
+	var n := trees.size() / 16
+	_middle.resize(n)
+	_per.resize(n)
+	_row.resize(n)
+	_ends.resize(n * 2)
+	_has.resize(n)
+	_has.fill(NONE)
+	_tree.resize(n)
+	_shade.resize(n)
+	for i in n:
+		var t := i * 16
+		var tall := trees[t + 5]
+		_row[i] = roundi(trees[t + 15] * 16.0)
+		_middle[i] = Vector3(trees[t + 3], trees[t + 7] + tall * 0.5, trees[t + 11])
+		_per[i] = detail / (tall * TreeModels.own_size(trees[t + 3], trees[t + 11]))
+		_ends[i * 2] = 0.0 if without.has("near") else end(float(models.trees[_row[i]]["picture_from"]), TreeModels.BAND, tall)
+		_ends[i * 2 + 1] = 0.0 if without.has("shade") or models.shade_to < 0.1 else end(models.shade_to, TreeModels.SHADE_BAND, tall)
 
 
 ## Where a crossfade is over, in heights: as as_picture() in shaders/tree_detail.gdshaderinc has it.
-static func _end(to: float, band: float, tall: float) -> float:
+static func end(to: float, band: float, tall: float) -> float:
 	return to + minf(band * 0.5 / tall, to * 0.45)
 
 
-func _put(mesh: Mesh, place: Transform3D, from: float, to: float, metre: float, shadow: bool) -> void:
+## Gives every tree what it needs until the viewer is RESERVE metres from here.
+func look(from: Vector3) -> void:
+	seen_from = from
+	for i in _row.size():
+		var per := _per[i]
+		var least := (_middle[i].distance_to(from) - RESERVE) * per       # heights away at the nearest until then
+		var had := _has[i]
+		if least > _ends[i * 2]:
+			if had != NONE and least > _ends[i * 2] + 3.0 * per:
+				_has[i] = NONE
+				RenderingServer.free_rid(_tree[i])
+				_tree[i] = RID()
+		else:
+			var starts := models.starts[_row[i]]
+			var level := starts.size() - 1
+			while level > 0 and starts[level] > least:
+				level -= 1
+			if level != had:
+				_has[i] = level
+				if had == NONE:
+					_tree[i] = _put(models.near[_row[i]][level], i, _ends[i * 2], false)
+				else:
+					RenderingServer.instance_set_base(_tree[i], (models.near[_row[i]][level] as Mesh).get_rid())
+		var dark := _shade[i].is_valid()
+		if least <= _ends[i * 2 + 1]:
+			if not dark:
+				_shade[i] = _put(models.shade[_row[i]], i, _ends[i * 2 + 1], true)
+		elif dark and least > _ends[i * 2 + 1] + 3.0 * per:
+			RenderingServer.free_rid(_shade[i])
+			_shade[i] = RID()
+
+
+func _put(mesh: Mesh, i: int, to: float, shadow: bool) -> RID:
+	var t := i * 16
 	var r := RenderingServer.instance_create2(mesh.get_rid(), scenario)
-	RenderingServer.instance_set_transform(r, place)
+	RenderingServer.instance_set_transform(r, Transform3D(Basis(Vector3(trees[t], trees[t + 4], trees[t + 8]), Vector3(trees[t + 1], trees[t + 5], trees[t + 9]),
+			Vector3(trees[t + 2], trees[t + 6], trees[t + 10])), Vector3(trees[t + 3], trees[t + 7], trees[t + 11])))
 	# Its middle is the tree's, as the shader measures from there and the engine from the middle of this box.
 	RenderingServer.instance_set_custom_aabb(r, AABB(Vector3(-0.42, -0.10, -0.42), Vector3(0.84, 1.20, 0.84)))
 	RenderingServer.instance_geometry_set_cast_shadows_setting(r, RenderingServer.SHADOW_CASTING_SETTING_SHADOWS_ONLY if shadow else RenderingServer.SHADOW_CASTING_SETTING_OFF)
-	_rids.append(r)
-	_ranges.append_array([from, to, metre])
-	_set_range(_rids.size() - 1)
+	RenderingServer.instance_geometry_set_visibility_range(r, 0.0, to / _per[i] + 0.2, 0.0, 0.0, RenderingServer.VISIBILITY_RANGE_FADE_DISABLED)
+	return r
 
 
-func _set_range(i: int) -> void:
-	var metre := _ranges[i * 3 + 2] / detail
-	var to := _ranges[i * 3 + 1]
-	if to < 0.0:
-		to = _end(models.shade_to, TreeModels.SHADE_BAND, -to)
-	RenderingServer.instance_geometry_set_visibility_range(_rids[i], _ranges[i * 3] * metre, to * metre + 0.2, 0.0, 0.0, RenderingServer.VISIBILITY_RANGE_FADE_DISABLED)
-
-
-func set_detail(to: float) -> void:
-	detail = to
-	for i in _rids.size():
-		_set_range(i)
+func clear() -> void:
+	for list: Array[RID] in [_tree, _shade]:
+		for i in list.size():
+			if list[i].is_valid():
+				RenderingServer.free_rid(list[i])
+				list[i] = RID()
+	_has.fill(NONE)
+	seen_from = Vector3.INF
 
 
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_PREDELETE:
-		for r in _rids:
-			RenderingServer.free_rid(r)
+	if what == NOTIFICATION_PREDELETE:          # by now it cannot call its own clear() any more
+		for list: Array[RID] in [_tree, _shade]:
+			for r in list:
+				if r.is_valid():
+					RenderingServer.free_rid(r)

@@ -83,8 +83,7 @@ func _init(fog_density := 0.0006, shadow_distance := 300.0) -> void:
 	environment.sky = sky
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
 	environment.ambient_light_sky_contribution = 1.0
-	environment.tonemap_mode = Environment.TONE_MAPPER_ACES
-	environment.tonemap_white = 6.0
+	tone(environment)
 	environment.ssao_enabled = true
 	# Ambient occlusion: wide enough to ground trees, rocks, rails and houses, and allowed to
 	# darken sunlit surfaces a little, or it would only show in the shade.
@@ -108,6 +107,12 @@ func _init(fog_density := 0.0006, shadow_distance := 300.0) -> void:
 	add_child(clouds)
 	clouds.setup(sky_material, tex)
 	set_time(time_hours)
+
+
+## The curve from light to what the screen shows. The tools that compare trees use it too.
+static func tone(env: Environment) -> void:
+	env.tonemap_mode = Environment.TONE_MAPPER_ACES
+	env.tonemap_white = 6.0
 
 
 func set_time(hours: float) -> void:

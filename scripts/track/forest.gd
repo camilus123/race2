@@ -66,8 +66,8 @@ var _grown_rows := {}           # kind -> {what: row}
 var _grown_far: Array = []
 var _grown_shades: Array[MultiMeshInstance3D] = []
 var _detail := 1.0
-var _hurry := false
 var _lines := 0.0
+var _viewer := Vector3.ZERO
 var _fov := 62.0
 
 
@@ -165,9 +165,34 @@ func _set_detail(anyway := false) -> void:
 	_detail = want
 	RenderingServer.global_shader_parameter_set("tree_detail", _detail)
 	for cell: Vector2i in _cells.get("grown", {}):
-		for n: Node in _cells["grown"][cell]:
-			(n as GrownCell).set_detail(_detail)
+		for n: RefCounted in _cells["grown"][cell]:
+			(n as GrownCell).clear()
+			(n as GrownCell).begin(_detail)
 	_looked.x = INF
+
+
+## The cells with models near by get what they need for the viewer's next few metres: the ones that waited longest
+## first, as many a frame as it takes to be round in time, and at once those for which it is time.
+func _look_near() -> void:
+	var cam := get_viewport().get_camera_3d()
+	if cam == null:
+		return
+	var from := cam.global_position
+	var t0 := Perf.begin()
+	var due: Array = []
+	for cell: Vector2i in _cells["grown"]:
+		for c: GrownCell in _cells["grown"][cell]:
+			var gone := c.seen_from.distance_to(from)
+			if not gone < GrownCell.STEP:
+				due.append([gone, c])
+	due.sort_custom(func(a: Array, b: Array) -> bool: return a[0] > b[0])
+	var step := from.distance_to(_viewer)
+	_viewer = from
+	var most := maxi(1, ceili((_cells["grown"] as Dictionary).size() * step / (GrownCell.RESERVE - GrownCell.STEP) * 1.5))
+	for i in due.size():
+		if i < most or not float(due[i][0]) < GrownCell.RESERVE - 3.0:
+			(due[i][1] as GrownCell).look(from)
+	Perf.end("trees near by", t0)
 
 
 ## Moves the dots of the crossfades every frame where something averages over frames, so that they melt into an even
@@ -518,7 +543,6 @@ func prime(pos: Vector3) -> void:
 		return
 	_wait()
 	_collect(1000)
-	_hurry = true
 	var wanted := _wanted(pos)
 	var grown: Array = []
 	grown.resize(wanted.size())
@@ -535,7 +559,6 @@ func prime(pos: Vector3) -> void:
 			first[wanted[i]] = grown[i]
 		_place(wanted[i][0], wanted[i][1], grown[i])
 	keep_first = false
-	_hurry = false
 
 
 func follow(pos: Vector3) -> void:
@@ -544,6 +567,7 @@ func follow(pos: Vector3) -> void:
 	_collect(2)
 	if _grown != null:
 		_set_detail()
+		_look_near()
 		_move_dots()
 	if Vector2(pos.x - _looked.x, pos.z - _looked.z).length() < 6.0 and _busy.is_empty():
 		return
@@ -567,8 +591,7 @@ func follow(pos: Vector3) -> void:
 	for layer: String in _cells:
 		for cell: Vector2i in (_cells[layer] as Dictionary).keys():
 			if _centre(cell).distance_to(Vector2(pos.x, pos.z)) > float(layers[layer]) + CELL * 1.6:
-				for n: Node in _cells[layer][cell]:
-					n.queue_free()
+				_drop(layer, cell)
 				_cells[layer].erase(cell)
 
 
@@ -626,9 +649,14 @@ func _exit_tree() -> void:
 
 func _clear(layer: String) -> void:
 	for cell: Vector2i in _cells[layer]:
-		for n: Node in _cells[layer][cell]:
-			n.queue_free()
+		_drop(layer, cell)
 	(_cells[layer] as Dictionary).clear()
+
+
+func _drop(layer: String, cell: Vector2i) -> void:
+	for n: Variant in _cells[layer][cell]:
+		if n is Node:
+			(n as Node).queue_free()
 
 
 func _place(layer: String, cell: Vector2i, grown: Dictionary) -> void:
@@ -641,9 +669,7 @@ func _place(layer: String, cell: Vector2i, grown: Dictionary) -> void:
 			g.trees = grown["grown"]
 			g.models = _grown
 			g.scenario = get_world_3d().scenario
-			g.detail = _detail
-			g.hurry = _hurry
-			add_child(g)
+			g.begin(_detail)
 			nodes.append(g)
 		_cells[layer][cell] = nodes
 		return

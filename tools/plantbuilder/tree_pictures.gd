@@ -253,6 +253,7 @@ func _follow(job: Dictionary) -> void:
 	_stage(Vector2i(64, 64), false)
 	_cam.near = 0.5
 	_cam.far = 2000.0
+	load("res://scripts/world/sky_env.gd").tone(_env)                        # what is dark, the game shows darker still
 	_env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	_env.ambient_light_color = Color(0.62, 0.74, 1.0)
 	var sun := DirectionalLight3D.new()
@@ -266,16 +267,13 @@ func _follow(job: Dictionary) -> void:
 	sun.light_color = Color(1.0, 0.95, 0.88)
 	_view.add_child(sun)
 	var lamp := SpotLight3D.new()            # a car's, without getting weaker, so that distances can be compared
-	lamp.shadow_enabled = true
+	lamp.shadow_enabled = false              # as CarVisual has it
 	lamp.layers = 3
 	lamp.spot_range = 4000.0
 	lamp.spot_attenuation = 0.0
 	lamp.spot_angle = 45.0
 	lamp.spot_angle_attenuation = 0.1
 	_view.add_child(lamp)
-	_view.positional_shadow_atlas_size = 8192
-	for k in 4:              # one size, or the lamp's shadow changes on the way
-		_view.set_positional_shadow_atlas_quadrant_subdiv(k, Viewport.SHADOW_ATLAS_QUADRANT_SUBDIV_1)
 	root.get_node("WindClock").show_wind(Vector4(1, 0, 0, 0))
 	var ground := MeshInstance3D.new()
 	ground.mesh = PlaneMesh.new()
@@ -322,14 +320,11 @@ func _follow(job: Dictionary) -> void:
 				mi.cast_shadow = c[1]
 				_view.add_child(mi)
 				made.append(mi)
-			var cell: Node = load("res://scripts/track/grown_cell.gd").new()
+			var cell: RefCounted = load("res://scripts/track/grown_cell.gd").new()
 			cell.trees = place
 			cell.models = models
 			cell.scenario = _view.find_world_3d().scenario
-			cell.detail = detail
-			cell.hurry = true
-			_view.add_child(cell)
-			made.append(cell)
+			cell.begin(detail)
 			for light: Dictionary in job["lights"]:
 				var away := float(setting["from"])
 				while away < float(setting["to"]) * 1.001:
@@ -340,6 +335,7 @@ func _follow(job: Dictionary) -> void:
 					_cam.look_at_from_position(mid + Vector3(cos(a) * cos(e), sin(e), sin(a) * cos(e)) * far, mid, Vector3.UP)
 					_cam.fov = 92.74          # 858 dots to a height at one height away
 					RenderingServer.global_shader_parameter_set("view_origin", _cam.position)
+					cell.look(_cam.position)
 					var b := a + float(light["round"])
 					var h := deg_to_rad(float(light["high"]))
 					sun.look_at_from_position(Vector3(cos(b) * cos(h), sin(h), sin(b) * cos(h)) * 100.0, Vector3.ZERO, Vector3.UP)
