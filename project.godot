@@ -79,6 +79,14 @@ wind_time={
 "type": "float",
 "value": 0.0
 }
+tree_detail={
+"type": "float",
+"value": 1.0
+}
+dither_turn={
+"type": "float",
+"value": 0.0
+}
 wind_gust={
 "type": "float",
 "value": 0.45

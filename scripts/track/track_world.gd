@@ -131,7 +131,7 @@ func setup(track_id: String, sync := false) -> bool:
 	if forest != null and blocks != null and DisplayServer.get_name() != "headless":
 		forest.set_plants(int(Save.settings["gfx_plants"]))
 		var files: Array = [track.info["terrain_near"]["file"], track.info["ground"]["file"], track.info["cover"]["near"]["file"], track.info["cover"]["trees"]["file"], track.info["places"]]
-		first_kept = track.kept("start%d" % forest.plants, files, [TerrainStreamer, TerrainRaster, GroundBlocks, GroundCover, Forest, Scatter, Places, Walls, RoadBuilder])
+		first_kept = track.kept("start%d%s" % [forest.plants, forest.grown_name], files, [TerrainStreamer, TerrainRaster, GroundBlocks, GroundCover, Forest, Scatter, Places, Walls, RoadBuilder])
 		first_job = WorkerThreadPool.add_task(func() -> void: first_known[0] = TrackData.load_kept(first_kept), true)
 	add_child(RoadBuilder.build(track, cover))
 	lap("road mesh")

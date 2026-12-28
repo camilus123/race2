@@ -1,0 +1,241 @@
+class_name TreeModels
+extends RefCounted
+## The trees that tools/plantbuilder/build_trees.py grows: loads them from data/trees/ and makes of each the meshes
+## it is drawn with. What data/trees/trees.json says of a tree:
+##   file, kind     its model, and the kind of tree it is
+##   row            its place in the sheet with the pictures of trees far off
+##   full_to, pace, grow   how twigs get fewer with distance, see shaders/tree_leaves.gdshaderinc
+##   picture_from   how many of its heights away the picture takes over
+##   meshes         for each mesh: how many heights away it starts, and how many triangles of leaves and bark it has
+##   shade          the same for the shape that throws the shadow, with the share of twigs it keeps
+##   thin           how much light its leaves let through; thin_far: for the picture, where bright gaps have run together
+##   bend           how far it leans in the wind (sway_bend in shaders/tree_sway.gdshaderinc)
+##   outline        for the three heights the pictures were taken from: how wide the card is at each cut, from the foot up
+##   bark           what its trunk looks like
+
+const FOLDER := "trees"
+const CUTS := 8                 # parts of a picture's card, one above the other
+const BAND := 26.0              # metres over which model and picture take turns: half a second at 200 km/h
+const SHADE_TO := 1.7           # heights away to which the shadow comes from twigs; from there the picture throws it
+const SHADE_BAND := 12.0
+
+static var _known := {}
+
+var info: Dictionary
+var trees: Array = []           # of info, in the order of their rows
+var near: Array = []            # for each tree its meshes, the fullest first
+var shade: Array[Mesh] = []
+var far_material: ShaderMaterial
+var far_shade_material: ShaderMaterial
+var card: ArrayMesh
+var card_shade: ArrayMesh
+var materials: Array[ShaderMaterial] = []
+
+
+static func exists() -> bool:
+	return FileAccess.file_exists(Data.resolve(FOLDER + "/trees.json"))
+
+
+## Everything ready to draw. Kept, as reading it takes a tenth of a second.
+static func load_all() -> TreeModels:
+	if not _known.has("trees"):
+		var m := TreeModels.new()
+		m._load()
+		_known["trees"] = m
+	return _known["trees"]
+
+
+func _load() -> void:
+	info = Data.load_json(FOLDER + "/trees.json")
+	trees = info["trees"]
+	var twigs := picture("twigs.dds")
+	var twigs_relief := picture("twigs_relief.dds")
+	for t: Dictionary in trees:
+		var arrays := _arrays(Data.resolve("%s/%s" % [FOLDER, t["file"]]))
+		var own: Array = []
+		var last: int = (t["meshes"] as Array).size() - 1
+		var mats := {}
+		for fades: bool in [false, true]:
+			mats[fades] = [_leaves(t, twigs, twigs_relief, "#define FADES" if fades else ""), _bark(t, "#define FADES" if fades else "")]
+		for k in last + 1:
+			var level: Dictionary = t["meshes"][k]
+			own.append(_part(arrays, int(level["leaves"]), int(level["bark"]), mats[k == last]))
+		near.append(own)
+		var s: Dictionary = t["shade"]
+		var dark: Array = [_shade(t, twigs, false), _shade(t, twigs, true)]
+		shade.append(_part(arrays, int(s["leaves"]), int(s["bark"]), dark))
+	far_material = _far("far.dds", "far_relief.dds", "")
+	far_shade_material = _far("far.dds", "far_relief.dds", "#define SHADE")
+	card = _card(far_material)
+	card_shade = _card(far_shade_material)
+
+
+static func picture(file: String) -> Texture2D:
+	var img := Image.new()
+	if img.load_dds_from_buffer(FileAccess.get_file_as_bytes(Data.resolve(FOLDER + "/" + file))) != OK:
+		push_error("TreeModels: cannot read %s" % file)
+		return null
+	return ImageTexture.create_from_image(img)
+
+
+## The two surfaces of a model, as arrays.
+static func _arrays(path: String) -> Array:
+	var doc := GLTFDocument.new()
+	var state := GLTFState.new()
+	if doc.append_from_file(path, state) != OK:
+		push_error("TreeModels: cannot read %s" % path)
+		return []
+	var mesh: ImporterMesh = state.meshes[0].mesh
+	return [mesh.get_surface_arrays(0), mesh.get_surface_arrays(1)]
+
+
+## The first so many triangles of leaves and bark: they are sorted by rank.
+static func _part(arrays: Array, leaves: int, bark: int, mats: Array) -> ArrayMesh:
+	var mesh := ArrayMesh.new()
+	for k in 2:
+		var many: int = [leaves, bark][k] * 3
+		if many == 0:
+			continue
+		var a: Array = (arrays[k] as Array).duplicate()
+		var index := (a[Mesh.ARRAY_INDEX] as PackedInt32Array).slice(0, many)
+		var corners := 0
+		for i in index:
+			corners = maxi(corners, i + 1)
+		for c in a.size():
+			if a[c] != null and c != Mesh.ARRAY_INDEX:
+				a[c] = a[c].slice(0, corners * (a[c].size() / (arrays[k][Mesh.ARRAY_VERTEX] as PackedVector3Array).size()))
+		a[Mesh.ARRAY_INDEX] = index
+		a[Mesh.ARRAY_TEX_UV2] = null
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a, [], {}, Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT)
+		mesh.surface_set_material(mesh.get_surface_count() - 1, mats[k])
+	return mesh
+
+
+static var _shaders := {}
+
+static func _shader(file: String, kind := "") -> Shader:
+	if not _shaders.has(file + kind):
+		var s: Shader = load("res://shaders/%s.gdshader" % file)
+		if kind != "":
+			var own := Shader.new()
+			own.code = s.code.replace("//KIND", kind)
+			s = own
+		_shaders[file + kind] = s
+	return _shaders[file + kind]
+
+
+func _material(t: Dictionary, shader: Shader) -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = shader
+	for p: Array in [["full_to", t["full_to"]], ["fewer_by", t["pace"]], ["sway_bend", t["bend"]], ["picture_from", t["picture_from"]], ["picture_band", BAND]]:
+		m.set_shader_parameter(p[0], p[1])
+	materials.append(m)
+	return m
+
+
+func _leaves(t: Dictionary, twigs: Texture2D, relief: Texture2D, kind: String) -> ShaderMaterial:
+	var m := _material(t, _shader("tree_leaves", kind))
+	m.set_shader_parameter("twigs", twigs)
+	m.set_shader_parameter("twigs_relief", relief)
+	m.set_shader_parameter("grow", t["grow"])
+	m.set_shader_parameter("thin", t["thin"])
+	return m
+
+
+func _bark(t: Dictionary, kind: String) -> ShaderMaterial:
+	var m := _material(t, _shader("tree_bark", kind))
+	Tex.bind(m, {"bark": "pine_bark_diff", "bark_relief": "pine_bark_nor", "patches": "noise_mix"})
+	var b: Dictionary = t["bark"]
+	m.set_shader_parameter("bark_tint", Vector3(b["tint"][0], b["tint"][1], b["tint"][2]))
+	m.set_shader_parameter("bark_rough", b["rough"])
+	m.set_shader_parameter("bark_patches", b["patches"])
+	return m
+
+
+func _shade(t: Dictionary, twigs: Texture2D, bark: bool) -> ShaderMaterial:
+	var m := _material(t, _shader("tree_shadow", "#define BARK" if bark else ""))
+	m.set_shader_parameter("twigs", twigs)
+	m.set_shader_parameter("grow", t["grow"])
+	m.set_shader_parameter("fixed_keep", t["shade"]["keep"])
+	m.set_shader_parameter("picture_from", SHADE_TO)
+	m.set_shader_parameter("picture_band", SHADE_BAND)
+	return m
+
+
+func _far(colour: String, relief: String, kind: String) -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = _shader("tree_far", kind)
+	m.set_shader_parameter("picture", picture(colour))
+	m.set_shader_parameter("relief", picture(relief))
+	var from := Vector4.ONE * 4.6
+	var bends := Vector4.ZERO
+	var thins := Vector4.ZERO
+	for t: Dictionary in trees:
+		from[int(t["row"])] = t["picture_from"]
+		bends[int(t["row"])] = t["bend"]
+		thins[int(t["row"])] = t["thin_far"]
+	var wide := PackedFloat32Array()
+	for t: Dictionary in trees:
+		for r: Array in t.get("outline", [[], [], []]):
+			for k in CUTS + 1:
+				wide.append(float(r[k]) if k < r.size() else 1.0)
+	m.set_shader_parameter("outline", wide)
+	m.set_shader_parameter("models", float(trees.size()))
+	m.set_shader_parameter("picture_from", from)
+	m.set_shader_parameter("bends", bends)
+	m.set_shader_parameter("thins", thins)
+	m.set_shader_parameter("picture_band", SHADE_BAND if kind != "" else BAND)
+	m.set_shader_parameter("shade_from", SHADE_TO)
+	return m
+
+
+## A picture's card, cut across so that in the wind it bends in the curve the model does.
+static func _card(mat: Material) -> ArrayMesh:
+	var at := PackedVector3Array()
+	var up := PackedVector3Array()
+	var uv := PackedVector2Array()
+	var cut := PackedVector2Array()
+	var tris := PackedInt32Array()
+	for i in CUTS + 1:
+		var y := float(i) / CUTS
+		at.append_array([Vector3(-0.26, y, 0), Vector3(0.26, y, 0)])
+		up.append_array([Vector3.UP, Vector3.UP])
+		uv.append_array([Vector2(0, 1.0 - y), Vector2(1, 1.0 - y)])
+		cut.append_array([Vector2(i, 0), Vector2(i, 0)])
+		if i > 0:
+			var b := i * 2 - 2
+			tris.append_array([b, b + 1, b + 3, b, b + 3, b + 2])
+	var a := []
+	a.resize(Mesh.ARRAY_MAX)
+	a[Mesh.ARRAY_VERTEX] = at
+	a[Mesh.ARRAY_NORMAL] = up
+	a[Mesh.ARRAY_TEX_UV] = uv
+	a[Mesh.ARRAY_TEX_UV2] = cut
+	a[Mesh.ARRAY_INDEX] = tris
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
+	mesh.surface_set_material(0, mat)
+	return mesh
+
+
+# ---------------------------------------------------------------- the sums of shaders/tree_detail.gdshaderinc
+static func own_size(x: float, z: float) -> float:
+	return 1.0 + 0.1 * sin(x * 2.31 + z * 3.17)
+
+
+## Metres from the viewer to which there are models: as far as the tallest trees, 40 m, need them.
+func reach(detail: float) -> float:
+	var most := 0.0
+	for t: Dictionary in trees:
+		most = maxf(most, GrownCell._end(float(t["picture_from"]), BAND, 40.0))
+	return metres(most, 40.0, 1.1, detail)
+
+
+## Metres from the viewer to a tree's middle at which it is so many of its heights away.
+static func metres(heights: float, tall: float, own: float, detail: float) -> float:
+	return heights * tall * own / detail
+
+
+## 1 for the view the trees were tuned for; more where they are smaller on the screen.
+static func detail_for(fov: float, lines: float, fineness := 1.0) -> float:
+	return tan(deg_to_rad(fov) * 0.5) / tan(deg_to_rad(31.0)) * 1440.0 / maxf(lines, 240.0) / fineness

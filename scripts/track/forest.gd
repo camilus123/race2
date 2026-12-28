@@ -25,6 +25,9 @@ const FOOT_RING: Array[Vector2] = [Vector2(0.0165, 0), Vector2(0.0117, 0.0117), 
 const LAYERS := {"trees": LIGHT + 12.0, "scrub": SCRUB_TO, "grass": GRASS_TO}
 const CARD_CUTS := 3            # parts the picture of a tree is cut into, one above the other
 const COLUMNS := 8              # of the sheet with the pictures of the trees
+const GROWN_YOUNG := 13.0       # metres up to which a spruce is the young one
+const GROWN_SHADE_TO: Array[float] = [0.0, 180.0, 260.0, 300.0]     # metres to which their pictures throw shadows, by the plants setting
+const GROWN_FINE: Array[float] = [0.6, 0.75, 0.9, 1.0]        # and how finely the trees near by are drawn
 
 var cover: GroundCover
 var plants := 2                 # the plants setting, 0 to 3
@@ -54,6 +57,16 @@ var _busy := {}                 # [layer, cell] -> true
 var _done: Array = []
 var _tasks: Array[int] = []
 var _looked := Vector3(INF, 0, 0)
+var grown_name := ""            # "" while no tree is drawn by TreeModels; the trial: see _grown_setup()
+var _grown: TreeModels
+var _grown_road := {}           # Vector2i of 32 m -> true where they stand; empty: everywhere
+var _grown_rows := {}           # kind -> {what: row}
+var _grown_far: Array = []
+var _grown_shades: Array[MultiMeshInstance3D] = []
+var _detail := 1.0
+var _hurry := false
+var _lines := 0.0
+var _fov := 62.0
 
 
 static func open(track: TrackData, ground: GroundCover) -> Forest:
@@ -78,10 +91,89 @@ static func open(track: TrackData, ground: GroundCover) -> Forest:
 		for x in range(-n, n + 1):
 			for y in range(-n, n + 1):
 				f._beside[c + Vector2i(x, y)] = true
-	for layer: String in LAYERS:
+	f._grown_setup()
+	for layer: String in f._layers():
 		f._cells[layer] = {}
 	f._keep_clear()
 	return f
+
+
+## The trial of the trees that tools/plantbuilder/build_trees.py makes: they stand on the piece of road the track's
+## cover.trees.grown names, everywhere with --grown-trees=all, nowhere with --grown-trees=off.
+func _grown_setup() -> void:
+	var where: Dictionary = (cover.info["trees"] as Dictionary).get("grown", {})
+	var asked := "on"
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--grown-trees="):
+			asked = a.get_slice("=", 1)
+		if a.begins_with("--grown-without="):         # for measuring what each part costs: near, shade, far, farshade
+			GrownCell.without = a.get_slice("=", 1).split(",")
+	if asked == "off" or where.is_empty() or DisplayServer.get_name() == "headless" or not TreeModels.exists():
+		return
+	grown_name = "_grown_" + asked
+	_grown = TreeModels.load_all()
+	for t: Dictionary in _grown.trees:
+		_grown_rows[t["name"]] = int(t["row"])
+	_fov = 90.0
+	for m: Dictionary in Data.load_json("cameras/default.json").get("modes", []):
+		_fov = minf(_fov, float(m.get("fov", 62.0)))
+	if asked == "all":
+		return
+	var n := int(float(where["beside_m"]) / 32.0)
+	for i in range(_track.index_at(float(where["from_m"])), _track.index_at(float(where["to_m"])), _track.steps(16.0)):
+		var c := Vector2i((Vector2(_track.points[i].x, _track.points[i].z) / 32.0).floor())
+		for x in range(-n, n + 1):
+			for y in range(-n, n + 1):
+				if x * x + y * y <= n * n:
+					_grown_road[c + Vector2i(x, y)] = true
+
+
+## Which of them a tree is, or -1. `t`: its 16 numbers from `i` on.
+func _grown_row(t: PackedFloat32Array, i: int) -> int:
+	if _grown == null or not (_grown_road.is_empty() or _grown_road.has(Vector2i(floori(t[i + 3] / 32.0), floori(t[i + 11] / 32.0)))):
+		return -1
+	var n := int(t[i + 15] * 16.0 + 0.5)
+	match _kinds[n / 4]:
+		"spruce":
+			var bare := (n >> 1 & 1) == 1         # its boughs begin higher up, and the road may count on that: see crown()
+			if t[i + 5] < GROWN_YOUNG and (not bare or room(t[i + 3], t[i + 11], t[i + 7], t[i + 5], Vector2(t[i], t[i + 8]).length(), "spruce", 0) >= 1.0):
+				return _grown_rows["spruce_young"]
+			return _grown_rows["spruce_old" if bare else "spruce_full"]
+		"beech":
+			return _grown_rows["beech"]
+	return -1
+
+
+func _layers() -> Dictionary:
+	if _grown == null:
+		return LAYERS
+	var all := LAYERS.duplicate()
+	all["grown"] = _grown.reach(_detail)
+	return all
+
+
+## How finely they are drawn follows the height of the picture and the plants setting. The wider view at speed is
+## left out on purpose: no tree shall change because the car gets faster.
+func _set_detail() -> void:
+	var lines := float(get_viewport().size.y) if is_inside_tree() else 1440.0
+	var want := TreeModels.detail_for(_fov, lines, GROWN_FINE[plants])
+	if absf(want / _detail - 1.0) < 0.02 and _lines > 0.0:
+		return
+	_lines = lines
+	_detail = want
+	RenderingServer.global_shader_parameter_set("tree_detail", _detail)
+	for cell: Vector2i in _cells.get("grown", {}):
+		for n: Node in _cells["grown"][cell]:
+			(n as GrownCell).set_detail(_detail)
+	_looked.x = INF
+
+
+## Moves the dots of the crossfades every frame where something averages over frames, so that they melt into an even
+## mix; without that they stand still.
+func _move_dots() -> void:
+	var how := get_viewport().scaling_3d_mode
+	var melts: bool = how != Viewport.SCALING_3D_MODE_BILINEAR and how != Viewport.SCALING_3D_MODE_FSR and (how != Viewport.SCALING_3D_MODE_FSR2 or get_viewport().scaling_3d_scale < 1.0)
+	RenderingServer.global_shader_parameter_set("dither_turn", fposmod((Engine.get_process_frames() % 1024) * 0.6180339887, 1.0) if melts else 0.0)
 
 
 ## Notes the room over the road with its rails and posts, the gates, the barrier at the end and the second
@@ -158,13 +250,28 @@ func begin() -> void:
 		for piece: Vector2i in _trees:
 			tree_count += (_trees[piece] as PackedFloat32Array).size() / 16
 	_far.resize(_nx * _nz)
+	_grown_far.resize(_nx * _nz)
 	_job = WorkerThreadPool.add_group_task(func(i: int) -> void:
 		var piece := Vector2i(i % _nx, i / _nx)
 		var t := trees_of(piece)
 		if not t.is_empty():
-			var made := _centred(t, _middle(piece))
+			var old := t
+			var new := PackedFloat32Array()
+			if _grown != null:
+				old = PackedFloat32Array()
+				for k in range(0, t.size(), 16):
+					var row := _grown_row(t, k)
+					var one := t.slice(k, k + 16)
+					if row < 0:
+						old.append_array(one)
+					else:
+						one[15] = row / 16.0
+						new.append_array(one)
+			var made: Variant = null if old.is_empty() else _centred(old, _middle(piece))
+			var grown: Variant = null if new.is_empty() else _centred(new, _middle(piece))
 			_lock.lock()
 			_far[i] = made
+			_grown_far[i] = grown
 			_lock.unlock(), _nx * _nz, 6)
 
 
@@ -306,15 +413,27 @@ func setup(swap_radius: float) -> void:
 		if _far[i] != null:
 			_cards.append(_batch(quad, _far[i], _middle(Vector2i(i % _nx, i / _nx)), PIECE, 45.0, false))
 	_far.clear()
+	for i in _grown_far.size():
+		if _grown_far[i] != null:
+			var middle := _middle(Vector2i(i % _nx, i / _nx))
+			if not GrownCell.without.has("far"):
+				_cards.append(_batch(_grown.card, _grown_far[i], middle, PIECE, 45.0, false))
+			if not GrownCell.without.has("farshade"):
+				_grown_shades.append(_batch(_grown.card_shade, _grown_far[i], middle, PIECE, 45.0, true))
+	_grown_far.clear()
+	if _grown != null:
+		_grown.far_material.set_shader_parameter("swap_radius", swap_radius)
+		_grown.far_shade_material.set_shader_parameter("swap_radius", swap_radius)
 	set_plants(plants)
 
 
 ## For the far terrain's shape, once it is there.
 func set_far(heights: Texture2D, grid: Vector4) -> void:
-	if _card_mat != null:
-		_card_mat.set_shader_parameter("far_height", heights)
-		_card_mat.set_shader_parameter("far_grid", grid)
-		_card_mat.set_shader_parameter("has_far", true)
+	for m: ShaderMaterial in [_card_mat, _grown.far_material if _grown != null else null]:
+		if m != null:
+			m.set_shader_parameter("far_height", heights)
+			m.set_shader_parameter("far_grid", grid)
+			m.set_shader_parameter("has_far", true)
 
 
 func tree_range() -> float:
@@ -331,6 +450,16 @@ func set_plants(level: int) -> void:
 	_card_mat.set_shader_parameter("band_to", to * 0.14)
 	for c in _cards:
 		c.visibility_range_end = to + PIECE * 0.75
+	if _grown != null:
+		_grown.far_material.set_shader_parameter("shown_to", to * 0.86)
+		_grown.far_material.set_shader_parameter("band_to", to * 0.14)
+		var dark := GROWN_SHADE_TO[plants]
+		_grown.far_shade_material.set_shader_parameter("shown_to", dark - 40.0)
+		_grown.far_shade_material.set_shader_parameter("band_to", 40.0)
+		for c in _grown_shades:
+			c.visible = dark > 0.0
+			c.visibility_range_end = dark + PIECE * 0.75
+		_set_detail()
 	if changed:
 		_clear("grass")
 		_looked.x = INF
@@ -379,6 +508,7 @@ func prime(pos: Vector3) -> void:
 		return
 	_wait()
 	_collect(1000)
+	_hurry = true
 	var wanted := _wanted(pos)
 	var grown: Array = []
 	grown.resize(wanted.size())
@@ -395,12 +525,16 @@ func prime(pos: Vector3) -> void:
 			first[wanted[i]] = grown[i]
 		_place(wanted[i][0], wanted[i][1], grown[i])
 	keep_first = false
+	_hurry = false
 
 
 func follow(pos: Vector3) -> void:
 	if _card_mat == null:
 		return
 	_collect(2)
+	if _grown != null:
+		_set_detail()
+		_move_dots()
 	if Vector2(pos.x - _looked.x, pos.z - _looked.z).length() < 6.0 and _busy.is_empty():
 		return
 	_looked = pos
@@ -419,9 +553,10 @@ func follow(pos: Vector3) -> void:
 			_lock.lock()
 			_done.append([layer, cell, grown])
 			_lock.unlock()))
+	var layers := _layers()
 	for layer: String in _cells:
 		for cell: Vector2i in (_cells[layer] as Dictionary).keys():
-			if _centre(cell).distance_to(Vector2(pos.x, pos.z)) > float(LAYERS[layer]) + CELL * 1.6:
+			if _centre(cell).distance_to(Vector2(pos.x, pos.z)) > float(layers[layer]) + CELL * 1.6:
 				for n: Node in _cells[layer][cell]:
 					n.queue_free()
 				_cells[layer].erase(cell)
@@ -435,8 +570,9 @@ func _wanted(pos: Vector3) -> Array:
 	var out := []
 	var p := Vector2(pos.x, pos.z)
 	var c := Vector2i(((p - _origin) / CELL).floor())
-	for layer: String in LAYERS:
-		var reach := float(LAYERS[layer]) + CELL * 1.1
+	var layers := _layers()
+	for layer: String in layers:
+		var reach := float(layers[layer]) + CELL * 1.1
 		var n := int(ceil(reach / CELL))
 		for x in range(-n, n + 1):
 			for z in range(-n, n + 1):
@@ -445,7 +581,7 @@ func _wanted(pos: Vector3) -> Array:
 					continue
 				if _centre(cell).distance_to(p) < reach:
 					out.append([layer, cell])
-	out.sort_custom(func(a: Array, b: Array) -> bool: return _centre(a[1]).distance_squared_to(p) / float(LAYERS[a[0]]) < _centre(b[1]).distance_squared_to(p) / float(LAYERS[b[0]]))
+	out.sort_custom(func(a: Array, b: Array) -> bool: return _centre(a[1]).distance_squared_to(p) / float(layers[a[0]]) < _centre(b[1]).distance_squared_to(p) / float(layers[b[0]]))
 	return out
 
 
@@ -489,6 +625,18 @@ func _place(layer: String, cell: Vector2i, grown: Dictionary) -> void:
 	if (_cells[layer] as Dictionary).has(cell):
 		return
 	var nodes: Array = []
+	if layer == "grown":
+		if grown.has("grown"):
+			var g := GrownCell.new()
+			g.trees = grown["grown"]
+			g.models = _grown
+			g.scenario = get_world_3d().scenario
+			g.detail = _detail
+			g.hurry = _hurry
+			add_child(g)
+			nodes.append(g)
+		_cells[layer][cell] = nodes
+		return
 	for name: String in grown:
 		var levels: Array = [name, name + "-", name + "#"].filter(func(m: String) -> bool: return _models.has(m))
 		for model: String in levels:
@@ -513,6 +661,8 @@ func _place(layer: String, cell: Vector2i, grown: Dictionary) -> void:
 ## The same as its batches want it. Runs on a worker thread.
 func _cell(layer: String, cell: Vector2i) -> Dictionary:
 	var grown := _grow(layer, cell)
+	if layer == "grown":
+		return grown
 	for name: String in grown:
 		grown[name] = _centred(grown[name], _centre(cell))
 	return grown
@@ -521,14 +671,19 @@ func _cell(layer: String, cell: Vector2i) -> Dictionary:
 ## What stands in a cell: name of the model -> instances. Runs on a worker thread.
 func _grow(layer: String, cell: Vector2i) -> Dictionary:
 	var out := {}
-	if layer == "trees":
+	if layer == "trees" or layer == "grown":
 		var t := trees_of(Vector2i(cell.x / 4, cell.y / 4))
 		var lo := _origin + Vector2(cell) * CELL
 		for i in range(0, t.size(), 16):
 			if t[i + 3] >= lo.x and t[i + 3] < lo.x + CELL and t[i + 11] >= lo.y and t[i + 11] < lo.y + CELL:
-				var name := str(int(t[i + 15] * 16.0 + 0.5) / 2)
+				var row := _grown_row(t, i)
+				if (row >= 0) != (layer == "grown"):
+					continue
+				var name := "grown" if row >= 0 else str(int(t[i + 15] * 16.0 + 0.5) / 2)
 				var buf: PackedFloat32Array = out.get(name, PackedFloat32Array())
 				buf.append_array(t.slice(i, i + 16))
+				if row >= 0:
+					buf[buf.size() - 1] = row / 16.0
 				out[name] = buf
 		return out
 	var rng := RandomNumberGenerator.new()
