@@ -13,7 +13,7 @@ var scenario: RID
 var detail := 1.0
 var hurry := false             # all at once: the loading screen hides it
 var _rids: Array[RID] = []
-var _ranges := PackedFloat32Array()  # for each of _rids: heights away it starts and ends, metres in one height
+var _ranges := PackedFloat32Array()  # for each of _rids: heights away it starts and ends (a shadow: minus how tall it is), metres in one height
 var _at := 0
 
 
@@ -47,7 +47,7 @@ func _plant() -> void:
 		var to := float(meshes[k + 1]["starts"]) if k + 1 < meshes.size() else _end(float(info["picture_from"]), TreeModels.BAND, t[5])
 		_put(models.near[row][k], place, from, to, metre, false)
 	if not without.has("shade"):
-		_put(models.shade[row], place, 0.0, _end(TreeModels.SHADE_TO, TreeModels.SHADE_BAND, t[5]), metre, true)
+		_put(models.shade[row], place, 0.0, -t[5], metre, true)
 
 
 ## Where a crossfade is over, in heights: as as_picture() in shaders/tree_detail.gdshaderinc has it.
@@ -68,7 +68,10 @@ func _put(mesh: Mesh, place: Transform3D, from: float, to: float, metre: float, 
 
 func _set_range(i: int) -> void:
 	var metre := _ranges[i * 3 + 2] / detail
-	RenderingServer.instance_geometry_set_visibility_range(_rids[i], _ranges[i * 3] * metre, _ranges[i * 3 + 1] * metre + 0.2, 0.0, 0.0, RenderingServer.VISIBILITY_RANGE_FADE_DISABLED)
+	var to := _ranges[i * 3 + 1]
+	if to < 0.0:
+		to = _end(models.shade_to, TreeModels.SHADE_BAND, -to)
+	RenderingServer.instance_geometry_set_visibility_range(_rids[i], _ranges[i * 3] * metre, to * metre + 0.2, 0.0, 0.0, RenderingServer.VISIBILITY_RANGE_FADE_DISABLED)
 
 
 func set_detail(to: float) -> void:

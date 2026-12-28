@@ -5,6 +5,7 @@ extends SceneTree
 ## {"do": "picture", "to": <folder>, "sides": 8, "rises": [..degrees], "cell": [w, h], "larger": n}   every tree from all round
 ## {"do": "compare", "to": <folder>, ...}   every level of every tree as the game draws it, for the comparison
 
+## {"do": "follow", "to": <folder>, "settings": [..], "lights": [..], "step": 1.03}   one tree after the other from near to far
 const DEEP := 0.40              # as in shaders/tree_far.gdshader
 const SIZE := Vector2(0.52, 1.04)
 var _view: SubViewport
@@ -25,6 +26,7 @@ func _go() -> void:
 		"pack": _pack(job)
 		"picture": await _picture(job)
 		"compare": await _compare(job)
+		"follow": await _follow(job)
 	print("TREE PICTURES done ", job.get("do", ""))
 	quit()
 
@@ -48,6 +50,7 @@ func _stage(size: Vector2i, hdr: bool) -> void:
 	_view.own_world_3d = true
 	_view.use_hdr_2d = hdr
 	_view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	_view.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF      # or camera and sun slide to their next place
 	root.add_child(_view)
 	_cam = Camera3D.new()
 	_cam.keep_aspect = Camera3D.KEEP_HEIGHT
@@ -238,3 +241,137 @@ func _compare(job: Dictionary) -> void:
 						turn += 1
 		for n: Node in nodes + [full, shade]:
 			n.queue_free()
+
+
+## Each tree alone on flat ground, drawn just as the game does it, with everything that takes turns: models, picture,
+## and the shadows from twigs and from the picture. The camera goes back in small steps.
+## <setting>_<tree>_<light>_<heights away * 1000>_tree.png: the tree alone; _ground.png: how light the ground round its foot is.
+func _follow(job: Dictionary) -> void:
+	var models: RefCounted = _models()
+	Engine.time_scale = 0.0
+	_stage(Vector2i(64, 64), false)
+	_cam.near = 0.5
+	_cam.far = 2000.0
+	_env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	_env.ambient_light_color = Color(0.62, 0.74, 1.0)
+	var sun := DirectionalLight3D.new()
+	sun.shadow_enabled = true
+	sun.shadow_blur = 1.6
+	sun.shadow_normal_bias = 1.6
+	sun.shadow_bias = 0.06
+	sun.directional_shadow_blend_splits = true
+	sun.directional_shadow_fade_start = 0.8
+	sun.layers = 3                           # the ground is looked at on its own, in layer 2
+	sun.light_color = Color(1.0, 0.95, 0.88)
+	_view.add_child(sun)
+	var lamp := SpotLight3D.new()            # a car's, without getting weaker, so that distances can be compared
+	lamp.shadow_enabled = true
+	lamp.layers = 3
+	lamp.spot_range = 4000.0
+	lamp.spot_attenuation = 0.0
+	lamp.spot_angle = 45.0
+	lamp.spot_angle_attenuation = 0.1
+	_view.add_child(lamp)
+	_view.positional_shadow_atlas_size = 8192
+	for k in 4:              # one size, or the lamp's shadow changes on the way
+		_view.set_positional_shadow_atlas_quadrant_subdiv(k, Viewport.SHADOW_ATLAS_QUADRANT_SUBDIV_1)
+	root.get_node("WindClock").show_wind(Vector4(1, 0, 0, 0))
+	var ground := MeshInstance3D.new()
+	ground.mesh = PlaneMesh.new()
+	(ground.mesh as PlaneMesh).size = Vector2(400, 400)
+	var grey := StandardMaterial3D.new()
+	grey.albedo_color = Color(0.5, 0.5, 0.5)
+	grey.roughness = 1.0
+	grey.metallic_specular = 0.0
+	grey.diffuse_mode = BaseMaterial3D.DIFFUSE_LAMBERT       # equally light from everywhere
+	ground.material_override = grey
+	ground.layers = 2
+	ground.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_view.add_child(ground)
+	models.far_material.set_shader_parameter("shown_to", 1e6)
+	var turn := 0
+	for setting: Dictionary in job["settings"]:
+		_view.msaa_3d = int(setting["msaa"]) as Viewport.MSAA
+		if models.has_method("set_twig_shadows"):
+			models.set_twig_shadows(bool(setting["twig_shadows"]))
+		sun.directional_shadow_max_distance = float(setting["shadows_to"])
+		sun.directional_shadow_mode = int(setting["splits"]) as DirectionalLight3D.ShadowMode
+		RenderingServer.directional_shadow_atlas_set_size(int(setting["shadow_size"]), true)
+		var forest: Dictionary = (load("res://scripts/track/forest.gd") as Script).get_script_constant_map()
+		var fade := float(forest.get("GROWN_SHADE_FADE", 40.0))
+		var detail := 1.0 / float(forest["GROWN_FINE"][int(setting["plants"])])
+		models.far_shade_material.set_shader_parameter("shown_to", float(forest["GROWN_SHADE_TO"][int(setting["plants"])]) - fade)
+		models.far_shade_material.set_shader_parameter("band_to", fade)
+		RenderingServer.global_shader_parameter_set("tree_detail", detail)
+		for t in models.trees.size():
+			var info: Dictionary = models.trees[t]
+			var tall := float(info["height_m"])
+			var made: Array = []
+			var place := PackedFloat32Array([tall, 0, 0, 0, 0, tall, 0, 0, 0, 0, tall, 0, 1, 1, 1, float(info["row"]) / 16.0])
+			for c: Array in [[models.card, GeometryInstance3D.SHADOW_CASTING_SETTING_OFF], [models.card_shade, GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY]]:
+				var mm := MultiMesh.new()
+				mm.transform_format = MultiMesh.TRANSFORM_3D
+				mm.use_colors = true
+				mm.mesh = c[0]
+				mm.instance_count = 1
+				mm.buffer = place
+				mm.custom_aabb = AABB(Vector3(-50, -5, -50), Vector3(100, 60, 100))
+				var mi := MultiMeshInstance3D.new()
+				mi.multimesh = mm
+				mi.cast_shadow = c[1]
+				_view.add_child(mi)
+				made.append(mi)
+			var cell: Node = load("res://scripts/track/grown_cell.gd").new()
+			cell.trees = place
+			cell.models = models
+			cell.scenario = _view.find_world_3d().scenario
+			cell.detail = detail
+			cell.hurry = true
+			_view.add_child(cell)
+			made.append(cell)
+			for light: Dictionary in job["lights"]:
+				var away := float(setting["from"])
+				while away < float(setting["to"]) * 1.001:
+					var a := deg_to_rad(20.0)
+					var e := deg_to_rad(12.0)
+					var mid := Vector3(0, tall * 0.5, 0)
+					var far := away * tall / detail
+					_cam.look_at_from_position(mid + Vector3(cos(a) * cos(e), sin(e), sin(a) * cos(e)) * far, mid, Vector3.UP)
+					_cam.fov = 92.74          # 858 dots to a height at one height away
+					RenderingServer.global_shader_parameter_set("view_origin", _cam.position)
+					var b := a + float(light["round"])
+					var h := deg_to_rad(float(light["high"]))
+					sun.look_at_from_position(Vector3(cos(b) * cos(h), sin(h), sin(b) * cos(h)) * 100.0, Vector3.ZERO, Vector3.UP)
+					sun.visible = float(light["sun"]) > 0.0
+					sun.light_energy = float(light["sun"])
+					lamp.visible = float(light["lamp"]) > 0.0
+					lamp.light_energy = float(light["lamp"])
+					lamp.look_at_from_position(_cam.position - Vector3(0, far * 0.08, 0), mid, Vector3.UP)
+					_env.ambient_light_energy = float(light["sky"])
+					_view.size = Vector2i(1300, 1800)
+					var name := "%s/%s_%s_%s_%d" % [job["to"], setting["name"], info["name"], light["name"], roundi(away * 1000.0)]
+					_cam.cull_mask = 1
+					var img := await _shot()
+					if turn == 0:
+						await create_timer(3.0, true, false, true).timeout
+						img = await _shot()
+					turn += 1
+					img.convert(Image.FORMAT_RGBA8)
+					var half := int(858.0 / far * tall * 0.64)
+					var whole := img
+					img = img.get_region(Rect2i(650 - half / 2, 900 - half, half / 2 * 2, half * 2))
+					img.save_png(name + "_tree.png")
+					if float(light["lamp"]) <= 0.0:
+						_cam.cull_mask = 3   # what the camera leaves out throws no shadow either
+						img = await _shot()
+						var spot := Image.create_empty(128, 128, false, Image.FORMAT_RGBA8)
+						for x in 128:
+							for z in 128:
+								var p := _cam.unproject_position(Vector3((x - 63.5) / 128.0, 0.0, (z - 63.5) / 128.0) * tall * 1.6)
+								if p.x >= 0 and p.y >= 0 and p.x < 1300 and p.y < 1800 and whole.get_pixel(int(p.x), int(p.y)).a <= 0.0:
+									spot.set_pixel(x, z, img.get_pixel(int(p.x), int(p.y)))
+						spot.save_png(name + "_ground.png")
+					away *= float(job["step"])
+			for n: Node in made:
+				n.queue_free()
+			await process_frame

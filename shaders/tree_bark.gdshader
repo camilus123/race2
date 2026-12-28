@@ -16,6 +16,9 @@ uniform float fixed_keep = 0.0;
 uniform float picture_from = 4.6;
 uniform float picture_band = 26.0;
 varying flat float model_share;
+varying flat float twigs_gone;
+uniform float shade_from = 1.7;
+uniform float shade_band = 12.0;
 
 void vertex() {
 	float tall = length(MODEL_MATRIX[1].xyz);
@@ -23,17 +26,13 @@ void vertex() {
 	float away = tree_away(foot, tall);
 	float keep = fixed_keep > 0.0 ? fixed_keep : keep_at(away, full_to, fewer_by);
 	model_share = 1.0 - as_picture(away, tall, picture_from, picture_band);
+	twigs_gone = as_picture(away, tall, shade_from, shade_band);
 	VERTEX = CUSTOM0.xyz + (VERTEX - CUSTOM0.xyz) * (CUSTOM0.w < 0.0 ? 1.0 : left_of(CUSTOM0.w, keep));
 	VERTEX = tree_sway(VERTEX, MODEL_MATRIX, distance(foot.xz, view_origin.xz), TIME);
 	NORMAL = normalize(NORMAL);
 }
 
 void fragment() {
-#ifdef FADES
-	if (dots(FRAGCOORD.xy) >= model_share) {
-		discard;
-	}
-#endif
 	vec3 c = texture(bark, UV).rgb;
 	float grey = dot(c, vec3(0.35, 0.5, 0.15));
 	c = mix(vec3(0.16), mix(vec3(grey), c, 0.7), bark_rough);
@@ -45,7 +44,13 @@ void fragment() {
 	NORMAL_MAP = texture(bark_relief, UV).rgb;
 	NORMAL_MAP_DEPTH = 1.1 * bark_rough;
 	AO = COLOR.a;
-	AO_LIGHT_AFFECT = 0.8;         // among the boughs hardly any light gets to it
+	AO_LIGHT_AFFECT = mix(0.3, 0.8, twigs_gone);       // among the boughs hardly any light gets to it: near by their shadow sees to that
 	ROUGHNESS = mix(0.92, 0.55, wetness);
 	SPECULAR = 0.25;
+#ifdef FADES
+	// Last, as the pictures above need the neighbours of a dot.
+	if (dots(FRAGCOORD.xy) >= model_share) {
+		discard;
+	}
+#endif
 }

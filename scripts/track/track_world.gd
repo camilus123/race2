@@ -130,6 +130,7 @@ func setup(track_id: String, sync := false) -> bool:
 	var first_job := -1
 	if forest != null and blocks != null and DisplayServer.get_name() != "headless":
 		forest.set_plants(int(Save.settings["gfx_plants"]))
+		forest.twig_shadows = int(Save.settings["gfx_shadows"]) >= 2
 		var files: Array = [track.info["terrain_near"]["file"], track.info["ground"]["file"], track.info["cover"]["near"]["file"], track.info["cover"]["trees"]["file"], track.info["places"]]
 		first_kept = track.kept("start%d%s" % [forest.plants, forest.grown_name], files, [TerrainStreamer, TerrainRaster, GroundBlocks, GroundCover, Forest, Scatter, Places, Walls, RoadBuilder])
 		first_job = WorkerThreadPool.add_task(func() -> void: first_known[0] = TrackData.load_kept(first_kept), true)
@@ -377,6 +378,7 @@ func apply_graphics(s: Dictionary) -> void:
 	scatter.shadows = sh >= 3
 	if forest != null:
 		forest.set_plants(clampi(int(s["gfx_plants"]), 0, 3))
+		forest.set_twig_shadows(sh >= 2)
 		for m: ShaderMaterial in [_near_material, _far_material, _block_material, RoadBuilder.road_material]:
 			if m != null:
 				m.set_shader_parameter("tree_range", forest.tree_range())

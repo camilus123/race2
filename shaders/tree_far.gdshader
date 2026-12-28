@@ -21,6 +21,7 @@ uniform vec4 picture_from = vec4(4.6);        // for each model, heights away wh
 uniform float picture_band = 26.0;    // metres
 uniform vec4 bends = vec4(0.14);      // sway_bend of each model
 uniform vec4 thins = vec4(0.4);       // and how much light its leaves let through
+uniform vec2 lets[4];                 // lets_more of each
 const int CUTS = 8;                   // of the card
 uniform float outline[108];           // half its width at each cut, for each model and height: 4 x 3 x 9
 uniform float shown_to = 3000.0;
@@ -29,7 +30,8 @@ uniform sampler2D far_height : filter_nearest, repeat_disable;
 uniform vec4 far_grid = vec4(0.0, 0.0, 20.0, 0.0);
 uniform bool has_far = false;
 uniform float swap_radius = 980.0;
-uniform float shade_from = 0.0;       // the shadow: heights away where the picture's takes over
+uniform float shade_from = 1.7;       // heights away where the shadow of the picture takes over from that of the twigs
+uniform float shade_band = 12.0;      // metres
 
 const float SIDES = 8.0;
 const vec3 RISE = vec3(-0.2094, 0.3840, 0.9774);       // how high the camera stood: -12, 22 and 56 degrees
@@ -42,7 +44,7 @@ varying flat vec2 between;            // how far towards the second of each
 varying flat vec4 turns;              // cos and sin of how far the two sides are turned to face the viewer
 varying flat vec4 wide_m;             // two axes of the model in the world over their length squared
 varying flat vec4 mine;               // the tree's tint, and its model
-varying flat vec3 rest;               // 1 / tall, crossfade, metres in a unit of depth
+varying flat vec4 rest;               // 1 / tall, crossfade, metres in a unit of depth, the shadow of the twigs has ended
 
 void vertex() {
 	float n = floor(COLOR.a * 16.0 + 0.5);
@@ -66,9 +68,6 @@ void vertex() {
 		vec3 mid = vec3(0.0, 0.5, 0.0);
 		vec3 to = IN_SHADOW_PASS ? INV_VIEW_MATRIX[2].xyz : view_origin - foot;
 		to = vec3(dot(m[0].xyz, to) / dot(m[0].xyz, m[0].xyz), to.y / tall, dot(m[2].xyz, to) / dot(m[2].xyz, m[2].xyz));
-		if (IN_SHADOW_PASS) {        // behind the tree, or the lower half of every one would stand in its own shadow
-			mid -= normalize(to) * 0.42;
-		}
 		vec3 eye = normalize(IN_SHADOW_PASS ? to : to - mid);
 		vec3 side = normalize(vec3(eye.z, 0.0, -eye.x) + vec3(1e-4, 0.0, 0.0));
 		float high = asin(clamp(eye.y, -1.0, 1.0));
@@ -79,8 +78,21 @@ void vertex() {
 		// From higher up, boughs show above its top and below its foot: there it is longer.
 		float along = (0.5 - UV.y) * SIZE.y * (1.0 + 0.4 * min(abs(tan(high)), 1.5));
 		vec3 at = mid + side * (UV.x - 0.5) * wide * SIZE.x + vec3(0.0, along, 0.0);
+		if (IN_SHADOW_PASS) {
+			// Behind the tree, or it would stand in its own shadow. Moved along the light, so that the shadow stays where
+			// it is, and less towards the foot: in the ground a card throws none, and the shadow would part from the tree.
+			// But at least clear of the boughs at that height, or it would shade those near the ground. What is lost of the
+			// shadow then lies under them. With a high sun they are in the shade of those above anyway.
+			float clear = wide * SIZE.x * 0.6 * (1.0 - smoothstep(0.6, 0.95, eye.y));
+			at -= eye * max(clear, min(0.42, 0.7 * max(at.y - 0.08, 0.0) / max(eye.y, 0.05)));
+		}
 		VERTEX = at;
 		vec3 moved = trunk_sway(m[3].xyz, clamp(0.5 + along, 0.0, 1.0), tall, d, TIME, bends[k]);
+		// The boughs bob on it as those of the model do: at the edges those to both sides, in the middle those that
+		// point at the viewer. Where the card is as narrow as a trunk, none.
+		float out_there = wide * SIZE.x * 0.45;
+		vec3 bough = vec3(0.0, clamp(0.5 + along, 0.0, 1.0), 0.0) + (UV.x == 0.5 ? normalize(vec3(eye.x, 0.0, eye.z) + vec3(0.0, 0.0, 1e-4)) : side * (UV.x * 2.0 - 1.0)) * out_there;
+		moved += bough_sway(m[3].xyz, bough, (m * vec4(bough.x, 0.0, bough.z, 0.0)).xz, tall, d, TIME);
 		moved.y += foot.y - m[3].y;
 		VERTEX += vec3(dot(m[0].xyz, moved) / dot(m[0].xyz, m[0].xyz), moved.y / tall, dot(m[2].xyz, moved) / dot(m[2].xyz, m[2].xyz));
 		float turn = atan(eye.z, eye.x) / TAU * SIDES + SIDES;
@@ -91,8 +103,11 @@ void vertex() {
 		float part = fract(turn) * TAU / SIDES;
 		turns = vec4(cos(part), sin(part), cos(part - TAU / SIDES), sin(part - TAU / SIDES));
 		wide_m = vec4(m[0].xz / dot(m[0].xyz, m[0].xyz), m[2].xz / dot(m[2].xyz, m[2].xyz));
+#ifndef SHADE
+		lets_here = lets[k];
+#endif
 		mine = vec4(tree_tint(m[3].xz), n);
-		rest = vec3(1.0 / tall, min(here, still), length(mat3(m) * eye));
+		rest = vec4(1.0 / tall, min(here, still), length(mat3(m) * eye), as_picture(away, tall, shade_from, shade_band));
 	}
 }
 
@@ -108,6 +123,10 @@ void fragment() {
 }
 #else
 void fragment() {
+	// The size of a dot in the picture, from the card: between two pictures it would jump. And above every discard:
+	// below one, neighbours that are gone give no size, and whole slabs of the tree are missing.
+	vec2 dx = dFdx(card.xy) / vec2(SIDES, models * 3.0);
+	vec2 dy = dFdy(card.xy) / vec2(SIDES, models * 3.0);
 	float dot_here = dots(FRAGCOORD.xy);
 	if (dot_here < 1.0 - rest.y) {     // just the dots the model leaves
 		discard;
@@ -119,9 +138,6 @@ void fragment() {
 		discard;
 	}
 	uv = (vec2(second.x ? places.y : places.x, mine.w * 3.0 + (second.y ? places.w : places.z)) + vec2(clamp(uv.x, 0.004, 0.996), uv.y)) / vec2(SIDES, models * 3.0);
-	// The size of a dot in the picture, from the card: between two pictures it would jump.
-	vec2 dx = dFdx(card.xy) / vec2(SIDES, models * 3.0);
-	vec2 dy = dFdy(card.xy) / vec2(SIDES, models * 3.0);
 	vec4 colour = textureGrad(picture, uv, dx, dy);
 	if (colour.a < 0.5) {
 		discard;
@@ -134,13 +150,16 @@ void fragment() {
 	n.xz = vec2(n.x * t.x - n.z * t.y, n.x * t.y + n.z * t.x);
 	vec3 to = vec3(wide_m.x * n.x + wide_m.z * n.z, n.y * rest.x, wide_m.y * n.x + wide_m.w * n.z);
 	ALBEDO = colour.rgb * mine.rgb * (1.0 - 0.18 * wetness);
-	NORMAL = normalize((VIEW_MATRIX * vec4(to, 0.0)).xyz);
+	// What a dot of the picture averages faces the viewer less than what one sees of the model.
+	NORMAL = normalize(normalize((VIEW_MATRIX * vec4(to, 0.0)).xyz) - normalize(VERTEX) * 0.05);
 	LIGHT_VERTEX = VERTEX - normalize(VERTEX) * ((facing.a * 2.0 - 1.0) * DEEP * rest.z);
 	thin_here = thins[int(mine.w + 0.5)];
 	float leaf = smoothstep(1.02, 1.15, colour.g / max(colour.r, 0.001));      // or bark
 	through = 0.74 * mix(0.55, 1.0, open) * leaf;
 	AO = sky_share(open);
-	AO_LIGHT_AFFECT = mix(0.8, 0.38, leaf);
+	AO_LIGHT_AFFECT = mix(0.8, 0.25, leaf);
+	own_shade = rest.w * leaf;
+	openness = open;
 	ROUGHNESS = mix(0.9, 0.6, wetness);
 	SPECULAR = 0.15;
 }

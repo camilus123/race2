@@ -5,7 +5,10 @@ render_mode cull_disabled;
 #include "res://shaders/tree_light.gdshaderinc"
 
 void fragment() {
+	// All that compares a dot with its neighbours comes before the first discard: below it they may be gone.
 	vec4 a = texture(twigs, UV);
+	vec3 r = texture(twigs_relief, UV).xyz;
+	vec3 facing = leaf_normal(r, VERTEX);
 	if (a.a < 0.5) {
 		discard;
 	}
@@ -14,10 +17,11 @@ void fragment() {
 		discard;
 	}
 #endif
-	vec3 r = texture(twigs_relief, UV).xyz;
 	float open = COLOR.a;
 	ALBEDO = a.rgb * COLOR.rgb * own_tint * (1.6666 * (1.0 - 0.18 * wetness));
-	NORMAL = leaf_normal(r, VERTEX);
+	NORMAL = facing;
+	own_shade = twigs_gone;
+	openness = open;
 	through = (1.0 - 0.75 * r.z) * mix(0.55, 1.0, open);
 	AO = sky_share(open);
 	AO_LIGHT_AFFECT = 0.25;

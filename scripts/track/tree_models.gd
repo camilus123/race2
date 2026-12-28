@@ -9,6 +9,8 @@ extends RefCounted
 ##   meshes         for each mesh: how many heights away it starts, and how many triangles of leaves and bark it has
 ##   shade          the same for the shape that throws the shadow, with the share of twigs it keeps
 ##   thin           how much light its leaves let through; thin_far: for the picture, where bright gaps have run together
+##   lets           how much more light its crown lets through than the other trees', once it shades itself
+##                  (crown_lets() in shaders/tree_light.gdshaderinc): the model, the picture, and for both what comes from above
 ##   bend           how far it leans in the wind (sway_bend in shaders/tree_sway.gdshaderinc)
 ##   outline        for the three heights the pictures were taken from: how wide the card is at each cut, from the foot up
 ##   bark           what its trunk looks like
@@ -30,6 +32,7 @@ var far_shade_material: ShaderMaterial
 var card: ArrayMesh
 var card_shade: ArrayMesh
 var materials: Array[ShaderMaterial] = []
+var shade_to := SHADE_TO        # or almost 0: no twig throws a shadow
 
 
 static func exists() -> bool:
@@ -68,6 +71,16 @@ func _load() -> void:
 	far_shade_material = _far("far.dds", "far_relief.dds", "#define SHADE")
 	card = _card(far_material)
 	card_shade = _card(far_shade_material)
+
+
+## Without shadows, or with a shadow map too coarse for twigs, the picture throws the shadow from the start and the
+## crown shades itself. Cells that are there already need set_detail() after this.
+func set_twig_shadows(on: bool) -> void:
+	shade_to = SHADE_TO if on else 0.01
+	for m: ShaderMaterial in materials + [far_material, far_shade_material]:
+		m.set_shader_parameter("shade_from", shade_to)
+		if m.get_shader_parameter("fixed_keep") != null:
+			m.set_shader_parameter("picture_from", shade_to)
 
 
 static func picture(file: String) -> Texture2D:
@@ -127,7 +140,7 @@ static func _shader(file: String, kind := "") -> Shader:
 func _material(t: Dictionary, shader: Shader) -> ShaderMaterial:
 	var m := ShaderMaterial.new()
 	m.shader = shader
-	for p: Array in [["full_to", t["full_to"]], ["fewer_by", t["pace"]], ["sway_bend", t["bend"]], ["picture_from", t["picture_from"]], ["picture_band", BAND]]:
+	for p: Array in [["full_to", t["full_to"]], ["fewer_by", t["pace"]], ["sway_bend", t["bend"]], ["picture_from", t["picture_from"]], ["picture_band", BAND], ["shade_from", SHADE_TO], ["shade_band", SHADE_BAND]]:
 		m.set_shader_parameter(p[0], p[1])
 	materials.append(m)
 	return m
@@ -139,6 +152,7 @@ func _leaves(t: Dictionary, twigs: Texture2D, relief: Texture2D, kind: String) -
 	m.set_shader_parameter("twigs_relief", relief)
 	m.set_shader_parameter("grow", t["grow"])
 	m.set_shader_parameter("thin", t["thin"])
+	m.set_shader_parameter("lets_more", Vector2(t["lets"][0], t["lets"][2]))
 	return m
 
 
@@ -170,10 +184,13 @@ func _far(colour: String, relief: String, kind: String) -> ShaderMaterial:
 	var from := Vector4.ONE * 4.6
 	var bends := Vector4.ZERO
 	var thins := Vector4.ZERO
+	var lets := PackedVector2Array()
+	lets.resize(4)
 	for t: Dictionary in trees:
 		from[int(t["row"])] = t["picture_from"]
 		bends[int(t["row"])] = t["bend"]
 		thins[int(t["row"])] = t["thin_far"]
+		lets[int(t["row"])] = Vector2(t["lets"][1], t["lets"][2])
 	var wide := PackedFloat32Array()
 	for t: Dictionary in trees:
 		for r: Array in t.get("outline", [[], [], []]):
@@ -184,12 +201,15 @@ func _far(colour: String, relief: String, kind: String) -> ShaderMaterial:
 	m.set_shader_parameter("picture_from", from)
 	m.set_shader_parameter("bends", bends)
 	m.set_shader_parameter("thins", thins)
+	m.set_shader_parameter("lets", lets)
 	m.set_shader_parameter("picture_band", SHADE_BAND if kind != "" else BAND)
+	m.set_shader_parameter("shade_band", SHADE_BAND)
 	m.set_shader_parameter("shade_from", SHADE_TO)
 	return m
 
 
-## A picture's card, cut across so that in the wind it bends in the curve the model does.
+## A picture's card, cut across so that in the wind it bends in the curve the model does, and down its middle so that
+## not all its boughs move alike.
 static func _card(mat: Material) -> ArrayMesh:
 	var at := PackedVector3Array()
 	var up := PackedVector3Array()
@@ -198,13 +218,14 @@ static func _card(mat: Material) -> ArrayMesh:
 	var tris := PackedInt32Array()
 	for i in CUTS + 1:
 		var y := float(i) / CUTS
-		at.append_array([Vector3(-0.26, y, 0), Vector3(0.26, y, 0)])
-		up.append_array([Vector3.UP, Vector3.UP])
-		uv.append_array([Vector2(0, 1.0 - y), Vector2(1, 1.0 - y)])
-		cut.append_array([Vector2(i, 0), Vector2(i, 0)])
-		if i > 0:
-			var b := i * 2 - 2
-			tris.append_array([b, b + 1, b + 3, b, b + 3, b + 2])
+		for k in 3:              # left, the trunk, right
+			at.append(Vector3(-0.26 + 0.26 * k, y, 0))
+			up.append(Vector3.UP)
+			uv.append(Vector2(0.5 * k, 1.0 - y))
+			cut.append(Vector2(i, 0))
+			if i > 0 and k > 0:
+				var b := i * 3 + k
+				tris.append_array([b - 4, b - 3, b, b - 4, b, b - 1])
 	var a := []
 	a.resize(Mesh.ARRAY_MAX)
 	a[Mesh.ARRAY_VERTEX] = at

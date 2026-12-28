@@ -1,6 +1,6 @@
 """Builds the trees in data/trees/ from nothing: grows them, draws their twigs, works out how open every spot is to
 the sky, takes the pictures that stand for them far off and compares every level of detail with the full tree.
-  python tools/plantbuilder/build_trees.py [--only=twigs,models,far,compare] [--engine="<command>"] [--work=<folder>]
+  python tools/plantbuilder/build_trees.py [--only=twigs,models,far,compare,follow] [--engine="<command>"] [--work=<folder>]
 `--engine`: how to start the engine, up to and without its arguments; the default is the one get_engine.py fetches.
 It must be able to draw (--offscreen is added). Ends with code 1 if a level strays further from the full tree than
 LIMITS allows. Needs numpy, scipy and Pillow. See README.md in this folder."""
@@ -29,10 +29,10 @@ CUTS = 8                          # of a picture's card, as in scripts/track/tre
 SPRUCE = dict(kind="spruce", full_to=0.7, pace=0.9, grow=0.49, picture_from=2.2, starts=[0, 0.95, 1.3, 1.7], shade=0.26, thin=0.32, thin_far=0.42, bend=0.14,
               bark=dict(tint=[0.92, 0.84, 0.80], rough=1.0, patches=0.35))
 TREES = {
-    "spruce_full": dict(SPRUCE, thin=0.30, thin_far=0.52),
-    "spruce_old": SPRUCE,
-    "spruce_young": dict(SPRUCE, grow=0.55, thin=0.25, thin_far=0.50),
-    "beech": dict(SPRUCE, kind="beech", thin=0.50, thin_far=0.50, bend=0.15, grow=0.46, full_to=0.7, pace=0.9, bark=dict(tint=[1.0, 1.0, 0.97], rough=0.12, patches=0.45)),
+    "spruce_full": dict(SPRUCE, lets=[0.05, 0.012, 0.0], thin=0.30, thin_far=0.75),
+    "spruce_old": dict(SPRUCE, lets=[0.045, -0.072, -0.01]),
+    "spruce_young": dict(SPRUCE, lets=[0.035, 0.01, 0.03], grow=0.55, thin=0.25, thin_far=0.90),
+    "beech": dict(SPRUCE, lets=[-0.05, -0.115, 0.045], kind="beech", thin=0.50, thin_far=0.62, bend=0.15, grow=0.46, full_to=0.7, pace=0.9, bark=dict(tint=[1.0, 1.0, 0.97], rough=0.12, patches=0.45)),
 }
 
 
@@ -149,7 +149,7 @@ def models():
         over = max((w - crown(q["kind"], t.name == "spruce_old", (k + 1) / len(e["widest"])), k) for k, w in enumerate(e["widest"]))
         if over[0] > 0.012:
             sys.exit("%s is %.3f of its height wider than crown() in forest.gd allows, at %.2f of its height" % (t.name, over[0], over[1] / len(e["widest"])))
-        e.update({k: q[k] for k in ("kind", "full_to", "pace", "grow", "picture_from", "thin", "thin_far", "bend", "bark")})
+        e.update({k: q[k] for k in ("kind", "full_to", "pace", "grow", "picture_from", "thin", "thin_far", "lets", "bend", "bark")})
         if known.get(t.name):          # from the pictures, which come later
             e["outline"] = known[t.name]
         listed.append(e)
@@ -231,7 +231,8 @@ def far():
 if __name__ == "__main__":
     os.makedirs(WORK, exist_ok=True)
     os.makedirs(OUT, exist_ok=True)
-    steps = flag("only", "twigs,models,far,compare").split(",")
+    steps = flag("only", "twigs,models,far,compare,follow").split(",")
+    failed = 0
     if "twigs" in steps:
         twigs()
     if "models" in steps:
@@ -243,4 +244,8 @@ if __name__ == "__main__":
         far()
     if "compare" in steps:
         import trees_compare
-        sys.exit(trees_compare.run(WORK, OUT, engine))
+        failed = trees_compare.run(WORK, OUT, engine)
+    if "follow" in steps:
+        import trees_follow
+        failed = trees_follow.run(WORK, engine) or failed
+    sys.exit(failed)

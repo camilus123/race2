@@ -26,11 +26,13 @@ const LAYERS := {"trees": LIGHT + 12.0, "scrub": SCRUB_TO, "grass": GRASS_TO}
 const CARD_CUTS := 3            # parts the picture of a tree is cut into, one above the other
 const COLUMNS := 8              # of the sheet with the pictures of the trees
 const GROWN_YOUNG := 13.0       # metres up to which a spruce is the young one
-const GROWN_SHADE_TO: Array[float] = [0.0, 110.0, 140.0, 160.0]     # metres to which their pictures throw shadows, by the plants setting
+const GROWN_SHADE_TO: Array[float] = [90.0, 110.0, 130.0, 140.0]     # metres to which their pictures throw shadows, by the plants setting
+const GROWN_SHADE_FADE := 20.0  # half of the stretch before that in which they end
 const GROWN_FINE: Array[float] = [0.6, 0.75, 0.9, 1.0]        # and how finely the trees near by are drawn
 
 var cover: GroundCover
 var plants := 2                 # the plants setting, 0 to 3
+var twig_shadows := true       # the shadow map is fine enough for them
 var tree_count := 0
 var _track: TrackData
 var _raster: TerrainRaster
@@ -154,10 +156,10 @@ func _layers() -> Dictionary:
 
 ## How finely they are drawn follows the height of the picture and the plants setting. The wider view at speed is
 ## left out on purpose: no tree shall change because the car gets faster.
-func _set_detail() -> void:
+func _set_detail(anyway := false) -> void:
 	var lines := float(get_viewport().size.y) if is_inside_tree() else 1440.0
 	var want := TreeModels.detail_for(_fov, lines, GROWN_FINE[plants])
-	if absf(want / _detail - 1.0) < 0.02 and _lines > 0.0:
+	if absf(want / _detail - 1.0) < 0.02 and _lines > 0.0 and not anyway:
 		return
 	_lines = lines
 	_detail = want
@@ -424,6 +426,7 @@ func setup(swap_radius: float) -> void:
 	if _grown != null:
 		_grown.far_material.set_shader_parameter("swap_radius", swap_radius)
 		_grown.far_shade_material.set_shader_parameter("swap_radius", swap_radius)
+	set_twig_shadows(twig_shadows)
 	set_plants(plants)
 
 
@@ -440,6 +443,13 @@ func tree_range() -> float:
 	return TREES_TO[plants]
 
 
+func set_twig_shadows(on: bool) -> void:
+	twig_shadows = on
+	if _grown != null and (_grown.shade_to == TreeModels.SHADE_TO) != on:
+		_grown.set_twig_shadows(on)
+		_set_detail(true)
+
+
 func set_plants(level: int) -> void:
 	var changed := level != plants
 	plants = clampi(level, 0, 3)
@@ -454,8 +464,8 @@ func set_plants(level: int) -> void:
 		_grown.far_material.set_shader_parameter("shown_to", to * 0.86)
 		_grown.far_material.set_shader_parameter("band_to", to * 0.14)
 		var dark := GROWN_SHADE_TO[plants]
-		_grown.far_shade_material.set_shader_parameter("shown_to", dark - 40.0)
-		_grown.far_shade_material.set_shader_parameter("band_to", 40.0)
+		_grown.far_shade_material.set_shader_parameter("shown_to", dark - GROWN_SHADE_FADE)
+		_grown.far_shade_material.set_shader_parameter("band_to", GROWN_SHADE_FADE)
 		for c in _grown_shades:
 			c.visible = dark > 0.0
 			c.visibility_range_end = dark + PIECE * 0.75
