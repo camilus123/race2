@@ -33,11 +33,11 @@ TREES = {
     "spruce_old": dict(SPRUCE, pale=1.02, lets=[0.055, -0.054, 0.05, 0.022], thin_far=0.68, edge=0.53),
     "spruce_young": dict(SPRUCE, pale=1.06, lets=[0.133, 0.19, -0.041, -0.193], grow=0.55, thin=0.25, thin_far=0.78, edge=0.58),
     "beech": dict(SPRUCE, pale=1.02, lets=[0.008, -0.174, 0.087, 0.175], kind="beech", thin=0.50, thin_far=0.67, bend=0.15, grow=0.46, full_to=0.7, pace=0.9, bark=dict(tint=[1.0, 1.0, 0.97], rough=0.12, patches=0.45)),
-    "beech_tall": dict(SPRUCE, pale=1.02, lets=[0.008, -0.174, 0.087, 0.175], kind="beech", thin=0.50, thin_far=0.67, bend=0.15, grow=0.46, full_to=0.7, pace=0.9, bark=dict(tint=[1.0, 1.0, 0.97], rough=0.12, patches=0.45)),
-    "beech_young": dict(SPRUCE, pale=1.02, lets=[0.008, -0.174, 0.087, 0.175], kind="beech", thin=0.50, thin_far=0.67, bend=0.15, grow=0.52, full_to=0.7, pace=0.9, bark=dict(tint=[1.0, 1.0, 0.97], rough=0.12, patches=0.45)),
-    "larch": dict(SPRUCE, kind="larch", lets=[0.0, 0.0, 0.0, 0.0], thin=0.50, thin_far=0.70, edge=0.50, bend=0.17, shade=0.34),
-    "larch_old": dict(SPRUCE, kind="larch", lets=[0.0, 0.0, 0.0, 0.0], thin=0.50, thin_far=0.70, edge=0.50, bend=0.17, shade=0.34),
-    "larch_young": dict(SPRUCE, kind="larch", lets=[0.0, 0.0, 0.0, 0.0], thin=0.50, thin_far=0.70, edge=0.50, bend=0.17, shade=0.34, grow=0.55),
+    "beech_tall": dict(SPRUCE, edge=0.43, pale=0.97, lets=[0.023, -0.169, 0.041, 0.1], kind="beech", thin=0.50, thin_far=0.83, bend=0.15, grow=0.52, full_to=0.7, pace=0.9, bark=dict(tint=[1.0, 1.0, 0.97], rough=0.12, patches=0.45)),
+    "beech_young": dict(SPRUCE, edge=0.41, pale=1.075, lets=[0.018, -0.149, 0.109, 0.202], kind="beech", thin=0.50, thin_far=0.42, bend=0.15, grow=0.5, full_to=0.7, pace=0.9, bark=dict(tint=[1.0, 1.0, 0.97], rough=0.12, patches=0.45)),
+    "larch": dict(SPRUCE, kind="larch", lets=[0.03, -0.072, 0.119, 0.072], thin=0.50, thin_far=0.73, edge=0.48, bend=0.17, shade=0.34),
+    "larch_old": dict(SPRUCE, pale=1.03, kind="larch", lets=[0.059, -0.014, 0.112, 0.021], thin=0.50, thin_far=0.85, edge=0.5, bend=0.17, shade=0.34),
+    "larch_young": dict(SPRUCE, kind="larch", lets=[0.102, 0.011, 0.135, 0.017], thin=0.50, thin_far=0.75, edge=0.47, bend=0.17, shade=0.34, grow=0.55),
 }
 
 

@@ -4,8 +4,8 @@ All plants are made by the scripts in this folder, from fixed numbers and seeds.
 
 | Script | What it makes |
 |---|---|
-| `build_plants.py`, `bake_trees.gd` | The older trees, dwarf pines and grass: `data/textures/alpine_plants*`, `alpine_trees*`, `noise_mix` |
-| `build_trees.py` | The grown trees in `data/trees/` (a trial: Vršič from 1,250 to 1,750 m, see `cover.trees.grown` in its `track.json`) |
+| `build_plants.py`, `bake_trees.gd` | `data/textures/noise_mix`, and the plants there were before, `alpine_plants*` and `alpine_trees*`: only drawn with `--grown-trees=off` |
+| `build_trees.py` | The grown trees in `data/trees/`, and the twigs that the low plants are put together from. Used where `cover.trees.grown` in a `track.json` is `true`: all of Vršič |
 
 ## Grown trees
 
@@ -13,21 +13,31 @@ All plants are made by the scripts in this folder, from fixed numbers and seeds.
 python tools/plantbuilder/build_trees.py
 ```
 
-Needs numpy, scipy and Pillow, and the engine from `tools/engine/get_engine.py` (or `--engine="<command>"`), which has to be able to draw; no window opens. It takes about eight minutes on an idle computer, five of them for the two checks at the end, and twice that beside other work. `--only=twigs,models,far,compare,follow` does some of the steps, in this order:
+Needs numpy, scipy and Pillow, and the engine from `tools/engine/get_engine.py` (or `--engine="<command>"`), which has to be able to draw; no window opens. It takes about fifteen minutes on an idle computer, most of them for the two checks at the end, and twice that beside other work. `--only=twigs,models,far,compare,follow` does some of the steps, in this order:
 
-1. `twigs` (`trees_twigs.py`) draws eight twigs needle by needle and leaf by leaf, with their relief: `twigs.dds`, `twigs_relief.dds`.
+1. `twigs` (`trees_twigs.py`) draws sixteen twigs needle by needle and leaf by leaf, with their relief: `twigs.dds`, `twigs_relief.dds`. Four of spruce, four of beech, three of larch, and one each of dwarf pine, fern, a bush, bilberry and flowers. Their order is `Twig` in `scripts/track/low_plants.gd`.
 2. `models` (`trees_grow.py`, `trees_mesh.py`) grows the trees: trunk, branches, and a card with a twig's picture for each twig. Every card and branch has a rank and knows where on its parent it is attached. All levels of detail are the first so many triangles of the same mesh. It stops if a tree is wider than `crown()` in `scripts/track/forest.gd` allows, for the road is kept clear by that.
 3. `far` takes pictures of the full trees from eight sides at three heights: colour in `far.dds`, facing, openness and depth in `far_relief.dds`.
 4. `compare` (`trees_compare.py`) draws every level at the size at which it takes over, next to the full tree and to the level before it, with the sun behind the viewer, with the sun ahead and in a storm. It prints how much of the outline they share and how far coverage, brightness and colour differ, and ends with code 1 if one is outside `LIMITS`. `compare.png` in the work folder (`build/trees`) shows them side by side.
 5. `follow` (`trees_follow.py`) goes away from one tree, from 1.2 to 3.3 heights in steps of 3 %, with the shadow it has in the game, on the highest, the middle and the lowest preset and in eight kinds of light, with the tone curve of the game and a lamp that throws no shadow, as the car's. All is compared with the first picture: brightness, contrast, coverage and the shadow on the ground, and how much each changes from one step to the next. A tree that turns pale, loses its shading or has holes while it changes to the picture fails here. `follow_*.png` show it.
 
-What each tree is like stands in `all_trees()` at the end of `trees_grow.py`; when its levels change stands in `TREES` in `build_trees.py`.
+What each tree is like stands in `all_trees()` at the end of `trees_grow.py`; when its levels change stands in `TREES` in `build_trees.py`. There too: `pale`, how much lighter its picture is drawn than it was taken, as fewer dots of a small picture lie in the sun; `lets`, how much light its crown lets through beyond the others' (near by, far off, and both again for light from above); `thin_far`, how much of it comes through a leaf. A new tree needs its own, or `follow` finds it darker or lighter from 1.3 heights on. At most 15 trees fit into `far.dds`.
 
-In the game a tree near by is a model that loses twigs as it gets smaller on the screen: they shrink into their branch while the others grow and cover for them. At 2.2 times its height away (on 1440 lines) the picture takes over, over 26 m, or less for a small tree. The shadow of its twigs ends before that, at 1.7 heights. From there the crown works out its own shade from how open each spot is, how high up, how far the light has come through the crown, and where the sun stands (`crown_lets()` and `way_through()` in `tree_light.gdshaderinc`; a lamp throws no shadow, so it is left out there), and the picture's shadow falls on the ground. That shadow would put half of its own crown in the shade a second time, so each spot looks up its shadow just in front of it (`before_card()`; the game tells it where the sun stands in the shader global `light_from`). With Shadows at Low or off it does so at any distance. The shadow reaches 140 m on the highest plants setting, about as far as that of the old trees. `--grown-trees=all` puts the grown trees everywhere a spruce or a beech stands, `--grown-trees=off` nowhere, and `--grown-without=near,shade,far,farshade` leaves parts out to measure what they cost.
+Which tree stands where decides `_grown_row()` in `scripts/track/forest.gd`: by kind, height (under 13 m the young one) and a bit of the tree's number. Places, heights and trunks come from `trees.bin` and are the same as ever.
+
+In the game a tree near by is a model that loses twigs as it gets smaller on the screen: they shrink into their branch while the others grow and cover for them. At 2.2 times its height away (on 1440 lines) the picture takes over, over 26 m, or less for a small tree. The shadow of its twigs ends before that, at 1.7 heights. From there the crown works out its own shade from how open each spot is, how high up, how far the light has come through the crown, and where the sun stands (`crown_lets()` and `way_through()` in `tree_light.gdshaderinc`; a lamp throws no shadow, so it is left out there), and the picture's shadow falls on the ground. That shadow would put half of its own crown in the shade a second time, so each spot looks up its shadow just in front of it (`before_card()`; the game tells it where the sun stands in the shader global `light_from`). With Shadows at Low or off it does so at any distance. The shadow reaches 140 m on the highest plants setting, about as far as that of the old trees. `--grown-trees=off` shows the plants there were before, and `--grown-without=near,shade,far,farshade` leaves parts out to measure what they cost; the names of `_models` in `forest.gd` do too, such as `grass`, `grass-` (the lighter one further off) or `bush0`.
+
+## Low plants
+
+`scripts/track/low_plants.gd` puts them together when the game starts: grass of single blades, flowers, ferns, bilberries, two bushes and a young spruce, and it draws the dwarf pines of `plant_models.gd` with the new needles. One shader does all of them, as each further one takes the driver a second or more on the very first start. `_low_grass()` and `_bushes()` in `forest.gd` say what grows where: ferns and bilberries under trees, bushes and young spruces where the forest ends, grass and flowers on meadow, six more tufts a square metre within 9 m of the road. None of it is solid.
+
+A tuft takes the colour of the ground under it, and grows only where the ground is not drawn as rock. `GroundCover.looks()` works both out with the same sums as `alpine_ground()` in `alpine.gdshaderinc`: whoever changes one has to change the other.
+
+A blade faces half up, like the meadow, and half to the side one sees. With up alone a lamp beside the viewer hardly lights it, and tufts stood black before a bank in the headlights.
 
 ### For snow
 
-Each point of a model has in `COLOR.a` how open it is to the sky, from 0 (deep in the crown) to 1 (nothing above it), worked out from how dense the leaves are all round. In the pictures it is the length of the facing in `far_relief.dds`. Snow lies where the facing points up and the spot is open: something like `smoothstep(0.3, 0.7, facing.y) * smoothstep(0.35, 0.8, open)`, with the facing in the world, in `tree_leaves.gdshader`, `tree_bark.gdshader` and `tree_far.gdshader` alike.
+Each point of a model has in `COLOR.a` how open it is to the sky, from 0 (deep in the crown) to 1 (nothing above it), worked out from how dense the leaves are all round. In the pictures it is the length of the facing in `far_relief.dds`. Snow lies where the facing points up and the spot is open: something like `smoothstep(0.3, 0.7, facing.y) * smoothstep(0.35, 0.8, open)`, with the facing in the world, in `tree_leaves.gdshader`, `tree_bark.gdshader` and `tree_far.gdshader` alike. The low plants have the same number in `COLOR.a`, at every level of detail: about 0.3 at the foot of a blade or a frond and 1 at its tip. Their facing in the world is `NORMAL` in the vertex shader of `low_plants.gd`.
 
 ### Traps
 

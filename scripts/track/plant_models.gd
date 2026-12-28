@@ -9,6 +9,7 @@ var verts := PackedVector3Array()
 var normals := PackedVector3Array()
 var uvs := PackedVector2Array()
 var colours := PackedColorArray()
+var new_twigs := false
 
 
 func commit(mat: Material) -> ArrayMesh:
@@ -280,12 +281,20 @@ func _pine_skin(shape: PineShape, share: float, sides: int, colour: Color) -> vo
 				var p: Vector3 = q[k]
 				verts.append(Vector3(p.x, p.y / PINE_TALL, p.z))
 				normals.append((Vector3(p.x, 0.0, p.z) + Vector3.UP * 0.55).normalized())
-				uvs.append(LowPlants.cell(LowPlants.Twig.PINE, 0.43 + 0.14 * float((s + int(k == 1 or k == 2)) % 2), 0.42 + 0.20 * float((ring + int(k >= 2)) % 2)))
-				colours.append(Color(colour, 0.30))
+				var across := float((s + int(k == 1 or k == 2)) % 2)
+				var along := float((ring + int(k >= 2)) % 2)
+				if new_twigs:
+					uvs.append(LowPlants.cell(LowPlants.Twig.PINE, 0.43 + 0.14 * across, 0.42 + 0.20 * along))
+					colours.append(Color(colour, 0.30))
+				else:
+					uvs.append(_uv(Pic.PINE, 0.655 + 0.225 * across, 0.94 - 0.225 * along))
+					colours.append(colour)
 
 
-static func dwarf_pine(variant: int, detail: int, mat: Material) -> ArrayMesh:
+## `new_twigs`: with the needles of LowPlants, for its shader.
+static func dwarf_pine(variant: int, detail: int, mat: Material, new_twigs := false) -> ArrayMesh:
 	var m := PlantModels.new()
+	m.new_twigs = new_twigs
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 7 + variant * 5
 	var shape := PineShape.new(variant)
@@ -358,6 +367,11 @@ func _puffs(twigs: Array, rng: RandomNumberGenerator, detail: int, mat: Material
 		var foot: Vector3 = t[0]
 		var axis: Vector3 = t[1]
 		var light: float = float(t[3]) * rng.randf_range(0.88, 1.12)
+		var pic := Vector2i.ZERO        # one of the four pictures of a twig there were before
+		if not new_twigs:
+			pic = Vector2i(rng.randi() % 2, 0) if rng.randf() < 0.7 else Vector2i(0, 1)
+			if detail == 0 or (detail == 1 and rng.randf() < 0.5):
+				pic = Vector2i(1, 1)
 		var flip := rng.randf() < 0.5
 		var tip := foot + axis * float(t[2])
 		var n := (Vector3(tip.x, 0.0, tip.z) * 0.9 + axis * 0.7 + Vector3.UP * 0.35).normalized()
@@ -367,8 +381,12 @@ func _puffs(twigs: Array, rng: RandomNumberGenerator, detail: int, mat: Material
 			verts.append(Vector3(foot.x, foot.y / PINE_TALL, foot.z))
 			normals.append(n)
 			var u := (0.5 - 0.5 * q.x if flip else 0.5 + 0.5 * q.x) * 0.98 + 0.01
-			uvs.append(LowPlants.cell(LowPlants.Twig.PINE, u, q.y))
-			colours.append(Color(tint * Color(0.90, 0.76, 0.95) * (0.42 + 0.14 * light), clampf(light * (0.45 if q.y == 0.0 else 0.95), 0.0, 1.0)))
+			if new_twigs:
+				uvs.append(LowPlants.cell(LowPlants.Twig.PINE, u, q.y))
+				colours.append(Color(tint * Color(0.90, 0.76, 0.95) * (0.42 + 0.14 * light), clampf(light * (0.45 if q.y == 0.0 else 0.95), 0.0, 1.0)))
+			else:
+				uvs.append(_uv(Pic.PINE, (pic.x + u) * 0.5, (pic.y + 0.99 - 0.98 * q.y) * 0.5))
+				colours.append(tint * light * (0.50 if q.y == 0.0 else 1.08))
 			corner.append(q)
 			way.append_array([axis.x, axis.y, axis.z, t[2]])
 		index.append_array([first, first + 1, first + 2, first, first + 2, first + 3])

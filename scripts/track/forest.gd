@@ -62,10 +62,9 @@ var _busy := {}                 # [layer, cell] -> true
 var _done: Array = []
 var _tasks: Array[int] = []
 var _looked := Vector3(INF, 0, 0)
-var grown_name := ""            # "" while no tree is drawn by TreeModels; the trial: see _grown_setup()
+var grown_name := ""            # "" while no tree is drawn by TreeModels: see _grown_setup()
 var _grown: TreeModels
 var _ready_to_draw := false     # after setup()
-var _grown_road := {}           # Vector2i of 32 m -> true where they stand; empty: everywhere
 var _grown_rows := {}           # kind -> {what: row}
 var _grown_far: Array = []
 var _grown_shades: Array[MultiMeshInstance3D] = []
@@ -104,40 +103,29 @@ static func open(track: TrackData, ground: GroundCover) -> Forest:
 	return f
 
 
-## The trial of the trees that tools/plantbuilder/build_trees.py makes: they stand on the piece of road the track's
-## cover.trees.grown names, everywhere with --grown-trees=all, nowhere with --grown-trees=off.
+## The trees that tools/plantbuilder/build_trees.py makes stand where the track's cover.trees.grown is true, and with
+## them the plants of LowPlants. --grown-trees=off shows those there were before.
 func _grown_setup() -> void:
-	var grown: Variant = (cover.info["trees"] as Dictionary).get("grown", false)
-	var where: Dictionary = grown if grown is Dictionary else {}
 	var asked := "on"
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--grown-trees="):
 			asked = a.get_slice("=", 1)
 		if a.begins_with("--grown-without="):         # for measuring what each part costs: near, shade, far, farshade, or a name in _models
 			GrownCell.without = a.get_slice("=", 1).split(",")
-	if asked == "off" or (where.is_empty() and grown != true) or DisplayServer.get_name() == "headless" or not TreeModels.exists():
+	if asked == "off" or not (cover.info["trees"] as Dictionary).get("grown", false) or DisplayServer.get_name() == "headless" or not TreeModels.exists():
 		return
-	grown_name = "_grown_" + asked
+	grown_name = "_grown"
 	_grown = TreeModels.load_all()
 	for t: Dictionary in _grown.trees:
 		_grown_rows[t["name"]] = int(t["row"])
 	_fov = 90.0
 	for m: Dictionary in Data.load_json("cameras/default.json").get("modes", []):
 		_fov = minf(_fov, float(m.get("fov", 62.0)))
-	if asked == "all" or grown == true:
-		return
-	var n := int(float(where["beside_m"]) / 32.0)
-	for i in range(_track.index_at(float(where["from_m"])), _track.index_at(float(where["to_m"])), _track.steps(16.0)):
-		var c := Vector2i((Vector2(_track.points[i].x, _track.points[i].z) / 32.0).floor())
-		for x in range(-n, n + 1):
-			for y in range(-n, n + 1):
-				if x * x + y * y <= n * n:
-					_grown_road[c + Vector2i(x, y)] = true
 
 
 ## Which of them a tree is, or -1. `t`: its 16 numbers from `i` on.
 func _grown_row(t: PackedFloat32Array, i: int) -> int:
-	if _grown == null or not (_grown_road.is_empty() or _grown_road.has(Vector2i(floori(t[i + 3] / 32.0), floori(t[i + 11] / 32.0)))):
+	if _grown == null:
 		return -1
 	var n := int(t[i + 15] * 16.0 + 0.5)
 	match _kinds[n / 4]:
@@ -383,7 +371,7 @@ func setup(swap_radius: float) -> void:
 	if DisplayServer.get_name() == "headless":
 		return
 	var bends := {"spruce": 0.14, "larch": 0.17, "beech": 0.15}      # see sway_bend in tree_sway.gdshaderinc
-	for k in _kinds.size() if _grown == null or not _grown_road.is_empty() else 0:
+	for k in _kinds.size() if _grown == null else 0:
 		var kind: String = _kinds[k]
 		for v in 2:
 			for fine: bool in [true, false]:
@@ -408,7 +396,7 @@ func setup(swap_radius: float) -> void:
 	for g: Array in [] if _grown != null else [["grass", PlantModels.Pic.GRASS], ["flowers", PlantModels.Pic.FLOWERS], ["tall", PlantModels.Pic.TALL]]:
 		_models[g[0]] = PlantModels.tuft(g[1], _material(1.4, 0.3, 0.0, GRASS_TO - 16.0, 0.0, 15.0))
 
-	var quad: ArrayMesh = _old_card(swap_radius, bends) if _grown == null or not _grown_road.is_empty() else null
+	var quad: ArrayMesh = _old_card(swap_radius, bends) if _grown == null else null
 	if _job >= 0:
 		WorkerThreadPool.wait_for_group_task_completion(_job)
 		_job = -1
@@ -1023,10 +1011,10 @@ func _low_models() -> void:
 		var dark := _shade_material(0.12 if kind != "" else 0.30)
 		if kind == "PUFFS":
 			for v in SCRUB_KINDS:
-				_models["pine%d" % v] = PlantModels.dwarf_pine(v, 2, near)
-				_models["pine%d-" % v] = PlantModels.dwarf_pine(v, 1, mid)
+				_models["pine%d" % v] = PlantModels.dwarf_pine(v, 2, near, true)
+				_models["pine%d-" % v] = PlantModels.dwarf_pine(v, 1, mid, true)
 				_models["pine%d#" % v] = PlantModels.pine_shade(v, dark)
-			_models["pine~"] = PlantModels.dwarf_pine(0, 0, far)
+			_models["pine~"] = PlantModels.dwarf_pine(0, 0, far, true)
 			continue
 		var beech := [LowPlants.Twig.BEECH, LowPlants.Twig.BEECH_2, LowPlants.Twig.BEECH_3]
 		for b: Array in [["bush0", [LowPlants.Twig.BUSH], 11], ["bush1", beech, 23]]:

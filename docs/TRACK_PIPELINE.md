@@ -87,7 +87,7 @@ It adds to the package:
 | `tint_near.jpg`, `tint_far.jpg` | The ground's colour against the usual one, 128 = as usual |
 | `trees.bin` | Every tree: `TREE`, version 1, pieces across and down (uint32 each); one uint32 for each piece of near terrain saying where its trees start, and one for the end; then 6 bytes a tree: uint16 east and south within the piece (65536 = its width), uint8 height in fifths of a metre, uint8 kind (low 3 bits, see `cover.trees.kinds` in `track.json`) and a number of its own |
 
-A track with these maps is drawn with `shaders/alpine.gdshaderinc` and `scripts/track/forest.gd` in place of the coast's ground and plants. The pictures on the plants come from `python tools\plantbuilder\build_plants.py`, and the pictures of whole trees for the distance from `tools\plantbuilder\bake_trees.gd` (run it after a change to `scripts/track/plant_models.gd`).
+A track with these maps is drawn with `shaders/alpine.gdshaderinc` and `scripts/track/forest.gd` in place of the coast's ground and plants. With `"grown": true` in `cover.trees` its trees and plants are those of `python tools\plantbuilder\build_trees.py` (see the README there). Without it they are the older ones, with pictures from `build_plants.py` and `bake_trees.gd` in the same folder.
 
 ### The ground beside the road
 
