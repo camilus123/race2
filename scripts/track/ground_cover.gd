@@ -136,6 +136,19 @@ func road_gap(x: float, z: float) -> float:
 	return road_dm[row * _road_w + c] * 0.1
 
 
+## The same between the corners of the map, which are metres apart: for low plants, that must keep off a narrow shoulder.
+func road_gap_fine(x: float, z: float) -> float:
+	var rough := road_gap(x, z)
+	if rough > 4.0:
+		return rough
+	var r := _track.near
+	var u := clampf((x - r.x) / r.res, 0.0, _road_w - 1.001)
+	var v := clampf((z - r.z) / r.res, 0.0, r.rows - 2.001)
+	var k := int(v) * _road_w + int(u)
+	return 0.1 * lerpf(lerpf(road_dm[k], road_dm[k + 1], u - int(u)),
+			lerpf(road_dm[k + _road_w], road_dm[k + _road_w + 1], u - int(u)), v - int(v))
+
+
 ## Whether a car park or a building stands there.
 func taken_at(x: float, z: float) -> bool:
 	if taken.is_empty():

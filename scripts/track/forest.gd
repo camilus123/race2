@@ -835,7 +835,7 @@ func _bushes(cell: Vector2i, out: Dictionary) -> void:
 		var edge := smoothstep(0.06, 0.30, c.r) * (1.0 - 0.75 * smoothstep(0.55, 0.95, c.r)) * (1.0 - c.b)
 		if roll > edge * clampf(0.30 + 0.9 * group, 0.02, 1.0) * 0.62 or cover.taken_at(x, z) or cover.built.has(Vector2i(floori(x), floori(z))):
 			continue
-		var gap := cover.road_gap(x, z)
+		var gap := cover.road_gap_fine(x, z)
 		var tall := lerpf(0.55, 2.3, own * own)
 		if gap < 6.0:
 			tall = minf(tall, 0.5 + 0.20 * gap)
@@ -899,10 +899,10 @@ func _low_grass(cell: Vector2i) -> Dictionary:
 		else:
 			x = clampf(beside[i - loose].x, x0, x0 + CELL)
 			z = clampf(beside[i - loose].y, z0, z0 + CELL)
-		var gap := cover.road_gap(x, z)
+		var gap := cover.road_gap_fine(x, z)
 		var roll := rng.randf()
 		var own := rng.randf()
-		if gap < 0.45 + own * 0.5 or cover.taken_at(x, z) or cover.built.has(Vector2i(floori(x), floori(z))):
+		if gap < 0.70 + own * 0.4 or cover.taken_at(x, z) or cover.built.has(Vector2i(floori(x), floori(z))):
 			continue
 		var c := cover.at(x, z)
 		var edge := gap < 5.0
@@ -926,12 +926,12 @@ func _low_grass(cell: Vector2i) -> Dictionary:
 				s = lerpf(0.20, 0.42, own)
 			elif pick < wood * (0.72 if gap > 9.0 else 0.30):
 				continue
-			if gap < s * 0.8 + 0.5:
+			if gap < s * 1.1 + 0.8:
 				continue
 		elif patch > 0.45 and roll < 0.24:
 			what = "tall"
 			s *= 1.55
-		elif patch < 0.1 and roll < 0.09 and c.r < 0.4 and gap > 0.9:
+		elif patch < 0.1 and roll < 0.09 and c.r < 0.4 and gap > 1.0:
 			what = "flowers"
 			s = lerpf(0.20, 0.36, own)
 		var blades := what == "grass" or what == "tall"
