@@ -33,6 +33,11 @@ TREES = {
     "spruce_old": dict(SPRUCE, pale=1.02, lets=[0.055, -0.054, 0.05, 0.022], thin_far=0.68, edge=0.53),
     "spruce_young": dict(SPRUCE, pale=1.06, lets=[0.133, 0.19, -0.041, -0.193], grow=0.55, thin=0.25, thin_far=0.78, edge=0.58),
     "beech": dict(SPRUCE, pale=1.02, lets=[0.008, -0.174, 0.087, 0.175], kind="beech", thin=0.50, thin_far=0.67, bend=0.15, grow=0.46, full_to=0.7, pace=0.9, bark=dict(tint=[1.0, 1.0, 0.97], rough=0.12, patches=0.45)),
+    "beech_tall": dict(SPRUCE, pale=1.02, lets=[0.008, -0.174, 0.087, 0.175], kind="beech", thin=0.50, thin_far=0.67, bend=0.15, grow=0.46, full_to=0.7, pace=0.9, bark=dict(tint=[1.0, 1.0, 0.97], rough=0.12, patches=0.45)),
+    "beech_young": dict(SPRUCE, pale=1.02, lets=[0.008, -0.174, 0.087, 0.175], kind="beech", thin=0.50, thin_far=0.67, bend=0.15, grow=0.52, full_to=0.7, pace=0.9, bark=dict(tint=[1.0, 1.0, 0.97], rough=0.12, patches=0.45)),
+    "larch": dict(SPRUCE, kind="larch", lets=[0.0, 0.0, 0.0, 0.0], thin=0.50, thin_far=0.70, edge=0.50, bend=0.17, shade=0.34),
+    "larch_old": dict(SPRUCE, kind="larch", lets=[0.0, 0.0, 0.0, 0.0], thin=0.50, thin_far=0.70, edge=0.50, bend=0.17, shade=0.34),
+    "larch_young": dict(SPRUCE, kind="larch", lets=[0.0, 0.0, 0.0, 0.0], thin=0.50, thin_far=0.70, edge=0.50, bend=0.17, shade=0.34, grow=0.55),
 }
 
 
@@ -126,6 +131,9 @@ def crown(kind, bare, y):
     keeps the road clear by it."""
     if kind == "beech":
         return 0.27 if y > 0.24 else 0.19
+    if kind == "larch":
+        foot = 0.10 if bare else 0.16
+        return 0.215 * (1 - max(y - foot, 0) / (1 - foot)) ** 0.72 + 0.02 if y >= foot else 0.02
     foot = 0.12 if bare else 0.03
     return 0.200 * (1 - max(y - foot, 0) / (1 - foot)) ** 0.72 + 0.02 if y >= foot else 0.02 if bare else 0.22
 
@@ -146,7 +154,7 @@ def models():
         meshes = [dict(starts=s, leaves=left(leaves, keep_at(s * 0.97)), bark=left(bark, keep_at(s * 0.97))) for s in q["starts"]]
         e = dict(name=t.name, file=t.name + ".glb", row=row, height_m=t.height, meshes=meshes, shade=dict(keep=q["shade"], leaves=left(leaves, q["shade"]), bark=left(bark, q["shade"])),
                  widest=[round(w, 4) for w in trees_mesh.widest([leaves, bark])])
-        over = max((w - crown(q["kind"], t.name == "spruce_old", (k + 1) / len(e["widest"])), k) for k, w in enumerate(e["widest"]))
+        over = max((w - crown(q["kind"], t.name in ("spruce_old", "larch_old"), (k + 1) / len(e["widest"])), k) for k, w in enumerate(e["widest"]))
         if over[0] > 0.012:
             sys.exit("%s is %.3f of its height wider than crown() in forest.gd allows, at %.2f of its height" % (t.name, over[0], over[1] / len(e["widest"])))
         e.update({k: q[k] for k in ("kind", "full_to", "pace", "grow", "picture_from", "thin", "thin_far", "pale", "edge", "lets", "bend", "bark")})

@@ -152,6 +152,64 @@ def _spruce_branch(t, y, a, l, k, gap, twig_long, hang, lift_top, lift_low, old,
         t.card(pts[-1] - w * min(twig_long * 0.25, l * 0.5), w, across + UP * rng.normal(0, 0.3), twig_long * (1 - 0.5 * k ** 2) * rng.uniform(0.85, 1.1), 0, 2 if young or rng.uniform() < 0.5 else 0, tint * 1.05, -0.35)
 
 
+def larch(name, height, seed, spread, foot, gap, many, twig_long, hang, young=False, lean=(0, 0), shape=0.62):
+    """Few boughs of very unequal length, set anyhow round the trunk, that sink outwards and turn up again at their ends.
+    From them long thin twigs hang straight down. One sees the trunk and the sky between them."""
+    t = Tree(name, height, seed)
+    rng = t.rng
+    middle, radius = trunk(t, 0.0100 * height, lean, power=0.86)
+    crown = height - foot
+    y, turn = foot, 0.0
+    while y < height * 0.975:
+        k = (y - foot) / crown
+        for b in range(many if k < 0.85 else 3):
+            turn += 2.399963 + rng.uniform(-0.5, 0.5)
+            l = spread * ((1 - k) ** shape * min(1.0, 0.62 + 1.7 * k) + 0.035) * (rng.uniform(0.35, 0.62) if rng.uniform() < 0.38 else rng.uniform(0.72, 1.05))
+            _larch_branch(t, y + rng.uniform(0, 1) * gap * (1.1 - 0.6 * k) / 1.2, turn, max(l, 0.12), k, twig_long, hang, young)
+        y += gap * (1.15 - 0.70 * k) * rng.uniform(0.85, 1.2)
+    top = middle(height * 0.965)
+    for b in range(4):
+        a = b * 2.1
+        t.card(top + UP * (b - 2) * 0.006 * height, UP + np.array([np.cos(a), 0, np.sin(a)]) * (0.7 if b < 3 else 0.02), [np.sin(a), 0, -np.cos(a)], twig_long * (0.28 if b < 3 else 0.55), 0, 10, [1.03, 1.05, 1.0], -0.6)
+    if foot > 4.0:                 # dead stubs on the bare trunk
+        for y in np.arange(foot * 0.42, foot, 0.8):
+            a = rng.uniform(0, 6.28)
+            out = np.array([np.cos(a), -0.12, np.sin(a)])
+            l = rng.uniform(0.25, 1.1)
+            p0 = middle(y) + out * radius(y) * 0.6
+            t.tube([p0, p0 + out * l * 0.5 + UP * 0.02, p0 + out * l], [0.016, 0.010, 0.004], 3, rng.uniform(0.3, 0.7), 0.85)
+    return t
+
+
+def _larch_branch(t, y, a, l, k, twig_long, hang, young):
+    rng = t.rng
+    out = np.array([np.cos(a), 0.0, np.sin(a)])
+    across = np.array([-np.sin(a), 0.0, np.cos(a)])
+    lift = np.radians(-8 + 52 * k ** 1.6 + (10 if young else 0) + rng.uniform(-9, 9))
+    sag = 0.30 * (1 - k) ** 0.7
+    swing = rng.uniform(-0.22, 0.22)
+    n = 6
+    s = np.linspace(0, 1, n + 1)
+    pts = t.middle(y)[None] + out[None] * (np.cos(lift) * l * s)[:, None] + UP[None] * (l * (np.sin(lift) * s - sag * np.sin(np.pi * s * 0.72) * 0.8 + 0.24 * s ** 4))[:, None] \
+        + across[None] * (l * swing * np.sin(s * 2.4))[:, None]
+    r0 = min(0.0095 * l + 0.004, float(t.radius(y)) * 0.6)
+    t.tube(pts[[0, 2, 4, 6]], [r0, r0 * 0.72, r0 * 0.44, 0.003], 3, float(np.clip(1.0 - l / 5.0, 0.10, 0.92)))
+    tint = rng.uniform(0.90, 1.10) * (0.93 + 0.12 * k) * np.array([1 + rng.normal(0, 0.05), 1, 0.97])
+    many = max(3, int(l / (0.115 * (0.6 if young else 1.0))))
+    for j in range(many):
+        q = 0.12 + 0.88 * (j + rng.uniform(0.1, 0.9)) / many
+        i = min(int(q * n), n - 1)
+        at = pts[i] + (pts[i + 1] - pts[i]) * (q * n - i)
+        way = unit(pts[i + 1] - pts[i])
+        sd = across * (1 if j % 2 else -1)
+        falls = hang * (1 - k) ** 0.6 * rng.uniform(0.35, 1.25)       # 0: along the bough, 1: straight down
+        w = unit((way * 0.75 + sd * rng.uniform(0.35, 1.0)) * max(1 - falls, 0.05) - UP * falls + UP * 0.25 * k)
+        size = twig_long * rng.uniform(0.55, 1.20) * min(1.0, 0.42 + l / (2.6 * twig_long)) * (1 - 0.72 * k ** 2)
+        lie = np.cross(w, unit(rng.normal(0, 1, 3) + out * 0.4))
+        t.card(at, w, lie, size, 0, 10 if falls < 0.35 else 8 + rng.integers(2), tint * (0.86 + 0.18 * q) * rng.uniform(0.92, 1.08), 0.25 * (1 - q) - 0.2 * (size / twig_long - 0.8) - 0.3 * max(0.0, k - 0.6) / 0.4)
+    t.card(pts[-1] - unit(pts[-1] - pts[-2]) * min(twig_long * 0.2, l * 0.4), unit(unit(pts[-1] - pts[-2]) + UP * 0.12), across, twig_long * 0.75 * (1 - 0.7 * k ** 2), 0, 10, tint * 1.05, -0.35)
+
+
 def beech(name, height, seed, spread, foot, spray, attractors=5200):
     """Grown towards points in the room its crown takes up (space colonisation), which makes the limbs fork as real
     ones do; how thick each is follows from all that hangs on it."""
@@ -303,6 +361,11 @@ def all_trees():
                old=True, ragged=0.38, lean=(-0.22, 0.12), shape=0.70),
         spruce("spruce_young", 9.0, 8, spread=1.56, foot=0.30, whorl=0.46, per_whorl=5, twig_gap=0.105, twig_long=0.42, hang=0.30, lift_top=52, lift_low=2, young=True, lean=(0.03, -0.02), shape=0.86),
         beech("beech", 24.0, 17, spread=5.35, foot=5.0, spray=0.78),
+        beech("beech_tall", 27.0, 29, spread=5.2, foot=11.6, spray=0.80, attractors=3900),
+        beech("beech_young", 9.0, 41, spread=1.76, foot=1.7, spray=0.52, attractors=700),
+        larch("larch", 23.0, 51, spread=4.05, foot=5.6, gap=0.60, many=3, twig_long=1.05, hang=0.95, lean=(0.10, -0.06), shape=0.84),
+        larch("larch_old", 29.0, 55, spread=4.35, foot=9.6, gap=0.78, many=3, twig_long=1.25, hang=1.10, lean=(-0.16, 0.12), shape=0.86),
+        larch("larch_young", 9.0, 58, spread=1.48, foot=2.0, gap=0.32, many=3, twig_long=0.50, hang=0.60, young=True, lean=(0.03, 0.02), shape=0.80),
     ]
 
 

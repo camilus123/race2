@@ -309,11 +309,7 @@
         "larch",
         "beech"
       ],
-      "grown": {
-        "from_m": 1250,
-        "to_m": 1750,
-        "beside_m": 260
-      }
+      "grown": true
     }
   },
   "ground": {

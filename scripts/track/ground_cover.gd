@@ -19,6 +19,8 @@ var taken := PackedByteArray()    # like road_dm: 1 where a car park or a buildi
 var _near: Image
 var _lean := PackedByteArray()  # how far from level the ground lies, for the shaders; empty: the track has no map of it
 var _lean_size := Vector2i.ZERO
+var _tint: Image
+var _noise: Image               # the same noise as the shaders', for looks()
 var _images := {}               # file -> Image
 var _px := Vector2.ONE
 var _road_w := 0
@@ -44,6 +46,7 @@ static func open(track: TrackData) -> GroundCover:
 				return null
 			c._images[file] = img
 	c._near = c._images[c.info["near"]["file"]]
+	c._tint = c._images[c.info["near"]["tint"]]
 	c._read_lean()
 	c._near.convert(Image.FORMAT_RGBA8)
 	c._px = Vector2(c._near.get_width(), c._near.get_height()) / c.rect.size
@@ -70,6 +73,58 @@ static func _rect_of(d: Dictionary) -> Rect2:
 func at(x: float, z: float) -> Color:
 	var q := (Vector2(x, z) - rect.position) * _px
 	return _near.get_pixel(clampi(int(q.x), 0, _near.get_width() - 1), clampi(int(q.y), 0, _near.get_height() - 1))
+
+
+## Reads the noise that looks() needs. Once, before any thread asks.
+func open_noise() -> void:
+	var path: String = Data.resolve("textures/noise_mix.png")
+	_noise = Image.load_from_file(ProjectSettings.globalize_path(path) if path.begins_with("res://") else path)
+	_noise.convert(Image.FORMAT_RGBA8)
+
+
+func _noise_at(u: float, v: float) -> Color:
+	var w := _noise.get_width()
+	return _noise.get_pixel(posmod(floori(u * w), w), posmod(floori(v * w), w))
+
+
+## What the terrain near by looks like at a place, by the same sums as alpine_ground() in alpine.gdshaderinc. Alpha:
+## how much of it is drawn as bare stone, so that nothing grows out of what looks like rock. Red, green and blue: the
+## colour of the meadow or the forest floor there without the pictures of blades and leaves on it, for the grass.
+## `here` is at(x, z), y the height. Only the stone, for `turf` false.
+func looks(x: float, y: float, z: float, here: Color, gap: float, turf: bool) -> Color:
+	var mid := _noise_at(x / 97.0 + 0.37, z / 97.0 + 0.37)
+	var fine := _noise_at(x / 13.0 + 0.71, z / 13.0 + 0.71)
+	var q := (Vector2(x, z) - rect.position) / rect.size
+	var slope := 0.0
+	if not _lean.is_empty():
+		slope = _lean[clampi(int(q.y * _lean_size.y), 0, _lean_size.y - 1) * _lean_size.x + clampi(int(q.x * _lean_size.x), 0, _lean_size.x - 1)] / 255.0
+	if slope > 0.55:
+		return Color(0, 0, 0, 1)
+	var upright := 1.0 - smoothstep(0.62, 0.82, 1.0 - slope + (mid.a - 0.5) * 0.10)
+	if upright > 0.0:
+		var r := _track.near
+		var nx := r.height_at(x - 0.7, z) - r.height_at(x + 0.7, z)
+		var nz := r.height_at(x, z - 0.7) - r.height_at(x, z + 0.7)
+		var south := smoothstep(0.3, 0.7, nz * nz / (nx * nx + nz * nz + 1e-5))
+		var side := Color()
+		if south < 1.0:
+			side += _noise_at(z / 13.0 + 0.71, y / 13.0 + 0.71) * (1.0 - south)
+		if south > 0.0:
+			side += _noise_at(x / 13.0 + 0.71, y / 13.0 + 0.71) * south
+		fine = fine.lerp(side, upright)
+	var stone := smoothstep(0.27, 0.42, slope + (mid.g - 0.5) * 0.22 + (fine.g - 0.5) * 0.30 + (fine.a - 0.5) * 0.12)
+	if stone < 0.5:
+		var beside := smoothstep(0.25, 0.75, 1.0 - smoothstep(1.5, 6.5, gap) + (mid.b - 0.5) * 0.9 + (fine.b - 0.5) * 0.5)
+		var c := at(x + (mid.r - 0.5) * 7.0 + (fine.r - 0.5) * 2.5, z + (mid.g - 0.5) * 7.0 + (fine.g - 0.5) * 2.5)
+		stone = maxf(stone, smoothstep(0.22, 0.62, c.b * (1.0 - 0.8 * beside) + (mid.a - 0.5) * 0.45 + (fine.a - 0.5) * 0.35))
+	if not turf or stone >= 0.5:
+		return Color(0, 0, 0, stone)
+	var broad := _noise_at(x / 610.0, z / 610.0)
+	var dry := clampf((broad.r - 0.5) * 2.2 + (mid.b - 0.5) * 1.6 + 0.38 + (y - 1250.0) * 0.0004, 0.0, 1.0)
+	var col := Color(0.046, 0.082, 0.018).lerp(Color(0.098, 0.106, 0.034), dry) * (0.75 + 0.5 * mid.r)
+	col = col.lerp(Color(0.046, 0.058, 0.020), 0.6 * smoothstep(0.25, 0.75, clampf(here.r * 1.5 + here.g * 0.6, 0.0, 1.0) + (mid.r - 0.5) * 0.5))
+	var t := _tint.get_pixel(clampi(int(q.x * _tint.get_width()), 0, _tint.get_width() - 1), clampi(int(q.y * _tint.get_height()), 0, _tint.get_height() - 1))
+	return Color(col.r * (0.25 + 1.5 * t.r), col.g * (0.25 + 1.5 * t.g), col.b * (0.25 + 1.5 * t.b), stone)
 
 
 ## Metres from the edge of the road up to ROAD_REACH, and 25.5 beyond.
@@ -146,7 +201,6 @@ func bind(mat: ShaderMaterial) -> void:
 		if not _lean.is_empty():
 			_shared["lean_tex"] = ImageTexture.create_from_image(Image.create_from_data(_lean_size.x, _lean_size.y, false, Image.FORMAT_R8, _lean))
 			_shared["has_lean"] = true
-			_lean = PackedByteArray()
 	for key: String in _shared:
 		mat.set_shader_parameter(key, _shared[key])
 	Tex.bind(mat, {"noise_tex": "noise_mix", "meadow_d": "leafy_grass_diff", "floor_d": "forest_leaves_02_diff", "scree_d": "rocks_ground_01_diff",

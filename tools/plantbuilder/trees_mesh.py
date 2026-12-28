@@ -18,6 +18,9 @@ def crops(colour, columns):
     out = []
     for k in range(columns * (colour.shape[0] // n)):
         a = colour[k // columns * n:(k // columns + 1) * n, k % columns * n:(k % columns + 1) * n, 3] > 60
+        if not a.any():                # a place that is not used
+            out.append((0.0, 1.0, 0.0, 0.0))
+            continue
         x = np.where(a.any(0))[0]
         y = np.where(a.any(1))[0]
         out.append((max(x[0] - 3, 2) / n, min(x[-1] + 4, n - 2) / n, max(y[0] - 3, 2) / n, a.mean()))
@@ -72,6 +75,7 @@ class Air:
 def build(tree, crop, columns):
     """Leaves and bark, each sorted by rank: arrays of place, facing, along, picture, colour, attachment."""
     h = tree.height
+    rows = len(crop) // columns
     air = Air(tree, crop)
     rank = tree.rank_cards()
     order = np.argsort(rank)
@@ -84,7 +88,7 @@ def build(tree, crop, columns):
             pos.append(foot + way * l * v + side * l * (u - 0.5))
             att.append(foot)
             tan.append(np.append(way, 1.0))
-            uv.append(((cell % columns + u) / columns, (cell // columns + 1 - max(v, 0.003)) / 2.0))
+            uv.append(((cell % columns + u) / columns, (cell // columns + 1 - max(v, 0.003)) / rows))
             col.append(tint * (0.90 + 0.12 * v))
             rk.append(rank[i])
         tri += [[n * 4, n * 4 + 1, n * 4 + 2], [n * 4, n * 4 + 2, n * 4 + 3]]

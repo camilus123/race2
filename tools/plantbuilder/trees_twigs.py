@@ -247,8 +247,207 @@ def beech(seed, many=17, spread=1.0, light=1.0):
     return s.finish()
 
 
+def larch(seed, upright=False):
+    """A larch twig as it hangs: a long thin shoot with a few thinner ones, and on them small tufts of soft needles
+    some way apart, so that one sees through. At its young end the needles stand singly."""
+    rng = np.random.default_rng(seed)
+    s = Sheet()
+    wood = linear(142, 112, 72)
+    old, fresh = linear(88, 116, 54), linear(122, 148, 70)
+    shoots = []
+    def shoot(foot, way, l, bend):
+        pts, w = [np.array(foot, float)], np.array(way, float)
+        for k in range(10):
+            w = w + np.array(bend) / 10 + rng.normal(0, 0.035, 3)
+            w /= np.linalg.norm(w)
+            pts.append(pts[-1] + w * l / 10)
+        shoots.append((np.array(pts), l))
+        return np.array(pts)
+    main = shoot((0.5, 0.0, 0.0), (rng.normal(0, 0.05), 1, 0), 0.94, (rng.normal(0, 0.2), 0.2, 0))
+    many = 9 if not upright else 11
+    for k in range(many):
+        t = 0.05 + 0.78 * (k + rng.uniform(-0.3, 0.3)) / many
+        side = 1 if k % 2 else -1
+        i = min(int(t * 10), 9)
+        at = main[i] + (main[i + 1] - main[i]) * (t * 10 - i)
+        a = np.radians(rng.uniform(22, 48) if not upright else rng.uniform(30, 55))
+        shoot(at, (side * np.sin(a), np.cos(a), rng.uniform(-0.3, 0.3)), (0.36 * (1 - t) ** 0.5 + 0.07) * rng.uniform(0.6, 1.25), (-side * 0.45, 0.45, 0))
+    def needle(at, way, l, c):
+        s.rod(at, at + way * l, 0.0021, 0.0011, c * 0.88, c * 1.08)
+    for pts, l in shoots:
+        for a, b, k in zip(pts[:-1], pts[1:], range(len(pts))):
+            f = 1 - 0.7 * k / 10
+            r = (0.0042 if l > 0.8 else 0.0026) * f + 0.0010
+            s.rod(a, b, r, r, wood * 0.85, wood)
+        n = int(l * 34)
+        for k in range(n):                     # the tufts
+            t = (k + rng.uniform(0.2, 0.8)) / n * 0.90
+            i = min(int(t * 10), 9)
+            at = pts[i] + (pts[i + 1] - pts[i]) * (t * 10 - i)
+            d = unit3(pts[i + 1] - pts[i])
+            c0 = (old + (fresh - old) * rng.uniform(0, 1)) * rng.uniform(0.85, 1.15)
+            lie = unit3(np.array([-d[1], d[0], 0]) * (1 if k % 2 else -1) + rng.normal(0, 0.45, 3))
+            for q in range(26):
+                w = unit3(lie * rng.uniform(0.0, 1.0) + rng.normal(0, 0.62, 3) + d * 0.15)
+                needle(at + lie * 0.004, w, 0.036 * rng.uniform(0.7, 1.1), c0 * rng.uniform(0.85, 1.15))
+        for k in range(int(l * 70)):           # and the single ones at the end
+            t = 1 - 0.28 * rng.uniform()
+            i = min(int(t * 10), 9)
+            at = pts[i] + (pts[i + 1] - pts[i]) * (t * 10 - i)
+            d = unit3(pts[i + 1] - pts[i])
+            needle(at, unit3(d * 0.8 + rng.normal(0, 0.6, 3)), 0.030 * rng.uniform(0.7, 1.1), fresh * rng.uniform(0.85, 1.15))
+    return s.finish()
+
+
+def pine(seed):
+    """The end of a dwarf pine's branch: two or three thick shoots, each a dense brush of long needles in pairs."""
+    rng = np.random.default_rng(seed)
+    s = Sheet()
+    wood = linear(112, 88, 66)
+    old, fresh = linear(66, 90, 46), linear(98, 124, 58)
+    for x, a, l, z in ((0.5, 0.0, 0.80, 0.02), (0.5, -0.50, 0.58, 0.0), (0.5, 0.55, 0.52, 0.0), (0.5, 0.25, 0.62, -0.03)):
+        pts, w = [np.array([x, 0.0, z])], np.array([np.sin(a), np.cos(a), 0.0])
+        for k in range(8):
+            w = unit3(w + np.array([-w[0] * 0.10, 0.05, 0]) + rng.normal(0, 0.02, 3))
+            pts.append(pts[-1] + w * l / 8)
+        pts = np.array(pts)
+        for a0, b0, k in zip(pts[:-1], pts[1:], range(8)):
+            s.rod(a0, b0, 0.0095 - 0.0006 * k, 0.0089 - 0.0006 * k, wood * 0.9, wood)
+        n = int(l * 520)
+        for k in range(n):
+            t = 0.22 + 0.78 * (k + rng.uniform()) / n
+            i = min(int(t * 8), 7)
+            d = unit3(pts[i + 1] - pts[i])
+            at = pts[i] + (pts[i + 1] - pts[i]) * (t * 8 - i)
+            side = unit3(np.cross(d, [0, 0, 1.0]))
+            up = np.cross(side, d)
+            roll = rng.uniform(0, 2 * np.pi)
+            out = side * np.cos(roll) + up * (np.sin(roll) * 0.8 + 0.1)
+            way = unit3(d * rng.uniform(0.75, 1.5) + out)
+            c = (old + (fresh - old) * np.clip((t - 0.5) * 2, 0, 1) * rng.uniform(0.3, 1.0)) * rng.uniform(0.78, 1.2)
+            for two in (-1, 1):
+                w2 = unit3(way + side * 0.05 * two)
+                s.rod(at, at + w2 * 0.115 * rng.uniform(0.8, 1.1), 0.0034, 0.0020, c * 0.88, c * 1.08)
+    return s.finish()
+
+
+def blade(s, foot, way, across, l, w, rgb, bend=0.0, point=1.4):
+    """A leaf with a smooth edge: widest near its foot, bent sideways a little."""
+    way, across = np.asarray(way, float), np.asarray(across, float)
+    c = np.asarray(foot[:2]) + way[:2] * l * 0.5
+    r = 0.5 * np.hypot(l, w) + abs(bend) * l + 0.004
+    box = s._box(c - r, c + r)
+    if box is None:
+        return
+    m = np.array([way[:2], across[:2]]).T
+    if abs(np.linalg.det(m)) < 0.08:
+        return
+    q = np.linalg.inv(m)
+    dx, dy = box[2] - foot[0], box[3] - foot[1]
+    t = (q[0, 0] * dx + q[0, 1] * dy) / l
+    v = (q[1, 0] * dx + q[1, 1] * dy) - bend * l * np.clip(t, 0, 1) ** 2
+    inside = np.clip(t, 0, 1)
+    half = w * 0.5 * np.clip(inside * 7, 0, 1) ** 0.5 * (1 - inside ** point) ** 0.8 + 1e-6
+    hit = (t > 0) & (t < 1) & (np.abs(v) < half)
+    n = np.cross(way, across)
+    n = n * np.sign(n[2] if n[2] else 1)
+    side = v / half
+    nor = n[None, None] + across[None, None] * (side * 0.35)[..., None]
+    light = 0.92 + 0.16 * (side > 0) - 0.18 * np.exp(-(side / 0.12) ** 2)
+    s._put(box, hit, foot[2] + way[2] * l * t, np.asarray(rgb)[None, None] * light[..., None], nor)
+
+
+def fern(seed):
+    """A frond: a stem with leaflets to both sides, each cut into small lobes."""
+    rng = np.random.default_rng(seed)
+    s = Sheet()
+    stem, green, tip = linear(118, 128, 66), linear(84, 118, 48), linear(112, 142, 62)
+    y, side = 0.13, 1
+    s.rod((0.5, 0, 0.02), (0.5, 0.97, 0.02), 0.0075, 0.0016, stem * 0.8, stem)
+    while y < 0.965:
+        k = (y - 0.13) / 0.84
+        l = 0.29 * np.sin(np.pi * min(0.30 + 0.70 * k, 1.0)) ** 0.75 * (1 - 0.35 * k) + 0.012
+        for sd in (-1, 1):
+            a = np.radians(76 - 26 * k + rng.uniform(-3, 3)) * sd
+            way = np.array([np.sin(a), np.cos(a), rng.uniform(-0.08, 0.08)])
+            at = np.array([0.5, y + rng.uniform(-0.003, 0.003), 0.0])
+            c = (green + (tip - green) * k) * rng.uniform(0.85, 1.12)
+            s.rod(at, at + way * l * 0.97, 0.0028, 0.0010, c * 0.8, c * 0.9)
+            n = max(3, int(l / 0.0165))
+            for j in range(n):
+                u = (j + 0.6) / n
+                w = (0.030 * (1 - u) ** 0.7 + 0.004) * (0.55 + 0.45 * min(1, l / 0.25))
+                for sd2 in (-1, 1):
+                    b = a + sd2 * np.radians(62)
+                    d2 = np.array([np.sin(b), np.cos(b), 0.0])
+                    blade(s, at + way * l * u, d2, [d2[1], -d2[0], 0], w, 0.0125, c * rng.uniform(0.92, 1.08), 0.0, 2.2)
+        y += 0.054 * (1 - 0.45 * k)
+    return s.finish()
+
+
+def spray(seed, leaf, leaves, green, bright, wood, narrow=0.62):
+    """A leafy branch of a bush or of low undergrowth: oval leaves to both sides of a stem that forks."""
+    rng = np.random.default_rng(seed)
+    s = Sheet()
+    def twig(foot, angle, l, n, thick, depth):
+        pts = [np.array(foot, float)]
+        for k in range(n):
+            angle += rng.normal(0, 0.09)
+            pts.append(pts[-1] + np.array([np.sin(angle), np.cos(angle), rng.normal(0, 0.05)]) * l / n)
+            s.rod(pts[-2], pts[-1], thick * (1 - 0.6 * k / n) + 0.001, thick * (1 - 0.6 * (k + 1) / n) + 0.001, wood, wood)
+        for k in range(1, n + 1):
+            for sd in ((1, -1) if k % 3 else (1, -1, 0)):
+                if depth == 0 and k < n * 0.25:
+                    continue
+                a = angle + sd * np.radians(rng.uniform(35, 75)) + rng.normal(0, 0.15)
+                size = leaf * rng.uniform(0.75, 1.2)
+                tilt = rng.normal(0, 0.35)
+                way = unit3(np.array([np.sin(a), np.cos(a), rng.normal(0, 0.25)]))
+                across = unit3(np.cross(way, [0, 0, 1.0]))
+                across = across * np.cos(tilt) + np.array([0, 0, 1.0]) * np.sin(tilt)
+                c = (green + (bright - green) * rng.uniform(0, 1) ** 1.5) * rng.uniform(0.82, 1.15)
+                s.leaf(pts[k] + np.array([0, 0, rng.uniform(0, 0.04)]), way, across, size, size * narrow * rng.uniform(0.9, 1.1), c, rng)
+        if depth < 1:
+            for k in range(1, n - 1):
+                sd = 1 if k % 2 else -1
+                twig(pts[k], angle + sd * np.radians(rng.uniform(28, 52)), l * 0.52 * (1.1 - 0.7 * k / n), max(3, int(n * 0.5)), thick * 0.55, depth + 1)
+    twig((0.5, 0, 0), rng.normal(0, 0.05), 0.82, leaves, 0.0075, 0)
+    return s.finish()
+
+
+def herb(seed):
+    """A tuft of alpine flowers: narrow leaves at the foot and thin stalks with yellow, white and violet heads."""
+    rng = np.random.default_rng(seed)
+    s = Sheet()
+    green = linear(92, 120, 56)
+    for k in range(26):
+        a = rng.normal(0, 0.55)
+        blade(s, np.array([0.5 + a * 0.10, 0.0, rng.uniform(-0.05, 0.05)]), [np.sin(a), np.cos(a), 0], [np.cos(a), -np.sin(a), 0], rng.uniform(0.22, 0.46), rng.uniform(0.018, 0.034), green * rng.uniform(0.75, 1.15), rng.normal(0, 0.12))
+    for k in range(9):
+        a = (k - 4) * 0.085 + rng.normal(0, 0.03)
+        l = rng.uniform(0.52, 0.90)
+        foot = np.array([0.5 + (k - 4) * 0.012, 0, 0.06])
+        head = foot + np.array([np.sin(a), np.cos(a), 0]) * l
+        s.rod(foot, head, 0.0032, 0.0024, green * 0.8, green)
+        colour = [linear(238, 204, 52), linear(236, 236, 226), linear(132, 96, 186)][(k * 2) % 3]
+        petals, r = 9, rng.uniform(0.026, 0.040)
+        for j in range(petals):
+            b = 2 * np.pi * j / petals + rng.normal(0, 0.08)
+            d = np.array([np.sin(b), np.cos(b) * 0.7, 0.25])
+            blade(s, head + np.array([0, 0, 0.02]), d, [np.cos(b), -np.sin(b) * 0.7, 0], r, r * 0.52, colour * rng.uniform(0.88, 1.05), 0, 3.0)
+        s.rod(head + np.array([0, 0, 0.04]), head + np.array([0.0005, 0, 0.04]), r * 0.26, r * 0.26, linear(200, 150, 40), linear(200, 150, 40))
+    return s.finish()
+
+
+def unit3(v):
+    return v / max(np.linalg.norm(v), 1e-9)
+
+
 CELLS = [lambda: spruce(11), lambda: spruce(12, long=True), lambda: spruce(13, young=True), lambda: spruce(14, dead=True),
-         lambda: beech(21), lambda: beech(22, 15, 1.1), lambda: beech(23, 16, 0.95, 1.10), lambda: beech(24, 18, 1.0, 0.92)]
+         lambda: beech(21), lambda: beech(22, 15, 1.1), lambda: beech(23, 16, 0.95, 1.10), lambda: beech(24, 18, 1.0, 0.92),
+         lambda: larch(31), lambda: larch(32), lambda: larch(33, upright=True), lambda: pine(34),
+         lambda: fern(41), lambda: spray(42, 0.150, 7, linear(74, 100, 46), linear(112, 136, 62), linear(106, 88, 68)),
+         lambda: spray(43, 0.082, 9, linear(66, 98, 44), linear(104, 128, 56), linear(98, 112, 60), 0.55), lambda: herb(44)]
 COLUMNS = 4
 
 

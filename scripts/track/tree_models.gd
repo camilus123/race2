@@ -37,6 +37,8 @@ var far_material: ShaderMaterial
 var far_shade_material: ShaderMaterial
 var card: ArrayMesh
 var card_shade: ArrayMesh
+var twigs: Texture2D
+var twigs_relief: Texture2D
 var materials: Array[ShaderMaterial] = []
 var shade_to := SHADE_TO        # or almost 0: no twig throws a shadow
 
@@ -57,8 +59,8 @@ static func load_all() -> TreeModels:
 func _load() -> void:
 	info = Data.load_json(FOLDER + "/trees.json")
 	trees = info["trees"]
-	var twigs := picture("twigs.dds")
-	var twigs_relief := picture("twigs_relief.dds")
+	twigs = picture("twigs.dds")
+	twigs_relief = picture("twigs_relief.dds")
 	for t: Dictionary in trees:
 		var arrays := _arrays(Data.resolve("%s/%s" % [FOLDER, t["file"]]))
 		var own: Array = []
