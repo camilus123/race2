@@ -1,0 +1,33 @@
+# Plants
+
+All plants are made by the scripts in this folder, from fixed numbers and seeds. Nothing is downloaded.
+
+| Script | What it makes |
+|---|---|
+| `build_plants.py`, `bake_trees.gd` | The older trees, dwarf pines and grass: `data/textures/alpine_plants*`, `alpine_trees*`, `noise_mix` |
+| `build_trees.py` | The grown trees in `data/trees/` (a trial: Vršič from 1,250 to 1,750 m, see `cover.trees.grown` in its `track.json`) |
+
+## Grown trees
+
+```powershell
+python tools/plantbuilder/build_trees.py
+```
+
+Needs numpy, scipy and Pillow, and the engine from `tools/engine/get_engine.py` (or `--engine="<command>"`), which has to be able to draw; no window opens. It takes about five minutes. `--only=twigs,models,far,compare` does some of the steps, in this order:
+
+1. `twigs` (`trees_twigs.py`) draws eight twigs needle by needle and leaf by leaf, with their relief: `twigs.dds`, `twigs_relief.dds`.
+2. `models` (`trees_grow.py`, `trees_mesh.py`) grows the trees: trunk, branches, and a card with a twig's picture for each twig. Every card and branch has a rank and knows where on its parent it is attached. All levels of detail are the first so many triangles of the same mesh. It stops if a tree is wider than `crown()` in `scripts/track/forest.gd` allows, for the road is kept clear by that.
+3. `far` takes pictures of the full trees from eight sides at three heights: colour in `far.dds`, facing, openness and depth in `far_relief.dds`.
+4. `compare` (`trees_compare.py`) draws every level at the size at which it takes over, next to the full tree and to the level before it, with the sun behind the viewer, with the sun ahead and in a storm. It prints how much of the outline they share and how far coverage, brightness and colour differ, and ends with code 1 if one is outside `LIMITS`. `compare.png` in the work folder (`build/trees`) shows them side by side.
+
+What each tree is like stands in `all_trees()` at the end of `trees_grow.py`; when its levels change stands in `TREES` in `build_trees.py`.
+
+In the game a tree near by is a model that loses twigs as it gets smaller on the screen: they shrink into their branch while the others grow and cover for them. At 2.2 times its height away (on 1440 lines) the picture takes over, over 26 m. `--grown-trees=all` puts the grown trees everywhere a spruce or a beech stands, `--grown-trees=off` nowhere, and `--grown-without=near,shade,far,farshade` leaves parts out to measure what they cost.
+
+### For snow
+
+Each point of a model has in `COLOR.a` how open it is to the sky, from 0 (deep in the crown) to 1 (nothing above it), worked out from how dense the leaves are all round. In the pictures it is the length of the facing in `far_relief.dds`. Snow lies where the facing points up and the spot is open: something like `smoothstep(0.3, 0.7, facing.y) * smoothstep(0.35, 0.8, open)`, with the facing in the world, in `tree_leaves.gdshader`, `tree_bark.gdshader` and `tree_far.gdshader` alike.
+
+### A trap
+
+A uniform must not have the name of a variable inside a function of a shared include: the engine then takes the uniform there too, without a word. A uniform called `pace` made the trunks near by stop rocking (`trunk_sway()` in `tree_sway.gdshaderinc` has a `pace`). The storm in `compare` finds this.
