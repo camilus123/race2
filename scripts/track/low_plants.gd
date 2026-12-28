@@ -12,7 +12,7 @@ const WIDER_FROM := 7.0         # metres from which a blade is drawn wider than 
 
 var corners := PackedInt32Array()       # three for each triangle, where points are shared; empty: every three points are one
 var sides := PackedFloat32Array()       # CUSTOM0: for a blade of grass half its width there, as a direction
-static var _shaders := {}
+static var _shader: Shader
 
 
 static func cell(twig: int, u: float, v: float) -> Vector2:
@@ -28,12 +28,14 @@ func done(mat: Material) -> ArrayMesh:
 	a[Mesh.ARRAY_COLOR] = colours
 	if not corners.is_empty():
 		a[Mesh.ARRAY_INDEX] = corners
-	var flags := 0
-	if not sides.is_empty():
-		a[Mesh.ARRAY_CUSTOM0] = sides
-		flags = Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT
+	# All have the same columns, whether they need them or not, so that the driver makes one pipeline for all.
+	sides.resize(verts.size() * 4)
+	a[Mesh.ARRAY_CUSTOM0] = sides
+	var none := PackedVector2Array()
+	none.resize(verts.size())
+	a[Mesh.ARRAY_TEX_UV2] = none
 	var mesh := ArrayMesh.new()
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a, [], {}, flags)
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a, [], {}, Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT)
 	mesh.surface_set_material(0, mat)
 	return mesh
 
@@ -195,19 +197,17 @@ static func sapling(seed_value: int, detail: int, mat: Material) -> ArrayMesh:
 
 
 # ---------------------------------------------------------------- what they are drawn with
+# One shader for all of them, with two switches: each one more takes the driver seconds on the very first start.
 const CODE := """shader_type spatial;
 render_mode cull_disabled;
-//KIND
 #include "res://shaders/plants.gdshaderinc"
 #include "res://shaders/tree_light.gdshaderinc"
 %s
-#ifdef GRASS
-varying float up_blade;
-#else
+uniform bool grass = false;           // blades that are there as themselves, without a picture
+uniform bool puffs = false;           // a dwarf pine: the ends of its twigs turn to the viewer
 uniform sampler2D picture : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
 uniform sampler2D relief : filter_linear_mipmap, repeat_disable;
 uniform sampler2D bark : source_color, filter_linear_mipmap, repeat_enable;
-#endif
 varying vec3 normal_v;
 void vertex() {
 	float d = distance(MODEL_MATRIX[3].xz, view_origin.xz);
@@ -216,58 +216,29 @@ void vertex() {
 		VERTEX = vec3(0.0);
 	} else {
 		float tall = length(MODEL_MATRIX[1].xyz);      // the models are one unit tall
-#ifdef PUFFS
-		// The end of a twig: a picture that stands on its foot, points where the twig points and turns about
-		// that to whoever looks; seen from its tip it leans over, so one never looks along it.
-		mat3 m = mat3(MODEL_MATRIX);
-		mat3 back = inverse(m);
-		float wide = max(length(m[0].xz), length(m[2].xz));
-		if (CUSTOM0.w > 0.0) {
-			vec3 to = normalize(view_origin - (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz);
-			vec3 axis = normalize(m * CUSTOM0.xyz);
-			vec3 side = normalize(cross(axis, to) + vec3(1e-4, 0.0, 0.0));
-			vec3 up = normalize(axis + 0.8 * cross(to, side));
-			VERTEX += back * ((side * UV2.x * 0.5 + up * UV2.y) * CUSTOM0.w * wide);
+		if (puffs) {
+			// The end of a twig: a picture that stands on its foot, points where the twig points and turns about
+			// that to whoever looks; seen from its tip it leans over, so one never looks along it.
+			mat3 m = mat3(MODEL_MATRIX);
+			mat3 back = inverse(m);
+			float wide = max(length(m[0].xz), length(m[2].xz));
+			if (CUSTOM0.w > 0.0) {
+				vec3 to = normalize(view_origin - (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz);
+				vec3 axis = normalize(m * CUSTOM0.xyz);
+				vec3 side = normalize(cross(axis, to) + vec3(1e-4, 0.0, 0.0));
+				vec3 up = normalize(axis + 0.8 * cross(to, side));
+				VERTEX += back * ((side * UV2.x * 0.5 + up * UV2.y) * CUSTOM0.w * wide);
+			}
+			NORMAL = normalize(vec3(NORMAL.x, NORMAL.y * tall / wide, NORMAL.z) * back);
+		} else if (grass) {
+			// Metres are the same for every tuft: a small one has blades as wide as a large one's.
+			VERTEX += CUSTOM0.xyz * max(1.0, d / %f) / length(MODEL_MATRIX[0].xyz);
 		}
-		NORMAL = normalize(vec3(NORMAL.x, NORMAL.y * tall / wide, NORMAL.z) * back);
-#endif
-#ifdef GRASS
-		// Metres are the same for every tuft: a small one has blades as wide as a large one's.
-		float across = length(MODEL_MATRIX[0].xyz);
-		VERTEX += CUSTOM0.xyz * max(1.0, d / %f) / across;
-		up_blade = UV.y;
-#endif
 %s
 	}
-#ifdef PUFFS
-	normal_v = (VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz;
-#else
-	normal_v = (MODELVIEW_MATRIX * vec4(NORMAL, 0.0)).xyz;
-#endif
+	normal_v = ((puffs ? VIEW_MATRIX : MODELVIEW_MATRIX) * vec4(NORMAL, 0.0)).xyz;
 }
 
-#ifdef GRASS
-void fragment() {
-	if (hidden(shown, FRAGCOORD.xy)) {
-		discard;
-	}
-	// The foot has the colour of the ground it stands on (see GroundCover.looks), so that a tuft neither starts
-	// nor ends in a line.
-	vec3 c = COLOR.rgb * mix(0.80, 1.50, up_blade) * mix(vec3(1.0), vec3(0.94, 1.08, 0.85), up_blade);
-	ALBEDO = c * (1.0 - 0.18 * wetness);
-	// The meadow as a whole faces up, a blade to one of its sides, and the one that is seen is the one a lamp beside
-	// the viewer shines on. Facing up alone, every tuft stood black in the headlights before a bright bank.
-	vec3 face = normalize(normal_v) * (dot(normal_v, VERTEX) > 0.0 ? -1.0 : 1.0);
-	NORMAL = normalize(VIEW_MATRIX[1].xyz * 0.80 + face * 0.60);
-	through = 0.85;
-	own_shade = 0.0;
-	openness = COLOR.a;
-	AO = sky_share(COLOR.a);
-	AO_LIGHT_AFFECT = 0.45;
-	ROUGHNESS = mix(0.9, 0.6, wetness);
-	SPECULAR = 0.15;
-}
-#else
 void fragment() {
 	vec2 dx = dFdx(UV);
 	vec2 dy = dFdy(UV);
@@ -277,7 +248,17 @@ void fragment() {
 	vec3 c = COLOR.rgb;
 	vec3 n = normalize(normal_v);
 	through = 0.0;
-	if (UV.x > 1.5) {
+	AO_LIGHT_AFFECT = 0.35;
+	if (grass) {
+		// The foot has the colour of the ground it stands on (see GroundCover.looks), so that a tuft neither starts
+		// nor ends in a line.
+		c *= mix(0.80, 1.50, UV.y) * mix(vec3(1.0), vec3(0.94, 1.08, 0.85), UV.y);
+		// The meadow as a whole faces up, a blade to one of its sides, and the one that is seen is the one a lamp beside
+		// the viewer shines on. Facing up alone, every tuft stood black in the headlights before a bright bank.
+		n = normalize(VIEW_MATRIX[1].xyz * 0.80 + n * (dot(n, VERTEX) > 0.0 ? -0.60 : 0.60));
+		through = 0.85;
+		AO_LIGHT_AFFECT = 0.45;
+	} else if (UV.x > 1.5) {
 		c *= 0.45 + 2.2 * textureGrad(bark, vec2(UV.x, UV.y * 9.0), dx, dy).g;
 	} else {
 		vec4 a = textureGrad(picture, UV, dx, dy);
@@ -295,24 +276,22 @@ void fragment() {
 	own_shade = 0.0;
 	openness = COLOR.a;
 	AO = sky_share(COLOR.a);
-	AO_LIGHT_AFFECT = 0.35;
 	ROUGHNESS = mix(0.9, 0.6, wetness);
 	SPECULAR = 0.15;
 }
-#endif
 """
 
 
 ## `kind`: GRASS for blades, PUFFS for a dwarf pine, "" for the others.
 static func material(kind: String, sway: String, twigs: Texture2D, relief: Texture2D) -> ShaderMaterial:
-	if not _shaders.has(kind):
-		var s := Shader.new()
-		s.code = (CODE % [Scatter.SWAY_UNIFORMS, WIDER_FROM, sway]).replace("//KIND", "#define " + kind if kind != "" else "")
-		_shaders[kind] = s
+	if _shader == null:
+		_shader = Shader.new()
+		_shader.code = CODE % [Scatter.SWAY_UNIFORMS, WIDER_FROM, sway]
 	var m := ShaderMaterial.new()
-	m.shader = _shaders[kind]
-	if kind != "GRASS":
-		m.set_shader_parameter("picture", twigs)
-		m.set_shader_parameter("relief", relief)
-		Tex.bind(m, {"bark": "pine_bark_diff"})
+	m.shader = _shader
+	m.set_shader_parameter("grass", kind == "GRASS")
+	m.set_shader_parameter("puffs", kind == "PUFFS")
+	m.set_shader_parameter("picture", twigs)
+	m.set_shader_parameter("relief", relief)
+	Tex.bind(m, {"bark": "pine_bark_diff"})
 	return m

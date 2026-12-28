@@ -53,7 +53,7 @@ var first := {}                 # [layer, cell] -> what grows there, kept from a
 var keep_first := false         # whether the next prime() shall leave its cells in `first`
 var _far: Array = []             # for each piece its trees as pictures, until they are put up
 var _cards: Array[MultiMeshInstance3D] = []
-var _card_mat: ShaderMaterial
+var _card_mat: ShaderMaterial   # null while every tree is one of TreeModels
 var _place_kept: Array = []
 var _models := {}               # name -> Mesh
 var _cells := {}                # layer -> {Vector2i: Array of nodes}
@@ -63,6 +63,7 @@ var _tasks: Array[int] = []
 var _looked := Vector3(INF, 0, 0)
 var grown_name := ""            # "" while no tree is drawn by TreeModels; the trial: see _grown_setup()
 var _grown: TreeModels
+var _ready_to_draw := false     # after setup()
 var _grown_road := {}           # Vector2i of 32 m -> true where they stand; empty: everywhere
 var _grown_rows := {}           # kind -> {what: row}
 var _grown_far: Array = []
@@ -406,6 +407,34 @@ func setup(swap_radius: float) -> void:
 	for g: Array in [] if _grown != null else [["grass", PlantModels.Pic.GRASS], ["flowers", PlantModels.Pic.FLOWERS], ["tall", PlantModels.Pic.TALL]]:
 		_models[g[0]] = PlantModels.tuft(g[1], _material(1.4, 0.3, 0.0, GRASS_TO - 16.0, 0.0, 15.0))
 
+	var quad: ArrayMesh = _old_card(swap_radius, bends) if _grown == null or not _grown_road.is_empty() else null
+	if _job >= 0:
+		WorkerThreadPool.wait_for_group_task_completion(_job)
+		_job = -1
+		if not _was_kept:
+			TrackData.keep(_place_kept, _trees)
+	for i in _far.size():
+		if _far[i] != null:
+			_cards.append(_batch(quad, _far[i], _middle(Vector2i(i % _nx, i / _nx)), PIECE, 45.0, false))
+	_far.clear()
+	for i in _grown_far.size():
+		if _grown_far[i] != null:
+			var middle := _middle(Vector2i(i % _nx, i / _nx))
+			if not GrownCell.without.has("far"):
+				_cards.append(_batch(_grown.card, _grown_far[i], middle, PIECE, 45.0, false))
+			if not GrownCell.without.has("farshade"):
+				_grown_shades.append(_batch(_grown.card_shade, _grown_far[i], middle, PIECE, 45.0, true))
+	_grown_far.clear()
+	if _grown != null:
+		_grown.far_material.set_shader_parameter("swap_radius", swap_radius)
+		_grown.far_shade_material.set_shader_parameter("swap_radius", swap_radius)
+	_ready_to_draw = true
+	set_twig_shadows(twig_shadows)
+	set_plants(plants)
+
+
+## The picture of a tree of PlantModels further off.
+func _old_card(swap_radius: float, bends: Dictionary) -> ArrayMesh:
 	_card_mat = ShaderMaterial.new()
 	_card_mat.shader = load("res://shaders/tree_cards.gdshader")
 	Tex.bind(_card_mat, {"picture": "alpine_trees", "relief": "alpine_trees_nor"})
@@ -439,28 +468,7 @@ func setup(swap_radius: float) -> void:
 	a[Mesh.ARRAY_INDEX] = tris
 	quad.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
 	quad.surface_set_material(0, _card_mat)
-	if _job >= 0:
-		WorkerThreadPool.wait_for_group_task_completion(_job)
-		_job = -1
-		if not _was_kept:
-			TrackData.keep(_place_kept, _trees)
-	for i in _far.size():
-		if _far[i] != null:
-			_cards.append(_batch(quad, _far[i], _middle(Vector2i(i % _nx, i / _nx)), PIECE, 45.0, false))
-	_far.clear()
-	for i in _grown_far.size():
-		if _grown_far[i] != null:
-			var middle := _middle(Vector2i(i % _nx, i / _nx))
-			if not GrownCell.without.has("far"):
-				_cards.append(_batch(_grown.card, _grown_far[i], middle, PIECE, 45.0, false))
-			if not GrownCell.without.has("farshade"):
-				_grown_shades.append(_batch(_grown.card_shade, _grown_far[i], middle, PIECE, 45.0, true))
-	_grown_far.clear()
-	if _grown != null:
-		_grown.far_material.set_shader_parameter("swap_radius", swap_radius)
-		_grown.far_shade_material.set_shader_parameter("swap_radius", swap_radius)
-	set_twig_shadows(twig_shadows)
-	set_plants(plants)
+	return quad
 
 
 ## For the far terrain's shape, once it is there.
@@ -486,11 +494,12 @@ func set_twig_shadows(on: bool) -> void:
 func set_plants(level: int) -> void:
 	var changed := level != plants
 	plants = clampi(level, 0, 3)
-	if _card_mat == null:
+	if not _ready_to_draw:
 		return
 	var to := tree_range()
-	_card_mat.set_shader_parameter("shown_to", to * 0.86)
-	_card_mat.set_shader_parameter("band_to", to * 0.14)
+	if _card_mat != null:
+		_card_mat.set_shader_parameter("shown_to", to * 0.86)
+		_card_mat.set_shader_parameter("band_to", to * 0.14)
 	for c in _cards:
 		c.visibility_range_end = to + PIECE * 0.75
 	if _grown != null:
@@ -549,7 +558,7 @@ func _batch(mesh: Mesh, made: Array, centre: Vector2, size: float, tall: float, 
 
 # ---------------------------------------------------------------- near cells
 func prime(pos: Vector3) -> void:
-	if _card_mat == null:
+	if not _ready_to_draw:
 		return
 	_wait()
 	_collect(1000)
@@ -572,7 +581,7 @@ func prime(pos: Vector3) -> void:
 
 
 func follow(pos: Vector3) -> void:
-	if _card_mat == null:
+	if not _ready_to_draw:
 		return
 	_collect(2)
 	if _grown != null:

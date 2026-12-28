@@ -67,7 +67,10 @@ func setup(track_id: String, sync := false) -> bool:
 	add_child(sky)
 	lap("sky")
 	cover = GroundCover.open(track)
-	Tex.preload_all(GroundCover.NOT_NEEDED if cover != null else GroundCover.TEXTURES)
+	var grown := cover != null and (cover.info.get("trees", {}) as Dictionary).has("grown")
+	if grown:
+		TreeModels.begin()
+	Tex.preload_all((GroundCover.NOT_NEEDED + (GroundCover.OLD_TREES if grown else [])) if cover != null else GroundCover.TEXTURES)
 	scatter = Scatter.new()
 	scatter.begin(track)
 	var gap_job := -1

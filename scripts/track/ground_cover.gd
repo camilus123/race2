@@ -9,6 +9,7 @@ const TEXTURES := ["alpine_plants", "alpine_trees", "alpine_trees_nor", "noise_m
 	"rocks_ground_01_diff", "rocks_ground_01_nor", "marble_cliff_05_diff", "marble_cliff_05_nor", "broken_wall_diff", "broken_wall_nor"]
 const NOT_NEEDED := ["sparse_grass_diff", "sparse_grass_nor", "aerial_grass_rock_diff", "aerial_grass_rock_nor",
 	"coast_sand_01_diff", "coast_sand_01_nor"]
+const OLD_TREES := ["alpine_plants", "alpine_trees", "alpine_trees_nor"]      # not needed where TreeModels draws the trees
 const ROAD_REACH := 9.0         # metres from the road's edge that road_dm knows about; 25.5 stands for further
 
 var info: Dictionary

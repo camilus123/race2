@@ -37,6 +37,10 @@ var far_material: ShaderMaterial
 var far_shade_material: ShaderMaterial
 var card: ArrayMesh
 var card_shade: ArrayMesh
+const PICTURES := ["twigs.dds", "twigs_relief.dds", "far.dds", "far_relief.dds"]
+static var _reading := {}       # file -> the task that reads it
+static var _read := {}          # file -> what it has read
+static var _lock := Mutex.new()
 var twigs: Texture2D
 var twigs_relief: Texture2D
 var materials: Array[ShaderMaterial] = []
@@ -45,6 +49,35 @@ var shade_to := SHADE_TO        # or almost 0: no twig throws a shadow
 
 static func exists() -> bool:
 	return FileAccess.file_exists(Data.resolve(FOLDER + "/trees.json"))
+
+
+## Starts reading the models and pictures on the worker threads, so that load_all() finds them ready.
+static func begin() -> void:
+	if _known.has("trees") or not _reading.is_empty() or not exists() or DisplayServer.get_name() == "headless":
+		return
+	for file: String in PICTURES:
+		_reading[file] = WorkerThreadPool.add_task(func() -> void: _put(file, _image(file)))
+	for t: Dictionary in Data.load_json(FOLDER + "/trees.json")["trees"]:
+		_reading[t["file"]] = WorkerThreadPool.add_task(func() -> void: _put(t["file"], _parts(t)))
+
+
+static func _put(file: String, what: Variant) -> void:
+	_lock.lock()
+	_read[file] = what
+	_lock.unlock()
+
+
+## What begin() has read, or null if it was not asked to.
+static func _ready_made(file: String) -> Variant:
+	if not _reading.has(file):
+		return null
+	WorkerThreadPool.wait_for_task_completion(_reading[file])
+	_reading.erase(file)
+	_lock.lock()
+	var what: Variant = _read.get(file)
+	_read.erase(file)
+	_lock.unlock()
+	return what
 
 
 ## Everything ready to draw. Kept, as reading it takes a tenth of a second.
@@ -62,18 +95,18 @@ func _load() -> void:
 	twigs = picture("twigs.dds")
 	twigs_relief = picture("twigs_relief.dds")
 	for t: Dictionary in trees:
-		var arrays := _arrays(Data.resolve("%s/%s" % [FOLDER, t["file"]]))
+		var read: Variant = _ready_made(t["file"])
+		var parts: Array = read if read is Array else _parts(t)
 		var own: Array = []
 		var from := PackedFloat32Array()
 		var mats: Array = [_leaves(t, twigs, twigs_relief), _bark(t)]
 		for level: Dictionary in t["meshes"]:
-			own.append(_part(arrays, int(level["leaves"]), int(level["bark"]), mats))
+			own.append(_mesh(parts[own.size()], mats))
 			from.append(float(level["starts"]))
 		near.append(own)
 		starts.append(from)
-		var s: Dictionary = t["shade"]
 		var dark: Array = [_shade(t, twigs, false), _shade(t, twigs, true)]
-		shade.append(_part(arrays, int(s["leaves"]), int(s["bark"]), dark))
+		shade.append(_mesh(parts[-1], dark))
 	far_material = _far("far.dds", "far_relief.dds", "")
 	far_shade_material = _far("far.dds", "far_relief.dds", "#define SHADE")
 	card = _card(far_material)
@@ -93,11 +126,24 @@ func set_twig_shadows(on: bool) -> void:
 
 
 static func picture(file: String) -> Texture2D:
+	var img: Image = _ready_made(file)
+	if img == null:
+		img = _image(file)
+	return null if img == null else ImageTexture.create_from_image(img)
+
+
+static func _image(file: String) -> Image:
 	var img := Image.new()
 	if img.load_dds_from_buffer(FileAccess.get_file_as_bytes(Data.resolve(FOLDER + "/" + file))) != OK:
 		push_error("TreeModels: cannot read %s" % file)
 		return null
-	return ImageTexture.create_from_image(img)
+	return img
+
+
+## The surfaces of all a model's meshes, and last those of what throws its shadow: [leaves, bark] each, or null.
+static func _parts(t: Dictionary) -> Array:
+	var arrays := _arrays(Data.resolve("%s/%s" % [FOLDER, t["file"]]))
+	return ((t["meshes"] as Array) + [t["shade"]]).map(func(level: Dictionary) -> Array: return _part(arrays, int(level["leaves"]), int(level["bark"])))
 
 
 ## The two surfaces of a model, as arrays.
@@ -112,8 +158,8 @@ static func _arrays(path: String) -> Array:
 
 
 ## The first so many triangles of leaves and bark: they are sorted by rank.
-static func _part(arrays: Array, leaves: int, bark: int, mats: Array) -> ArrayMesh:
-	var mesh := ArrayMesh.new()
+static func _part(arrays: Array, leaves: int, bark: int) -> Array:
+	var out := [null, null]
 	for k in 2:
 		var many: int = [leaves, bark][k] * 3
 		if many == 0:
@@ -128,8 +174,16 @@ static func _part(arrays: Array, leaves: int, bark: int, mats: Array) -> ArrayMe
 				a[c] = a[c].slice(0, corners * (a[c].size() / (arrays[k][Mesh.ARRAY_VERTEX] as PackedVector3Array).size()))
 		a[Mesh.ARRAY_INDEX] = index
 		a[Mesh.ARRAY_TEX_UV2] = null
-		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a, [], {}, Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT)
-		mesh.surface_set_material(mesh.get_surface_count() - 1, mats[k])
+		out[k] = a
+	return out
+
+
+static func _mesh(part: Array, mats: Array) -> ArrayMesh:
+	var mesh := ArrayMesh.new()
+	for k in 2:
+		if part[k] != null:
+			mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, part[k], [], {}, Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT)
+			mesh.surface_set_material(mesh.get_surface_count() - 1, mats[k])
 	return mesh
 
 
