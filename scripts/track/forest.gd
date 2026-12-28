@@ -15,6 +15,7 @@ const SCRUB_HALF := 95.0       # from here on half as many, and wider: it is onl
 const SCRUB_STEP := 2.0         # metres between the places a dwarf pine may stand
 const SCRUB_STEEP := 0.40       # how much of upright the ground may lean and still carry one (1 is a wall; this is 53 degrees)
 const SCRUB_TO := 380.0
+const BUSH_TO := 200.0          # bushes and young spruces are lower and stand among trees
 const GRASS_FULL := 17.0        # metres to which a tuft has all its blades
 const GRASS_BESIDE := 6.0        # more places for a tuft on a square metre beside the road, where one looks at it
 const GRASS_TO := 62.0
@@ -112,7 +113,7 @@ func _grown_setup() -> void:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--grown-trees="):
 			asked = a.get_slice("=", 1)
-		if a.begins_with("--grown-without="):         # for measuring what each part costs: near, shade, far, farshade
+		if a.begins_with("--grown-without="):         # for measuring what each part costs: near, shade, far, farshade, or a name in _models
 			GrownCell.without = a.get_slice("=", 1).split(",")
 	if asked == "off" or (where.is_empty() and grown != true) or DisplayServer.get_name() == "headless" or not TreeModels.exists():
 		return
@@ -697,7 +698,7 @@ func _place(layer: String, cell: Vector2i, grown: Dictionary) -> void:
 		var name := key.get_slice("/", 0)
 		var side := CELL if name == key else CELL * 0.5
 		var middle := _part_middle(cell, key)
-		var levels: Array = [name, name + "-", name + "#", name + "~"].filter(func(m: String) -> bool: return _models.has(m))
+		var levels: Array = [name, name + "-", name + "#", name + "~"].filter(func(m: String) -> bool: return _models.has(m) and not GrownCell.without.has(m))
 		for model: String in levels:
 			var n := _batch(_models[model], grown[key], middle, side, 42.0 if layer == "trees" else 2.5, model.ends_with("#"))
 			var fine := not model.ends_with("-") and not model.ends_with("#") and not model.ends_with("~")
@@ -706,13 +707,16 @@ func _place(layer: String, cell: Vector2i, grown: Dictionary) -> void:
 			elif layer == "scrub":
 				var to := SCRUB_FULL + 8.0
 				if model.ends_with("~"):
-					to = SCRUB_TO
+					to = SCRUB_TO if model.begins_with("pine") else BUSH_TO
 					n.visibility_range_begin = SCRUB_HALF - 14.0 - CELL * 0.75
 				elif not fine:
 					to = SCRUB_HALF + 14.0
 				n.visibility_range_end = to + CELL * 0.75
 			else:
 				n.visibility_range_end = (GRASS_FULL + 6.0 if _models.has(name + "-") and fine else GRASS_TO) + side * 0.75
+			if name == "grass" and not fine:
+				# From here on half as many, with wider blades. _low_grass() lists every other one first.
+				n.multimesh.visible_instance_count = (n.multimesh.instance_count + 1) / 2
 			nodes.append(n)
 	_cells[layer][cell] = nodes
 
@@ -830,6 +834,7 @@ func _grow(layer: String, cell: Vector2i) -> Dictionary:
 func _bushes(cell: Vector2i, out: Dictionary) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(cell) + 77
+	var far := PackedFloat32Array()
 	for i in int(520.0 * GRASS_SHARE[plants]):
 		var x := _origin.x + (cell.x + rng.randf()) * CELL
 		var z := _origin.y + (cell.y + rng.randf()) * CELL
@@ -859,6 +864,10 @@ func _bushes(cell: Vector2i, out: Dictionary) -> void:
 		var buf: PackedFloat32Array = out.get(name, PackedFloat32Array())
 		_add(buf, x, z, own * 40.0, wide, tall, 0.03, Color(0.90 + 0.20 * tint, 0.92 + 0.16 * what, 0.92))
 		out[name] = buf
+		if not spruce:
+			far.append_array(buf.slice(-16))
+	if not far.is_empty():
+		out["bush~"] = far
 
 
 ## Grass, flowers, ferns and bilberries: everywhere a loose cover in clumps, and close beside the road, where one
@@ -881,6 +890,7 @@ func _low_grass(cell: Vector2i) -> Dictionary:
 				var many := GRASS_BESIDE * GRASS_SHARE[plants] * step * step * (1.0 - smoothstep(GroundCover.ROAD_REACH * 0.5, GroundCover.ROAD_REACH, off))
 				for m in int(many + rng.randf()):
 					beside.append(corner + Vector2(rng.randf() - 0.5, rng.randf() - 0.5) * step)
+	var odd := {}
 	var looks := PackedColorArray()
 	looks.resize(65 * 65)
 	looks.fill(Color(0, 0, 0, -1))
@@ -950,8 +960,14 @@ func _low_grass(cell: Vector2i) -> Dictionary:
 		if what == "grass":
 			what = "grass/%d" % ((2 if x - x0 > CELL * 0.5 else 1) + (2 if z - z0 > CELL * 0.5 else 0))
 		var buf: PackedFloat32Array = out.get(what, PackedFloat32Array())
+		if blades and i % 2 == 1:
+			buf = odd.get(what, PackedFloat32Array())
 		_add(buf, x, z, own * 40.0 + roll * 7.0, s * (1.0 if what != "tall" else 0.8), s, 0.03, col)
-		out[what] = buf
+		(odd if blades and i % 2 == 1 else out)[what] = buf
+	for what: String in odd:
+		var all: PackedFloat32Array = out.get(what, PackedFloat32Array())
+		all.append_array(odd[what])
+		out[what] = all
 	return out
 
 
@@ -1016,16 +1032,17 @@ func _low_models() -> void:
 		for b: Array in [["bush0", [LowPlants.Twig.BUSH], 11], ["bush1", beech, 23]]:
 			_models[b[0]] = LowPlants.bush(b[2], b[1], 2, near)
 			_models[b[0] + "-"] = LowPlants.bush(b[2], b[1], 1, mid)
-			_models[b[0] + "~"] = LowPlants.bush(b[2], b[1], 0, far)
 			_models[b[0] + "#"] = LowPlants.bush(b[2], b[1], 0, dark)
+		var leave: ShaderMaterial = made.call(kind, 0.30, 0.5, SCRUB_HALF, BUSH_TO - 40.0, 14.0, 40.0)
+		_models["bush~"] = LowPlants.bush(11, [LowPlants.Twig.BUSH], 0, leave)      # of both, as with the pines
 		_models["young"] = LowPlants.sapling(31, 2, near)
 		_models["young-"] = LowPlants.sapling(31, 1, mid)
-		_models["young~"] = LowPlants.sapling(31, 0, far)
+		_models["young~"] = LowPlants.sapling(31, 0, leave)
 		_models["young#"] = LowPlants.sapling(31, 1, dark)
 	var close: ShaderMaterial = made.call("GRASS", 1.4, 0.3, 0.0, GRASS_FULL, 0.0, 5.0)
 	var further: ShaderMaterial = made.call("GRASS", 1.4, 0.3, GRASS_FULL, GRASS_TO - 16.0, 5.0, 15.0)
 	_models["grass"] = LowPlants.grass(3, 24, 2, 0.0065, 0.42, close)
-	_models["grass-"] = LowPlants.grass(3, 9, 2, 0.0105, 0.42, further)
+	_models["grass-"] = LowPlants.grass(3, 10, 2, 0.0170, 0.46, further)
 	_models["tall"] = LowPlants.grass(9, 18, 3, 0.0050, 0.24, close)
 	_models["tall-"] = LowPlants.grass(9, 7, 2, 0.0090, 0.24, further)
 	var leafy: ShaderMaterial = made.call("", 1.0, 0.3, 0.0, GRASS_TO - 16.0, 0.0, 15.0)
