@@ -26,6 +26,8 @@ static var wide_road := true      # whether there is room for all of them; set w
 static var _narrow: Array = []
 static var _variants: Array = []
 static var _next_variant := 0
+var _belly := 0.0               # metres its body ends higher up while it drives; see raise_belly
+var _belly_up := false
 var _held := Vector3.ZERO       # the velocity it was last told to hold
 
 
@@ -158,6 +160,23 @@ static func create(def: CarDefinition, paint: Color, moving: bool, style := "sal
 	return car
 
 
+## For one that is driven: its body ends this much higher up, clear of a road that twists and bulges under it. Its
+## height is held for it then. Once something has hit it, it stands on that body, which reaches all the way down again.
+func raise_belly(by: float) -> void:
+	_belly = by
+	_set_belly(true)
+
+
+func _set_belly(up: bool) -> void:
+	if _belly <= 0.0 or up == _belly_up:
+		return
+	_belly_up = up
+	var body := get_child(1) as CollisionShape3D
+	var by := _belly if up else -_belly
+	(body.shape as BoxShape3D).size.y -= by
+	body.position.y += by * 0.5
+
+
 func _enter_tree() -> void:
 	all.append(self)
 
@@ -183,6 +202,7 @@ func restore(xf: Transform3D) -> void:
 	freeze = true
 	live = false
 	crashed = false
+	_set_belly(true)
 	visual.set_blink(false, false)
 	gravity_scale = 1.0
 	linear_velocity = Vector3.ZERO
@@ -244,6 +264,8 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 
 
 func _physics_process(_dt: float) -> void:
+	if crashed:
+		_set_belly(false)
 	if player == null or not is_instance_valid(player):
 		return
 	var d := global_position.distance_to(player.global_position)
