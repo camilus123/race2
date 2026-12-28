@@ -330,6 +330,93 @@ func _put_back(t: TrackData, traffic: Traffic) -> void:
 	_say(times > 40 and least > 0.93 and spin < 1.5, "put back on the road where another car is", "%d times, least upright %.2f, fastest turn %.1f rad/s" % [times, least, spin])
 
 
+## Knocks every kind of vehicle askew as it drives by, on level road, on slopes and in bends, and looks at its wheels
+## once it has come to rest: none is in the road, and at least two stand on it. `--sink` tries only this.
+func _after_a_knock(t: TrackData, traffic: Traffic) -> void:
+	var car: Car = main.car
+	var space := car.get_world_3d().direct_space_state
+	var seen := {}
+	var deepest := 0.0
+	var deepest_at := ""
+	var highest := 0.0
+	var highest_at := ""
+	var jump := 0.0             # the fastest any of them went up after the knock
+	var jump_at := ""
+	var rested := 0
+	var over := 0
+	var before := traffic.amount
+	traffic.set_amount(traffic.amounts.size() - 1)
+	for r in 16:
+		var d := lerpf(900.0, t.finish_dist - 2600.0, r / 15.0)
+		_wait_beside(t, d, 9.0)
+		car.freeze = true
+		traffic.reset()
+		await get_tree().physics_frame
+		for dr in traffic.drivers:
+			if not dr.active:
+				continue
+			for other in traffic.drivers:         # one at a time: the others are far up the road
+				if other != dr and other.car.crashed:
+					other.car.restore(other.car.global_transform)
+				other.d = d + 1500.0 + 60.0 * traffic.drivers.find(other)
+			dr.d = d - dr.dir * 6.0
+			dr.lat = dr.dir * traffic.lane_at(t.index_at(dr.d))
+			dr.speed = 6.0
+			dr.car.restore(dr.car.global_transform)
+			for tick in 40:
+				await get_tree().physics_frame
+			if not dr.car.live or dr.car.crashed:
+				continue
+			var side := -1.0 if (r + dr.slot) % 2 == 0 else 1.0
+			dr.car.linear_velocity += dr.car.global_basis.x * side * 2.5
+			dr.car.angular_velocity.y = side * 2.0
+			var what := "%s at %d m" % [dr.kind["name"], dr.d]
+			for tick in 120 * 4:
+				await get_tree().physics_frame
+				if dr.car.linear_velocity.y > jump:
+					jump = dr.car.linear_velocity.y
+					jump_at = what
+			if not dr.car.crashed:
+				continue
+			if dr.car.global_basis.y.y < 0.85:
+				over += 1
+				continue
+			rested += 1
+			seen[dr.kind["name"]] = true
+			for a in OS.get_cmdline_user_args():         # --sink-shots=<path>: a picture of each
+				if a.begins_with("--sink-shots="):
+					var cam := Camera3D.new()
+					main.add_child(cam)
+					cam.global_position = dr.car.global_position + dr.car.global_basis.x * 4.6 - dr.car.global_basis.z * 1.5 + Vector3.UP * 1.3
+					cam.look_at(dr.car.global_position + Vector3.UP * 0.5, Vector3.UP)
+					cam.make_current()
+					for tick in 12:
+						await get_tree().process_frame
+					await RenderingServer.frame_post_draw
+					get_viewport().get_texture().get_image().save_png("%s_%s.png" % [a.get_slice("=", 1), what.replace(" ", "_")])
+					cam.queue_free()
+			var gaps: Array[float] = []
+			for k in 4:
+				var hub: Vector3 = (dr.car.visual.wheel_nodes[k] as Node3D).global_position
+				var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(hub + Vector3.UP * 0.6, hub + Vector3.DOWN * 1.5, Breakables.GROUND))
+				if hit.is_empty():
+					continue
+				var gap := (hub - (hit["position"] as Vector3)).dot(hit["normal"]) - dr.car.def.wheel_radius
+				gaps.append(gap)
+				if gap < deepest:
+					deepest = gap
+					deepest_at = what
+			# In a hairpin the road is twisted, and a stiff car stands on two wheels there, or on the bulge between them. The second lowest tells.
+			gaps.sort()
+			if gaps.size() == 4 and gaps[1] > highest:
+				highest = gaps[1]
+				highest_at = what
+	traffic.set_amount(before)
+	car.freeze = false
+	_say(rested > 20 and deepest > -0.05 and highest < 0.1, "after a knock the wheels stand on the road", "%d of %d kinds, %d at rest, %d over; deepest wheel %.3f m in the road (%s), second lowest wheel at most %.3f m above it (%s), fastest up %.2f m/s (%s)" % [
+			seen.size(), KnockableCar.variants(traffic.lane_share <= 0.0).reduce(func(a: Dictionary, k: Dictionary) -> Dictionary: a[k["name"]] = 1; return a, {}).size(), rested, over, -deepest, deepest_at, highest, highest_at, jump, jump_at])
+
+
 func _say(ok: bool, what: String, detail: String) -> void:
 	if not ok:
 		_failures += 1
@@ -353,6 +440,11 @@ func _run() -> void:
 	c.scripted = true
 	c.handbrake = true
 	for a in OS.get_cmdline_user_args():
+		if a == "--sink":
+			await _after_a_knock(t, traffic)
+			print("TRAFFIC TEST, KNOCKS ONLY: %s" % ("PASSED" if _failures == 0 else "FAILED"))
+			get_tree().quit(0 if _failures == 0 else 1)
+			return
 		if a == "--long-way":
 			await _long_way(t, traffic)
 			print("TRAFFIC TEST, THE LONG DRIVE ONLY: %s" % ("PASSED" if _failures == 0 else "FAILED"))
@@ -491,6 +583,7 @@ func _run() -> void:
 	car.freeze = false
 	await _whole_road(t, traffic)
 	await _put_back(t, traffic)
+	await _after_a_knock(t, traffic)
 	await _long_way(t, traffic)
 
 	print("TRAFFIC TEST %s (%d failed)" % ["PASSED" if _failures == 0 else "FAILED", _failures])

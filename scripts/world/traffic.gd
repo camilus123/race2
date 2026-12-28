@@ -88,9 +88,7 @@ func setup(track_data: TrackData, player: Node3D, sky_env: SkyEnv) -> void:
 			dr.kind = kind
 			if lane_share > 0.0:
 				# Clear of the road underneath, which twists and bulges in a hairpin.
-				var body := dr.car.get_child(1) as CollisionShape3D
-				(body.shape as BoxShape3D).size.y -= 0.18
-				body.position.y += 0.09
+				dr.car.raise_belly(0.18)
 			dr.dir = dir
 			dr.slot = k + 1
 			dr.caution = fposmod(dr.slot * 0.618 + (0.5 if dir > 0 else 0.0), 1.0)
