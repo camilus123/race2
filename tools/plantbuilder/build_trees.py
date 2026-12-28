@@ -26,13 +26,13 @@ SIDES, RISES = 8, [-12, 22, 56]   # as in shaders/tree_far.gdshader
 CELL, LARGER = (256, 512), 3
 CUTS = 8                          # of a picture's card, as in scripts/track/tree_models.gd
 
-SPRUCE = dict(kind="spruce", full_to=0.7, pace=0.9, grow=0.49, picture_from=2.2, starts=[0, 0.95, 1.3, 1.7], shade=0.26, thin=0.32, thin_far=0.42, edge=0.5, bend=0.14,
+SPRUCE = dict(kind="spruce", pale=1.0, full_to=0.7, pace=0.9, grow=0.49, picture_from=2.2, starts=[0, 0.95, 1.3, 1.7], shade=0.26, thin=0.32, thin_far=0.42, edge=0.5, bend=0.14,
               bark=dict(tint=[0.92, 0.84, 0.80], rough=1.0, patches=0.35))
 TREES = {
-    "spruce_full": dict(SPRUCE, lets=[0.05, 0.012, 0.0], thin=0.30, thin_far=0.80, edge=0.56),
-    "spruce_old": dict(SPRUCE, lets=[0.045, -0.072, -0.01], thin_far=0.92, edge=0.53),
-    "spruce_young": dict(SPRUCE, lets=[0.035, 0.01, 0.03], grow=0.55, thin=0.25, thin_far=0.90, edge=0.58),
-    "beech": dict(SPRUCE, lets=[-0.05, -0.115, 0.045], kind="beech", thin=0.50, thin_far=0.58, bend=0.15, grow=0.46, full_to=0.7, pace=0.9, bark=dict(tint=[1.0, 1.0, 0.97], rough=0.12, patches=0.45)),
+    "spruce_full": dict(SPRUCE, pale=1.05, lets=[0.023, -0.056, -0.009, 0.035], thin=0.30, thin_far=0.99, edge=0.56),
+    "spruce_old": dict(SPRUCE, pale=1.02, lets=[0.055, -0.054, 0.05, 0.022], thin_far=0.68, edge=0.53),
+    "spruce_young": dict(SPRUCE, pale=1.06, lets=[0.133, 0.19, -0.041, -0.193], grow=0.55, thin=0.25, thin_far=0.78, edge=0.58),
+    "beech": dict(SPRUCE, pale=1.02, lets=[0.008, -0.174, 0.087, 0.175], kind="beech", thin=0.50, thin_far=0.67, bend=0.15, grow=0.46, full_to=0.7, pace=0.9, bark=dict(tint=[1.0, 1.0, 0.97], rough=0.12, patches=0.45)),
 }
 
 
@@ -149,7 +149,7 @@ def models():
         over = max((w - crown(q["kind"], t.name == "spruce_old", (k + 1) / len(e["widest"])), k) for k, w in enumerate(e["widest"]))
         if over[0] > 0.012:
             sys.exit("%s is %.3f of its height wider than crown() in forest.gd allows, at %.2f of its height" % (t.name, over[0], over[1] / len(e["widest"])))
-        e.update({k: q[k] for k in ("kind", "full_to", "pace", "grow", "picture_from", "thin", "thin_far", "edge", "lets", "bend", "bark")})
+        e.update({k: q[k] for k in ("kind", "full_to", "pace", "grow", "picture_from", "thin", "thin_far", "pale", "edge", "lets", "bend", "bark")})
         if known.get(t.name):          # from the pictures, which come later
             e["outline"] = known[t.name]
         listed.append(e)

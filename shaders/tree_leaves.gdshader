@@ -1,7 +1,8 @@
 shader_type spatial;
 render_mode cull_disabled;
-#include "res://shaders/tree_leaves.gdshaderinc"
+#define IN_CROWN
 #include "res://shaders/tree_light.gdshaderinc"
+#include "res://shaders/tree_leaves.gdshaderinc"
 
 void fragment() {
 	// All that compares a dot with its neighbours comes before the first discard: below it they may be gone.
@@ -27,6 +28,7 @@ void fragment() {
 	NORMAL = facing;
 	own_shade = twigs_gone;
 	openness = open;
+	LIGHT_VERTEX = VERTEX + (VIEW_MATRIX * vec4(light_from * (before_card() * twigs_gone * length(MODEL_MATRIX[1].xyz)), 0.0)).xyz;
 	through = (1.0 - 0.75 * r.z) * mix(0.55, 1.0, open);
 	AO = sky_share(open);
 	AO_LIGHT_AFFECT = 0.25;

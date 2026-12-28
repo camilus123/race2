@@ -1,8 +1,9 @@
 shader_type spatial;
 // Trunk and branches of a tree near by. The thin ones go in the order of their rank, by getting thinner.
+#define WOOD
+#include "res://shaders/tree_light.gdshaderinc"
 #include "res://shaders/tree_detail.gdshaderinc"
 #include "res://shaders/tree_sway.gdshaderinc"
-global uniform float wetness;
 uniform sampler2D bark : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D bark_relief : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D patches : filter_linear_mipmap, repeat_enable;
@@ -27,6 +28,8 @@ void vertex() {
 	model_share = 1.0 - as_picture(away, tall, picture_from, picture_band);
 	twigs_gone = as_picture(away, tall, shade_from, shade_band);
 	VERTEX = CUSTOM0.xyz + (VERTEX - CUSTOM0.xyz) * (CUSTOM0.w < 0.0 ? 1.0 : left_of(CUSTOM0.w, keep));
+	slender = tall / length(MODEL_MATRIX[0].xyz);
+	in_crown = mat3(MODEL_MATRIX) * VERTEX * vec3(slender, 1.0, slender) / tall;
 	VERTEX = tree_sway(VERTEX, MODEL_MATRIX, distance(foot.xz, view_origin.xz), TIME);
 	NORMAL = normalize(NORMAL);
 }
@@ -43,7 +46,9 @@ void fragment() {
 	NORMAL_MAP = texture(bark_relief, UV).rgb;
 	NORMAL_MAP_DEPTH = 1.1 * bark_rough;
 	AO = COLOR.a;
-	AO_LIGHT_AFFECT = mix(0.3, 0.8, twigs_gone);       // among the boughs hardly any light gets to it: near by their shadow sees to that
+	AO_LIGHT_AFFECT = 0.3;
+	own_shade = twigs_gone;
+	LIGHT_VERTEX = VERTEX + (VIEW_MATRIX * vec4(light_from * (before_card() * twigs_gone * length(MODEL_MATRIX[1].xyz)), 0.0)).xyz;
 	ROUGHNESS = mix(0.92, 0.55, wetness);
 	SPECULAR = 0.25;
 	// Last, as the pictures above need the neighbours of a dot.

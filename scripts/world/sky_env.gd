@@ -155,6 +155,7 @@ func _apply() -> void:
 		sun.basis = Basis.looking_at(-MOON, Vector3.UP)
 		sun.light_color = Color(0.55, 0.66, 1.0)
 		sun.light_energy = 0.5 * night * lerpf(1.0, 0.6, overcast)
+	RenderingServer.global_shader_parameter_set("light_from", sun.basis.z)
 	var zenith: Color = _ramp(ZENITH, e)
 	var horizon: Color = _ramp(HORIZON, e)
 	var cloud_dark: Color = _ramp(CLOUD_DARK, e)

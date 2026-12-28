@@ -37,6 +37,10 @@ void vertex() {
 	float longer = pow(keep, -grow * 0.75);
 	float wider = pow(keep, -grow * 1.25);
 	VERTEX = CUSTOM0.xyz + ((off - TANGENT * lengthwise) * wider + TANGENT * lengthwise * longer) * whole;
+#ifdef IN_CROWN
+	slender = tall / length(MODEL_MATRIX[0].xyz);
+	in_crown = mat3(MODEL_MATRIX) * VERTEX * vec3(slender, 1.0, slender) / tall;
+#endif
 	VERTEX = tree_sway(VERTEX, MODEL_MATRIX, distance(foot.xz, view_origin.xz), TIME);
 	crown_v = (VIEW_MATRIX * vec4(normalize(turned(NORMAL, MODEL_MATRIX)), 0.0)).xyz;
 	along_v = (MODELVIEW_MATRIX * vec4(TANGENT, 0.0)).xyz;

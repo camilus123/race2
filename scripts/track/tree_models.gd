@@ -9,20 +9,22 @@ extends RefCounted
 ##   meshes         for each mesh: how many heights away it starts, and how many triangles of leaves and bark it has
 ##   shade          the same for the shape that throws the shadow, with the share of twigs it keeps
 ##   thin           how much light its leaves let through; thin_far: for the picture, where bright gaps have run together
+##   pale           how much lighter its picture is drawn than it was taken
 ##   edge           how solid a dot of the picture has to be to be drawn: higher makes the picture's crown thinner
 ##   lets           how much more light its crown lets through than the other trees', once it shades itself
-##                  (crown_lets() in shaders/tree_light.gdshaderinc): the model, the picture, and for both what comes from above
+##                  (crown_lets() in shaders/tree_light.gdshaderinc): the model and the picture, and then for each what comes from above
 ##   bend           how far it leans in the wind (sway_bend in shaders/tree_sway.gdshaderinc)
 ##   outline        for the three heights the pictures were taken from: how wide the card is at each cut, from the foot up
 ##   bark           what its trunk looks like
 
 const FOLDER := "trees"
+const MOST := 16                # models, as in shaders/tree_far.gdshader
 const CUTS := 8                 # parts of a picture's card, one above the other
 const ALONE_LETS := 0.05        # without the shadow of its twigs a model close by was a little too dark under a high sun, next to its picture
 const CARD_FAR := 0.10          # the engine's measure for the card's lighter shape: from about 150 m on 1920 dots across, further on more
 const BAND := 26.0              # metres over which model and picture take turns: half a second at 200 km/h
 const SHADE_TO := 1.7           # heights away to which the shadow comes from twigs; from there the picture throws it
-const SHADE_BAND := 12.0
+const SHADE_BAND := 18.0
 
 static var _known := {}
 
@@ -158,14 +160,37 @@ func _leaves(t: Dictionary, twigs: Texture2D, relief: Texture2D) -> ShaderMateri
 	m.set_shader_parameter("twigs_relief", relief)
 	m.set_shader_parameter("grow", t["grow"])
 	m.set_shader_parameter("thin", t["thin"])
-	m.set_meta("lets", Vector2(t["lets"][0], t["lets"][2]))
+	var lets: Array = t.get("lets", [0.0, 0.0, 0.0, 0.0])
+	m.set_meta("lets", Vector2(lets[0], lets[2]))
 	m.set_shader_parameter("lets_more", m.get_meta("lets"))
+	m.set_shader_parameter("crown_form", _form(t))
 	return m
+
+
+## The round body that way_through() in shaders/tree_light.gdshaderinc takes the crown for: the curve that fits its
+## outline best, without the bare trunk below.
+static func _form(t: Dictionary) -> Vector3:
+	var wide: Array = (t.get("outline", [[], []]) as Array)[1]
+	var most := 0.0
+	for w: float in wide:
+		most = maxf(most, w)
+	if most <= 0.0:
+		return Vector3(0.04, -0.04, 0.0)
+	var a := Basis.from_scale(Vector3.ZERO)
+	var b := Vector3.ZERO
+	for k in wide.size():
+		if float(wide[k]) > most * 0.45 or k > CUTS / 2:
+			var y := float(k) / CUTS
+			var row := Vector3(1.0, y, y * y)
+			b += row * pow(float(wide[k]) * 0.26 * 0.9, 2.0)        # the outline has a little room round it
+			a = Basis(a.x + row * row.x, a.y + row * row.y, a.z + row * row.z)
+	return a.inverse() * b
 
 
 func _bark(t: Dictionary) -> ShaderMaterial:
 	var m := _material(t, _shader("tree_bark"))
 	Tex.bind(m, {"bark": "pine_bark_diff", "bark_relief": "pine_bark_nor", "patches": "noise_mix"})
+	m.set_shader_parameter("crown_form", _form(t))
 	var b: Dictionary = t["bark"]
 	m.set_shader_parameter("bark_tint", Vector3(b["tint"][0], b["tint"][1], b["tint"][2]))
 	m.set_shader_parameter("bark_rough", b["rough"])
@@ -184,35 +209,44 @@ func _shade(t: Dictionary, twigs: Texture2D, bark: bool) -> ShaderMaterial:
 	return m
 
 
+## The same number for every model there may be, as the picture's shader wants it.
+static func for_all(v: float) -> PackedFloat32Array:
+	var list := PackedFloat32Array()
+	list.resize(MOST)
+	list.fill(v)
+	return list
+
+
 func _far(colour: String, relief: String, kind: String) -> ShaderMaterial:
 	var m := ShaderMaterial.new()
 	m.shader = _shader("tree_far", kind)
 	m.set_shader_parameter("picture", picture(colour))
 	m.set_shader_parameter("relief", picture(relief))
-	var from := Vector4.ONE * 4.6
-	var bends := Vector4.ZERO
-	var thins := Vector4.ZERO
-	var edges := Vector4.ZERO
+	var each := {}                  # one number for every model there may be
+	for what: String in ["picture_from", "bends", "thins", "edges", "pales"]:
+		each[what] = for_all(0.0)
+	var forms := PackedVector3Array()
+	forms.resize(MOST)
 	var lets := PackedVector2Array()
-	lets.resize(4)
+	lets.resize(MOST)
 	for t: Dictionary in trees:
-		from[int(t["row"])] = t["picture_from"]
-		bends[int(t["row"])] = t["bend"]
-		thins[int(t["row"])] = t["thin_far"]
-		edges[int(t["row"])] = t.get("edge", 0.5)
-		lets[int(t["row"])] = Vector2(t["lets"][1], t["lets"][2])
+		for p: Array in [["picture_from", t["picture_from"]], ["bends", t["bend"]], ["thins", t["thin_far"]], ["edges", t.get("edge", 0.5)], ["pales", t.get("pale", 1.0)]]:
+			each[p[0]][int(t["row"])] = p[1]
+		forms[int(t["row"])] = _form(t)
+		var own: Array = t.get("lets", [0.0, 0.0, 0.0, 0.0])
+		lets[int(t["row"])] = Vector2(own[1], own[3])
 	var wide := PackedFloat32Array()
 	for t: Dictionary in trees:
 		for r: Array in t.get("outline", [[], [], []]):
 			for k in CUTS + 1:
 				wide.append(float(r[k]) if k < r.size() else 1.0)
+	wide.resize(MOST * 3 * (CUTS + 1))
 	m.set_shader_parameter("outline", wide)
 	m.set_shader_parameter("models", float(trees.size()))
-	m.set_shader_parameter("picture_from", from)
-	m.set_shader_parameter("bends", bends)
-	m.set_shader_parameter("thins", thins)
-	m.set_shader_parameter("edges", edges)
+	for what: String in each:
+		m.set_shader_parameter(what, each[what])
 	m.set_shader_parameter("lets", lets)
+	m.set_shader_parameter("crowns", forms)
 	m.set_shader_parameter("picture_band", SHADE_BAND if kind != "" else BAND)
 	m.set_shader_parameter("shade_band", SHADE_BAND)
 	m.set_shader_parameter("shade_from", SHADE_TO)

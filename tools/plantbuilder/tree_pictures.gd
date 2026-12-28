@@ -230,7 +230,7 @@ func _compare(job: Dictionary) -> void:
 							for m: ShaderMaterial in models.materials:
 								if m.get_shader_parameter("fixed_keep") == null or float(m.get_shader_parameter("fixed_keep")) == 0.0:
 									m.set_shader_parameter("picture_from", 1e6)
-							models.far_material.set_shader_parameter("picture_from", Vector4.ZERO if far else Vector4.ONE * 1e6)
+							models.far_material.set_shader_parameter("picture_from", models.for_all(0.0 if far else 1e6))
 							# The full tree is drawn larger and made smaller afterwards: so it looks to an eye.
 							_view.size = Vector2i(int(lines * 0.62) + 8, int(lines) + 8) * (3 if full.visible else 1)
 							var img := await _shot()
@@ -339,6 +339,7 @@ func _follow(job: Dictionary) -> void:
 					var b := a + float(light["round"])
 					var h := deg_to_rad(float(light["high"]))
 					sun.look_at_from_position(Vector3(cos(b) * cos(h), sin(h), sin(b) * cos(h)) * 100.0, Vector3.ZERO, Vector3.UP)
+					RenderingServer.global_shader_parameter_set("light_from", sun.basis.z)
 					sun.visible = float(light["sun"]) > 0.0
 					sun.light_energy = float(light["sun"])
 					lamp.visible = float(light["lamp"]) > 0.0
