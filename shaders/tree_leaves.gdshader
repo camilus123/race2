@@ -1,22 +1,27 @@
 shader_type spatial;
 render_mode cull_disabled;
-//KIND
 #include "res://shaders/tree_leaves.gdshaderinc"
 #include "res://shaders/tree_light.gdshaderinc"
 
 void fragment() {
 	// All that compares a dot with its neighbours comes before the first discard: below it they may be gone.
-	vec4 a = texture(twigs, UV);
-	vec3 r = texture(twigs_relief, UV).xyz;
+	vec2 dx = dFdx(UV);
+	vec2 dy = dFdy(UV);
+	vec3 r = textureGrad(twigs_relief, UV, dx, dy).xyz;
+	vec4 a = vec4(0.0);
+	if (close < 1.0) {
+		a = textureGrad(twigs_plain, UV, dx, dy);
+	}
+	if (close > 0.0) {
+		a = mix(a, textureGrad(twigs, UV, dx, dy), close);
+	}
 	vec3 facing = leaf_normal(r, VERTEX);
 	if (a.a < 0.5) {
 		discard;
 	}
-#ifdef FADES
-	if (dots(FRAGCOORD.xy) >= model_share) {
+	if (model_share < 1.0 && dots(FRAGCOORD.xy) >= model_share) {
 		discard;
 	}
-#endif
 	float open = COLOR.a;
 	ALBEDO = a.rgb * COLOR.rgb * own_tint * (1.6666 * (1.0 - 0.18 * wetness));
 	NORMAL = facing;

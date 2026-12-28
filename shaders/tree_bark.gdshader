@@ -1,6 +1,5 @@
 shader_type spatial;
 // Trunk and branches of a tree near by. The thin ones go in the order of their rank, by getting thinner.
-//KIND
 #include "res://shaders/tree_detail.gdshaderinc"
 #include "res://shaders/tree_sway.gdshaderinc"
 global uniform float wetness;
@@ -47,10 +46,8 @@ void fragment() {
 	AO_LIGHT_AFFECT = mix(0.3, 0.8, twigs_gone);       // among the boughs hardly any light gets to it: near by their shadow sees to that
 	ROUGHNESS = mix(0.92, 0.55, wetness);
 	SPECULAR = 0.25;
-#ifdef FADES
 	// Last, as the pictures above need the neighbours of a dot.
-	if (dots(FRAGCOORD.xy) >= model_share) {
+	if (model_share < 1.0 && dots(FRAGCOORD.xy) >= model_share) {
 		discard;
 	}
-#endif
 }

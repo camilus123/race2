@@ -5,6 +5,7 @@
 #include "res://shaders/tree_sway.gdshaderinc"
 
 uniform sampler2D twigs : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
+uniform sampler2D twigs_plain : source_color, filter_linear_mipmap, repeat_disable;     // the same without the dear filter
 uniform sampler2D twigs_relief : filter_linear_mipmap, repeat_disable;      // facing east and up in the picture, thickness
 uniform float full_to = 1.2;          // heights away up to which every twig is there
 uniform float fewer_by = 1.0;         // how fast they get fewer from there. Not "pace": the engine would take it for the one inside trunk_sway()
@@ -17,6 +18,7 @@ varying vec3 along_v;
 varying vec3 crown_v;
 varying flat vec3 own_tint;
 varying flat float model_share;
+varying flat float close;                 // 1 near by; at 0 the plain filter does for the twigs. In one step their outlines would jump by 4 %
 varying flat float twigs_gone;            // the shadow of the twigs has ended: 0 to 1
 uniform float shade_from = 1.7;       // where it does, in heights
 uniform float shade_band = 12.0;      // and metres
@@ -27,17 +29,13 @@ void vertex() {
 	float away = tree_away(foot, tall);
 	float keep = fixed_keep > 0.0 ? fixed_keep : keep_at(away, full_to, fewer_by);
 	model_share = 1.0 - as_picture(away, tall, picture_from, picture_band);
+	close = 1.0 - smoothstep(0.85, 1.15, away);
 	twigs_gone = as_picture(away, tall, shade_from, shade_band);
 	float whole = left_of(CUSTOM0.w, keep);
 	vec3 off = VERTEX - CUSTOM0.xyz;
 	float lengthwise = dot(off, TANGENT);
-#ifdef BARK
-	float longer = 1.0;               // trunk and boughs throw a shadow as wide as they are
-	float wider = 1.0;
-#else
 	float longer = pow(keep, -grow * 0.75);
 	float wider = pow(keep, -grow * 1.25);
-#endif
 	VERTEX = CUSTOM0.xyz + ((off - TANGENT * lengthwise) * wider + TANGENT * lengthwise * longer) * whole;
 	VERTEX = tree_sway(VERTEX, MODEL_MATRIX, distance(foot.xz, view_origin.xz), TIME);
 	crown_v = (VIEW_MATRIX * vec4(normalize(turned(NORMAL, MODEL_MATRIX)), 0.0)).xyz;

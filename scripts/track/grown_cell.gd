@@ -52,7 +52,7 @@ func _plant() -> void:
 
 ## Where a crossfade is over, in heights: as as_picture() in shaders/tree_detail.gdshaderinc has it.
 static func _end(to: float, band: float, tall: float) -> float:
-	return to + minf(band * 0.5 / tall, to * 0.3)
+	return to + minf(band * 0.5 / tall, to * 0.45)
 
 
 func _put(mesh: Mesh, place: Transform3D, from: float, to: float, metre: float, shadow: bool) -> void:

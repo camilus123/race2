@@ -21,6 +21,7 @@ uniform vec4 picture_from = vec4(4.6);        // for each model, heights away wh
 uniform float picture_band = 26.0;    // metres
 uniform vec4 bends = vec4(0.14);      // sway_bend of each model
 uniform vec4 thins = vec4(0.4);       // and how much light its leaves let through
+uniform vec4 edges = vec4(0.5);       // how solid a dot of its picture has to be to be drawn
 uniform vec2 lets[4];                 // lets_more of each
 const int CUTS = 8;                   // of the card
 uniform float outline[108];           // half its width at each cut, for each model and height: 4 x 3 x 9
@@ -44,6 +45,7 @@ varying flat vec2 between;            // how far towards the second of each
 varying flat vec4 turns;              // cos and sin of how far the two sides are turned to face the viewer
 varying flat vec4 wide_m;             // two axes of the model in the world over their length squared
 varying flat vec4 mine;               // the tree's tint, and its model
+varying flat vec2 as_mine;            // thins and edges of this model
 varying flat vec4 rest;               // 1 / tall, crossfade, metres in a unit of depth, the shadow of the twigs has ended
 
 void vertex() {
@@ -74,9 +76,19 @@ void vertex() {
 		int low_row = high < RISE.y ? 0 : 1;
 		int cut = k * 3 * (CUTS + 1) + int(UV2.x + 0.5);
 		float wide = max(outline[cut + low_row * (CUTS + 1)], outline[cut + (low_row + 1) * (CUTS + 1)]) * 1.05;
+		if (UV2.y > 0.5) {
+			int own = int(UV2.x + 0.5);
+			for (int i = max(own - int(UV2.y + 0.5), 0); i <= min(own + int(UV2.y + 0.5), CUTS); i++) {
+				int at_i = cut - own + i;
+				wide = max(wide, max(outline[at_i + low_row * (CUTS + 1)], outline[at_i + (low_row + 1) * (CUTS + 1)]) * 1.05);
+			}
+		}
 		// The card stands upright in the trunk, so that its foot is where the trunk's is and not inside the slope.
 		// From higher up, boughs show above its top and below its foot: there it is longer.
 		float along = (0.5 - UV.y) * SIZE.y * (1.0 + 0.4 * min(abs(tan(high)), 1.5));
+		if (IN_SHADOW_PASS) {        // which uses but one of the two
+			wide = outline[cut + (low_row + (high > (RISE[low_row] + RISE[low_row + 1]) * 0.5 ? 1 : 0)) * (CUTS + 1)] * 1.05;
+		}
 		vec3 at = mid + side * (UV.x - 0.5) * wide * SIZE.x + vec3(0.0, along, 0.0);
 		if (IN_SHADOW_PASS) {
 			// Behind the tree, or it would stand in its own shadow. Moved along the light, so that the shadow stays where
@@ -106,6 +118,7 @@ void vertex() {
 #ifndef SHADE
 		lets_here = lets[k];
 #endif
+		as_mine = vec2(thins[k], edges[k]);
 		mine = vec4(tree_tint(m[3].xz), n);
 		rest = vec4(1.0 / tall, min(here, still), length(mat3(m) * eye), as_picture(away, tall, shade_from, shade_band));
 	}
@@ -117,7 +130,7 @@ void fragment() {
 	bool higher = between.y > 0.5;
 	float down = higher ? card.z : card.y;
 	vec2 uv = (vec2(between.x > 0.5 ? places.y : places.x, mine.w * 3.0 + (higher ? places.w : places.z)) + vec2(clamp(card.x, 0.004, 0.996), clamp(down, 0.004, 0.996))) / vec2(SIDES, models * 3.0);
-	if (texture(picture, uv).a < 0.5 || abs(down - 0.5) > 0.496 || (rest.y < 1.0 && dots(FRAGCOORD.xy) < 1.0 - rest.y)) {
+	if (texture(picture, uv).a < as_mine.y || abs(down - 0.5) > 0.496 || (rest.y < 1.0 && dots(FRAGCOORD.xy) < 1.0 - rest.y)) {
 		discard;
 	}
 }
@@ -139,7 +152,7 @@ void fragment() {
 	}
 	uv = (vec2(second.x ? places.y : places.x, mine.w * 3.0 + (second.y ? places.w : places.z)) + vec2(clamp(uv.x, 0.004, 0.996), uv.y)) / vec2(SIDES, models * 3.0);
 	vec4 colour = textureGrad(picture, uv, dx, dy);
-	if (colour.a < 0.5) {
+	if (colour.a < as_mine.y) {
 		discard;
 	}
 	vec4 facing = textureGrad(relief, uv, dx, dy);
@@ -153,7 +166,7 @@ void fragment() {
 	// What a dot of the picture averages faces the viewer less than what one sees of the model.
 	NORMAL = normalize(normalize((VIEW_MATRIX * vec4(to, 0.0)).xyz) - normalize(VERTEX) * 0.05);
 	LIGHT_VERTEX = VERTEX - normalize(VERTEX) * ((facing.a * 2.0 - 1.0) * DEEP * rest.z);
-	thin_here = thins[int(mine.w + 0.5)];
+	thin_here = as_mine.x;
 	float leaf = smoothstep(1.02, 1.15, colour.g / max(colour.r, 0.001));      // or bark
 	through = 0.74 * mix(0.55, 1.0, open) * leaf;
 	AO = sky_share(open);

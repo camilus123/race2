@@ -30,7 +30,7 @@ float left_of(float rank, float keep) {
 
 // Part of the way from model to picture: 0 all model, 1 all picture. `to` in heights, the band in metres.
 float as_picture(float away, float tall, float to, float band) {
-	float half_band = min(band * 0.5 / tall, to * 0.3);
+	float half_band = min(band * 0.5 / tall, to * 0.45);
 	return smoothstep(to - half_band, to + half_band, away);
 }
 

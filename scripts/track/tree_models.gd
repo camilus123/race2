@@ -9,6 +9,7 @@ extends RefCounted
 ##   meshes         for each mesh: how many heights away it starts, and how many triangles of leaves and bark it has
 ##   shade          the same for the shape that throws the shadow, with the share of twigs it keeps
 ##   thin           how much light its leaves let through; thin_far: for the picture, where bright gaps have run together
+##   edge           how solid a dot of the picture has to be to be drawn: higher makes the picture's crown thinner
 ##   lets           how much more light its crown lets through than the other trees', once it shades itself
 ##                  (crown_lets() in shaders/tree_light.gdshaderinc): the model, the picture, and for both what comes from above
 ##   bend           how far it leans in the wind (sway_bend in shaders/tree_sway.gdshaderinc)
@@ -17,6 +18,8 @@ extends RefCounted
 
 const FOLDER := "trees"
 const CUTS := 8                 # parts of a picture's card, one above the other
+const ALONE_LETS := 0.05        # without the shadow of its twigs a model close by was a little too dark under a high sun, next to its picture
+const CARD_FAR := 0.10          # the engine's measure for the card's lighter shape: from about 150 m on 1920 dots across, further on more
 const BAND := 26.0              # metres over which model and picture take turns: half a second at 200 km/h
 const SHADE_TO := 1.7           # heights away to which the shadow comes from twigs; from there the picture throws it
 const SHADE_BAND := 12.0
@@ -56,13 +59,9 @@ func _load() -> void:
 	for t: Dictionary in trees:
 		var arrays := _arrays(Data.resolve("%s/%s" % [FOLDER, t["file"]]))
 		var own: Array = []
-		var last: int = (t["meshes"] as Array).size() - 1
-		var mats := {}
-		for fades: bool in [false, true]:
-			mats[fades] = [_leaves(t, twigs, twigs_relief, "#define FADES" if fades else ""), _bark(t, "#define FADES" if fades else "")]
-		for k in last + 1:
-			var level: Dictionary = t["meshes"][k]
-			own.append(_part(arrays, int(level["leaves"]), int(level["bark"]), mats[k == last]))
+		var mats: Array = [_leaves(t, twigs, twigs_relief), _bark(t)]
+		for level: Dictionary in t["meshes"]:
+			own.append(_part(arrays, int(level["leaves"]), int(level["bark"]), mats))
 		near.append(own)
 		var s: Dictionary = t["shade"]
 		var dark: Array = [_shade(t, twigs, false), _shade(t, twigs, true)]
@@ -81,6 +80,8 @@ func set_twig_shadows(on: bool) -> void:
 		m.set_shader_parameter("shade_from", shade_to)
 		if m.get_shader_parameter("fixed_keep") != null:
 			m.set_shader_parameter("picture_from", shade_to)
+		if m.has_meta("lets"):
+			m.set_shader_parameter("lets_more", (m.get_meta("lets") as Vector2) + Vector2(0.0, 0.0 if on else ALONE_LETS))
 
 
 static func picture(file: String) -> Texture2D:
@@ -146,18 +147,20 @@ func _material(t: Dictionary, shader: Shader) -> ShaderMaterial:
 	return m
 
 
-func _leaves(t: Dictionary, twigs: Texture2D, relief: Texture2D, kind: String) -> ShaderMaterial:
-	var m := _material(t, _shader("tree_leaves", kind))
+func _leaves(t: Dictionary, twigs: Texture2D, relief: Texture2D) -> ShaderMaterial:
+	var m := _material(t, _shader("tree_leaves"))
 	m.set_shader_parameter("twigs", twigs)
+	m.set_shader_parameter("twigs_plain", twigs)
 	m.set_shader_parameter("twigs_relief", relief)
 	m.set_shader_parameter("grow", t["grow"])
 	m.set_shader_parameter("thin", t["thin"])
-	m.set_shader_parameter("lets_more", Vector2(t["lets"][0], t["lets"][2]))
+	m.set_meta("lets", Vector2(t["lets"][0], t["lets"][2]))
+	m.set_shader_parameter("lets_more", m.get_meta("lets"))
 	return m
 
 
-func _bark(t: Dictionary, kind: String) -> ShaderMaterial:
-	var m := _material(t, _shader("tree_bark", kind))
+func _bark(t: Dictionary) -> ShaderMaterial:
+	var m := _material(t, _shader("tree_bark"))
 	Tex.bind(m, {"bark": "pine_bark_diff", "bark_relief": "pine_bark_nor", "patches": "noise_mix"})
 	var b: Dictionary = t["bark"]
 	m.set_shader_parameter("bark_tint", Vector3(b["tint"][0], b["tint"][1], b["tint"][2]))
@@ -167,9 +170,10 @@ func _bark(t: Dictionary, kind: String) -> ShaderMaterial:
 
 
 func _shade(t: Dictionary, twigs: Texture2D, bark: bool) -> ShaderMaterial:
-	var m := _material(t, _shader("tree_shadow", "#define BARK" if bark else ""))
+	var m := _material(t, _shader("tree_shadow"))
 	m.set_shader_parameter("twigs", twigs)
-	m.set_shader_parameter("grow", t["grow"])
+	m.set_shader_parameter("has_leaves", not bark)
+	m.set_shader_parameter("grow", 0.0 if bark else t["grow"])      # trunk and boughs throw a shadow as wide as they are
 	m.set_shader_parameter("fixed_keep", t["shade"]["keep"])
 	m.set_shader_parameter("picture_from", SHADE_TO)
 	m.set_shader_parameter("picture_band", SHADE_BAND)
@@ -184,12 +188,14 @@ func _far(colour: String, relief: String, kind: String) -> ShaderMaterial:
 	var from := Vector4.ONE * 4.6
 	var bends := Vector4.ZERO
 	var thins := Vector4.ZERO
+	var edges := Vector4.ZERO
 	var lets := PackedVector2Array()
 	lets.resize(4)
 	for t: Dictionary in trees:
 		from[int(t["row"])] = t["picture_from"]
 		bends[int(t["row"])] = t["bend"]
 		thins[int(t["row"])] = t["thin_far"]
+		edges[int(t["row"])] = t.get("edge", 0.5)
 		lets[int(t["row"])] = Vector2(t["lets"][1], t["lets"][2])
 	var wide := PackedFloat32Array()
 	for t: Dictionary in trees:
@@ -201,6 +207,7 @@ func _far(colour: String, relief: String, kind: String) -> ShaderMaterial:
 	m.set_shader_parameter("picture_from", from)
 	m.set_shader_parameter("bends", bends)
 	m.set_shader_parameter("thins", thins)
+	m.set_shader_parameter("edges", edges)
 	m.set_shader_parameter("lets", lets)
 	m.set_shader_parameter("picture_band", SHADE_BAND if kind != "" else BAND)
 	m.set_shader_parameter("shade_band", SHADE_BAND)
@@ -226,6 +233,23 @@ static func _card(mat: Material) -> ArrayMesh:
 			if i > 0 and k > 0:
 				var b := i * 3 + k
 				tris.append_array([b - 4, b - 3, b, b - 4, b, b - 1])
+	# A batch further off than any bough is seen to move takes corners of its own, a third as many: every other cut and
+	# no middle; and one that is very far off still fewer. UV2.y tells the shader how many cuts to both sides such a
+	# corner speaks for: it is as wide as the widest of them.
+	var lighter := {}
+	for l: Array in [[2, CARD_FAR], [4, CARD_FAR * 4.0]]:
+		var few := PackedInt32Array()
+		for i in range(0, CUTS + 1, l[0]):
+			var y := float(i) / CUTS
+			for k in 2:
+				at.append(Vector3(-0.26 + 0.52 * k, y, 0))
+				up.append(Vector3.UP)
+				uv.append(Vector2(k, 1.0 - y))
+				cut.append(Vector2(i, l[0] - 1))
+			if i > 0:
+				var b := at.size() - 4
+				few.append_array([b, b + 1, b + 3, b, b + 3, b + 2])
+		lighter[l[1]] = few
 	var a := []
 	a.resize(Mesh.ARRAY_MAX)
 	a[Mesh.ARRAY_VERTEX] = at
@@ -234,7 +258,7 @@ static func _card(mat: Material) -> ArrayMesh:
 	a[Mesh.ARRAY_TEX_UV2] = cut
 	a[Mesh.ARRAY_INDEX] = tris
 	var mesh := ArrayMesh.new()
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a, [], lighter)
 	mesh.surface_set_material(0, mat)
 	return mesh
 
