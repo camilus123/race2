@@ -184,6 +184,7 @@ func _compare(job: Dictionary) -> void:
 		for s in full.mesh.get_surface_count():
 			var m: ShaderMaterial = full.mesh.surface_get_material(s).duplicate()
 			m.set_shader_parameter("fixed_keep", 1.0)
+			m.set_shader_parameter("picture_from", 1e6)
 			full.set_surface_override_material(s, m)
 		var shade := MeshInstance3D.new()
 		shade.mesh = models.shade[t]
