@@ -96,6 +96,17 @@ void vertex() {
 	}
 }
 
+#ifdef SHADE
+// A shadow needs one picture and its outline only. There are many of these cards, one behind the other.
+void fragment() {
+	bool higher = between.y > 0.5;
+	float down = higher ? card.z : card.y;
+	vec2 uv = (vec2(between.x > 0.5 ? places.y : places.x, mine.w * 3.0 + (higher ? places.w : places.z)) + vec2(clamp(card.x, 0.004, 0.996), clamp(down, 0.004, 0.996))) / vec2(SIDES, models * 3.0);
+	if (texture(picture, uv).a < 0.5 || abs(down - 0.5) > 0.496 || (rest.y < 1.0 && dots(FRAGCOORD.xy) < 1.0 - rest.y)) {
+		discard;
+	}
+}
+#else
 void fragment() {
 	float dot_here = dots(FRAGCOORD.xy);
 	if (dot_here < 1.0 - rest.y) {     // just the dots the model leaves
@@ -115,7 +126,6 @@ void fragment() {
 	if (colour.a < 0.5) {
 		discard;
 	}
-#ifndef SHADE
 	vec4 facing = textureGrad(relief, uv, dx, dy);
 	vec3 n = facing.xyz * 2.0 - 1.0;
 	float open = clamp(length(n), 0.05, 1.0);
@@ -133,5 +143,5 @@ void fragment() {
 	AO_LIGHT_AFFECT = mix(0.8, 0.38, leaf);
 	ROUGHNESS = mix(0.9, 0.6, wetness);
 	SPECULAR = 0.15;
-#endif
 }
+#endif

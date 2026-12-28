@@ -46,7 +46,7 @@ Textures in `data/textures/` are from Poly Haven, <https://polyhaven.com>, all C
 - `leafy_grass` (Leafy Grass)
 - `forest_leaves_02` (Forest Leaves 02)
 
-`alpine_plants`, `alpine_trees` and `noise_mix` in the same folder are not from there: they are made from nothing by the tools in `tools/plantbuilder/`.
+`alpine_plants`, `alpine_trees` and `noise_mix` in the same folder are not from there: they are made from nothing by the tools in `tools/plantbuilder/`. So is everything in `data/trees/`.
 
 Rock models in `data/props/` are from Poly Haven, <https://polyhaven.com>, CC0 1.0 (public domain):
 

@@ -26,7 +26,7 @@ const LAYERS := {"trees": LIGHT + 12.0, "scrub": SCRUB_TO, "grass": GRASS_TO}
 const CARD_CUTS := 3            # parts the picture of a tree is cut into, one above the other
 const COLUMNS := 8              # of the sheet with the pictures of the trees
 const GROWN_YOUNG := 13.0       # metres up to which a spruce is the young one
-const GROWN_SHADE_TO: Array[float] = [0.0, 180.0, 260.0, 300.0]     # metres to which their pictures throw shadows, by the plants setting
+const GROWN_SHADE_TO: Array[float] = [0.0, 110.0, 140.0, 160.0]     # metres to which their pictures throw shadows, by the plants setting
 const GROWN_FINE: Array[float] = [0.6, 0.75, 0.9, 1.0]        # and how finely the trees near by are drawn
 
 var cover: GroundCover

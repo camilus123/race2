@@ -22,7 +22,7 @@ Needs numpy, scipy and Pillow, and the engine from `tools/engine/get_engine.py` 
 
 What each tree is like stands in `all_trees()` at the end of `trees_grow.py`; when its levels change stands in `TREES` in `build_trees.py`.
 
-In the game a tree near by is a model that loses twigs as it gets smaller on the screen: they shrink into their branch while the others grow and cover for them. At 2.2 times its height away (on 1440 lines) the picture takes over, over 26 m. `--grown-trees=all` puts the grown trees everywhere a spruce or a beech stands, `--grown-trees=off` nowhere, and `--grown-without=near,shade,far,farshade` leaves parts out to measure what they cost.
+In the game a tree near by is a model that loses twigs as it gets smaller on the screen: they shrink into their branch while the others grow and cover for them. At 2.2 times its height away (on 1440 lines) the picture takes over, over 26 m. Its shadow reaches 160 m on the highest plants setting, about as far as that of the old trees. `--grown-trees=all` puts the grown trees everywhere a spruce or a beech stands, `--grown-trees=off` nowhere, and `--grown-without=near,shade,far,farshade` leaves parts out to measure what they cost.
 
 ### For snow
 
