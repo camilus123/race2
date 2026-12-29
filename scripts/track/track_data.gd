@@ -279,13 +279,17 @@ func is_bridge(i: int) -> bool:
 
 ## What was worked out from the track's files is kept from one start to the next in user://cache. This is the
 ## place of such a file and a key that changes with the files it came from and with the code that made it.
-func kept(what: String, files: Array, scripts: Array) -> Array:
-	var parts: Array = [str(info.get("fit", {})), str(info.get("edges", {})), points.size(), road_width]
+## `more`: anything else it was made from.
+func kept(what: String, files: Array, scripts: Array, more: Variant = null) -> Array:
+	var parts: Array = [str(more).hash(), str(info.get("fit", {})), str(info.get("edges", {})), points.size(), road_width]
 	for file: String in files + ["track.json", String(info.get("centerline", "centerline.json"))]:
 		var path := Data.resolve(folder.path_join(file))
 		parts.append([file, FileAccess.get_modified_time(path), FileAccess.get_size(path)])
 	for script: Script in scripts:
 		parts.append(script.source_code.hash())
+	if not OS.has_feature("editor"):       # the packaged game's scripts have no text, so there it is the whole game's file
+		var game := OS.get_executable_path().get_basename() + ".pck"
+		parts.append([FileAccess.get_modified_time(game), FileAccess.get_size(game)])
 	return ["user://cache/%s_%s" % [id, what], str(parts).md5_text()]
 
 
@@ -295,13 +299,30 @@ static func load_kept(place: Array) -> Variant:
 	var f := FileAccess.open(place[0], FileAccess.READ)
 	if f == null or f.get_pascal_string() != place[1]:
 		return null
-	return f.get_var()
+	# A file that was cut short or damaged is as good as none.
+	var sum := f.get_buffer(16)
+	var body := f.get_buffer(f.get_length() - f.get_position())
+	return bytes_to_var(body) if not body.is_empty() and _sum(body) == sum else null
 
 
+static func _sum(body: PackedByteArray) -> PackedByteArray:
+	var h := HashingContext.new()
+	h.start(HashingContext.HASH_MD5)
+	h.update(body)
+	return h.finish()
+
+
+## Written beside the old one and then put in its place, so that a game that is closed meanwhile leaves no half file.
 static func keep(place: Array, value: Variant) -> void:
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("user://cache"))
-	var f := FileAccess.open(place[0], FileAccess.WRITE)
+	var beside := "%s.%d" % [place[0], OS.get_process_id()]
+	var f := FileAccess.open(beside, FileAccess.WRITE)
 	if f == null:
 		return
 	f.store_pascal_string(place[1])
-	f.store_var(value)
+	var body := var_to_bytes(value)
+	f.store_buffer(_sum(body))
+	var whole := f.store_buffer(body)
+	f.close()
+	if not whole or DirAccess.rename_absolute(ProjectSettings.globalize_path(beside), ProjectSettings.globalize_path(place[0])) != OK:
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(beside))

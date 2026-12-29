@@ -146,7 +146,7 @@ func setup(track_id: String, sync := false) -> bool:
 		var files: Array = [track.info["terrain_near"]["file"]]
 		if cover != null:
 			files.append_array([track.info["ground"]["file"], track.info["cover"]["near"]["file"], track.info["cover"]["trees"]["file"], track.info["places"]])
-		first_kept = track.kept("start%d%s" % [forest.plants, forest.grown_name], files, [TerrainStreamer, TerrainRaster, GroundBlocks, GroundCover, Forest, OpenLand, Scatter, Places, Walls, RoadBuilder, Roadside])
+		first_kept = track.kept("start%d%s" % [forest.plants, forest.grown_name], files, [TerrainStreamer, TerrainRaster, GroundBlocks, GroundCover, Forest, OpenLand, Scatter, Places, Walls, RoadBuilder, Roadside], forest.made_from())
 		first_job = WorkerThreadPool.add_task(func() -> void: first_known[0] = TrackData.load_kept(first_kept), true)
 	add_child(RoadBuilder.build(track, cover))
 	lap("road mesh")

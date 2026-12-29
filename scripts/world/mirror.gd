@@ -8,13 +8,17 @@ extends Node
 ##
 ## Only things standing on the road are drawn (layer MIRROR_LAYER): the engine cannot cut the view
 ## off at the road surface, so ground and plants that lie below the road would show up wrongly.
-## Those still reflect through the screen reflections.
+## Those still reflect through the screen reflections. Trees are the exception: their far pictures cut
+## themselves off at the water (MIRROR in shaders/tree_far.gdshader), and so hide what stands behind them.
 ##
 ## A camera can mirror the world in one flat plane only, and a road bends and tilts. So the picture is
 ## taken in the plane of the road under the car, which turns smoothly as the car goes, and the shader is
 ## told how the road lies every STATION metres: each spot of water looks up what it would see itself.
 
 const MIRROR_LAYER := 4        # bit value of render layer 3
+const ONLY_LAYER := 8          # of layer 4: what the mirror alone shows
+const TREES_TO := 300.0        # metres to which it shows trees
+const TREES_END := 60.0        # and over how many of them, before that, they thin out
 const SCALE := 0.56            # size of the mirror picture against the window; ripples hide the rest
 const WIDER := 1.15            # and it shows this much more than the window: water tilted another way looks past its edge
 const STATION := 4.0           # metres along the road between the places where its tilt is worked out
@@ -24,6 +28,7 @@ const LEAD := 1.0              # metres ahead of the car, the way the camera loo
 const FOLLOW := 12.0           # how fast the plane goes after the car; only felt where the nearest point of the road leaps
 static var view_rid := RID()   # for the benchmark
 static var active := false
+static var trees: ShaderMaterial        # their material
 
 var track: TrackData
 var car: Car
@@ -60,7 +65,7 @@ func setup(road_material: ShaderMaterial, track_data: TrackData, player: Car, sk
 	add_child(_view)
 	view_rid = _view.get_viewport_rid()
 	_cam = Camera3D.new()
-	_cam.cull_mask = MIRROR_LAYER
+	_cam.cull_mask = MIRROR_LAYER | ONLY_LAYER
 	_cam.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	_env = Environment.new()
 	_env.background_mode = Environment.BG_SKY
@@ -80,9 +85,17 @@ func set_enabled(on: bool) -> void:
 		return
 	enabled = on
 	active = on
+	get_tree().set_group("mirror_only", "visible", on)
 	if _view != null:
 		_view.render_target_update_mode = SubViewport.UPDATE_ALWAYS if enabled else SubViewport.UPDATE_DISABLED
 		material.set_shader_parameter("mirror_on", 1.0 if enabled else 0.0)
+
+
+## For a thing that nothing but the mirror shows.
+static func only(thing: VisualInstance3D) -> void:
+	thing.layers = ONLY_LAYER
+	thing.visible = active
+	thing.add_to_group("mirror_only")
 
 
 ## Marks a node and everything under it as something the mirror shows.
@@ -106,6 +119,7 @@ func _process(dt: float) -> void:
 	var main_cam := get_viewport().get_camera_3d()
 	if main_cam == null or car == null:
 		return
+	main_cam.cull_mask &= ~ONLY_LAYER
 	# How the road lies is wanted for the screen reflections too, mirror or not.
 	var t := main_cam.global_transform
 	if track != null:
@@ -134,7 +148,7 @@ func _process(dt: float) -> void:
 	_cam.global_transform = Transform3D(Basis(up.cross(back), up, back).orthonormalized(), eye)
 	_cam.fov = rad_to_deg(2.0 * atan(tan(deg_to_rad(main_cam.fov) * 0.5) * WIDER))
 	_cam.near = main_cam.near
-	_cam.far = 300.0
+	_cam.far = TREES_TO
 	if sky != null:
 		_env.sky = sky.environment.sky
 		_env.ambient_light_energy = sky.environment.ambient_light_energy
@@ -145,6 +159,9 @@ func _process(dt: float) -> void:
 		# In the dark anything bright in the mirror is a lamp; by day only the brightest things are.
 		material.set_shader_parameter("mirror_lamp_from", lerpf(0.25, 0.9, sky.daylight()))
 	material.set_shader_parameter("mirror_plane", plane)
+	if trees != null:
+		trees.set_shader_parameter("water", plane)
+		trees.set_shader_parameter("mirror_eye", eye)
 	material.set_shader_parameter("mirror_view", _cam.get_camera_projection() * Projection(_cam.global_transform.affine_inverse()))
 
 

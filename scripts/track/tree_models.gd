@@ -45,8 +45,10 @@ var starts: Array[PackedFloat32Array] = []     # and how many heights away each 
 var shade: Array[Mesh] = []
 var far_material: ShaderMaterial
 var far_shade_material: ShaderMaterial
+var mirror_material: ShaderMaterial     # what puddles show of the trees, see Mirror
 var card: ArrayMesh
 var card_shade: ArrayMesh
+var _pictures := {}             # file -> its texture
 const PICTURES := ["twigs.dds", "twigs_relief.dds", "far.dds", "far_relief.dds"]
 static var _reading := {}       # file -> the task that reads it
 static var _read := {}          # file -> what it has read
@@ -135,6 +137,10 @@ func _load() -> void:
 		shade.append(_mesh(parts[-1], dark))
 	far_material = _far("far.dds", "far_relief.dds", "")
 	far_shade_material = _far("far.dds", "far_relief.dds", "#define SHADE")
+	mirror_material = _far("far.dds", "far_relief.dds", "#define MIRROR")
+	mirror_material.set_shader_parameter("shown_to", Mirror.TREES_TO)
+	mirror_material.set_shader_parameter("band_to", Mirror.TREES_END)
+	Mirror.trees = mirror_material
 	card = _card(far_material)
 	card_shade = _card(far_shade_material)
 
@@ -162,11 +168,14 @@ func set_band(wide: float) -> void:
 
 
 func picture(file: String) -> Texture2D:
-	file = folder.path_join(file)
-	var img: Image = _ready_made(file)
+	if _pictures.has(file):             # several materials show the same ones
+		return _pictures[file]
+	var path := folder.path_join(file)
+	var img: Image = _ready_made(path)
 	if img == null:
-		img = _image(file)
-	return null if img == null else ImageTexture.create_from_image(img)
+		img = _image(path)
+	_pictures[file] = null if img == null else ImageTexture.create_from_image(img)
+	return _pictures[file]
 
 
 static func _image(file: String) -> Image:

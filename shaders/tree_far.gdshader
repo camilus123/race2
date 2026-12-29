@@ -5,6 +5,8 @@ render_mode cull_disabled;
 // the next they share the dots of the screen, so that nothing jumps and nothing is smeared while one drives past. They
 // hold colour, facing, depth and openness to the sky, and are lit as the model is. Seen from the sun the same pictures
 // throw the tree's shadow.
+// As MIRROR they are what the puddles' mirror shows of the tree (scripts/world/mirror.gd): at every distance, as seen by
+// the mirror's camera below the road, without what lies below the water, and still: no dots, as nothing melts them there.
 //KIND
 #define THIN_VARIES
 #include "res://shaders/tree_detail.gdshaderinc"
@@ -57,6 +59,11 @@ varying vec3 on_card;                 // the place on the card as in_crown has i
 varying flat vec3 toward;             // to the viewer, one unit of depth in the sizes of in_crown
 varying flat vec3 to_light;           // on the picture: right, down, and towards the viewer
 #endif
+#ifdef MIRROR
+uniform vec3 mirror_eye = vec3(0.0, -1e6, 0.0);        // where the mirror's camera is; no other sees these trees
+uniform vec4 water = vec4(0.0, 1.0, 0.0, -1e6);        // the mirror's plane
+varying float over_water;
+#endif
 varying flat vec4 rest;               // 1 / tall, crossfade, metres in a unit of depth, the shadow of the twigs has ended
 
 vec2 sheet_cells() {
@@ -94,6 +101,12 @@ void vertex() {
 	int k = int(n);
 	float here = IN_SHADOW_PASS ? as_picture(away, tall, shade_from, picture_band) : as_picture(away, tall, picture_from[k], picture_band);
 	float still = 1.0 - smoothstep(shown_to - band_to, shown_to + band_to, d);
+	vec3 eye_at = view_origin;
+#ifdef MIRROR
+	here = 1.0;
+	still = distance(CAMERA_POSITION_WORLD, mirror_eye) < 0.3 ? 1.0 - smoothstep(shown_to - band_to, shown_to, d) : 0.0;
+	eye_at = mirror_eye;
+#endif
 	if (here <= 0.0 || still <= 0.0) {
 		VERTEX = vec3(0.0);
 	} else {
@@ -104,7 +117,7 @@ void vertex() {
 			}
 		}
 		vec3 mid = vec3(0.0, 0.5, 0.0);
-		vec3 to = IN_SHADOW_PASS ? INV_VIEW_MATRIX[2].xyz : view_origin - foot;
+		vec3 to = IN_SHADOW_PASS ? INV_VIEW_MATRIX[2].xyz : eye_at - foot;
 		to = vec3(dot(m[0].xyz, to) / dot(m[0].xyz, m[0].xyz), to.y / tall, dot(m[2].xyz, to) / dot(m[2].xyz, m[2].xyz));
 		vec3 eye = normalize(IN_SHADOW_PASS ? to : to - mid);
 		vec3 side = normalize(vec3(eye.z, 0.0, -eye.x) + vec3(1e-4, 0.0, 0.0));
@@ -138,10 +151,17 @@ void vertex() {
 		vec3 bough = vec3(0.0, clamp(0.5 + along, 0.0, 1.0), 0.0) + (UV.x == 0.5 ? normalize(vec3(eye.x, 0.0, eye.z) + vec3(0.0, 0.0, 1e-4)) : side * (UV.x * 2.0 - 1.0)) * out_there;
 		moved += bobs[k] * bough_sway(m[3].xyz, bough, (m * vec4(bough.x, 0.0, bough.z, 0.0)).xz, tall, d, TIME);
 		moved.y += foot.y - m[3].y;
+#ifdef MIRROR
+		over_water = dot((m * vec4(at, 1.0)).xyz + moved, water.xyz) - water.w;
+#endif
 		VERTEX += vec3(dot(m[0].xyz, moved) / dot(m[0].xyz, m[0].xyz), moved.y / tall, dot(m[2].xyz, moved) / dot(m[2].xyz, m[2].xyz));
 		float turn = atan(eye.z, eye.x) / TAU * SIDES + SIDES;
 		vec2 step_to = vec2(fract(turn), high < RISE.y ? clamp((high - RISE.x) / (RISE.y - RISE.x), 0.0, 1.0) : clamp((high - RISE.y) / (RISE.z - RISE.y), 0.0, 1.0));
+#ifdef MIRROR
+		step_to.x = smoothstep(0.3, 0.7, step_to.x);
+#else
 		step_to = IN_SHADOW_PASS ? step(vec2(0.5), step_to) : smoothstep(vec2(0.43, 0.38), vec2(0.57, 0.62), step_to);
+#endif
 		between = vec4(step_to, thins[k], edges[k]);
 		places = vec4(mod(floor(turn), SIDES), mod(floor(turn) + 1.0, SIDES), high < RISE.y ? 0.0 : 1.0, high < RISE.y ? 1.0 : 2.0);
 		card = vec3(0.5 + (UV.x - 0.5) * wide, 0.5 - along * cos(RISE[int(places.z)]) / SIZE.y, 0.5 - along * cos(RISE[int(places.w)]) / SIZE.y);
@@ -186,6 +206,22 @@ void fragment() {
 		dy *= vec2(2.0, 0.5);
 	}
 #endif
+#ifdef MIRROR
+	// From below, every tree is seen as in the lowest pictures. Two of them, one laid over the other.
+	vec2 on_it = vec2(clamp(card.x, 0.004, 0.996), card.y);
+	vec2 left = on_sheet(mine.w, places.xz, on_it);
+	vec2 right = on_sheet(mine.w, places.yz, on_it);
+	vec4 colour = mix(textureGrad(picture, left, dx, dy), textureGrad(picture, right, dx, dy), between.x);
+	if (over_water < 0.0 || on_it.y < 0.004 || on_it.y > 0.996 || colour.a < mix(1.0, between.w, rest.y)) {
+		discard;
+	}
+	vec4 facing = mix(textureGrad(relief, left, dx, dy), textureGrad(relief, right, dx, dy), between.x);
+	vec3 n = facing.xyz * 2.0 - 1.0;
+	float open = clamp(length(n), 0.05, 1.0);
+	n /= open;
+	covered = 0.0;
+	vec2 t = between.x > 0.5 ? turns.zw : turns.xy;
+#else
 	float dot_here = dots(FRAGCOORD.xy);
 	if (dot_here < 1.0 - rest.y) {     // just the dots the model leaves
 		discard;
@@ -218,6 +254,7 @@ void fragment() {
 		}
 	}
 	vec2 t = second.x ? turns.zw : turns.xy;
+#endif
 	n.xz = vec2(n.x * t.x - n.z * t.y, n.x * t.y + n.z * t.x);
 	vec3 to = vec3(wide_m.x * n.x + wide_m.z * n.z, n.y * rest.x, wide_m.y * n.x + wide_m.w * n.z);
 	float leaf = smoothstep(1.02, 1.15, colour.g / max(colour.r, 0.001));      // or bark

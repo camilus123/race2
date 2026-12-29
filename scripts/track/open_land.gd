@@ -54,7 +54,7 @@ static func make(track: TrackData, scatter: Scatter) -> OpenLand:
 	for kind: String in ["tree", "bush", "tuft"]:          # a mod's own model of one of them stays Scatter's
 		f._own[kind] = not FileAccess.file_exists(Data.resolve("props/%s.glb" % kind))
 	f._grown = TreeModels.load_all(f._which)
-	f.grown_name = "_open%s_%x" % ["".join(f._own.values().map(func(own: bool) -> String: return "1" if own else "0")), str(f._grown.info).hash()]
+	f.grown_name = "_open%s" % "".join(f._own.values().map(func(own: bool) -> String: return "1" if own else "0"))
 	for t: Dictionary in f._grown.trees:
 		f._grown_rows[t["name"]] = int(t["row"])
 	f._fov = 90.0
@@ -205,6 +205,7 @@ func put_up(parent: Node3D, trees: PackedFloat32Array) -> void:
 	var nodes: Array = []
 	if not GrownCell.without.has("far"):
 		nodes.append(_batch(_grown.card, made, _middle(piece), PIECE, 30.0, false))
+		_mirrored(nodes[-1])
 	if not GrownCell.without.has("farshade"):
 		nodes.append(_batch(_grown.card_shade, made, _middle(piece), PIECE, 30.0, true))
 	for n: MultiMeshInstance3D in nodes:

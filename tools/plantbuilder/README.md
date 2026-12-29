@@ -29,7 +29,9 @@ What each tree is like stands in `all_trees()` at the end of `trees_grow.py`; wh
 
 Which tree stands where decides `_grown_row()` in `scripts/track/forest.gd`: by kind, height (under 13 m the young one; there are three young beeches) and a bit of the tree's number. Places, heights and trunks come from `trees.bin` and are the same as ever.
 
-In the game a tree near by is a model that loses twigs as it gets smaller on the screen: they shrink into their branch while the others grow and cover for them. At 1.8 times its height away (on 1440 lines) the picture takes over, over 26 m, or less for a small tree; over 9 m where no upscaler melts the dots of that change together. The shadow of its twigs ends before that, at 1.4 heights. From there the crown works out its own shade from how open each spot is, how high up, how far the light has come through the crown, and where the sun stands (`crown_lets()` and `way_through()` in `tree_light.gdshaderinc`; a lamp throws no shadow, so it is left out there), and the picture's shadow falls on the ground. That shadow would put half of its own crown in the shade a second time, so each spot looks up its shadow just in front of it (`before_card()`; the game tells it where the sun stands in the shader global `light_from`). With Shadows at Low or off it does so at any distance. The shadow reaches 140 m on the highest plants setting, about as far as that of the old trees. `--grown-trees=off` shows the plants there were before, and `--grown-without=near,shade,far,farshade` leaves parts out to measure what they cost; the names of `_models` in `forest.gd` do too, such as `grass`, `grass-` (the lighter one further off) or `bush0`.
+In the game a tree near by is a model that loses twigs as it gets smaller on the screen: they shrink into their branch while the others grow and cover for them. At 1.8 times its height away (on 1440 lines) the picture takes over, over 26 m, or less for a small tree; over 9 m where no upscaler melts the dots of that change together. The shadow of its twigs ends before that, at 1.4 heights. From there the crown works out its own shade from how open each spot is, how high up, how far the light has come through the crown, and where the sun stands (`crown_lets()` and `way_through()` in `tree_light.gdshaderinc`; a lamp throws no shadow, so it is left out there), and the picture's shadow falls on the ground. That shadow would put half of its own crown in the shade a second time, so each spot looks up its shadow just in front of it (`before_card()`; the game tells it where the sun stands in the shader global `light_from`). With Shadows at Low or off it does so at any distance. The shadow reaches 140 m on the highest plants setting, about as far as that of the old trees. `--grown-trees=off` shows the plants there were before, and `--grown-without=near,shade,far,farshade,mirror` leaves parts out to measure what they cost; the names of `_models` in `forest.gd` do too, such as `grass`, `grass-` (the lighter one further off) or `bush0`.
+
+The puddles' mirror (`scripts/world/mirror.gd`) shows the far pictures only, at any distance up to 300 m, on a render layer that no other camera sees. They are the same batches with the same wind, drawn by `tree_far.gdshader` with `MIRROR`: two pictures laid over each other instead of dots, no look at which bough shades which, and nothing below the water's surface.
 
 ### The trees of the coast
 
@@ -51,7 +53,16 @@ On the coast `open_land.gd` plants coyote brush, sage and lupine in patches and 
 
 ### For snow
 
-Each point of a model has in `COLOR.a` how open it is to the sky, from 0 (deep in the crown) to 1 (nothing above it), worked out from how dense the leaves are all round. In the pictures it is the length of the facing in `far_relief.dds`. Snow lies where the facing points up and the spot is open: something like `smoothstep(0.3, 0.7, facing.y) * smoothstep(0.35, 0.8, open)`, with the facing in the world, in `tree_leaves.gdshader`, `tree_bark.gdshader` and `tree_far.gdshader` alike. The low plants have the same number in `COLOR.a`, at every level of detail: about 0.3 at the foot of a blade or a frond and 1 at its tip. Their facing in the world is `NORMAL` in the vertex shader of `low_plants.gd`.
+None is drawn yet. What it needs is there at every level: which way a spot faces, and how open it is to the sky, from 0 (deep in the crown) to 1 (nothing above it). All levels of a tree are the first triangles of one mesh, so a point has the same numbers at each of them.
+
+| Shader | Facing in the world | Openness |
+| --- | --- | --- |
+| `tree_leaves.gdshader` | `crown_v`, which is in view space: `(INV_VIEW_MATRIX * vec4(crown_v, 0.0)).xyz`. Not `NORMAL`, which turns with each twig | `COLOR.a`, worked out from how dense the leaves are all round |
+| `tree_bark.gdshader` | `NORMAL` in `fragment()`, turned into the world in the same way. The relief is only laid on it afterwards | `COLOR.a` |
+| `tree_far.gdshader`, also as `MIRROR` | `normalize(to)` | `open`, the length of the facing in `far_relief.dds`. The smaller pictures of the sheet average it on its own, so it does not sink with distance |
+| the shader in `low_plants.gd`: scrub, dwarf pines, ferns, herbs, grass | `NORMAL` in `vertex()`, times `MODEL_MATRIX`; for `puffs` it is in the world already. Not in `fragment()`, where it leans towards the viewer | `COLOR.a`: about 0.3 at the foot of a blade or a frond and 1 at its tip. The colour that comes with each plant has 1 in alpha and must keep it |
+
+Snow lies where the facing points up and the spot is open: something like `smoothstep(0.3, 0.7, facing.y) * smoothstep(0.35, 0.8, open)`. On a far tree `COLOR.a` is not openness but which tree it is.
 
 ### Traps
 

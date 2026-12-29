@@ -417,6 +417,7 @@ func setup(swap_radius: float) -> void:
 			var middle := _middle(Vector2i(i % _nx, i / _nx))
 			if not GrownCell.without.has("far"):
 				_cards.append(_batch(_grown.card, _grown_far[i], middle, PIECE, 45.0, false))
+				_mirrored(_cards[-1])
 			if not GrownCell.without.has("farshade"):
 				_grown_shades.append(_batch(_grown.card_shade, _grown_far[i], middle, PIECE, 45.0, true))
 	_grown_far.clear()
@@ -426,6 +427,20 @@ func setup(swap_radius: float) -> void:
 	_ready_to_draw = true
 	set_twig_shadows(twig_shadows)
 	set_plants(plants)
+
+
+## The same trees once more, for the puddles' mirror only.
+func _mirrored(cards: MultiMeshInstance3D) -> void:
+	if GrownCell.without.has("mirror"):
+		return
+	var m := MultiMeshInstance3D.new()
+	m.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	m.multimesh = cards.multimesh
+	m.material_override = _grown.mirror_material
+	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	m.visibility_range_end = Mirror.TREES_TO + PIECE * 0.75
+	Mirror.only(m)
+	cards.add_child(m)
 
 
 ## The picture of a tree of PlantModels further off.
@@ -473,6 +488,11 @@ func set_far(heights: Texture2D, grid: Vector4) -> void:
 			m.set_shader_parameter("far_height", heights)
 			m.set_shader_parameter("far_grid", grid)
 			m.set_shader_parameter("has_far", true)
+
+
+## What is kept of it from one start to the next is of no use once this is another: the list of its trees.
+func made_from() -> Variant:
+	return _grown.info if _grown != null else null
 
 
 func tree_range() -> float:
