@@ -11,6 +11,7 @@ uniform vec3 bark_tint = vec3(1.0);
 uniform float bark_rough = 1.0;       // how much of the picture's pattern shows: a beech is nearly smooth
 uniform float bark_patches = 0.3;     // grey and green growth on it
 uniform float bark_streaks = 0.0;     // light and dark ones along the trunk
+uniform float bark_peel = 0.0;        // strips of old brown bark that hang on, most of all at the foot
 uniform float bark_moss = 0.0;        // at its foot
 uniform float bark_foot = 0.0;        // how much wider its foot is drawn; what a car meets stays as thick as the trunk
 uniform float full_to = 1.2;
@@ -49,6 +50,11 @@ void fragment() {
 	if (bark_streaks > 0.0) {
 		float wide_ones = mix(0.72, 1.45, smoothstep(0.35, 0.65, texture(patches, UV * vec2(0.35, 0.10) + 0.2).r));
 		c *= mix(1.0, wide_ones * mix(0.8, 1.2, texture(patches, vec2(UV.x * 5.0, UV.y * 0.3)).g), bark_streaks);
+	}
+	if (bark_peel > 0.0) {
+		float strip = texture(patches, vec2(UV.x * 0.9, UV.y * 0.06) + 0.1).r * 0.6 + texture(patches, vec2(UV.x * 2.3, UV.y * 0.16)).g * 0.4;
+		c = mix(c, vec3(0.155, 0.105, 0.070) * (0.7 + 0.6 * q), smoothstep(0.50, 0.56, strip) * bark_peel);
+		c *= mix(1.0 - 0.5 * bark_peel, 1.0, smoothstep(0.0, 0.22, in_crown.y + 0.10 * (strip - 0.5)));
 	}
 	c = mix(c, vec3(0.05, 0.075, 0.025), bark_moss * smoothstep(0.07, 0.0, in_crown.y) * smoothstep(0.3, 0.6, q));
 	ALBEDO = c * COLOR.rgb * (1.6666 * (1.0 - 0.35 * wetness));

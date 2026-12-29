@@ -53,7 +53,7 @@ OPEN = dict(kind="cypress", dense=0.0, leaf=[0.70, 0.78, 0.62], sky_deep=0.85, p
 OLD = dict(OPEN, bend=0.088, bark=dict(tint=[1.15, 1.10, 1.04], rough=1.0, patches=0.25))
 PINE = dict(OPEN, kind="pine", grow=0.45, leaf=[0.50, 0.58, 0.42], bend=0.096, picture_from=4.6, starts=[0, 1.2, 2.4], thin=0.30, thin_far=0.6, bark=dict(tint=[0.88, 0.74, 0.66], rough=1.0, patches=0.25))
 OAK = dict(OPEN, kind="oak", grow=0.44, leaf=[0.60, 0.68, 0.55], thin=0.32, thin_far=0.6, bark=dict(tint=[0.82, 0.80, 0.77], rough=0.8, patches=0.45))
-GUM = dict(OPEN, kind="gum", grow=0.49, leaf=[0.42, 0.47, 0.30], bend=0.090, picture_from=5.0, starts=[0, 1.2, 2.4], thin=0.50, thin_far=0.9, bark=dict(tint=[1.7, 1.52, 1.30], rough=0.22, patches=0.12))
+GUM = dict(OPEN, kind="gum", grow=0.49, leaf=[0.42, 0.47, 0.30], bend=0.090, picture_from=5.0, starts=[0, 1.2, 2.4], thin=0.50, thin_far=0.9, bark=dict(tint=[1.35, 1.20, 1.0], rough=0.25, patches=0.2, streaks=0.55, peel=0.85))
 COAST = {
     "cypress": dict(OPEN, lets=[0.261, -0.089, -0.03, 0.227, 0.231, -0.028], thin_far=0.60, deep_far=1.11), "cypress_b": dict(OPEN, lets=[0.22, -0.063, -0.056, 0.143, 0.173, -0.01], thin_far=0.58, deep_far=1.14), "cypress_c": dict(OPEN, lets=[0.145, -0.076, 0.2, 0.337, 0.249, -0.041], thin_far=0.34, deep_far=1.17),
     "cypress_old": dict(OLD, lets=[0.26, -0.176, 0.26, 0.271, 0.356, 0.166], thin_far=0.10, deep_far=1.13), "cypress_old_b": dict(OLD, lets=[0.5, 0.129, -0.304, -0.118, 0.398, 0.162], thin_far=0.36, deep_far=1.24),
