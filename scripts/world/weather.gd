@@ -14,6 +14,7 @@ var kinds: Array = []
 var kind := 0
 var overcast := 0.0           # 0 fair .. 1 a closed grey sky
 var rain := 0.0               # 0..1, how hard it falls
+var has_snow := true          # whether it can snow on this track, from its track.json
 var snowing := 0.0            # 0..1, how hard it snows
 var snow_lies := 0.0          # 0..1, how much of it lies on the road and the land
 var wetness := 0.0            # of the road surface: 0 dry .. 1 soaked
@@ -244,6 +245,23 @@ func blows_harder() -> bool:
 ## The name of that board as the menus show it ("Wet road").
 func board_name() -> String:
 	return String(_boards.get(_plain_board(), _plain_board().capitalize())) + (", strong wind" if windy else "")
+
+
+## The kinds that can be chosen on this track, by their places in the list.
+func choices() -> Array[int]:
+	var out: Array[int] = []
+	for k in kinds.size():
+		if fitting(k) == k:
+			out.append(k)
+	return out
+
+
+## The weather a setting stands for here: snow on a track without snow is a clear sky. The setting itself is left
+## alone, so it snows again back on the track where it was chosen.
+func fitting(index: int) -> int:
+	var k := clampi(index, 0, kinds.size() - 1)
+	var kind_of: Dictionary = kinds[k]
+	return 0 if not has_snow and (float(kind_of.get("snow", 0.0)) > 0.0 or float(kind_of.get("snow_lies", 0.0)) > 0.0) else k
 
 
 func apply(index: int) -> void:

@@ -263,7 +263,7 @@ void alpine_ground(vec3 p, vec3 N, float d, float drawn, out vec3 colour, out ve
 	if (snow > 0.0) {
 		// Under the trees less of it comes down.
 		float white = snow_on_ground(1.0 - slope, clamp(mid.y * 0.6 + fine.w * 0.4 + 0.35 * trees * near_w, 0.0, 1.0));
-		colour = mix(colour, SNOW_COLOUR * (0.92 + 0.16 * broad.x), white);
+		colour = mix(in_winter(colour), SNOW_COLOUR * (0.92 + 0.16 * broad.x), white);
 		normal = mix(normal, N, white * 0.8);
 		rough = mix(rough, 0.85, white);
 		stone *= 1.0 - white;

@@ -819,8 +819,9 @@ Cormorant Coast's plants, second round:
 
 Snow and new clouds (written, not yet seen in the game):
 
-- Two new kinds of weather on both tracks, Snowfall and Snowstorm. Flakes hang in the air and the car drives through them. Snow lies on the road, the land, trees, bushes, roofs, rocks, walls and rails; on the road the wheels keep two darker tracks in each lane. In a snowstorm the air is white and loose snow sweeps across the road.
+- Two new kinds of weather on Vršič, Snowfall and Snowstorm. Flakes hang in the air and the car drives through them. Snow lies on the road, the land, trees, bushes, roofs, rocks, walls and rails; on the road the wheels keep two darker tracks in each lane. In a snowstorm the air is white and loose snow sweeps across the road.
 - Tyres keep 62 % of their grip in snowfall and 54 % in a snowstorm, against 74 % in heavy rain. Other drivers go slower and have their lamps on. Snowy runs have their own leaderboard and ghosts. Changing weather has no snow.
+- Whether it can snow is set for each track (`snow` in its `track.json`). Cormorant Coast has none: snow is not in its list, and coming from a snowy Vršič the sky there is clear.
 - Tyres do not squeal or smoke on snow, the road crunches softly, and birds, crickets and cows are quiet.
 - Clouds under a clear or half clear sky are separate heaps with flat undersides and bumpy tops, with a few thin streaks of ice cloud high above. The closed skies of rain are as they were.
 - After a start far along a track the clouds are no longer drawn out into slanted streaks. The picture of the sky was made for the place the car had been before and stretched to fit; now it is made anew when the camera jumps.

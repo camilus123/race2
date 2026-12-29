@@ -161,12 +161,15 @@ func _apply() -> void:
 	else:
 		# Moonlight from a fixed high angle once the sun is gone.
 		sun.basis = Basis.looking_at(-MOON, Vector3.UP)
-		sun.light_color = Color(0.55, 0.66, 1.0)
+		sun.light_color = Color(0.55, 0.66, 1.0).lerp(Color(0.72, 0.78, 0.95), snow_lies)      # snow shows how blue it is
 		sun.light_energy = 0.5 * night * lerpf(1.0, 0.6, overcast)
+	sun.shadow_opacity = 1.0 - 0.55 * minf(snowing * 2.5, 1.0) * overcast      # through snow clouds light comes from everywhere
 	RenderingServer.global_shader_parameter_set("light_from", sun.basis.z)
 	var zenith: Color = _ramp(ZENITH, e)
 	var horizon: Color = _ramp(HORIZON, e)
 	var cloud_dark: Color = _ramp(CLOUD_DARK, e)
+	# Snow clouds are pale, and snow on the ground lights them from below: the sky is hardly darker than the land.
+	var pale := 1.0 + 0.12 * minf(snowing * 2.5, 1.0) * overcast
 	if overcast > 0.0:
 		# Under cloud the whole sky takes the grey of the cloud base.
 		var grey := cloud_dark.lerp(Color(cloud_dark.v, cloud_dark.v, cloud_dark.v * 1.06), 0.7)
@@ -177,9 +180,11 @@ func _apply() -> void:
 		horizon = horizon.lerp(grey * lerpf(1.12, 0.62, murk), overcast)
 		if snowing > 0.0:
 			# In snow sky, air and land run into one pale grey.
-			zenith = zenith.lerp(grey * 1.05, snowing * overcast)
-			horizon = horizon.lerp(grey * 1.25, minf(snowing * 1.5, 1.0) * overcast)
+			zenith = zenith.lerp(grey * pale, minf(snowing * 2.5, 1.0) * overcast)
+			horizon = horizon.lerp(grey * pale * 1.1, minf(snowing * 2.5, 1.0) * overcast)
 		cloud_dark = cloud_dark.lerp(grey, overcast)
+	sky_material.set_shader_parameter("pale", pale)
+	sky_material.set_shader_parameter("snow_haze", lerpf(0.0, 0.95, 1.0 - pow(1.0 - snowing, 2.0)))
 	sky_material.set_shader_parameter("zenith_color", zenith)
 	sky_material.set_shader_parameter("horizon_color", horizon)
 	sky_material.set_shader_parameter("sun_dir", to_sun)
@@ -217,7 +222,7 @@ func _apply() -> void:
 	environment.fog_light_color = horizon.lerp(zenith, 0.15)
 	environment.fog_density = base_fog * lerpf(1.0, 1.6, smoothstep(12.0, 0.0, e)) * (1.0 + overcast * 0.6 + murk * 5.0 + snowing * 3.0 + snowing * snowing * 14.0)
 	# Lightning: the lit clouds light the land through the sky's own light; a little more is added here.
-	environment.ambient_light_energy = lerpf(1.0, 5.0, night) * lerpf(1.0, lerpf(1.5, 2.2, night), overcast) * (1.0 + flash * 1.8) * (1.0 - 0.18 * snow_lies)
+	environment.ambient_light_energy = lerpf(1.0, 5.0, night) * lerpf(1.0, lerpf(1.5, 2.2, night), overcast) * (1.0 + flash * 1.8) * (1.0 - lerpf(0.18, 0.5, night) * snow_lies) / pale
 	if shade_light > 0.0:
 		# The sky's own light takes no factor, so what the rock throws back comes as a plain light beside it.
 		var share := 0.3 * smoothstep(-4.0, 6.0, e)

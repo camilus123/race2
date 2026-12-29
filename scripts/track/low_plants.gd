@@ -345,7 +345,7 @@ void fragment() {
 	if (snow > 0.0) {
 		// Grass is half buried: white at the foot, and its tips stand out of the snow.
 		float white = grass ? snow_on_ground(slope_w.y, 0.4) * mix(0.95, 0.35, UV.y) : snow_on_plant(up_w, COLOR.a);
-		ALBEDO = mix(ALBEDO, SNOW_COLOUR, white);
+		ALBEDO = mix(in_winter(ALBEDO), SNOW_COLOUR, white);
 		through *= 1.0 - white;
 	}
 	NORMAL = n;

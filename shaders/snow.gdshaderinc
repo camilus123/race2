@@ -11,5 +11,11 @@ float snow_on_ground(float up, float rag) {
 
 // The same on a plant. open: how much of the sky the spot sees.
 float snow_on_plant(float up, float open) {
-	return smoothstep(0.25, 0.70, up) * smoothstep(0.35, 0.80, open) * snow * 0.92;
+	return smoothstep(-0.30, 0.50, up) * smoothstep(0.15, 0.60, open) * snow * 0.90;
+}
+
+// What is not covered loses its summer green: rime and a grey light take the colour out of it.
+vec3 in_winter(vec3 c) {
+	float grey = dot(c, vec3(0.30, 0.59, 0.11));
+	return mix(c, grey * vec3(0.98, 1.0, 1.06), 0.55 * snow);
 }

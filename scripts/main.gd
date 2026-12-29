@@ -267,6 +267,7 @@ func _ready() -> void:
 	world.add_child(weather)
 	weather.setup(track_world.sky if track_world != null else null, car)
 	weather.seed_text = track_id
+	weather.has_snow = track_world == null or track_world.track == null or bool(track_world.track.info.get("snow", false))
 	if track_world != null and track_world.track != null:
 		weather.wind.terrain = track_world.track.near
 	if track_world != null and track_world.life != null:
@@ -286,7 +287,9 @@ func _ready() -> void:
 		mirror.setup(RoadBuilder.road_material, track_world.track, car, track_world.sky)
 		Mirror.tag(car.visual)
 	menu = GameMenu.new()
-	menu.weather_names = weather.names()
+	for k in weather.choices():
+		menu.weather_choices.append(k)
+		menu.weather_names.append(weather.names()[k])
 	menu.tracks = Data.tracks()
 	menu.cars = garage.cars
 	menu.has_sea = track_world == null or track_world.has_sea()
@@ -541,11 +544,11 @@ func _board_id() -> String:
 func _apply_world_settings() -> void:
 	if weather != null:
 		weather.wind.strength = clampf(float(Save.settings.get("wind", 1.0)), 0.0, Wind.MOST)   # live, also in a race
-	if weather != null and (weather.kind != int(Save.settings.get("weather", 0)) or not _weather_set):
+	if weather != null and (weather.kind != weather.fitting(int(Save.settings.get("weather", 0))) or not _weather_set):
 		# The weather is fixed for a run: it changes in the menu or in free driving, not mid-race.
 		if mode != Mode.RACE or not _weather_set:
 			_weather_set = true
-			weather.apply(int(Save.settings.get("weather", 0)))
+			weather.apply(weather.fitting(int(Save.settings.get("weather", 0))))
 			weather.windy = weather.blows_harder()
 			_name_board()
 	_follow_wind_setting()
@@ -664,7 +667,7 @@ func start_race() -> void:
 	_set_paused(false)
 	mode = Mode.RACE
 	var t := track_world.track
-	if weather.kind != int(Save.settings.get("weather", 0)):
+	if weather.kind != weather.fitting(int(Save.settings.get("weather", 0))):
 		_weather_set = false
 		_apply_world_settings()
 	weather.windy = weather.blows_harder()

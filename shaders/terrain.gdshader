@@ -147,7 +147,7 @@ void fragment() {
 	float white = 0.0;
 	if (snow > 0.0) {
 		white = snow_on_ground(N.y, clamp(mid * 0.6 + (grain + 0.5) * 0.4, 0.0, 1.0)) * smoothstep(1.5, 5.0, h + (mid - 0.5) * 2.0);
-		c = mix(c, SNOW_COLOUR * (0.92 + 0.16 * big), white);
+		c = mix(in_winter(c), SNOW_COLOUR * (0.92 + 0.16 * big), white);
 		n = normalize(mix(n, N, white * 0.8));
 	}
 	ALBEDO = c;

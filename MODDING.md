@@ -130,7 +130,7 @@ Every folder with a `track.json` in `data/tracks/` or `mods/tracks/` is on the T
 | `overcast` | 0 broken cloud to 1 a closed grey sky |
 | `rain` | 0 to 1, how hard it falls (streaks, thicker air, sound) |
 | `snow` | 0 to 1, how hard it snows (flakes, white air); from about 0.4 on, with a strong `wind`, loose snow sweeps across the road |
-| `snow_lies` | 0 to 1, how much snow lies on the road, the land, plants and walls. It only changes how things look and sound: set `grip` and `slide_grip` to go with it. Changing weather has no snow |
+| `snow_lies` | 0 to 1, how much snow lies on the road, the land, plants and walls. It only changes how things look and sound: set `grip` and `slide_grip` to go with it. Changing weather has no snow. Kinds with `snow` or `snow_lies` are only offered on tracks with `snow` in their `track.json` |
 | `wetness` | 0 dry, 0.5 damp and shiny, 1 standing water |
 | `grip` | multiplies the car's tyre grip |
 | `slide_grip` | multiplies the grip kept while sliding |

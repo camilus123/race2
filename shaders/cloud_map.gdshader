@@ -62,7 +62,7 @@ float heap_cloud(vec3 p, bool fine) {
 		in_heap = 0.6 + 0.4 * (1.0 - exp(-(in_heap - 0.6) / 0.4));
 	}
 	// The higher up, the further inside the heap a spot must be to have cloud: that makes the dome.
-	float d = in_heap * 1.15 - hf * hf * 0.95 - hf * 0.12 - 0.02;
+	float d = in_heap * 1.15 - hf * hf * 0.85 - hf * 0.34 - 0.02;
 	if (d < -0.36) {
 		return 0.0;
 	}

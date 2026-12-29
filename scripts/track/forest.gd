@@ -1176,7 +1176,7 @@ void fragment() {
 	}
 	NORMAL = normalize(normal_v);
 	float white = snow_on_plant((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).y, 0.8);
-	ALBEDO = mix(c, SNOW_COLOUR, white);
+	ALBEDO = mix(in_winter(c), SNOW_COLOUR, white);
 	ROUGHNESS = 0.92;
 }
 """

@@ -232,10 +232,13 @@ void fragment() {
 	float bared = 0.0;
 	if (snow > 0.0) {
 		float rag = clamp(fbm(m * vec2(0.55, 0.12) + 5.7) * 0.7 + noise(m * vec2(3.1, 0.9)) * 0.3, 0.0, 1.0);
-		lying = smoothstep(0.0, 0.30, snow * 1.3 - rag * 0.50 - tracks * 0.75 * on_road);
+		// No two cars take quite the same line, so the tracks wander, and their edges are soft and patchy.
+		float strays = abs(lane + (noise(m * vec2(0.9, 0.045) + 2.3) - 0.5) * 0.55 - 0.75);
+		float worn = (1.0 - smoothstep(0.05, 0.80, strays)) * on_road;
+		lying = smoothstep(0.0, 0.55, snow * 1.3 - rag * 0.75 - worn * 0.62);
 		bared = (1.0 - lying) * snow * on_road;
-		c *= 1.0 - 0.35 * bared;
-		vec3 trodden = SNOW_COLOUR * mix(0.74, 0.56, tracks) * (0.90 + 0.2 * rag);
+		c = mix(c * (1.0 - 0.35 * bared), SNOW_COLOUR * 0.30, bared * 0.45 * smoothstep(0.35, 0.75, rag));      // slush
+		vec3 trodden = SNOW_COLOUR * mix(0.78, 0.58, worn) * (0.90 + 0.2 * rag);
 		c = mix(c, mix(SNOW_COLOUR, trodden, on_road), lying);
 	}
 	ALBEDO = c;

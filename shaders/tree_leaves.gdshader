@@ -38,8 +38,8 @@ void fragment() {
 	AO_LIGHT_AFFECT = 0.4;
 	if (snow > 0.0) {
 		float white = snow_on_plant((INV_VIEW_MATRIX * vec4(normalize(crown_v), 0.0)).y, open);
-		ALBEDO = mix(ALBEDO, SNOW_COLOUR, white);
-		through *= 1.0 - white;
+		ALBEDO = mix(in_winter(ALBEDO), SNOW_COLOUR, white);
+		through *= (1.0 - white) * (1.0 - 0.6 * snow);
 	}
 	ROUGHNESS = mix(0.9, 0.6, wetness);
 	SPECULAR = 0.15;

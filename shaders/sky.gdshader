@@ -9,6 +9,8 @@ uniform vec3 sun_color = vec3(1.0);
 uniform float sun_power = 1.0;
 uniform vec3 cloud_lit = vec3(1.0);
 uniform vec3 cloud_dark = vec3(0.5);
+uniform float snow_haze = 0.0;    // how much falling snow hides the sky
+uniform float pale = 1.0;         // how much lighter the clouds are when they are full of snow
 uniform float cloud_cover = 0.36;
 uniform vec2 cloud_offset = vec2(0.0);
 uniform float stars = 0.0;
@@ -87,6 +89,7 @@ void sky() {
 		float far = m.b / max(a, 1e-4);
 		// Sunlit parts take the colour of the sunlight, the rest that of the sky around; rain clouds are dark underneath.
 		vec3 cl = cloud_lit * m.r * mix(1.12, 0.5, overcast) + cloud_dark * m.g * mix(0.9, 0.55, gloom);
+		cl *= pale;
 		cl *= mix(1.0, 0.7, overcast);
 		cl += sun_color * sun_power * pow(sd, 12.0) * m.r * 0.6 * (1.0 - overcast);   // bright rims towards the sun
 		cl += moon_light * pow(md, 10.0) * (m.r * 0.5 + a * (1.0 - a) * 0.6);          // and, at night, towards the moon
@@ -120,6 +123,8 @@ void sky() {
 	} else {
 		c = mix(horizon_color, horizon_color * 0.35, smoothstep(0.0, 0.4, -d.y));
 	}
+	// The clouds are only half seen, or not at all, through the snow that falls between here and there.
+	c = mix(c, horizon_color * mix(1.0, 0.9, smoothstep(0.0, 0.7, d.y)), snow_haze * step(0.0, d.y));
 	// The haze along the horizon is lit by lightning too.
 	c += vec3(0.75, 0.8, 1.0) * flash * 0.5 * (1.0 - smoothstep(0.0, 0.05, abs(d.y))) * (0.25 + 1.1 * pow(max(dot(d, flash_dir), 0.0), 3.0));
 	if (bolt_power > 0.001 && d.y > -0.01 && d.y < bolt.z) {
