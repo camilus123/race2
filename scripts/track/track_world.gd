@@ -375,7 +375,7 @@ func apply_graphics(s: Dictionary) -> void:
 	sky.sun.directional_shadow_split_1 = splits[0]
 	sky.sun.directional_shadow_split_2 = splits[1]
 	sky.sun.directional_shadow_split_3 = splits[2]
-	RenderingServer.directional_shadow_atlas_set_size([2048, 4096, 8192, 8192][q], true)
+	_shadow_size = [2048, 4096, 8192, 8192][q]
 	_shadow_soft = [RenderingServer.SHADOW_QUALITY_SOFT_LOW, RenderingServer.SHADOW_QUALITY_SOFT_LOW,
 		RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM, RenderingServer.SHADOW_QUALITY_SOFT_HIGH][q]
 	_shadow_soft_now = -1
@@ -392,14 +392,19 @@ func apply_graphics(s: Dictionary) -> void:
 
 var _shadow_soft := RenderingServer.SHADOW_QUALITY_SOFT_LOW
 var _shadow_soft_now := -1
+var _shadow_size := 8192
+const CLOSED_SKY_SIZE := 4096       # of the shadow map under a closed sky, at most
 var sky_closed := false     # set with the weather, before a run: a closed grey sky for the whole of it
 
 
 ## Under a closed sky the sun gives a sixth of its light and shadows are barely there, so their
-## edges are smoothed the cheap way: nothing changes to the eye, and every pixel costs less.
+## edges are smoothed the cheap way: nothing changes to the eye, and every pixel costs less. The
+## shadow map is half as wide too, which is still as fine beside the road as it was before its
+## nearest part got shorter.
 ## Changing this takes the graphics card about 65 ms, so it is only done when the weather is
 ## chosen, never while driving: changing weather keeps the full smoothing all the way.
 func update_shadow_softness() -> void:
+	RenderingServer.directional_shadow_atlas_set_size(mini(_shadow_size, CLOSED_SKY_SIZE) if sky_closed else _shadow_size, true)
 	var want := RenderingServer.SHADOW_QUALITY_SOFT_LOW if sky_closed else _shadow_soft
 	if want != _shadow_soft_now:
 		_shadow_soft_now = want
