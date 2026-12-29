@@ -825,5 +825,5 @@ Snow and new clouds:
 - Tyres do not squeal or smoke on snow, the road crunches softly, and birds, crickets and cows are quiet.
 - Clouds under a clear sky are separate heaps with flat undersides and bumpy tops, with a few thin streaks of ice cloud high above. The closed skies of rain are as they were.
 - After a start far along a track the clouds are no longer drawn out into slanted streaks. The picture of the sky was made for the place the car had been before and stretched to fit; now it is made anew when the camera jumps.
-- By day on snow the headlights are weaker, so that they do not wash out the road, and the speedometer stands on a dark ground.
+- On snow the headlights are weaker, most of all by day, so that they do not wash out the road, and the speedometer stands on a dark ground.
 - Not done: the cars carry no snow. The scripted driver slides off Vršič once in a snowstorm. Judged from pictures and scripted drives, not by driving, and the sounds not at all by ear.
