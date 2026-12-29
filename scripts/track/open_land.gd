@@ -54,7 +54,7 @@ static func make(track: TrackData, scatter: Scatter) -> OpenLand:
 	for kind: String in ["tree", "bush", "tuft"]:          # a mod's own model of one of them stays Scatter's
 		f._own[kind] = not FileAccess.file_exists(Data.resolve("props/%s.glb" % kind))
 	f._grown = TreeModels.load_all(f._which)
-	f.grown_name = "_open"
+	f.grown_name = "_open%s_%x" % ["".join(f._own.values().map(func(own: bool) -> String: return "1" if own else "0")), str(f._grown.info).hash()]
 	for t: Dictionary in f._grown.trees:
 		f._grown_rows[t["name"]] = int(t["row"])
 	f._fov = 90.0
@@ -74,7 +74,12 @@ func grows(kind: String) -> bool:
 
 
 func _layers() -> Dictionary:
-	return {"grown": _grown.reach(_detail), "scrub": LOW_TO[plants] if _own["bush"] else 0.0, "grass": GRASS_TO if _own["tuft"] else 0.0}
+	var layers := {"grown": _grown.reach(_detail)}
+	if _own["bush"]:
+		layers["scrub"] = LOW_TO[plants]
+	if _own["tuft"]:
+		layers["grass"] = GRASS_TO
+	return layers
 
 
 func begin() -> void:

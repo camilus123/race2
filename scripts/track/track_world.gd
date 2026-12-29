@@ -140,11 +140,13 @@ func setup(track_id: String, sync := false) -> bool:
 	var first_kept: Array = []
 	var first_known: Array = [null]
 	var first_job := -1
-	if forest != null and blocks != null and DisplayServer.get_name() != "headless":
+	if forest != null and (blocks != null or cover == null) and DisplayServer.get_name() != "headless":
 		forest.set_plants(int(Save.settings["gfx_plants"]))
 		forest.twig_shadows = int(Save.settings["gfx_shadows"]) >= 2
-		var files: Array = [track.info["terrain_near"]["file"], track.info["ground"]["file"], track.info["cover"]["near"]["file"], track.info["cover"]["trees"]["file"], track.info["places"]]
-		first_kept = track.kept("start%d%s" % [forest.plants, forest.grown_name], files, [TerrainStreamer, TerrainRaster, GroundBlocks, GroundCover, Forest, Scatter, Places, Walls, RoadBuilder])
+		var files: Array = [track.info["terrain_near"]["file"]]
+		if cover != null:
+			files.append_array([track.info["ground"]["file"], track.info["cover"]["near"]["file"], track.info["cover"]["trees"]["file"], track.info["places"]])
+		first_kept = track.kept("start%d%s" % [forest.plants, forest.grown_name], files, [TerrainStreamer, TerrainRaster, GroundBlocks, GroundCover, Forest, OpenLand, Scatter, Places, Walls, RoadBuilder, Roadside])
 		first_job = WorkerThreadPool.add_task(func() -> void: first_known[0] = TrackData.load_kept(first_kept), true)
 	add_child(RoadBuilder.build(track, cover))
 	lap("road mesh")
@@ -233,7 +235,7 @@ func setup(track_id: String, sync := false) -> bool:
 			streamer.first = first[0]
 			forest.first = first[1]
 		else:
-			streamer.keep_first = true
+			streamer.keep_first = blocks != null
 			forest.keep_first = true
 	streamer.prime(spawn_transform().origin)
 	lap("first terrain")

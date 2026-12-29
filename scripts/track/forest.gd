@@ -696,6 +696,8 @@ func _exit_tree() -> void:
 
 
 func _clear(layer: String) -> void:
+	if not _cells.has(layer):        # a mod has its own model of these
+		return
 	_queue = []
 	_looked.x = INF
 	for cell: Vector2i in _cells[layer]:

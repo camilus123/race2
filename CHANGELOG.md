@@ -775,3 +775,24 @@ Plants on Vršič, second round:
 - Places of all trees and of the trunks a car can hit are the same to the last digit, and the automatic driver needs exactly as long on both tracks.
 - Tests: `compare` and `follow` have their old limits back, and larches have limits of their own for the outline. The new step `before` compares each kind's own colour and its brightness at noon with the old trees'.
 - Not done: these checks still find trees outside the limits. From near to far brightness should stay within 10 % on Ultra and does not in 26 of 88 cases, at most 26 % (a young beech against the sun). On the road at noon, with the sun ahead, some near larches and beeches are still 35 to 45 % darker than the old ones, which were evenly bright. Without any light spruces are 56 to 69 % lighter than the old ones and beeches and larches 36 to 51 % bluer, which the light in the crown makes up for. With a low sun behind it a larch at 5,200 m is up to twice as light as the old one. The far pictures still use their relief, as the shade in the crown needs it. The coast still has the old plants. Judged from pictures and scripted drives, not by driving.
+
+Plants on Vršič, third round:
+
+- Spruces are as dark green as the old ones again, larches less blue, and spruces further off have deep shade in their crowns. Beeches seen against the sun no longer glow from afar.
+- Beech trunks have streaks, spots and moss, a wider foot and forks low down. Ferns are lower, darker and less yellow.
+- Plants go up and down spread over the frames instead of several at once. Driven at 200 and 300 km/h along eight kilometres, none came late.
+- In heavy rain at night at 3440x1440 on Ultra with FSR 4 it is 116 frames a second instead of the 118 with the old plants, and the slowest 1 % of frames are at 98 instead of 102 (92 before).
+- Places of all 283,790 trees and of the 17,206 trunks a car can hit are the same to the last digit.
+- Tests: `before` now also looks in low sun, under clouds and at the darkest tenth of a crown.
+- Not done: from near to far 19 values are outside the limits of `follow` and 16 outside those of `compare`. Against the old trees 84 are outside: spruces are up to 38 % darker at noon, close by up to 48 % lighter in low sun, the old spruce close by is 2.6 times as light under clouds, and the darkest parts of most crowns are lighter than they were. Judged from pictures and scripted drives, not by driving.
+
+New plants on Cormorant Coast:
+
+- All trees on the coast are new: cypresses bent by the wind, with flat, layered crowns, old ones, low crooked oaks, pines with open tops and tall gums with pale bark. There are three of each, two of the old cypresses and one young pine. They stand where the old ones stood, as tall and with trunks as thick, and what a car can hit is the same to the last digit.
+- The hills are no longer bare. Low scrub grows in patches and hollows, grey-green and green, with lupines between, and mats of ice plant above the cliffs. Dry grass in the colour of the ground moves in the wind, and poppies and lupines flower where the ground is painted with them. None of it stops a car, and none grows on the road, rock or sand. In front of guard rails the grass is short, so that they stay in sight.
+- The picture no longer stops for a twentieth of a second five seconds after the start: the far mountains are now ready before it.
+- At 3440x1440 on Ultra with FSR 4 it is 117 frames a second instead of 113 in heavy rain at night (8.2 ms instead of 8.5 on the graphics card), and 125 instead of 126 at noon (7.9 instead of 7.8). The slowest 1 % of frames are at 96 instead of 93 and at 110 instead of 103. In heavy rain High has 137 instead of 131, Medium 180 instead of 179 and Low 196 as before.
+- The first start of the game takes 0.6 s longer (22.5 s instead of 21.8), later ones as long as before. The coast's trees take 32 MB.
+- `mods/props/tree.glb`, `bush.glb` and `tuft.glb` each still take the place of the game's own plants of that sort.
+- Tests: `tools/plantbuilder/build_trees.py --set=coast` does all its steps and checks for the coast's trees.
+- Not done: crowns are much lighter than the old ones, which were almost black: at noon two to three times for cypresses and oaks, eight to twelve times for pines. Three tests compare the trees from near to far and with the old ones, with the limits of Vršič, and find many values outside. The picture that takes over from the last model covers up to 15 % less, and cypresses against the sun get lighter there. Wide crowns look different from close below than from afar, which `follow` counts as well. In a computed wind crowns lean as far as the old ones to within 16 % and move about as much to within 20 %. Judged from pictures and scripted drives, not by driving.
