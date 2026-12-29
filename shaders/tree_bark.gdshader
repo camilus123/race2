@@ -17,7 +17,7 @@ uniform float picture_from = 4.6;
 uniform float picture_band = 26.0;
 varying flat float model_share;
 varying flat float twigs_gone;
-uniform float shade_from = 1.7;
+uniform float shade_from = 1.4;
 uniform float shade_band = 12.0;
 
 void vertex() {
@@ -47,8 +47,8 @@ void fragment() {
 	NORMAL_MAP_DEPTH = 1.1 * bark_rough;
 	AO = COLOR.a;
 	AO_LIGHT_AFFECT = 0.3;
-	own_shade = twigs_gone;
-	LIGHT_VERTEX = VERTEX + (VIEW_MATRIX * vec4(light_from * (before_card() * twigs_gone * length(MODEL_MATRIX[1].xyz)), 0.0)).xyz;
+	own_shade = twigs_gone * (2.0 - twigs_gone);        // sooner than the twigs' shadow ends, and the look past the card later: or it is light in between
+	LIGHT_VERTEX = VERTEX + (VIEW_MATRIX * vec4(light_from * (before_card() * twigs_gone * twigs_gone * length(MODEL_MATRIX[1].xyz)), 0.0)).xyz;
 	ROUGHNESS = mix(0.92, 0.55, wetness);
 	SPECULAR = 0.25;
 	// Last, as the pictures above need the neighbours of a dot.

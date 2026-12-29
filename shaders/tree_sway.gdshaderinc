@@ -5,6 +5,7 @@
 #include "res://shaders/wind.gdshaderinc"
 
 uniform float sway_bend = 0.14;               // how far the trunk leans in a 20 m/s wind, in radians
+uniform float sway_boughs = 1.0;              // how much its boughs bob; a crown whose twigs reach far out needs less for the same
 
 const vec2 NEEDLES_TO = vec2(45.0, 75.0);     // metres: whole up to the first, gone from the second
 const vec2 BOUGHS_TO = vec2(100.0, 145.0);
@@ -69,7 +70,7 @@ vec3 tree_sway(vec3 v, mat4 m, float d, float time) {
 	float tall = length(m[1].xyz);
 	vec3 foot = m[3].xyz;
 	vec3 to = trunk_sway(foot, clamp(v.y, 0.0, 1.0), tall, d, time, sway_bend)
-			+ bough_sway(foot, v, (m * vec4(v.x, 0.0, v.z, 0.0)).xz, tall, d, time);
+			+ sway_boughs * bough_sway(foot, v, (m * vec4(v.x, 0.0, v.z, 0.0)).xz, tall, d, time);
 	// Back into the model, whose three axes stand at right angles.
 	return v + vec3(dot(m[0].xyz, to) / dot(m[0].xyz, m[0].xyz), to.y / tall, dot(m[2].xyz, to) / dot(m[2].xyz, m[2].xyz));
 }

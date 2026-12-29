@@ -11,11 +11,14 @@ extends RefCounted
 ##   thin           how much light its leaves let through; thin_far: for the picture, where bright gaps have run together
 ##   pale           how much lighter its picture is drawn than it was taken
 ##   leaf           the colour of its leaves, times that of the pictures of twigs
-##   sky_deep       how much darker the sky's light gets inside its crown: 0 not at all
+##   sky_deep       how much darker the sky's light gets inside its crown: 0 not at all; deep_far: in the picture, whose dots mix deep and open spots
 ##   edge           how solid a dot of the picture has to be to be drawn: higher makes the picture's crown thinner
 ##   lets           how much more light its crown lets through than the other trees', once it shades itself
-##                  (crown_lets() in shaders/tree_light.gdshaderinc): the model and the picture, and then for each what comes from above
+##                  (crown_lets() in shaders/tree_light.gdshaderinc): the model and the picture, then for each what comes from above, then for each what one
+##                  sees more of with the light behind one
 ##   bend           how far it leans in the wind (sway_bend in shaders/tree_sway.gdshaderinc)
+##   boughs         how much its boughs bob on it, 1 as the first trees did (sway_boughs there). Both are set so that the crown
+##                  moves as far at the usual wind as it did before there were these trees
 ##   outline        for the three heights the pictures were taken from: how wide the card is at each cut, from the foot up
 ##   bark           what its trunk looks like
 
@@ -25,7 +28,8 @@ const CUTS := 8                 # parts of a picture's card, one above the other
 const ALONE_LETS := 0.05        # without the shadow of its twigs a model close by was a little too dark under a high sun, next to its picture
 const CARD_FAR := 0.10          # the engine's measure for the card's lighter shape: from about 150 m on 1920 dots across, further on more
 const BAND := 26.0              # metres over which model and picture take turns: half a second at 200 km/h
-const SHADE_TO := 1.7           # heights away to which the shadow comes from twigs; from there the picture throws it
+const BAND_DOTS := 9.0          # the same where no upscaler melts the dots of that together: seen for less long
+const SHADE_TO := 1.4           # heights away to which the shadow comes from twigs; from there the picture throws it
 const SHADE_BAND := 18.0
 
 static var _known := {}
@@ -46,6 +50,7 @@ static var _lock := Mutex.new()
 var twigs: Texture2D
 var twigs_relief: Texture2D
 var materials: Array[ShaderMaterial] = []
+var _band := BAND
 var shade_to := SHADE_TO        # or almost 0: no twig throws a shadow
 
 
@@ -124,7 +129,17 @@ func set_twig_shadows(on: bool) -> void:
 		if m.get_shader_parameter("fixed_keep") != null:
 			m.set_shader_parameter("picture_from", shade_to)
 		if m.has_meta("lets"):
-			m.set_shader_parameter("lets_more", (m.get_meta("lets") as Vector2) + Vector2(0.0, 0.0 if on else ALONE_LETS))
+			m.set_shader_parameter("lets_more", (m.get_meta("lets") as Vector3) + Vector3(0.0, 0.0 if on else ALONE_LETS, 0.0))
+
+
+## Metres over which model and picture take turns.
+func set_band(wide: float) -> void:
+	if wide == _band:
+		return
+	_band = wide
+	for m: ShaderMaterial in materials + [far_material]:
+		if m.get_shader_parameter("fixed_keep") == null:         # not for what throws the shadows
+			m.set_shader_parameter("picture_band", wide)
 
 
 static func picture(file: String) -> Texture2D:
@@ -205,7 +220,7 @@ static func _shader(file: String, kind := "") -> Shader:
 func _material(t: Dictionary, shader: Shader) -> ShaderMaterial:
 	var m := ShaderMaterial.new()
 	m.shader = shader
-	for p: Array in [["full_to", t["full_to"]], ["fewer_by", t["pace"]], ["sway_bend", t["bend"]], ["picture_from", t["picture_from"]], ["picture_band", BAND], ["shade_from", SHADE_TO], ["shade_band", SHADE_BAND]]:
+	for p: Array in [["full_to", t["full_to"]], ["fewer_by", t["pace"]], ["sway_bend", t["bend"]], ["sway_boughs", t.get("boughs", 1.0)], ["picture_from", t["picture_from"]], ["picture_band", BAND], ["shade_from", SHADE_TO], ["shade_band", SHADE_BAND]]:
 		m.set_shader_parameter(p[0], p[1])
 	materials.append(m)
 	return m
@@ -220,8 +235,8 @@ func _leaves(t: Dictionary, twigs: Texture2D, relief: Texture2D) -> ShaderMateri
 	m.set_shader_parameter("thin", t["thin"])
 	m.set_shader_parameter("leaf_colour", _leaf(t))
 	m.set_shader_parameter("sky_deep", t.get("sky_deep", 1.0))
-	var lets: Array = t.get("lets", [0.0, 0.0, 0.0, 0.0])
-	m.set_meta("lets", Vector2(lets[0], lets[2]))
+	var lets: Array = t.get("lets", [0.0, 0.0, 0.0, 0.0, 0.0, 0.0])
+	m.set_meta("lets", Vector3(lets[0], lets[2], lets[4]))
 	m.set_shader_parameter("lets_more", m.get_meta("lets"))
 	m.set_shader_parameter("crown_form", _form(t))
 	return m
@@ -288,22 +303,22 @@ func _far(colour: String, relief: String, kind: String) -> ShaderMaterial:
 	m.set_shader_parameter("picture", picture(colour))
 	m.set_shader_parameter("relief", picture(relief))
 	var each := {}                  # one number for every model there may be
-	for what: String in ["picture_from", "bends", "thins", "edges", "pales"]:
+	for what: String in ["picture_from", "bends", "bobs", "thins", "edges", "pales"]:
 		each[what] = for_all(0.0)
 	var forms := PackedVector3Array()
 	forms.resize(MOST)
-	var lets := PackedVector2Array()
+	var lets := PackedVector3Array()
 	lets.resize(MOST)
 	var leaves := PackedVector4Array()
 	leaves.resize(MOST)
 	for t: Dictionary in trees:
-		for p: Array in [["picture_from", t["picture_from"]], ["bends", t["bend"]], ["thins", t["thin_far"]], ["edges", t.get("edge", 0.5)], ["pales", t.get("pale", 1.0)]]:
+		for p: Array in [["picture_from", t["picture_from"]], ["bends", t["bend"]], ["bobs", t.get("boughs", 1.0)], ["thins", t["thin_far"]], ["edges", t.get("edge", 0.5)], ["pales", t.get("pale", 1.0)]]:
 			each[p[0]][int(t["row"])] = p[1]
 		forms[int(t["row"])] = _form(t)
 		var c := _leaf(t)
-		leaves[int(t["row"])] = Vector4(c.x, c.y, c.z, t.get("sky_deep", 1.0))
-		var own: Array = t.get("lets", [0.0, 0.0, 0.0, 0.0])
-		lets[int(t["row"])] = Vector2(own[1], own[3])
+		leaves[int(t["row"])] = Vector4(c.x, c.y, c.z, t.get("deep_far", 1.0))
+		var own: Array = t.get("lets", [0.0, 0.0, 0.0, 0.0, 0.0, 0.0])
+		lets[int(t["row"])] = Vector3(own[1], own[3], own[5])
 	var wide := PackedFloat32Array()
 	for t: Dictionary in trees:
 		for r: Array in t.get("outline", [[], [], []]):
@@ -311,7 +326,8 @@ func _far(colour: String, relief: String, kind: String) -> ShaderMaterial:
 				wide.append(float(r[k]) if k < r.size() else 1.0)
 	wide.resize(MOST * 3 * (CUTS + 1))
 	m.set_shader_parameter("outline", wide)
-	m.set_shader_parameter("models", float(trees.size()))
+	var sheet: Array = info.get("sheet", [1, trees.size()])
+	m.set_shader_parameter("sheet", Vector2(sheet[0], sheet[1]))
 	for what: String in each:
 		m.set_shader_parameter(what, each[what])
 	m.set_shader_parameter("lets", lets)

@@ -20,7 +20,7 @@ varying flat vec3 own_tint;
 varying flat float model_share;
 varying flat float close;                 // 1 near by; at 0 the plain filter does for the twigs. In one step their outlines would jump by 4 %
 varying flat float twigs_gone;            // the shadow of the twigs has ended: 0 to 1
-uniform float shade_from = 1.7;       // where it does, in heights
+uniform float shade_from = 1.4;       // where it does, in heights
 uniform float shade_band = 12.0;      // and metres
 
 void vertex() {

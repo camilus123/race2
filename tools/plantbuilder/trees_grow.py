@@ -158,6 +158,7 @@ def larch(name, height, seed, spread, foot, gap, many, twig_long, hang, young=Fa
     t = Tree(name, height, seed)
     rng = t.rng
     middle, radius = trunk(t, 0.0100 * height, lean, power=0.86)
+    t.lowest = (0.11 if name == "larch_old" else 0.165) * height        # nothing hangs lower: crown() in forest.gd
     crown = height - foot
     y, turn = foot, 0.0
     while y < height * 0.975:
@@ -172,7 +173,7 @@ def larch(name, height, seed, spread, foot, gap, many, twig_long, hang, young=Fa
         a = b * 2.1
         t.card(top + UP * (b - 2) * 0.006 * height, UP + np.array([np.cos(a), 0, np.sin(a)]) * (0.7 if b < 3 else 0.02), [np.sin(a), 0, -np.cos(a)], twig_long * (0.28 if b < 3 else 0.55), 0, 10, [1.03, 1.05, 1.0], -0.6)
     if foot > 4.0:                 # dead stubs on the bare trunk
-        for y in np.arange(foot * 0.42, foot, 0.8):
+        for y in np.arange(max(foot * 0.42, t.lowest + 0.3), foot, 0.8):
             a = rng.uniform(0, 6.28)
             out = np.array([np.cos(a), -0.12, np.sin(a)])
             l = rng.uniform(0.25, 1.1)
@@ -186,62 +187,77 @@ def _larch_branch(t, y, a, l, k, twig_long, hang, young):
     out = np.array([np.cos(a), 0.0, np.sin(a)])
     across = np.array([-np.sin(a), 0.0, np.cos(a)])
     lift = np.radians(-8 + 52 * k ** 1.6 + (10 if young else 0) + rng.uniform(-9, 9))
-    sag = 0.30 * (1 - k) ** 0.7
-    swing = rng.uniform(-0.22, 0.22)
-    n = 6
+    sag = rng.uniform(0.30, 0.52) * (1 - k) ** 0.7
+    swing = rng.uniform(-0.30, 0.30)
+    n = 9
     s = np.linspace(0, 1, n + 1)
-    pts = t.middle(y)[None] + out[None] * (np.cos(lift) * l * s)[:, None] + UP[None] * (l * (np.sin(lift) * s - sag * np.sin(np.pi * s * 0.72) * 0.8 + 0.24 * s ** 4))[:, None] \
+    pts = t.middle(y)[None] + out[None] * (np.cos(lift) * l * s)[:, None] + UP[None] * (l * (np.sin(lift) * s - sag * np.sin(np.pi * s * 0.72) * 0.8 + 0.34 * s ** 3.2))[:, None] \
         + across[None] * (l * swing * np.sin(s * 2.4))[:, None]
+    pts[:, 1] = np.maximum(pts[:, 1], t.lowest + 0.02 * t.height * s)
     r0 = min(0.0095 * l + 0.004, float(t.radius(y)) * 0.6)
-    t.tube(pts[[0, 2, 4, 6]], [r0, r0 * 0.72, r0 * 0.44, 0.003], 3, float(np.clip(1.0 - l / 5.0, 0.10, 0.92)))
+    line = [0, 1, 2, 3, 4, 5, 6, 7, 9] if l > 0.075 * t.height else [0, 2, 4, 6, 9]       # as many bends as one can see
+    t.tube(pts[line], np.maximum(r0 * (1 - 0.86 * np.array(line) / 9), 0.003), 3, float(np.clip(1.0 - l / 5.0, 0.10, 0.92)))
     tint = rng.uniform(0.90, 1.10) * (0.93 + 0.12 * k) * np.array([1 + rng.normal(0, 0.05), 1, 0.97])
-    many = max(3, int(l / (0.115 * (0.6 if young else 1.0))))
+    many = max(4, int(l / (0.092 * (0.6 if young else 1.0))))
     for j in range(many):
-        q = 0.12 + 0.88 * (j + rng.uniform(0.1, 0.9)) / many
+        q = 0.10 + 0.90 * (j + rng.uniform(0.1, 0.9)) / many
         i = min(int(q * n), n - 1)
         at = pts[i] + (pts[i + 1] - pts[i]) * (q * n - i)
         way = unit(pts[i + 1] - pts[i])
         sd = across * (1 if j % 2 else -1)
-        falls = hang * (1 - k) ** 0.6 * rng.uniform(0.35, 1.25)       # 0: along the bough, 1: straight down
+        falls = hang * (1 - k) ** 0.6 * rng.uniform(0.15, 1.15)       # 0: along the bough, 1: straight down
         w = unit((way * 0.75 + sd * rng.uniform(0.35, 1.0)) * max(1 - falls, 0.05) - UP * falls + UP * 0.25 * k)
         size = twig_long * rng.uniform(0.55, 1.20) * min(1.0, 0.42 + l / (2.6 * twig_long)) * (1 - 0.72 * k ** 2)
         lie = np.cross(w, unit(rng.normal(0, 1, 3) + out * 0.4))
+        if at[1] + min(w[1], 0) * size < t.lowest:
+            continue
         t.card(at, w, lie, size, 0, 10 if falls < 0.35 else 8 + rng.integers(2), tint * (0.86 + 0.18 * q) * rng.uniform(0.92, 1.08), 0.25 * (1 - q) - 0.2 * (size / twig_long - 0.8) - 0.3 * max(0.0, k - 0.6) / 0.4)
     t.card(pts[-1] - unit(pts[-1] - pts[-2]) * min(twig_long * 0.2, l * 0.4), unit(unit(pts[-1] - pts[-2]) + UP * 0.12), across, twig_long * 0.75 * (1 - 0.7 * k ** 2), 0, 10, tint * 1.05, -0.35)
 
 
-def beech(name, height, seed, spread, foot, spray, attractors=5200):
+def waves(rng, long, many=14):
+    """Smooth bumps in space, about -1 to 1: `long` is how far apart they are, in metres."""
+    way = unit(rng.normal(size=(many, 3))) * (2 * np.pi / (long * rng.uniform(0.7, 1.5, (many, 1))))
+    at = rng.uniform(0, 2 * np.pi, many)
+    return lambda p: np.cos(np.asarray(p) @ way.T + at).sum(-1) / np.sqrt(many / 2) * 0.6
+
+
+def crown_room(rng, height, foot, spread, many, rough, gaps, widest, lopsided, low, top):
+    """Points where a broad-leaved crown has its leaves: a rounded body with an uneven outline, holes in it and lower
+    boughs that begin at different heights, so that nowhere an edge runs round it. More are outside than inside."""
+    bump, hole, edge = waves(rng, 0.30 * height), waves(rng, 0.20 * height), waves(rng, 0.42 * height)
+    turn, P = rng.uniform(0, 2 * np.pi), []
+    while len(P) < many:
+        n = many * 4
+        k = rng.uniform(0, 1, n)
+        a = rng.uniform(0, 2 * np.pi, n)
+        round_it = np.stack([np.cos(a), np.zeros(n), np.sin(a)], -1)
+        y = foot + (height * 0.985 - foot) * k
+        body = np.where(k < widest, 1 - (1 - low) * (1 - k / widest) ** 2.0, np.maximum(1 - (np.maximum(k - widest, 0) / (1 - widest)) ** 2.3, 0) ** top)
+        out = np.minimum(spread * body * (1 + rough * bump(round_it * spread * 0.8 + UP * y[:, None])), spread)
+        r = out * rng.uniform(0.04, 1.0, n) ** (1 / 2.3)
+        shift = lopsided * spread * np.sin(np.pi * np.clip(k, 0, 1)) ** 2
+        p = round_it * r[:, None] + UP * y[:, None] + np.array([np.cos(turn), 0, np.sin(turn)]) * shift[:, None]
+        begins = 0.10 * (edge(round_it * spread * 1.3) + 0.8) * (1 - r / spread * 0.3)
+        ok = (rng.uniform(0, 1, n) < body ** 2 + 0.05) & (hole(p) > gaps + rng.normal(0, 0.12, n)) & (k > begins) & (np.hypot(p[:, 0], p[:, 2]) < np.where(y < 0.27 * height, 0.62, 1.0) * spread)
+        P += list(p[ok])
+    return np.array(P[:many])
+
+
+def beech(name, height, seed, spread, foot, spray, attractors=5200, rough=0.42, gaps=-0.42, widest=0.42, lopsided=0.0, low=0.45, straight=0.80, top=0.62):
     """Grown towards points in the room its crown takes up (space colonisation), which makes the limbs fork as real
     ones do; how thick each is follows from all that hangs on it."""
     from scipy.spatial import cKDTree
     t = Tree(name, height, seed)
     rng = t.rng
-    # The crown: a tall rounded body with bulges, more of its leaves outside than inside.
-    lobes = []
-    for i in range(15):
-        k = (i + 0.5) / 15
-        a = i * 2.39996 + rng.uniform(-0.4, 0.4)
-        out = spread * np.sin(np.pi * (0.20 + 0.74 * k)) ** 0.8 * rng.uniform(0.42, 0.66)
-        y = foot + (height - foot) * (0.12 + 0.76 * k)
-        lobes.append([np.cos(a) * out, y, np.sin(a) * out, spread * rng.uniform(0.34, 0.50) * (1.12 - 0.35 * k), 0.095 * height * rng.uniform(0.85, 1.25)])
-    lobes.append([0, height * 0.90, 0, spread * 0.40, 0.095 * height])
-    lobes.append([0, height * 0.60, 0, spread * 0.55, 0.22 * height])
-    L = np.array(lobes)
-    P = []
-    while len(P) < attractors:
-        m = L[rng.integers(len(L))]
-        d = unit(rng.normal(size=3)) * rng.uniform(0.25, 1.0) ** (1 / 2.2)
-        p = m[:3] + d * np.array([m[3], m[4], m[3]])
-        if p[1] > foot and p[1] < height * 0.985 and np.hypot(p[0], p[2]) < spread:
-            P.append(p)
-    P = np.array(P)
+    P = crown_room(rng, height, foot, spread, attractors, rough, gaps, widest, lopsided, low, top)
     step = 0.32 * height / 24
     kill, reach = 1.7 * step, 14 * step
     nodes = [np.array([0, -0.03 * height, 0])]
     parent = [-1]
     way = UP.copy()
     lean = rng.normal(0, 0.012, 2)
-    while nodes[-1][1] < height * 0.80:
+    while nodes[-1][1] < height * straight:
         y = nodes[-1][1] / height
         w = unit(np.array([lean[0] + 0.05 * np.sin(y * 13 + 1) * y * 2, 1, lean[1] + 0.05 * np.sin(y * 10 + 2) * y * 2]) - np.array([nodes[-1][0], 0, nodes[-1][2]]) * 0.05)
         parent.append(len(nodes) - 1)
@@ -326,7 +342,7 @@ def beech(name, height, seed, spread, foot, spray, attractors=5200):
             flat = unit(back * np.array([1, 0.35, 1]) + out * 0.35)
             sd = unit(np.cross(flat, UP))
             turn = ((j - 1) * 0.85 if end else (j * 2 - 1) * rng.uniform(0.6, 1.2)) + rng.normal(0, 0.22)
-            w = unit(flat * np.cos(turn) + sd * np.sin(turn) + UP * rng.uniform(-0.62, 0.30))
+            w = unit(flat * np.cos(turn) + sd * np.sin(turn) + UP * rng.uniform(-0.58, 0.42))
             lie = np.cross(w, UP) + UP * rng.normal(0, 0.95)
             size = spray * rng.uniform(0.80, 1.22)
             high = (N[i][1] - foot) / (height - foot)
@@ -360,12 +376,14 @@ def all_trees():
         spruce("spruce_old", 30.0, 5, spread=3.75, foot=10.2, whorl=0.88, per_whorl=5, twig_gap=0.155, twig_long=0.84, hang=1.05, lift_top=34, lift_low=-20, dead_from=4.0,
                old=True, ragged=0.38, lean=(-0.22, 0.12), shape=0.70),
         spruce("spruce_young", 9.0, 8, spread=1.56, foot=0.30, whorl=0.46, per_whorl=5, twig_gap=0.105, twig_long=0.42, hang=0.30, lift_top=52, lift_low=2, young=True, lean=(0.03, -0.02), shape=0.86),
-        beech("beech", 24.0, 17, spread=5.35, foot=5.0, spray=0.78),
-        beech("beech_tall", 27.0, 29, spread=5.2, foot=11.6, spray=0.80, attractors=3900),
-        beech("beech_young", 9.0, 41, spread=1.76, foot=1.7, spray=0.52, attractors=700),
-        larch("larch", 23.0, 51, spread=4.05, foot=5.6, gap=0.60, many=3, twig_long=1.05, hang=0.95, lean=(0.10, -0.06), shape=0.84),
-        larch("larch_old", 29.0, 55, spread=4.35, foot=9.6, gap=0.78, many=3, twig_long=1.25, hang=1.10, lean=(-0.16, 0.12), shape=0.86),
-        larch("larch_young", 9.0, 58, spread=1.48, foot=2.0, gap=0.32, many=3, twig_long=0.50, hang=0.60, young=True, lean=(0.03, 0.02), shape=0.80),
+        beech("beech", 24.0, 17, spread=5.35, foot=4.6, spray=0.80, attractors=4200),
+        beech("beech_tall", 27.0, 29, spread=5.2, foot=11.2, spray=0.82, attractors=3300, widest=0.50, low=0.35),
+        beech("beech_young", 9.0, 41, spread=1.88, foot=0.8, spray=0.50, attractors=620, rough=0.75, gaps=-0.05, widest=0.34, lopsided=0.10, low=0.55, top=1.05),
+        larch("larch", 23.0, 51, spread=4.05, foot=5.9, gap=0.50, many=3, twig_long=0.95, hang=0.66, lean=(0.10, -0.06), shape=0.95),
+        larch("larch_old", 29.0, 55, spread=4.4, foot=9.2, gap=0.62, many=3, twig_long=1.15, hang=0.80, lean=(-0.16, 0.12), shape=0.86),
+        larch("larch_young", 9.0, 58, spread=1.55, foot=2.0, gap=0.26, many=3, twig_long=0.46, hang=0.42, young=True, lean=(0.03, 0.02), shape=0.80),
+        beech("beech_young_b", 9.0, 47, spread=1.92, foot=1.0, spray=0.50, attractors=600, rough=0.85, gaps=0.0, widest=0.60, lopsided=0.26, low=0.40, straight=0.60),
+        beech("beech_young_c", 9.0, 44, spread=1.90, foot=0.6, spray=0.50, attractors=560, rough=0.70, gaps=-0.05, widest=0.22, lopsided=-0.12, low=0.75, straight=0.78, top=1.3),
     ]
 
 

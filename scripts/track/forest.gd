@@ -135,7 +135,7 @@ func _grown_row(t: PackedFloat32Array, i: int) -> int:
 				return _grown_rows["spruce_young"]
 			return _grown_rows["spruce_old" if bare else "spruce_full"]
 		"beech":
-			return _grown_rows["beech_young" if t[i + 5] < GROWN_YOUNG else "beech_tall" if (n >> 1 & 1) == 1 else "beech"]
+			return _grown_rows[["beech_young", "beech_young_b", "beech_young_c", "beech_young"][n & 3] if t[i + 5] < GROWN_YOUNG else "beech_tall" if (n >> 1 & 1) == 1 else "beech"]
 		"larch":
 			return _grown_rows["larch_young" if t[i + 5] < GROWN_YOUNG else "larch_old" if (n >> 1 & 1) == 1 else "larch"]
 	return -1

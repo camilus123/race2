@@ -1,6 +1,6 @@
 """Builds the trees in data/trees/ from nothing: grows them, draws their twigs, works out how open every spot is to
 the sky, takes the pictures that stand for them far off and compares every level of detail with the full tree.
-  python tools/plantbuilder/build_trees.py [--only=twigs,models,far,compare,follow] [--engine="<command>"] [--work=<folder>]
+  python tools/plantbuilder/build_trees.py [--only=twigs,models,far,compare,follow,before] [--engine="<command>"] [--work=<folder>]
 `--engine`: how to start the engine, up to and without its arguments; the default is the one get_engine.py fetches.
 It must be able to draw (--offscreen is added). Ends with code 1 if a level strays further from the full tree than
 LIMITS allows. Needs numpy, scipy and Pillow. See README.md in this folder."""
@@ -24,23 +24,27 @@ OUT = os.path.join(ROOT, "data", "trees")
 FADE = 0.12                       # as in shaders/tree_detail.gdshaderinc
 SIDES, RISES = 8, [-12, 22, 56]   # as in shaders/tree_far.gdshader
 CELL, LARGER = (256, 512), 3
+ACROSS, DOWN = 2, 6             # trees in the sheet of pictures: no picture card takes one over 16384 dots high
 CUTS = 8                          # of a picture's card, as in scripts/track/tree_models.gd
 
-SPRUCE = dict(kind="spruce", leaf=[1.0, 1.0, 1.0], sky_deep=0.85, pale=1.0, full_to=0.7, pace=0.9, grow=0.49, picture_from=2.2, starts=[0, 0.95, 1.3, 1.7], shade=0.26, thin=0.32, thin_far=0.42, edge=0.5, bend=0.14,
+SPRUCE = dict(kind="spruce", leaf=[1.0, 1.0, 1.0], sky_deep=0.85, pale=1.0, full_to=0.7, pace=0.9, grow=0.49, picture_from=1.9, starts=[0, 0.95, 1.35], shade=0.26, thin=0.32, thin_far=0.42, edge=0.5, bend=0.14, boughs=1.0,
               bark=dict(tint=[0.92, 0.84, 0.80], rough=1.0, patches=0.35))
+YOUNG_BEECH = dict(SPRUCE, leaf=[1.44, 1.28, 1.22], sky_deep=0.7, deep_far=0.88, edge=0.41, pale=1.075, kind="beech", thin=1.10, bend=0.15, grow=0.5, full_to=0.7, pace=0.9, bark=dict(tint=[1.0, 1.0, 0.97], rough=0.12, patches=0.45))
 TREES = {
-    "spruce_full": dict(SPRUCE, leaf=[1.9, 1.7, 1.45], sky_deep=0.8, pale=1.05, lets=[0.023, -0.056, -0.009, 0.035], thin=0.30, thin_far=0.99, edge=0.56),
-    "spruce_old": dict(SPRUCE, leaf=[0.72, 0.68, 0.64], sky_deep=0.85, pale=1.02, lets=[0.055, -0.054, 0.05, 0.022], thin_far=0.68, edge=0.53),
-    "spruce_young": dict(SPRUCE, leaf=[1.05, 1.05, 1.1], sky_deep=0.85, pale=1.06, lets=[0.133, 0.19, -0.041, -0.193], grow=0.55, thin=0.25, thin_far=0.78, edge=0.58),
-    "beech": dict(SPRUCE, leaf=[1.2, 1.12, 0.9], sky_deep=0.85, pale=1.02, lets=[0.008, -0.174, 0.087, 0.175], kind="beech", thin=0.50, thin_far=0.67, bend=0.15, grow=0.46, full_to=0.7, pace=0.9, bark=dict(tint=[1.0, 1.0, 0.97], rough=0.12, patches=0.45)),
-    "beech_tall": dict(SPRUCE, leaf=[1.1, 1.05, 0.8], sky_deep=0.85, edge=0.43, pale=0.97, lets=[0.023, -0.169, 0.041, 0.1], kind="beech", thin=0.50, thin_far=0.83, bend=0.15, grow=0.52, full_to=0.7, pace=0.9, bark=dict(tint=[1.0, 1.0, 0.97], rough=0.12, patches=0.45)),
-    "beech_young": dict(SPRUCE, leaf=[1.25, 1.12, 0.9], sky_deep=0.85, edge=0.41, pale=1.075, lets=[0.018, -0.149, 0.109, 0.202], kind="beech", thin=0.50, thin_far=0.42, bend=0.15, grow=0.5, full_to=0.7, pace=0.9, bark=dict(tint=[1.0, 1.0, 0.97], rough=0.12, patches=0.45)),
-    "larch": dict(SPRUCE, leaf=[0.46, 0.5, 0.42], sky_deep=0.85, kind="larch", lets=[0.03, -0.072, 0.119, 0.072], thin=0.50, thin_far=0.73, edge=0.48, bend=0.17, shade=0.34),
-    "larch_old": dict(SPRUCE, leaf=[0.62, 0.7, 0.62], sky_deep=0.85, pale=1.03, kind="larch", lets=[0.059, -0.014, 0.112, 0.021], thin=0.50, thin_far=0.85, edge=0.5, bend=0.17, shade=0.34),
-    "larch_young": dict(SPRUCE, leaf=[0.62, 0.72, 0.6], sky_deep=0.95, kind="larch", lets=[0.102, 0.011, 0.135, 0.017], thin=0.50, thin_far=0.75, edge=0.47, bend=0.17, shade=0.34, grow=0.55),
+    "spruce_full": dict(SPRUCE, bend=0.14, leaf=[2.45, 2.14, 1.99], sky_deep=0.8, deep_far=0.85, pale=1.05, lets=[0.023, -0.025, -0.017, -0.017, 0.007, 0.008], thin=0.30, thin_far=0.84, edge=0.56),
+    "spruce_old": dict(SPRUCE, bend=0.14, leaf=[1.30, 1.28, 1.09], sky_deep=0.85, deep_far=0.99, pale=1.02, lets=[0.036, 0.036, 0.045, -0.115, 0.029, 0.040], thin_far=0.48, edge=0.53),
+    "spruce_young": dict(SPRUCE, bend=0.14, leaf=[1.13, 1.13, 1.22], sky_deep=0.85, deep_far=0.89, pale=1.06, lets=[0.113, 0.117, -0.062, -0.071, 0.018, -0.076], grow=0.55, thin=0.25, thin_far=0.73, edge=0.58),
+    "beech": dict(SPRUCE, bend=0.15, leaf=[1.50, 1.31, 1.14], sky_deep=0.8, deep_far=1.00, pale=1.02, lets=[0.028, -0.150, 0.058, 0.104, -0.023, -0.010], kind="beech", thin=1.16, thin_far=1.50, grow=0.46, full_to=0.7, pace=0.9, bark=dict(tint=[1.0, 1.0, 0.97], rough=0.12, patches=0.45)),
+    "beech_tall": dict(SPRUCE, bend=0.15, leaf=[1.66, 1.49, 0.99], sky_deep=0.85, deep_far=1.06, edge=0.43, pale=0.97, lets=[0.040, -0.219, 0.073, 0.024, -0.016, 0.044], kind="beech", thin=1.04, thin_far=2.03, grow=0.52, full_to=0.7, pace=0.9, bark=dict(tint=[1.0, 1.0, 0.97], rough=0.12, patches=0.45)),
+    "beech_young": dict(YOUNG_BEECH, lets=[-0.008, -0.162, 0.120, 0.142, -0.005, 0.034], thin_far=1.39),
+    "beech_young_b": dict(YOUNG_BEECH, lets=[-0.054, -0.230, 0.164, 0.144, 0.020, 0.071], thin_far=1.00),
+    "beech_young_c": dict(YOUNG_BEECH, lets=[-0.054, -0.205, 0.166, 0.215, 0.006, 0.063], thin_far=1.22),
+    "larch": dict(SPRUCE, bend=0.17, leaf=[0.89, 0.84, 1.00], sky_deep=0.85, deep_far=0.90, kind="larch", lets=[-0.001, -0.070, 0.118, 0.110, -0.013, -0.047], thin=0.75, thin_far=1.28, edge=0.48, shade=0.34),
+    "larch_old": dict(SPRUCE, bend=0.17, leaf=[1.05, 1.06, 1.41], sky_deep=0.85, deep_far=0.90, pale=1.03, kind="larch", lets=[0.006, -0.092, 0.108, 0.102, -0.004, -0.029], thin=0.75, thin_far=1.08, edge=0.5, shade=0.34),
+    "larch_young": dict(SPRUCE, bend=0.17, leaf=[0.92, 0.91, 1.18], sky_deep=0.95, deep_far=0.95, kind="larch", lets=[0.066, -0.005, 0.082, 0.085, -0.003, -0.038], thin=0.75, thin_far=1.12, edge=0.47, shade=0.34, grow=0.55),
 }
 
-PLAIN = ("kind", "full_to", "pace", "grow", "picture_from", "thin", "thin_far", "pale", "edge", "leaf", "sky_deep", "lets", "bend", "bark")
+PLAIN = ("kind", "full_to", "pace", "grow", "picture_from", "thin", "thin_far", "pale", "edge", "leaf", "sky_deep", "deep_far", "lets", "bend", "boughs", "bark")
 
 
 def flag(name, default=""):
@@ -54,10 +58,10 @@ WORK = flag("work", os.path.join(ROOT, "build", "trees"))
 ENGINE = flag("engine", '"' + os.path.join(ROOT, ".tools", "concept-engine", "editor", "godot.windows.editor.x86_64.console.exe") + '"')
 
 
-def engine(job):
+def engine(job, tool="tree_pictures.gd", more=[], game=[]):
     path = os.path.join(WORK, "job.json").replace("\\", "/")
     json.dump(job, open(path, "w"))
-    cmd = [c.strip('"') for c in shlex.split(ENGINE, posix=False)] + ["--path", ROOT.replace("\\", "/"), "--offscreen", "--audio-driver", "Dummy", "-s", "res://tools/plantbuilder/tree_pictures.gd", "--", "--job=" + path]
+    cmd = [c.strip('"') for c in shlex.split(ENGINE, posix=False)] + ["--path", ROOT.replace("\\", "/"), "--offscreen", "--audio-driver", "Dummy"] + more + ["-s", "res://tools/plantbuilder/" + tool, "--"] + game + ["--job=" + path]
     if "{project}" in ENGINE:       # a wrapper that starts the engine itself: <command> {project} <time limit>
         cmd = [c.strip('"').replace("{project}", ROOT.replace("\\", "/")) for c in shlex.split(ENGINE, posix=False)] + cmd[cmd.index("--offscreen"):]
     code = subprocess.run(cmd).returncode
@@ -154,7 +158,8 @@ def models():
         def keep_at(away):
             return min(1.0, (q["full_to"] / max(away, 0.01)) ** q["pace"])
         meshes = [dict(starts=s, leaves=left(leaves, keep_at(s * 0.97)), bark=left(bark, keep_at(s * 0.97))) for s in q["starts"]]
-        e = dict(name=t.name, file=t.name + ".glb", row=row, height_m=t.height, meshes=meshes, shade=dict(keep=q["shade"], leaves=left(leaves, q["shade"]), bark=left(bark, q["shade"])),
+        shade = dict(keep=q["shade"], leaves=left(leaves, q["shade"]), bark=left(bark, -0.5))       # of the wood only the trunk: the leaves hide the shadow of the rest
+        e = dict(name=t.name, file=t.name + ".glb", row=row, height_m=t.height, meshes=meshes, shade=shade,
                  widest=[round(w, 4) for w in trees_mesh.widest([leaves, bark])])
         over = max((w - crown(q["kind"], t.name in ("spruce_old", "larch_old"), (k + 1) / len(e["widest"])), k) for k, w in enumerate(e["widest"]))
         if over[0] > 0.012:
@@ -164,7 +169,7 @@ def models():
             e["outline"] = known[t.name]
         listed.append(e)
         print(t.name, [(m["starts"], m["leaves"] + m["bark"]) for m in meshes], "shade", e["shade"]["leaves"] + e["shade"]["bark"])
-    json.dump(dict(comment="Made by tools/plantbuilder/build_trees.py. What each entry means: scripts/track/tree_models.gd", trees=listed), open(os.path.join(OUT, "trees.json"), "w"), indent=1)
+    json.dump(dict(comment="Made by tools/plantbuilder/build_trees.py. What each entry means: scripts/track/tree_models.gd", sheet=[ACROSS, DOWN], trees=listed), open(os.path.join(OUT, "trees.json"), "w"), indent=1)
 
 
 def values():
@@ -182,9 +187,10 @@ def outlines(colour, listed):
     w, h = CELL
     for t in listed:
         t["outline"] = []
+        left = t["row"] // DOWN * SIDES * w
         for r in range(3):
-            y = (t["row"] * 3 + r) * h
-            a = colour[y:y + h, :, 3].reshape(h, SIDES, w).max(1) > 40
+            y = (t["row"] % DOWN * 3 + r) * h
+            a = colour[y:y + h, left:left + SIDES * w, 3].reshape(h, SIDES, w).max(1) > 40
             off = np.abs(np.arange(w) + 0.5 - w / 2) / (w / 2)
             half = np.where(a, off[None], 0).max(1)[::-1]          # from the foot up
             half = np.array([half[max(k - 6, 0):k + 7].max() for k in range(h)])
@@ -201,7 +207,7 @@ def outlines(colour, listed):
                 wide[i] += miss[k] * (1 - f) / ((1 - f) ** 2 + f * f)
                 wide[i + 1] += miss[k] * f / ((1 - f) ** 2 + f * f)
             t["outline"].append([round(float(min(v + 0.03, 1.0)) if v > 0 else 0.0, 3) for v in wide])
-        print(t["name"], "filled", round(float((colour[(t["row"] * 3 + 1) * h:(t["row"] * 3 + 2) * h, :, 3] > 127).mean()), 2), "of the card, now", round(float(np.mean(t["outline"][1])), 2))
+        print(t["name"], "filled", round(float((colour[(t["row"] % DOWN * 3 + 1) * h:(t["row"] % DOWN * 3 + 2) * h, left:left + SIDES * w, 3] > 127).mean()), 2), "of the card, now", round(float(np.mean(t["outline"][1])), 2))
     path = os.path.join(OUT, "trees.json")
     d = json.load(open(path))
     for e, t in zip(d["trees"], listed):
@@ -215,8 +221,10 @@ def far():
     os.makedirs(folder, exist_ok=True)
     engine(dict(do="picture", to=folder.replace("\\", "/"), sides=SIDES, rises=RISES, cell=CELL, larger=LARGER))
     w, h = CELL
-    colour = np.zeros((len(listed) * 3 * h, SIDES * w, 4), np.uint8)
-    relief = np.zeros((len(listed) * 3 * h // 2, SIDES * w // 2, 4), np.uint8)
+    if len(listed) > ACROSS * DOWN:
+        sys.exit("the sheet of pictures has room for %d trees" % (ACROSS * DOWN))
+    colour = np.zeros((DOWN * 3 * h, ACROSS * SIDES * w, 4), np.uint8)
+    relief = np.zeros((DOWN * 3 * h // 2, ACROSS * SIDES * w // 2, 4), np.uint8)
     from scipy.ndimage import distance_transform_edt
     for t in listed:
         for r in range(3):
@@ -234,7 +242,7 @@ def far():
                     ww = weight.reshape(s).mean((1, 3))
                     return (v.reshape(s) * weight.reshape(s)).mean((1, 3)) / np.maximum(ww, 1e-6)
                 weight = solid + 1e-3
-                y, x = (t["row"] * 3 + r) * h, k * w
+                y, x = (t["row"] % DOWN * 3 + r) * h, (t["row"] // DOWN * SIDES + k) * w
                 cov = solid.reshape(h, LARGER, w, LARGER).mean((1, 3))
                 colour[y:y + h, x:x + w] = np.clip(np.dstack([trees_twigs.srgb(down(c, LARGER, weight)), cov]) * 255 + 0.5, 0, 255)
                 n = down(n, LARGER * 2, weight)
@@ -243,14 +251,14 @@ def far():
     outlines(colour, listed)
     Image.fromarray(colour).save(os.path.join(WORK, "far.png"))
     Image.fromarray(relief).save(os.path.join(WORK, "far_relief.png"))
-    cells = (SIDES, len(listed) * 3)
+    cells = (ACROSS * SIDES, DOWN * 3)
     pack([(colour, cells, "far", True, False), (relief, cells, "far_relief", False, True)])
 
 
 if __name__ == "__main__":
     os.makedirs(WORK, exist_ok=True)
     os.makedirs(OUT, exist_ok=True)
-    steps = flag("only", "twigs,models,far,compare,follow").split(",")
+    steps = flag("only", "twigs,models,far,compare,follow,before").split(",")
     failed = 0
     if "twigs" in steps:
         twigs()
@@ -269,4 +277,7 @@ if __name__ == "__main__":
     if "follow" in steps:
         import trees_follow
         failed = trees_follow.run(WORK, engine) or failed
+    if "before" in steps:
+        import trees_before
+        failed = trees_before.run(WORK, engine, flag("keep") == "yes") or failed
     sys.exit(failed)

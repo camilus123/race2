@@ -4,8 +4,11 @@
 global uniform float wetness;
 global uniform vec3 light_from;       // where the sun stands, or the moon
 #ifdef THIN_VARIES
-varying float thin_here;
-#define thin thin_here
+varying vec4 thin_here;               // four in one, as the engine takes 32 varyings and no more
+#define thin thin_here.x
+#define covered thin_here.y           // how far other boughs stand between the spot and the light
+#define own_shade thin_here.z
+#define openness thin_here.w
 #else
 uniform float thin = 0.55;            // how much light comes through a leaf; needles let less through
 #endif
@@ -14,7 +17,7 @@ varying float through;                // and at this spot: 0 a thick part of the
 // The share of the sky's light at a spot, with what the leaves round it hand on to each other. `deep`: how much of that
 // darkening is left; a crown of light leaves hands on more than this takes for granted.
 float sky_share(float open, float deep) {
-	return mix(1.0, open / (open + 0.32 * (1.0 - open)), deep);
+	return max(mix(1.0, open / (open + 0.32 * (1.0 - open)), deep), 0.08);
 }
 
 // How much of the sun's light the crown itself lets through to a spot. Near by the shadow of its twigs says so;
@@ -22,40 +25,43 @@ float sky_share(float open, float deep) {
 // the light stands and whether one looks along with it: what one sees with the sun behind one is mostly what it
 // reaches. Fitted to the shadow of the twigs on the trees under seven kinds of light as the game shows them, tone curve
 // and all, so that a tree stays as light and as deep as it was (tools/plantbuilder/trees_follow.py looks at that).
+#ifndef THIN_VARIES
 varying float own_shade;              // how far that has taken over: 0 near by, 1 further off
 varying float openness;
+#endif
 // Where the spot is in the crown, from the foot, in heights of the tree and as if it were as wide as it is tall; and how
 // much taller than wide it is.
 varying vec3 in_crown;
 #ifdef THIN_VARIES
 // A dot of the picture averages twigs that face here and there, so that less hangs on where it faces, and more comes
 // through from all round and less straight from behind.
-varying flat vec2 lets_here;
+varying flat vec3 lets_here;
 varying flat vec4 crown_here;         // crown_form, and slender
 #define lets_more lets_here
-const vec4 LETS = vec4(0.596, 0.586, -0.438, -0.034);       // at all; for a spot that is open; for a light from above; for one that is open and faces it
-const float THICK = 0.191;         // what it loses on its way through the crown, for each height of the tree
-const float OWN_SIDE = 0.126;         // for one that faces the light
-const float WITH = 0.033;             // for looking along with it
-const float OWN_DEPTH = 1.271;        // how sharply light and shade part
-const float ROUND = 0.080;
-const float STRAIGHT = 0.761;
-const float HIGH = -0.164;            // for a spot high up: openness counts the trees round about, the shadow of the twigs does not
-const float LAMP = -0.013;
+const vec4 LETS = vec4(0.426, 0.768, -0.570, 0.185);       // at all; for a spot that is open; for a light from above; for one that is open and faces it
+const float THICK = -0.039;         // what it loses on its way through the crown, for each height of the tree
+const float OWN_SIDE = 0.018;         // for one that faces the light
+const float WITH = 0.195;             // for looking along with it
+const float OWN_DEPTH = 1.150;        // how sharply light and shade part
+const float ROUND = 0.152;
+const float STRAIGHT = 0.641;
+const float HIGH = 0.062;            // for a spot high up: openness counts the trees round about, the shadow of the twigs does not
+const float LAMP = -0.035;
+const float COVERED = -0.260;           // for one that has other boughs between it and the light, see tree_far.gdshader
 #else
 uniform vec3 crown_form = vec3(0.04, -0.04, 0.0);
 varying flat float slender;
 #define crown_here vec4(crown_form, slender)
-uniform vec2 lets_more = vec2(0.0);   // what this tree's crown lets through beyond the others', and beyond that from above
-const vec4 LETS = vec4(0.550, 0.650, -0.397, 0.095);
-const float THICK = 1.427;
-const float OWN_SIDE = 0.294;
-const float WITH = 0.020;
-const float OWN_DEPTH = 1.604;
+uniform vec3 lets_more = vec3(0.0);   // what this tree's crown lets through beyond the others', beyond that from above, and for one who looks along with the light
+const vec4 LETS = vec4(0.449, 0.659, -0.362, 0.072);
+const float THICK = 0.669;
+const float OWN_SIDE = 0.166;
+const float WITH = 0.032;
+const float OWN_DEPTH = 1.300;
 const float ROUND = 0.420;
 const float STRAIGHT = 0.950;
-const float HIGH = -0.372;
-const float LAMP = 0.057;             // the twigs that are left are darker, for the light of the sky; not so for a lamp's
+const float HIGH = -0.327;
+const float LAMP = 0.055;             // the twigs that are left are darker, for the light of the sky; not so for a lamp's
 #endif
 
 // How far to go from a spot towards the sun, in heights of the tree, to be in front of the card that throws the tree's
@@ -82,9 +88,16 @@ float way_through(vec3 to_light) {
 
 float crown_lets(float side, vec3 to_light, float with) {
 	float up = to_light.y;
-	float z = LETS.x + lets_more.x + (LETS.z + lets_more.y) * up + OWN_SIDE * side + LETS.y * openness + LETS.w * side * openness + WITH * with + HIGH * (in_crown.y - 0.5) - THICK * way_through(to_light);
+	float z = LETS.x + lets_more.x + (LETS.z + lets_more.y) * up + OWN_SIDE * side + LETS.y * openness + LETS.w * side * openness + (WITH + lets_more.z) * with + HIGH * (in_crown.y - 0.5) - THICK * way_through(to_light);
+#ifdef THIN_VARIES
+	z -= COVERED * covered;
+#endif
 	return 0.1 + 0.9 * smoothstep(0.0, 1.0, 0.5 + (z - 0.5) * OWN_DEPTH);      // some comes through everywhere
 }
+
+// A lamp throws no shadow and would light every leaf of a crown at once: a wall of light in the headlights. This share is
+// what the leaves in front would leave of it, and about what the old trees gave back.
+const float FROM_LAMP = 0.5;
 
 #ifdef WOOD
 void light() {
@@ -122,7 +135,7 @@ void light() {
 #endif
 		lit = min(lit, max(share, lit - own_shade * (1.0 - share)));
 	} else if (!LIGHT_IS_DIRECTIONAL) {
-		lit *= 1.0 + own_shade * LAMP;
+		lit *= FROM_LAMP + own_shade * LAMP * FROM_LAMP;
 	}
 	vec3 c = vec3(front) + vec3(1.10, 1.05, 0.50) * glow;
 	// Wet leaves shine a little.

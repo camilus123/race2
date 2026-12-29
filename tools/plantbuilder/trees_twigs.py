@@ -264,14 +264,14 @@ def larch(seed, upright=False):
         shoots.append((np.array(pts), l))
         return np.array(pts)
     main = shoot((0.5, 0.0, 0.0), (rng.normal(0, 0.05), 1, 0), 0.94, (rng.normal(0, 0.2), 0.2, 0))
-    many = 9 if not upright else 11
+    many = 14 if not upright else 15
     for k in range(many):
-        t = 0.05 + 0.78 * (k + rng.uniform(-0.3, 0.3)) / many
+        t = 0.04 + 0.84 * (k + rng.uniform(-0.3, 0.3)) / many
         side = 1 if k % 2 else -1
-        i = min(int(t * 10), 9)
+        i = min(max(int(t * 10), 0), 9)
         at = main[i] + (main[i + 1] - main[i]) * (t * 10 - i)
-        a = np.radians(rng.uniform(22, 48) if not upright else rng.uniform(30, 55))
-        shoot(at, (side * np.sin(a), np.cos(a), rng.uniform(-0.3, 0.3)), (0.36 * (1 - t) ** 0.5 + 0.07) * rng.uniform(0.6, 1.25), (-side * 0.45, 0.45, 0))
+        a = np.radians(rng.uniform(38, 66) if not upright else rng.uniform(40, 64))
+        shoot(at, (side * np.sin(a), np.cos(a), rng.uniform(-0.3, 0.3)), (0.40 * (1 - t) ** 0.6 + 0.08) * rng.uniform(0.65, 1.2), (-side * 0.35, 0.45, 0))
     def needle(at, way, l, c):
         s.rod(at, at + way * l, 0.0021, 0.0011, c * 0.88, c * 1.08)
     for pts, l in shoots:
@@ -289,7 +289,7 @@ def larch(seed, upright=False):
             lie = unit3(np.array([-d[1], d[0], 0]) * (1 if k % 2 else -1) + rng.normal(0, 0.45, 3))
             for q in range(26):
                 w = unit3(lie * rng.uniform(0.0, 1.0) + rng.normal(0, 0.62, 3) + d * 0.15)
-                needle(at + lie * 0.004, w, 0.036 * rng.uniform(0.7, 1.1), c0 * rng.uniform(0.85, 1.15))
+                needle(at + lie * 0.004, w, 0.040 * rng.uniform(0.7, 1.1), c0 * rng.uniform(0.85, 1.15))
         for k in range(int(l * 70)):           # and the single ones at the end
             t = 1 - 0.28 * rng.uniform()
             i = min(int(t * 10), 9)

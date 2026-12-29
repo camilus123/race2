@@ -16,17 +16,18 @@ render_mode cull_disabled;
 
 uniform sampler2D picture : source_color, filter_linear_mipmap, repeat_disable;
 uniform sampler2D relief : filter_linear_mipmap, repeat_disable;     // facing (its length: openness) and depth
-uniform float models = 4.0;           // in the sheet, one below the other
+uniform vec2 sheet = vec2(1.0, 4.0);  // columns of models in the sheet, and models in each
 const int MOST = 16;                  // models
 uniform float picture_from[MOST];     // for each model, heights away where its picture takes over
 uniform float picture_band = 26.0;    // metres
 uniform float bends[MOST];            // sway_bend of each model
+uniform float bobs[MOST];             // and its sway_boughs
 uniform float thins[MOST];            // and how much light its leaves let through
 uniform float pales[MOST];            // how much lighter its picture is drawn than it was taken
-uniform vec4 leaves[MOST];            // the colour of its leaves, times that of the picture, and sky_deep
+uniform vec4 leaves[MOST];            // the colour of its leaves, times that of the picture, and deep_far
 uniform float edges[MOST];            // how solid a dot of its picture has to be to be drawn
 uniform vec3 crowns[MOST];              // crown_form of each
-uniform vec2 lets[MOST];               // lets_more of each
+uniform vec3 lets[MOST];               // lets_more of each
 const int CUTS = 8;                   // of the card
 uniform float outline[432];           // half its width at each cut, for each model and height: MOST x 3 x 9
 uniform float shown_to = 3000.0;
@@ -35,7 +36,7 @@ uniform sampler2D far_height : filter_nearest, repeat_disable;
 uniform vec4 far_grid = vec4(0.0, 0.0, 20.0, 0.0);
 uniform bool has_far = false;
 uniform float swap_radius = 980.0;
-uniform float shade_from = 1.7;       // heights away where the shadow of the picture takes over from that of the twigs
+uniform float shade_from = 1.4;       // heights away where the shadow of the picture takes over from that of the twigs
 uniform float shade_band = 12.0;      // metres
 
 const float SIDES = 8.0;
@@ -53,8 +54,19 @@ varying flat vec4 mine;               // the tree's tint, and its model
 varying flat vec4 leaf_here;          // of leaves[]
 varying vec3 on_card;                 // the place on the card as in_crown has it
 varying flat vec3 toward;             // to the viewer, one unit of depth in the sizes of in_crown
+varying flat vec3 to_light;           // on the picture: right, down, and towards the viewer
 #endif
 varying flat vec4 rest;               // 1 / tall, crossfade, metres in a unit of depth, the shadow of the twigs has ended
+
+vec2 sheet_cells() {
+	return sheet * vec2(SIDES, 3.0);
+}
+
+// Where a model's pictures begin in the sheet, in pictures.
+vec2 corner_of(float model) {
+	float column = floor((model + 0.5) / sheet.y);
+	return vec2(column * SIDES, (model - column * sheet.y) * 3.0);
+}
 
 void vertex() {
 	float n = floor(COLOR.a * 16.0 + 0.5);
@@ -108,7 +120,7 @@ void vertex() {
 		// point at the viewer. Where the card is as narrow as a trunk, none.
 		float out_there = wide * SIZE.x * 0.45;
 		vec3 bough = vec3(0.0, clamp(0.5 + along, 0.0, 1.0), 0.0) + (UV.x == 0.5 ? normalize(vec3(eye.x, 0.0, eye.z) + vec3(0.0, 0.0, 1e-4)) : side * (UV.x * 2.0 - 1.0)) * out_there;
-		moved += bough_sway(m[3].xyz, bough, (m * vec4(bough.x, 0.0, bough.z, 0.0)).xz, tall, d, TIME);
+		moved += bobs[k] * bough_sway(m[3].xyz, bough, (m * vec4(bough.x, 0.0, bough.z, 0.0)).xz, tall, d, TIME);
 		moved.y += foot.y - m[3].y;
 		VERTEX += vec3(dot(m[0].xyz, moved) / dot(m[0].xyz, m[0].xyz), moved.y / tall, dot(m[2].xyz, moved) / dot(m[2].xyz, m[2].xyz));
 		float turn = atan(eye.z, eye.x) / TAU * SIDES + SIDES;
@@ -128,6 +140,8 @@ void vertex() {
 		vec3 even = vec3(slender, 1.0, slender) / tall;
 		on_card = mat3(m) * at * even;
 		toward = mat3(m) * eye * even;
+		vec3 l = normalize(light_from * vec3(slender, 1.0, slender));
+		to_light = vec3(dot(l, mat3(m) * side * even) / SIZE.x, -l.y / SIZE.y, dot(l, toward));
 #endif
 		mine = vec4(tree_tint(m[3].xz) * pales[k], n);
 		rest = vec4(1.0 / tall, min(here, still), length(mat3(m) * eye), as_picture(away, tall, shade_from, shade_band));
@@ -139,7 +153,7 @@ void vertex() {
 void fragment() {
 	bool higher = between.y > 0.5;
 	float down = higher ? card.z : card.y;
-	vec2 uv = (vec2(between.x > 0.5 ? places.y : places.x, mine.w * 3.0 + (higher ? places.w : places.z)) + vec2(clamp(card.x, 0.004, 0.996), clamp(down, 0.004, 0.996))) / vec2(SIDES, models * 3.0);
+	vec2 uv = (corner_of(mine.w) + vec2(between.x > 0.5 ? places.y : places.x, higher ? places.w : places.z) + vec2(clamp(card.x, 0.004, 0.996), clamp(down, 0.004, 0.996))) / sheet_cells();
 	if (texture(picture, uv).a < between.w || abs(down - 0.5) > 0.496 || (rest.y < 1.0 && dots(FRAGCOORD.xy) < 1.0 - rest.y)) {
 		discard;
 	}
@@ -148,8 +162,8 @@ void fragment() {
 void fragment() {
 	// The size of a dot in the picture, from the card: between two pictures it would jump. And above every discard:
 	// below one, neighbours that are gone give no size, and whole slabs of the tree are missing.
-	vec2 dx = dFdx(card.xy) / vec2(SIDES, models * 3.0);
-	vec2 dy = dFdy(card.xy) / vec2(SIDES, models * 3.0);
+	vec2 dx = dFdx(card.xy) / sheet_cells();
+	vec2 dy = dFdy(card.xy) / sheet_cells();
 	float dot_here = dots(FRAGCOORD.xy);
 	if (dot_here < 1.0 - rest.y) {     // just the dots the model leaves
 		discard;
@@ -160,7 +174,9 @@ void fragment() {
 	if (uv.y < 0.004 || uv.y > 0.996) {
 		discard;
 	}
-	uv = (vec2(second.x ? places.y : places.x, mine.w * 3.0 + (second.y ? places.w : places.z)) + vec2(clamp(uv.x, 0.004, 0.996), uv.y)) / vec2(SIDES, models * 3.0);
+	vec2 corner = corner_of(mine.w) + vec2(second.x ? places.y : places.x, second.y ? places.w : places.z);
+	vec2 on_it = vec2(clamp(uv.x, 0.004, 0.996), uv.y);
+	uv = (corner + on_it) / sheet_cells();
 	vec4 colour = textureGrad(picture, uv, dx, dy);
 	if (colour.a < between.w) {
 		discard;
@@ -169,6 +185,16 @@ void fragment() {
 	vec3 n = facing.xyz * 2.0 - 1.0;
 	float open = clamp(length(n), 0.05, 1.0);
 	n /= open;
+	// The boughs in front of others shade them. Two steps from here towards the light: is something there nearer to
+	// the viewer than the ray is?
+	covered = 0.0;
+	if (rest.w > 0.0) {
+		for (int i = 0; i < 2; i++) {
+			float far_on = i == 0 ? 0.03 : 0.075;       // heights of the tree
+			float there = textureGrad(relief, (corner + clamp(on_it + to_light.xy * far_on, 0.004, 0.996)) / sheet_cells(), dx, dy).a;
+			covered = max(covered, smoothstep(0.0, 0.05, (there - facing.a) * 2.0 * DEEP - to_light.z * far_on));
+		}
+	}
 	vec2 t = second.x ? turns.zw : turns.xy;
 	n.xz = vec2(n.x * t.x - n.z * t.y, n.x * t.y + n.z * t.x);
 	vec3 to = vec3(wide_m.x * n.x + wide_m.z * n.z, n.y * rest.x, wide_m.y * n.x + wide_m.w * n.z);
@@ -178,7 +204,7 @@ void fragment() {
 	NORMAL = normalize(normalize((VIEW_MATRIX * vec4(to, 0.0)).xyz) - normalize(VERTEX) * 0.05);
 	LIGHT_VERTEX = VERTEX - normalize(VERTEX) * ((facing.a * 2.0 - 1.0) * DEEP * rest.z);
 	in_crown = on_card + toward * ((facing.a * 2.0 - 1.0) * DEEP);
-	thin_here = between.z;
+	thin = between.z;
 	through = 0.74 * mix(0.55, 1.0, open) * leaf;
 	AO = sky_share(open, leaf_here.a);
 	AO_LIGHT_AFFECT = mix(0.3, 0.4, leaf);

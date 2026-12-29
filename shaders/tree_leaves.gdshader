@@ -29,9 +29,9 @@ void fragment() {
 	float open = COLOR.a;
 	ALBEDO = a.rgb * COLOR.rgb * own_tint * leaf_colour * (1.6666 * (1.0 - 0.18 * wetness));
 	NORMAL = facing;
-	own_shade = twigs_gone;
+	own_shade = twigs_gone * (2.0 - twigs_gone);        // sooner than the twigs' shadow ends, and the look past the card later: or it is light in between
 	openness = open;
-	LIGHT_VERTEX = VERTEX + (VIEW_MATRIX * vec4(light_from * (before_card() * twigs_gone * length(MODEL_MATRIX[1].xyz)), 0.0)).xyz;
+	LIGHT_VERTEX = VERTEX + (VIEW_MATRIX * vec4(light_from * (before_card() * twigs_gone * twigs_gone * length(MODEL_MATRIX[1].xyz)), 0.0)).xyz;
 	through = (1.0 - 0.75 * r.z) * mix(0.55, 1.0, open);
 	AO = sky_share(open, sky_deep);
 	AO_LIGHT_AFFECT = 0.4;
