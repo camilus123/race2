@@ -228,7 +228,7 @@ void fragment() {
 	in_crown = on_card + toward * ((facing.a * 2.0 - 1.0) * DEEP);
 	thin = between.z;
 	through = 0.74 * mix(0.55, 1.0, open) * leaf;
-	AO = sky_share(open, leaf_here.a) * mix(1.0, mix(0.65, 1.0, smoothstep(0.25, 0.8, open)), dense_here);
+	AO = sky_share(open, leaf_here.a) * mix(1.0, mix(0.85, 1.0, smoothstep(0.25, 0.8, open)), dense_here);
 	AO_LIGHT_AFFECT = mix(0.3, 0.4, leaf);
 	own_shade = rest.w;
 	LIGHT_VERTEX += (VIEW_MATRIX * vec4(light_from * (before_card() * rest.w / rest.x), 0.0)).xyz;

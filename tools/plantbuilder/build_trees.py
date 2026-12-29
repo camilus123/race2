@@ -32,17 +32,17 @@ SPRUCE = dict(kind="spruce", leaf=[1.0, 1.0, 1.0], sky_deep=0.85, dense=0.0, pal
 BEECH_BARK = dict(tint=[0.97, 1.0, 1.0], rough=0.25, patches=0.6, streaks=1.0, moss=0.75, foot=0.45)
 YOUNG_BEECH = dict(SPRUCE, leaf=[1.44, 1.28, 1.22], sky_deep=0.7, deep_far=0.88, edge=0.41, pale=1.075, kind="beech", thin=1.10, bend=0.127, boughs=0.75, grow=0.5, full_to=0.7, pace=0.9, bark=BEECH_BARK)
 TREES = {
-    "spruce_full": dict(SPRUCE, bend=0.115, boughs=0.762, leaf=[1.72, 1.63, 1.67], sky_deep=0.6, dense=1.0, deep_far=0.85, pale=1.05, lets=[0.023, -0.025, -0.017, -0.017, 0.007, 0.008], thin=0.30, thin_far=0.84, edge=0.56),
-    "spruce_old": dict(SPRUCE, bend=0.080, boughs=0.531, leaf=[0.91, 0.97, 0.92], sky_deep=0.6, dense=1.0, deep_far=0.99, pale=1.02, lets=[0.036, 0.036, 0.045, -0.115, 0.029, 0.040], thin_far=0.48, edge=0.53),
-    "spruce_young": dict(SPRUCE, bend=0.122, boughs=0.826, leaf=[0.79, 0.86, 1.02], sky_deep=0.6, dense=1.0, deep_far=0.89, pale=1.06, lets=[0.113, 0.117, -0.062, -0.071, 0.018, -0.076], grow=0.55, thin=0.25, thin_far=0.73, edge=0.58),
-    "beech": dict(SPRUCE, bend=0.138, boughs=0.77, leaf=[1.50, 1.31, 1.14], sky_deep=0.8, deep_far=1.00, pale=1.02, lets=[0.028, -0.150, 0.058, 0.104, -0.023, -0.010], kind="beech", thin=1.16, thin_far=1.50, grow=0.46, full_to=0.7, pace=0.9, bark=BEECH_BARK),
-    "beech_tall": dict(SPRUCE, bend=0.139, boughs=0.722, leaf=[1.66, 1.49, 0.99], sky_deep=0.85, deep_far=1.06, edge=0.43, pale=0.97, lets=[0.040, -0.219, 0.073, 0.024, -0.016, 0.044], kind="beech", thin=1.04, thin_far=2.03, grow=0.52, full_to=0.7, pace=0.9, bark=BEECH_BARK),
-    "beech_young": dict(YOUNG_BEECH, lets=[-0.008, -0.162, 0.120, 0.142, -0.005, 0.034], thin_far=1.39),
-    "beech_young_b": dict(YOUNG_BEECH, lets=[-0.054, -0.230, 0.164, 0.144, 0.020, 0.071], thin_far=1.00),
-    "beech_young_c": dict(YOUNG_BEECH, lets=[-0.054, -0.205, 0.166, 0.215, 0.006, 0.063], thin_far=1.22),
-    "larch": dict(SPRUCE, bend=0.132, boughs=0.689, leaf=[0.89, 0.80, 0.74], sky_deep=0.85, deep_far=0.90, kind="larch", lets=[-0.001, -0.070, 0.118, 0.110, -0.013, -0.047], thin=0.75, thin_far=1.28, edge=0.48, shade=0.34),
-    "larch_old": dict(SPRUCE, bend=0.074, boughs=0.414, leaf=[1.00, 0.95, 0.99], sky_deep=0.85, deep_far=0.90, pale=1.03, kind="larch", lets=[0.006, -0.092, 0.108, 0.102, -0.004, -0.029], thin=0.75, thin_far=1.08, edge=0.5, shade=0.34),
-    "larch_young": dict(SPRUCE, bend=0.102, boughs=0.632, leaf=[0.81, 0.77, 0.76], sky_deep=0.95, deep_far=0.95, kind="larch", lets=[0.066, -0.005, 0.082, 0.085, -0.003, -0.038], thin=0.75, thin_far=1.12, edge=0.47, shade=0.34, grow=0.55),
+    "spruce_full": dict(SPRUCE, bend=0.115, boughs=0.762, leaf=[1.72, 1.63, 1.67], sky_deep=0.6, dense=1.0, deep_far=0.55, pale=1.05, lets=[0.001, -0.183, 0.019, 0.136, 0.006, -0.027], thin=0.30, thin_far=0.61, edge=0.56),
+    "spruce_old": dict(SPRUCE, bend=0.080, boughs=0.531, leaf=[0.91, 0.97, 0.92], sky_deep=0.6, dense=1.0, deep_far=0.55, pale=1.02, lets=[0.051, -0.244, 0.026, 0.136, 0.025, 0.008], thin_far=0.58, edge=0.53),
+    "spruce_young": dict(SPRUCE, bend=0.122, boughs=0.826, leaf=[0.79, 0.86, 1.02], sky_deep=0.6, dense=1.0, deep_far=0.55, pale=1.06, lets=[0.092, -0.125, -0.102, 0.08, 0.04, -0.085], grow=0.55, thin=0.25, thin_far=0.64, edge=0.58),
+    "beech": dict(SPRUCE, bend=0.138, boughs=0.77, leaf=[1.50, 1.31, 1.14], sky_deep=0.8, deep_far=0.87, pale=1.02, lets=[-0.036, -0.186, 0.136, 0.144, -0.055, -0.07], kind="beech", thin=1.16, thin_far=2.20, grow=0.46, full_to=0.7, pace=0.9, bark=BEECH_BARK),
+    "beech_tall": dict(SPRUCE, bend=0.139, boughs=0.722, leaf=[1.66, 1.49, 0.99], sky_deep=0.85, deep_far=0.98, edge=0.43, pale=0.97, lets=[-0.011, -0.307, 0.098, 0.23, -0.046, -0.105], kind="beech", thin=1.04, thin_far=2.20, grow=0.52, full_to=0.7, pace=0.9, bark=BEECH_BARK),
+    "beech_young": dict(YOUNG_BEECH, lets=[-0.046, -0.169, 0.156, 0.155, -0.027, -0.047], thin_far=1.73, deep_far=0.79),
+    "beech_young_b": dict(YOUNG_BEECH, lets=[-0.083, -0.224, 0.192, 0.103, -0.015, 0.013], thin_far=1.87, deep_far=0.77),
+    "beech_young_c": dict(YOUNG_BEECH, lets=[-0.075, -0.234, 0.189, 0.234, -0.001, 0.007], thin_far=1.78, deep_far=0.77),
+    "larch": dict(SPRUCE, bend=0.132, boughs=0.689, leaf=[0.89, 0.80, 0.74], sky_deep=0.85, deep_far=0.81, kind="larch", lets=[-0.08, -0.161, 0.197, 0.192, -0.043, -0.053], thin=0.75, thin_far=1.98, edge=0.48, shade=0.34),
+    "larch_old": dict(SPRUCE, bend=0.074, boughs=0.414, leaf=[1.00, 0.95, 0.99], sky_deep=0.85, deep_far=0.83, pale=1.03, kind="larch", lets=[-0.064, -0.208, 0.178, 0.255, -0.031, -0.065], thin=0.75, thin_far=1.79, edge=0.5, shade=0.34),
+    "larch_young": dict(SPRUCE, bend=0.102, boughs=0.632, leaf=[0.81, 0.77, 0.76], sky_deep=0.95, deep_far=0.86, kind="larch", lets=[-0.033, -0.133, 0.135, 0.182, -0.007, -0.059], thin=0.75, thin_far=1.94, edge=0.47, shade=0.34, grow=0.55),
 }
 
 # Cormorant Coast's. They are low and up to three times as wide as they are tall, stand in the open and are few: models
@@ -55,12 +55,12 @@ PINE = dict(OPEN, kind="pine", leaf=[0.50, 0.58, 0.42], bend=0.096, picture_from
 OAK = dict(OPEN, kind="oak", leaf=[0.60, 0.68, 0.55], thin=0.5, thin_far=0.6, bark=dict(tint=[0.82, 0.80, 0.77], rough=0.8, patches=0.45))
 GUM = dict(OPEN, kind="gum", leaf=[0.42, 0.47, 0.30], bend=0.090, picture_from=3.6, starts=[0, 1.2, 2.4], thin=0.8, thin_far=0.9, bark=dict(tint=[1.7, 1.52, 1.30], rough=0.22, patches=0.12))
 COAST = {
-    "cypress": dict(OPEN), "cypress_b": dict(OPEN), "cypress_c": dict(OPEN),
-    "cypress_old": dict(OLD), "cypress_old_b": dict(OLD),
-    "pine": dict(PINE), "pine_b": dict(PINE), "pine_c": dict(PINE),
-    "oak": dict(OAK), "oak_b": dict(OAK), "oak_c": dict(OAK),
-    "gum": dict(GUM), "gum_b": dict(GUM), "gum_c": dict(GUM),
-    "pine_young": dict(PINE),
+    "cypress": dict(OPEN, lets=[0.253, -0.086, -0.037, 0.227, 0.206, -0.032], thin_far=0.70, deep_far=1.11), "cypress_b": dict(OPEN, lets=[0.209, -0.057, -0.066, 0.149, 0.154, -0.025], thin_far=0.66, deep_far=1.15), "cypress_c": dict(OPEN, lets=[0.126, -0.086, 0.183, 0.351, 0.226, -0.042], thin_far=0.44, deep_far=1.17),
+    "cypress_old": dict(OLD, lets=[0.255, -0.103, 0.214, 0.186, 0.32, 0.172], thin_far=0.10, deep_far=1.15), "cypress_old_b": dict(OLD, lets=[0.5, 0.122, -0.333, -0.097, 0.376, 0.154], thin_far=0.48, deep_far=1.26),
+    "pine": dict(PINE, lets=[0.251, 0.126, -0.118, -0.214, 0.181, 0.182], thin_far=1.70, deep_far=1.19), "pine_b": dict(PINE, lets=[0.285, 0.079, -0.086, -0.155, 0.244, 0.139], thin_far=1.21, deep_far=1.20), "pine_c": dict(PINE, lets=[0.274, 0.164, -0.164, -0.172, 0.24, 0.03], thin_far=0.82, deep_far=1.08),
+    "oak": dict(OAK, lets=[0.082, -0.186, 0.177, 0.348, 0.146, -0.016], thin_far=1.04, deep_far=1.22), "oak_b": dict(OAK, lets=[0.022, -0.258, 0.394, 0.5, 0.137, -0.028], thin_far=1.16, deep_far=1.24), "oak_c": dict(OAK, lets=[0.121, -0.062, 0.141, 0.233, 0.119, -0.005], thin_far=0.96, deep_far=1.29),
+    "gum": dict(GUM, lets=[0.14, -0.107, 0.071, 0.286, 0.136, 0.087], thin_far=1.94, deep_far=2.01), "gum_b": dict(GUM, lets=[0.357, 0.182, -0.065, -0.038, 0.258, 0.132], thin_far=1.52, deep_far=1.90), "gum_c": dict(GUM, lets=[0.271, 0.086, 0.152, 0.081, 0.226, 0.161], thin_far=2.20, deep_far=1.86),
+    "pine_young": dict(PINE, lets=[0.301, 0.22, -0.142, -0.157, 0.244, 0.083], thin_far=1.14, deep_far=1.13),
 }
 
 PLAIN = ("kind", "full_to", "pace", "grow", "picture_from", "thin", "thin_far", "pale", "edge", "leaf", "sky_deep", "deep_far", "lets", "bend", "boughs", "bark", "dense")
