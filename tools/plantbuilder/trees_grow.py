@@ -19,6 +19,7 @@ def unit(v):
 class Tree:
     def __init__(self, name, height, seed):
         self.name, self.height, self.rng = name, height, np.random.default_rng(seed)
+        self.wide = 1.0       # how much wider than tall one unit of the model is drawn
         self.tubes = []       # dict: points, radii, sides, rank, bark
         self.cards = []       # foot, way, side, long, wide, cell, tint, rank, order
 
@@ -244,10 +245,83 @@ def crown_room(rng, height, foot, spread, many, rough, gaps, widest, lopsided, l
     return np.array(P[:many])
 
 
+def colonise(rng, nodes, parent, P, step, kill, reach, first, up=0.22, onward=0.55, stray=0.09):
+    """Lets limbs grow from the trunk's nodes towards the points P until each is reached or out of reach. They may leave
+    the trunk only above the height `first`."""
+    from scipy.spatial import cKDTree
+    parent = list(parent)
+    alive = np.ones(len(P), bool)
+    N = np.array(nodes)
+    for turn in range(160):
+        if not alive.any():
+            break
+        ok = np.where(N[:, 1] > first)[0]
+        tree = cKDTree(N[ok])
+        d, i = tree.query(P[alive], distance_upper_bound=reach)
+        got = np.isfinite(d)
+        if not got.any():
+            break
+        idx = ok[i[got]]
+        dirs = unit(P[alive][got] - N[idx])
+        s = np.zeros((len(N), 3))
+        np.add.at(s, idx, dirs)
+        grow = np.where(np.linalg.norm(s, axis=1) > 1e-3)[0]
+        w = unit(s[grow])
+        back = np.array([N[g] - N[parent[g]] if parent[g] >= 0 else UP for g in grow])
+        w = unit(w + unit(back) * onward + UP * up + rng.normal(0, stray, w.shape))
+        new = N[grow] + w * step
+        far = cKDTree(N).query(new)[0] > step * 0.55
+        if not far.any():
+            break
+        parent += list(grow[far])
+        N = np.vstack([N, new[far]])
+        d = cKDTree(N).query(P)[0]
+        alive &= d > kill
+    return N, np.array(parent)
+
+
+def thicken(N, parent, E=2.35):
+    """The children of each node, how much hangs on it, and how thick that makes it, in no unit yet."""
+    n = len(N)
+    kids = [[] for _ in range(n)]
+    for i in range(1, n):
+        kids[parent[i]].append(i)
+    load = np.zeros(n)
+    for i in range(n - 1, -1, -1):       # children always come after their parent
+        load[i] = max(load[i], 0.0045 ** E) + 0
+        if parent[i] >= 0:
+            load[parent[i]] += load[i]
+    return kids, load, load ** (1 / E)
+
+
+def put_wood(t, N, r, kids, load, thinnest=0.014, bark=1.0, joints=0):
+    """Lines from fork to tip, each following its thickest child. `joints`: the trunk has one at least every so many nodes."""
+    starts = [(0, -1)]
+    while starts:
+        i, before = starts.pop()
+        line = ([before] if before >= 0 else []) + [i]
+        while kids[line[-1]]:
+            c = sorted(kids[line[-1]], key=lambda q: -load[q])
+            starts += [(q, line[-1]) for q in c[1:]]
+            line.append(c[0])
+        rr = r[line].copy()
+        if before >= 0:
+            rr[0] = min(rr[0], rr[min(1, len(rr) - 1)] * 1.25)
+        base = rr[min(1, len(rr) - 1)]
+        keep = straighten(N[line], 0.06 + 0.45 * base, 5 if before < 0 else 0)
+        if joints and before < 0:
+            keep = sorted(set(keep) | set(range(0, len(line), joints)))
+        if len(line) < 2 or (before >= 0 and base < thinnest):      # the leaves hide the thinnest
+            continue
+        main = before < 0
+        sides = 12 if main else 6 if base > 0.07 else 4 if base > 0.035 else 3
+        rank = -1.0 if main else float(np.clip(1.0 - (base / 0.075) ** 0.6, 0.0, 0.97))
+        t.tube(N[line][keep], rr[keep], sides, rank, bark)
+
+
 def beech(name, height, seed, spread, foot, spray, attractors=5200, rough=0.42, gaps=-0.42, widest=0.42, lopsided=0.0, low=0.45, straight=0.80, top=0.62):
     """Grown towards points in the room its crown takes up (space colonisation), which makes the limbs fork as real
     ones do; how thick each is follows from all that hangs on it."""
-    from scipy.spatial import cKDTree
     t = Tree(name, height, seed)
     rng = t.rng
     P = crown_room(rng, height, foot, spread, attractors, rough, gaps, widest, lopsided, low, top)
@@ -263,72 +337,15 @@ def beech(name, height, seed, spread, foot, spray, attractors=5200, rough=0.42, 
         parent.append(len(nodes) - 1)
         nodes.append(nodes[-1] + w * step)
     trunk_n = len(nodes)
-    alive = np.ones(len(P), bool)
-    N = np.array(nodes)
-    # Limbs may leave the trunk only from a little below the crown.
-    for turn in range(160):
-        if not alive.any():
-            break
-        ok = np.where(N[:, 1] > foot * 0.80)[0]
-        tree = cKDTree(N[ok])
-        d, i = tree.query(P[alive], distance_upper_bound=reach)
-        got = np.isfinite(d)
-        if not got.any():
-            break
-        idx = ok[i[got]]
-        dirs = unit(P[alive][got] - N[idx])
-        s = np.zeros((len(N), 3))
-        np.add.at(s, idx, dirs)
-        grow = np.where(np.linalg.norm(s, axis=1) > 1e-3)[0]
-        w = unit(s[grow])
-        back = np.array([N[g] - N[parent[g]] if parent[g] >= 0 else UP for g in grow])
-        w = unit(w + unit(back) * 0.55 + UP * 0.22 + rng.normal(0, 0.09, w.shape))
-        new = N[grow] + w * step
-        far = cKDTree(N).query(new)[0] > step * 0.55
-        if not far.any():
-            break
-        parent += list(grow[far])
-        N = np.vstack([N, new[far]])
-        d = cKDTree(N).query(P)[0]
-        alive &= d > kill
-    parent = np.array(parent)
-    n = len(N)
-    kids = [[] for _ in range(n)]
-    for i in range(1, n):
-        kids[parent[i]].append(i)
-    load = np.zeros(n)
-    E = 2.35
-    for i in range(n - 1, -1, -1):       # children always come after their parent
-        load[i] = max(load[i], 0.0045 ** E) + 0
-        if parent[i] >= 0:
-            load[parent[i]] += load[i]
-    r = load ** (1 / E)
+    N, parent = colonise(rng, nodes, parent, P, step, kill, reach, foot * 0.80)
+    kids, load, r = thicken(N, parent)
     want = 0.0100 * height
     y = N[:trunk_n, 1]
     r *= want / r[np.argmin(np.abs(y - 0.05 * height))]
     r = np.maximum(r, 0.004)
     flare = 1 + 0.32 * np.exp(-np.maximum(y, -0.012 * height) / (0.018 * height))
     r[:trunk_n] *= flare
-    # Lines from fork to tip, each following its thickest child.
-    starts = [(0, -1)]
-    while starts:
-        i, before = starts.pop()
-        line = ([before] if before >= 0 else []) + [i]
-        while kids[line[-1]]:
-            c = sorted(kids[line[-1]], key=lambda q: -load[q])
-            starts += [(q, line[-1]) for q in c[1:]]
-            line.append(c[0])
-        rr = r[line].copy()
-        if before >= 0:
-            rr[0] = min(rr[0], rr[min(1, len(rr) - 1)] * 1.25)
-        base = rr[min(1, len(rr) - 1)]
-        keep = straighten(N[line], 0.06 + 0.45 * base, 5 if before < 0 else 0)
-        if len(line) < 2 or (before >= 0 and base < 0.014):      # the leaves hide the thinnest
-            continue
-        main = before < 0
-        sides = 12 if main else 6 if base > 0.07 else 4 if base > 0.035 else 3
-        rank = -1.0 if main else float(np.clip(1.0 - (base / 0.075) ** 0.6, 0.0, 0.97))
-        t.tube(N[line][keep], rr[keep], sides, rank)
+    put_wood(t, N, r, kids, load)
     t.middle = lambda y: np.array([0, y, 0])
     # Leaves: sprays at the thin ends, in flat layers that lean outwards and a little down.
     thin = np.where(r < 0.023)[0]

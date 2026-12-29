@@ -6,6 +6,10 @@
 
 uniform float sway_bend = 0.14;               // how far the trunk leans in a 20 m/s wind, in radians
 uniform float sway_boughs = 1.0;              // how much its boughs bob; a crown whose twigs reach far out needs less for the same
+// Of a whole set of trees, so that one moves as its older ones did: see "sway" in trees.json.
+uniform float sway_haste = 7.0;               // how fast a trunk rocks
+uniform float sway_rock = 1.0;                // how far it rocks about its lean
+uniform float sway_needles = 1.0;             // how much the leaves tremble, times sway_boughs
 
 const vec2 NEEDLES_TO = vec2(45.0, 75.0);     // metres: whole up to the first, gone from the second
 const vec2 BOUGHS_TO = vec2(100.0, 145.0);
@@ -25,9 +29,9 @@ vec3 trunk_sway(vec3 foot, float up, float tall, float d, float time, float bend
 	vec4 air = wind_at(time);
 	float force = pow(blowing(air, foot.xz) / 20.0, 1.5) * bend * share;
 	float own = own_phase(foot);
-	float pace = time * 7.0 / sqrt(max(tall, 1.0));                // a tall tree rocks slowly
-	float along = 0.62 + 0.24 * sin(pace + own) + 0.10 * sin(pace * 1.73 + own * 1.9);
-	float across = 0.16 * sin(pace * 0.91 + own * 1.3);
+	float pace = time * sway_haste / sqrt(max(tall, 1.0));                // a tall tree rocks slowly
+	float along = 0.62 + sway_rock * (0.24 * sin(pace + own) + 0.10 * sin(pace * 1.73 + own * 1.9));
+	float across = sway_rock * 0.16 * sin(pace * 0.91 + own * 1.3);
 	// It bends like a rod, more towards the top, and keeps its length. The angle has a soft limit.
 	float angle = 1.3 * (1.0 - exp(-force * along / 1.3)) * up;
 	vec3 to = vec3(air.x, 0.0, air.y) * sin(angle) + vec3(-air.y, 0.0, air.x) * (force * across * up);
@@ -53,7 +57,7 @@ vec3 bough_sway(vec3 foot, vec3 v, vec2 out_m, float tall, float d, float time) 
 	vec3 to = vec3(air.x, 0.0, air.y) * (reach * force * (0.07 + 0.05 * bob));
 	to.y = reach * force * 0.13 * bob;
 	// Needles tremble at a steady pace, a few centimetres at most.
-	float fine = (1.0 - smoothstep(NEEDLES_TO.x, NEEDLES_TO.y, d)) * min(0.0025 * blow, 0.05) * smoothstep(0.0, 0.8, reach);
+	float fine = sway_needles * (1.0 - smoothstep(NEEDLES_TO.x, NEEDLES_TO.y, d)) * min(0.0025 * blow, 0.05) * smoothstep(0.0, 0.8, reach);
 	if (fine > 0.0) {
 		float leaf = (v.x * 2.3 + v.z * 1.9 + v.y * 1.1) * tall + foot.x;
 		float shake = sin(time * 6.1 + leaf) + 0.5 * sin(time * 9.7 + leaf * 1.7);

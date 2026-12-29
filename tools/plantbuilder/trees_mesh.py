@@ -32,7 +32,7 @@ class Air:
     def __init__(self, tree, crop):
         h = tree.height
         self.v = VOXEL * h
-        r = 0.34 * h
+        r = max(0.34, 0.26 * tree.wide) * h
         self.lo = np.array([-r, -0.05 * h, -r])
         n = np.ceil((np.array([r, 1.08 * h, r]) - self.lo) / self.v).astype(int)
         g = np.zeros(n)
@@ -138,9 +138,13 @@ def build(tree, crop, columns):
     face = np.cross(pos[t[:, 1]] - pos[t[:, 0]], pos[t[:, 2]] - pos[t[:, 0]])
     turned = (face * bark["nor"][t[:, 0]]).sum(1) < 0
     t[turned] = t[turned][:, ::-1]
+    slim = np.array([1 / tree.wide, 1.0, 1 / tree.wide])        # and drawn as much wider again
     for part in (leaves, bark):
-        part["pos"] = part["pos"] / h
-        part["att"] = part["att"] / h
+        part["pos"] = part["pos"] / h * slim
+        part["att"] = part["att"] / h * slim
+        if tree.wide != 1.0:
+            part["nor"] = unit(part["nor"] / slim)
+            part["tan"] = np.c_[unit(part["tan"][:, :3] * slim), part["tan"][:, 3]]
     return leaves, bark, air
 
 

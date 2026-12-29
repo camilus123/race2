@@ -8,6 +8,7 @@ extends RefCounted
 const KINDS := ["bush", "tree", "rock", "tuft"]
 const CANDIDATES := {"bush": 520, "tree": 82, "rock": 420, "tuft": 3200}
 const RANGE := {"bush": 520.0, "tree": 1100.0, "rock": 520.0, "tuft": 130.0}
+const GROWN := "#grown"     # and its trees, where OpenLand draws them
 const SOLID := "#solid"     # key under which a chunk's tree trunks and big rocks are handed over
 const ROAD_CLEAR := 12.5   # metres from the centreline kept free of everything, unless the track says otherwise
 # Scanned models (Poly Haven, CC0) in data/props/<name>/<name>.gltf: [name, size in metres, sink].
@@ -29,6 +30,8 @@ var sea_level := 0.0
 var kinds: Array = KINDS        # what grows and lies on this track
 var cover: GroundCover          # the track's own map of its ground, or null
 var forest: Forest              # and its trees
+var land: OpenLand              # draws the trees, bushes and grass of a track without such a map; or null, and they are drawn here
+var built := {}                 # Vector2i of a cell -> true where something was put up: a house, a car park
 var road_clear := ROAD_CLEAR
 var meshes: Dictionary = {}
 var mask := PackedByteArray()   # 1 = road corridor or building, per near-terrain cell
@@ -63,17 +66,23 @@ func setup(track: TrackData) -> void:
 	_own_trees = not FileAccess.file_exists(Data.resolve("props/tree.glb"))
 	if DisplayServer.get_name() != "headless":
 		for kind: String in KINDS:
-			meshes[kind] = _load_or_make(kind)
+			if not _elsewhere(kind):
+				meshes[kind] = _load_or_make(kind)
 		_load_models()
 		# Everything that grows moves in the wind.
-		_sway_mesh(meshes["tuft"], 0.75, 2.2, 0.35)
-		_sway_mesh(meshes["bush"], 1.3, 0.75, 1.0)
-		_sway_mesh(meshes["tree"], 8.0, 0.11, 1.0)
+		for how: Array in [["tuft", 0.75, 2.2, 0.35], ["bush", 1.3, 0.75, 1.0], ["tree", 8.0, 0.11, 1.0]]:
+			if meshes.has(how[0]):
+				_sway_mesh(meshes[how[0]], how[1], how[2], how[3])
 		for kind: String in ["bush", "tree"]:
 			for pair: Dictionary in variants.get(kind, []):
 				var tall: float = maxf((pair["near"] as Mesh).get_aabb().end.y, 0.5)
 				for which: String in ["near", "far"]:
 					_sway_mesh(pair[which], tall, 0.5 if kind == "bush" else 0.09, 0.7 if kind == "bush" else 1.0)
+
+
+## Whether OpenLand draws a kind, so that nothing has to be made for it here.
+func _elsewhere(kind: String) -> bool:
+	return land != null and (land.grows(kind) or (kind == "tree" and _own_trees))
 
 
 ## `every` and `wide_every`: points to go on by, where they lie closer together than the ground's own.
@@ -82,7 +91,7 @@ func _mark_road(points: PackedVector3Array, every: int, wide_every: int) -> void
 	var wide := int(ceil(40.0 / raster.res))
 	for i in range(0, points.size(), every):
 		var p := points[i]
-		block(p.x, p.z, reach)
+		_fill(p.x, p.z, reach)
 		if i % wide_every != 0:
 			continue
 		var c0 := int((p.x - raster.x) / raster.res)
@@ -95,6 +104,14 @@ func _mark_road(points: PackedVector3Array, every: int, wide_every: int) -> void
 
 ## Marks a square of cells as occupied so nothing grows there.
 func block(wx: float, wz: float, reach: int) -> void:
+	var c := Vector2i(int((wx - raster.x) / raster.res), int((wz - raster.z) / raster.res))
+	for x in range(-reach, reach + 1):
+		for z in range(-reach, reach + 1):
+			built[c + Vector2i(x, z)] = true
+	_fill(wx, wz, reach)
+
+
+func _fill(wx: float, wz: float, reach: int) -> void:
 	var c0 := int((wx - raster.x) / raster.res)
 	var r0 := int((wz - raster.z) / raster.res)
 	for r in range(maxi(r0 - reach, 0), mini(r0 + reach + 1, raster.rows)):
@@ -131,6 +148,10 @@ func build_chunk(key: Vector2i, origin: Vector3, size: float) -> Dictionary:
 		var cells: int = CELLS.get(kind, 1)
 		var cell := size / cells
 		var n := int(CANDIDATES[kind] * density)
+		if land != null and land.grows(kind):
+			for i in n * 5:                # OpenLand has its own; what comes after these must stay as it is
+				rng.randf()
+			continue
 		for i in n:
 			var x := origin.x + rng.randf() * size
 			var z := origin.z + rng.randf() * size
@@ -229,6 +250,10 @@ func build_chunk(key: Vector2i, origin: Vector3, size: float) -> Dictionary:
 					r0 = float(spec["r"][0])
 				var at := o + b * lean
 				solid.append_array([at.x, at.y + 1.1, at.z, maxf(r0 * s * 0.85, 0.12), 3.0])
+				if land != null and _own_trees:
+					if not unseen:
+						bufs[GROWN] = bufs.get(GROWN, PackedFloat32Array()) + land.tree(int(key_s.get_slice(":", 1)), s, yaw, vary, Vector2(origin.x + at.x, origin.z + at.z), col)
+					continue
 			elif kind == "rock" and s >= 0.9:
 				var up_r := b.y.normalized()
 				var at_r := o + up_r * 0.35 * s * squash
@@ -281,6 +306,9 @@ func finish_chunk(parent: Node3D, data: Dictionary, size: float) -> void:
 	if data.has(SOLID):
 		keys.erase(SOLID)
 		_jobs.append([parent, SOLID, data[SOLID], size])
+	if data.has(GROWN):
+		keys.erase(GROWN)
+		land.put_up(parent, data[GROWN])
 	keys.sort_custom(func(a: String, b: String) -> bool: return float(RANGE[a.get_slice(":", 0)]) > float(RANGE[b.get_slice(":", 0)]))
 	for key_s: String in keys:
 		_jobs.append([parent, key_s, data[key_s], size])
@@ -399,16 +427,18 @@ func _add_instances(parent: Node3D, kind: String, mesh: Mesh, buf: PackedFloat32
 
 # ---------------------------------------------------------------- scanned models
 func _load_models() -> void:
-	if not FileAccess.file_exists(Data.resolve("props/tree.glb")):
+	if _own_trees and not _elsewhere("tree"):
 		var trees: Array = []
 		for k in SPECIES.size():
 			trees.append({"near": _species_mesh(SPECIES[k], 1.0, 91 + k), "far": _species_mesh(SPECIES[k], 0.3, 91 + k)})
 		variants["tree"] = trees
-	if not FileAccess.file_exists(Data.resolve("props/bush.glb")):
+	if not FileAccess.file_exists(Data.resolve("props/bush.glb")) and not _elsewhere("bush"):
 		variants["bush"] = [{"near": _bush_mesh(1.0), "far": _bush_mesh(0.0)}]
 	for kind: String in MODELS:
 		if FileAccess.file_exists(Data.resolve("props/%s.glb" % kind)):
 			continue   # a mod replaces this kind with its own single model
+		if _elsewhere(kind):
+			continue
 		var list: Array = []
 		for entry: Array in MODELS[kind]:
 			var path: String = Data.resolve("props/%s/%s.gltf" % [entry[0], entry[0]])

@@ -104,6 +104,28 @@ static func herb(mat: Material) -> ArrayMesh:
 	return m.done(mat)
 
 
+## Pictures that stand upright in each other, of what grows from one foot.
+static func stalks(what: int, many: int, mat: Material) -> ArrayMesh:
+	var m := LowPlants.new()
+	for k in many:
+		var a := k * PI / many + 0.2
+		m.twig(what, Vector3(cos(a), 0, sin(a)) * 0.08 - Vector3.UP * 0.04, Vector3(cos(a + 1.0) * 0.14, 1.0, sin(a + 1.0) * 0.14), 1.04, a, Color(1.0, 1.0, 1.0), 0.35, 1.0)
+	return m.done(mat)
+
+
+## A low mat of short upright pictures, about two wide.
+static func mat_of(what: int, seed_value: int, many: int, mat: Material) -> ArrayMesh:
+	var m := LowPlants.new()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_value
+	for k in many:
+		var a := k * 2.399963
+		var r := sqrt((k + 0.5) / many) * 0.80
+		var turn := rng.randf() * TAU
+		m.twig(what, Vector3(cos(a) * r, -0.10, sin(a) * r), Vector3(cos(turn) * 0.5, 1.0, sin(turn) * 0.5), rng.randf_range(0.9, 1.25), rng.randf() * TAU, Color.WHITE * rng.randf_range(0.86, 1.12), 0.4, 1.0)
+	return m.done(mat)
+
+
 static func fern(seed_value: int, mat: Material, many := 9, spread := 1.0, long := 1.0) -> ArrayMesh:
 	var m := LowPlants.new()
 	var rng := RandomNumberGenerator.new()
@@ -174,6 +196,29 @@ static func bush(seed_value: int, twigs: Array, detail: int, mat: Material) -> A
 	return m.done(mat)
 
 
+## A bush the wind has pressed into a dense low heap: twigs side by side all over it, no stem to be seen. `detail` as above.
+static func mound(seed_value: int, twigs: Array, detail: int, mat: Material) -> ArrayMesh:
+	var m := LowPlants.new()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_value
+	var many: int = [16, 46, 120][detail]
+	var long: float = [0.78, 0.52, 0.36][detail]
+	var lumps := [rng.randf() * TAU, rng.randf() * TAU]
+	for k in many:
+		var a := k * 2.399963
+		var up := 1.0 - 1.02 * (k + 0.5) / many              # from the top down to the ground
+		var flat := sqrt(maxf(1.0 - up * up, 0.0))
+		var lump := 1.0 + 0.13 * sin(3.0 * a + float(lumps[0])) * flat + 0.10 * sin(2.0 * a + 5.0 * up + float(lumps[1]))
+		var at := Vector3(cos(a) * flat * 0.96, maxf(up, 0.0) * 0.96, sin(a) * flat * 0.96) * lump
+		var size := long * rng.randf_range(0.8, 1.2)
+		var way := (Vector3(cos(a) * flat * 0.9, up * 0.9 + 0.35, sin(a) * flat * 0.9) + Vector3(rng.randf_range(-0.45, 0.45), rng.randf_range(-0.1, 0.3), rng.randf_range(-0.45, 0.45))).normalized()
+		var foot := at - way * size * 0.80
+		var open := clampf(0.42 + 0.58 * at.y, 0.3, 1.0)
+		var light := rng.randf_range(0.84, 1.14)
+		m.twig(twigs[k % twigs.size()], foot, way, size, rng.randf() * TAU, Color(light * rng.randf_range(0.94, 1.08), light, light), open * 0.45, open, 1, 0.0, 1.25)
+	return m.done(mat)
+
+
 ## A spruce too young to be one of the trees: whorls of twigs round a thin stem down to the ground.
 static func sapling(seed_value: int, detail: int, mat: Material) -> ArrayMesh:
 	var m := LowPlants.new()
@@ -203,6 +248,7 @@ render_mode cull_disabled;
 #include "res://shaders/tree_light.gdshaderinc"
 %s
 uniform bool grass = false;           // blades that are there as themselves, without a picture
+uniform vec3 tip = vec3(0.94, 1.08, 0.85);        // what the colour of a blade's tip is times that of its foot
 uniform bool puffs = false;           // a dwarf pine: the ends of its twigs turn to the viewer
 uniform sampler2D picture : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
 uniform sampler2D relief : filter_linear_mipmap, repeat_disable;
@@ -251,7 +297,7 @@ void fragment() {
 	if (grass) {
 		// The foot has the colour of the ground it stands on (see GroundCover.looks), so that a tuft neither starts
 		// nor ends in a line.
-		c *= mix(0.80, 1.50, UV.y) * mix(vec3(1.0), vec3(0.94, 1.08, 0.85), UV.y);
+		c *= mix(0.80, 1.50, UV.y) * mix(vec3(1.0), tip, UV.y);
 		// The meadow as a whole faces up, a blade to one of its sides, and the one that is seen is the one a lamp beside
 		// the viewer shines on. Facing up alone, every tuft stood black in the headlights before a bright bank.
 		n = normalize(VIEW_MATRIX[1].xyz * 0.80 + n * (dot(n, VERTEX) > 0.0 ? -0.60 : 0.60));

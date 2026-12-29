@@ -475,9 +475,14 @@ func tree_range() -> float:
 	return TREES_TO[plants]
 
 
+## Metres to which the pictures of trees throw shadows.
+func shade_reach() -> float:
+	return GROWN_SHADE_TO[plants]
+
+
 func set_twig_shadows(on: bool) -> void:
 	twig_shadows = on
-	if _grown != null and (_grown.shade_to == TreeModels.SHADE_TO) != on:
+	if _grown != null and (_grown.shade_to == _grown.twigs_to) != on:
 		_grown.set_twig_shadows(on)
 		_set_detail(true)
 
@@ -496,7 +501,7 @@ func set_plants(level: int) -> void:
 	if _grown != null:
 		_grown.far_material.set_shader_parameter("shown_to", to * 0.86)
 		_grown.far_material.set_shader_parameter("band_to", to * 0.14)
-		var dark := GROWN_SHADE_TO[plants]
+		var dark := shade_reach()
 		_grown.far_shade_material.set_shader_parameter("shown_to", dark - GROWN_SHADE_FADE)
 		_grown.far_shade_material.set_shader_parameter("band_to", GROWN_SHADE_FADE)
 		for c in _grown_shades:

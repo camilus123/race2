@@ -8,6 +8,7 @@ extends SceneTree
 ## {"do": "follow", "to": <folder>, "settings": [..], "lights": [..], "step": 1.03}   one tree after the other from near to far
 const DEEP := 0.40              # as in shaders/tree_far.gdshader
 const SIZE := Vector2(0.52, 1.04)
+var _which := ""                  # which trees: "" those of Vršič, or a folder in data/trees
 var _view: SubViewport
 var _cam: Camera3D
 var _env: Environment
@@ -22,6 +23,7 @@ func _go() -> void:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--job="):
 			job = JSON.parse_string(FileAccess.get_file_as_string(a.trim_prefix("--job=")))
+	_which = job.get("set", "")
 	match job.get("do", ""):
 		"pack": _pack(job)
 		"picture": await _picture(job)
@@ -33,7 +35,7 @@ func _go() -> void:
 
 ## By its path: a tool like this is compiled before the game's own names are known.
 func _models() -> RefCounted:
-	return load("res://scripts/track/tree_models.gd").load_all()
+	return load("res://scripts/track/tree_models.gd").load_all(_which)
 
 
 func _pack(job: Dictionary) -> void:
@@ -170,7 +172,9 @@ func _compare(job: Dictionary) -> void:
 		if only != "" and info["name"] != only:
 			continue
 		var tall := float(info["height_m"])
-		var size := Transform3D(Basis.from_scale(Vector3(tall, tall, tall)), Vector3.ZERO)
+		var wide := float(info.get("wide", 1.0))
+		var across := maxf(0.62, 0.56 * wide)
+		var size := Transform3D(Basis.from_scale(Vector3(tall * wide, tall, tall * wide)), Vector3.ZERO)
 		var nodes: Array = []
 		for mesh: Mesh in models.near[t] + [models.near[t][0]]:
 			var mi := MeshInstance3D.new()
@@ -203,7 +207,7 @@ func _compare(job: Dictionary) -> void:
 		for stop: Array in stops:
 			var away: float = stop[0]
 			var lines := 1198.0 / away * 1.16          # as tall as it is on a 1440 line picture
-			_view.size = Vector2i(int(lines * 0.62) + 8, int(lines) + 8)
+			_view.size = Vector2i(int(lines * across) + 8, int(lines) + 8)
 			_cam.projection = Camera3D.PROJECTION_PERSPECTIVE
 			_cam.fov = rad_to_deg(2.0 * atan(0.5 * _view.size.y / 1198.0 * 1.0))
 			_cam.near = 0.5
@@ -233,7 +237,7 @@ func _compare(job: Dictionary) -> void:
 									m.set_shader_parameter("picture_from", 1e6)
 							models.far_material.set_shader_parameter("picture_from", models.for_all(0.0 if far else 1e6))
 							# The full tree is drawn larger and made smaller afterwards: so it looks to an eye.
-							_view.size = Vector2i(int(lines * 0.62) + 8, int(lines) + 8) * (3 if full.visible else 1)
+							_view.size = Vector2i(int(lines * across) + 8, int(lines) + 8) * (3 if full.visible else 1)
 							var img := await _shot()
 							if turn == 0:
 								await create_timer(2.0, true, false, true).timeout
@@ -304,14 +308,16 @@ func _follow(job: Dictionary) -> void:
 		var forest: Dictionary = (load("res://scripts/track/forest.gd") as Script).get_script_constant_map()
 		var fade := float(forest.get("GROWN_SHADE_FADE", 40.0))
 		var detail := 1.0 / float(forest["GROWN_FINE"][int(setting["plants"])])
-		models.far_shade_material.set_shader_parameter("shown_to", float(forest["GROWN_SHADE_TO"][int(setting["plants"])]) - fade)
+		var shaded := float(forest["GROWN_SHADE_TO"][int(setting["plants"])] if _which == "" else load("res://scripts/track/open_land.gd").SHADES_TO[int(setting["plants"])])
+		models.far_shade_material.set_shader_parameter("shown_to", shaded - fade)
 		models.far_shade_material.set_shader_parameter("band_to", fade)
 		RenderingServer.global_shader_parameter_set("tree_detail", detail)
 		for t in models.trees.size():
 			var info: Dictionary = models.trees[t]
 			var tall := float(info["height_m"])
+			var broad := tall * float(info.get("wide", 1.0))
 			var made: Array = []
-			var place := PackedFloat32Array([tall, 0, 0, 0, 0, tall, 0, 0, 0, 0, tall, 0, 1, 1, 1, float(info["row"]) / 16.0])
+			var place := PackedFloat32Array([broad, 0, 0, 0, 0, tall, 0, 0, 0, 0, broad, 0, 1, 1, 1, float(info["row"]) / 16.0])
 			for c: Array in [[models.card, GeometryInstance3D.SHADOW_CASTING_SETTING_OFF], [models.card_shade, GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY]]:
 				var mm := MultiMesh.new()
 				mm.transform_format = MultiMesh.TRANSFORM_3D
@@ -361,8 +367,9 @@ func _follow(job: Dictionary) -> void:
 					turn += 1
 					img.convert(Image.FORMAT_RGBA8)
 					var half := int(858.0 / far * tall * 0.64)
+					var side := maxi(half / 2, int(858.0 / far * broad * 0.28))
 					var whole := img
-					img = img.get_region(Rect2i(650 - half / 2, 900 - half, half / 2 * 2, half * 2))
+					img = img.get_region(Rect2i(650 - side, 900 - half, side * 2, half * 2))
 					img.save_png(name + "_tree.png")
 					if float(light["lamp"]) <= 0.0:
 						_cam.cull_mask = 3   # what the camera leaves out throws no shadow either

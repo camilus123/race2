@@ -456,7 +456,7 @@ def srgb(c):
     return np.where(c <= 0.0031308, c * 12.92, 1.055 * c ** (1 / 2.4) - 0.055)
 
 
-def sheets():
+def sheets(CELLS=CELLS):
     """Colour + outline, and facing (x, y) + thickness, for all twigs, as 8 bit pictures."""
     rows = (len(CELLS) + COLUMNS - 1) // COLUMNS
     colour = np.zeros((rows * CELL, COLUMNS * CELL, 4), np.float32)

@@ -39,6 +39,17 @@ LIGHTS = [
 LIMITS = dict(brightness=0.10, brightness_coarse=0.16, low_against=0.25, brightness_step=0.03, contrast_left=0.58, contrast_step=0.12, coverage=0.12, coverage_coarse=0.17, coverage_step=0.03, shadow=0.15, shadow_step=0.06,
               shadow_least=0.04)
 FROM = 1.2                        # heights away: where watching starts
+
+
+def use(which):
+    """Another set of trees: those of the coast are wide and stay models for longer."""
+    global FROM, STEP
+    if which == "coast":
+        FROM, STEP = 1.7, 1.045
+        for s in SETTINGS:
+            s.update({"from": 1.6, "to": 7.0})
+
+
 LINES = 240                       # all pictures are brought to a tree of about this height
 
 

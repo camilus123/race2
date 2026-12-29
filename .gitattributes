@@ -15,3 +15,5 @@ data/cars/**/*.glb filter=lfs diff=lfs merge=lfs -text
 data/traffic/**/*.glb filter=lfs diff=lfs merge=lfs -text
 data/trees/*.dds filter=lfs diff=lfs merge=lfs -text
 data/trees/*.glb filter=lfs diff=lfs merge=lfs -text
+data/trees/**/*.dds filter=lfs diff=lfs merge=lfs -text
+data/trees/**/*.glb filter=lfs diff=lfs merge=lfs -text

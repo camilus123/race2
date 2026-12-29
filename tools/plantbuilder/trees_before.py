@@ -11,7 +11,17 @@ from PIL import Image
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KEPT = os.path.join(HERE, "trees_before.json")
-AWAY, OWN, HOUR = [1.2, 2.2, 3.0], 1.2, 12.5
+AWAY, OWN, HOUR, TRACK = [1.2, 2.2, 3.0], 1.2, 12.5, "vrsic"
+
+
+def use(which):
+    """Another set of trees: those of the coast are wide, so one looks at them from further off."""
+    global KEPT, AWAY, OWN, TRACK
+    if which == "coast":
+        KEPT = os.path.join(HERE, "trees_before_coast.json")
+        AWAY, OWN, TRACK = [1.6, 3.0, 6.0], 1.6, "cormorant_coast"
+
+
 FOV = 50.0                        # as in tree_look.gd
 WEIGHT = np.array([0.2126, 0.7152, 0.0722])
 # How far a kind may be from what it was: brightness at noon at each distance, its own brightness and, each against
@@ -37,7 +47,7 @@ def run(work, engine, keep=False):
         os.remove(f)
     kept = json.load(open(KEPT))
     job = dict(to=folder.replace("\\", "/"), time=HOUR, away=AWAY, own=OWN, trees=kept["trees"])
-    engine(job, "tree_look.gd", ["--resolution", "1440x1440"], ["--windowed", "--track=vrsic", "--free", "--quality=3", "--weather=0", "--upscaler=fsr4"])
+    engine(job, "tree_look.gd", ["--resolution", "1440x1440"], ["--windowed", "--track=" + TRACK, "--free", "--quality=3", "--weather=0", "--upscaler=fsr4"])
     return judge(work, keep)
 
 

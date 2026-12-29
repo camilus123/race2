@@ -1,5 +1,5 @@
 extends SceneTree
-## Takes pictures of single trees where they stand on Vršič, in the game itself; trees_before.py calls it.
+## Takes pictures of single trees where they stand, in the game itself; trees_before.py calls it.
 ##   godot --path . --offscreen --audio-driver Dummy --resolution 1440x1440 -s res://tools/plantbuilder/tree_look.gd -- --windowed --track=vrsic --free --quality=3 --weather=0 --job=<file.json>
 ## {"to": <folder>, "time": hour, "trees": [{"name", "foot": [x, y, z], "tall": m, "from": degrees}], "away": [heights], "own": heights}
 ## `own`: from there once more in the tree's own colours, with no light on it.

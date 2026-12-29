@@ -1,6 +1,6 @@
-"""Builds the trees in data/trees/ from nothing: grows them, draws their twigs, works out how open every spot is to
+"""Builds the trees in data/trees/ from nothing (and with --set=coast those in data/trees/coast/): grows them, draws their twigs, works out how open every spot is to
 the sky, takes the pictures that stand for them far off and compares every level of detail with the full tree.
-  python tools/plantbuilder/build_trees.py [--only=twigs,models,far,compare,follow,before] [--engine="<command>"] [--work=<folder>]
+  python tools/plantbuilder/build_trees.py [--set=coast] [--only=twigs,models,far,compare,follow,before] [--engine="<command>"] [--work=<folder>]
 `--engine`: how to start the engine, up to and without its arguments; the default is the one get_engine.py fetches.
 It must be able to draw (--offscreen is added). Ends with code 1 if a level strays further from the full tree than
 LIMITS allows. Needs numpy, scipy and Pillow. See README.md in this folder."""
@@ -44,6 +44,24 @@ TREES = {
     "larch_young": dict(SPRUCE, bend=0.102, boughs=0.632, leaf=[0.92, 0.91, 1.18], sky_deep=0.95, deep_far=0.95, kind="larch", lets=[0.066, -0.005, 0.082, 0.085, -0.003, -0.038], thin=0.75, thin_far=1.12, edge=0.47, shade=0.34, grow=0.55),
 }
 
+# Cormorant Coast's. They are low and up to three times as wide as they are tall, stand in the open and are few: models
+# reach further before the pictures take over, and these are half as fine. `wide` in trees.json: how much wider than
+# tall one unit of the model is drawn, so that every crown fits into its picture.
+OPEN = dict(kind="cypress", leaf=[0.70, 0.78, 0.62], sky_deep=0.85, pale=1.0, full_to=1.0, pace=0.85, grow=0.49, picture_from=5.0, starts=[0, 1.5, 3.0], shade=0.60, thin=0.35, thin_far=0.45, edge=0.5, bend=0.092, boughs=0.10, lets=[0.0] * 6, deep_far=0.9,
+            bark=dict(tint=[0.95, 0.90, 0.86], rough=1.0, patches=0.35))
+OLD = dict(OPEN, bend=0.088, bark=dict(tint=[1.15, 1.10, 1.04], rough=1.0, patches=0.25))
+PINE = dict(OPEN, kind="pine", leaf=[0.50, 0.58, 0.42], bend=0.096, picture_from=3.6, starts=[0, 1.2, 2.4], thin=0.5, thin_far=0.6, bark=dict(tint=[0.88, 0.74, 0.66], rough=1.0, patches=0.25))
+OAK = dict(OPEN, kind="oak", leaf=[0.60, 0.68, 0.55], thin=0.5, thin_far=0.6, bark=dict(tint=[0.82, 0.80, 0.77], rough=0.8, patches=0.45))
+GUM = dict(OPEN, kind="gum", leaf=[0.42, 0.47, 0.30], bend=0.090, picture_from=3.6, starts=[0, 1.2, 2.4], thin=0.8, thin_far=0.9, bark=dict(tint=[1.7, 1.52, 1.30], rough=0.22, patches=0.12))
+COAST = {
+    "cypress": dict(OPEN), "cypress_b": dict(OPEN), "cypress_c": dict(OPEN),
+    "cypress_old": dict(OLD), "cypress_old_b": dict(OLD),
+    "pine": dict(PINE), "pine_b": dict(PINE), "pine_c": dict(PINE),
+    "oak": dict(OAK), "oak_b": dict(OAK), "oak_c": dict(OAK),
+    "gum": dict(GUM), "gum_b": dict(GUM), "gum_c": dict(GUM),
+    "pine_young": dict(PINE),
+}
+
 PLAIN = ("kind", "full_to", "pace", "grow", "picture_from", "thin", "thin_far", "pale", "edge", "leaf", "sky_deep", "deep_far", "lets", "bend", "boughs", "bark")
 
 
@@ -54,11 +72,22 @@ def flag(name, default=""):
     return default
 
 
-WORK = flag("work", os.path.join(ROOT, "build", "trees"))
+WORK = flag("work", os.path.join(ROOT, "build", "trees" + flag("set")))
+SET = flag("set")
+GROWN, CELLS, SHADE_TO = trees_grow.all_trees, trees_twigs.CELLS, None
+if SET == "coast":
+    import coast_grow
+    import coast_twigs
+    TREES, GROWN, CELLS = COAST, coast_grow.all_trees, coast_twigs.CELLS
+    OUT = os.path.join(OUT, "coast")
+    CELL, LARGER, ACROSS, DOWN = (128, 256), 4, 2, 8
+    SWAY = dict(haste=3.2, rock=0.64, needles=9.0)       # as the trees moved that stood there before
+    SHADE_TO = 3.2                # heights away to which twigs throw the shadow; without it as in tree_models.gd
 ENGINE = flag("engine", '"' + os.path.join(ROOT, ".tools", "concept-engine", "editor", "godot.windows.editor.x86_64.console.exe") + '"')
 
 
 def engine(job, tool="tree_pictures.gd", more=[], game=[]):
+    job["set"] = SET
     path = os.path.join(WORK, "job.json").replace("\\", "/")
     json.dump(job, open(path, "w"))
     cmd = [c.strip('"') for c in shlex.split(ENGINE, posix=False)] + ["--path", ROOT.replace("\\", "/"), "--offscreen", "--audio-driver", "Dummy"] + more + ["-s", "res://tools/plantbuilder/" + tool, "--"] + game + ["--job=" + path]
@@ -125,7 +154,7 @@ def pack(pictures):
 
 
 def twigs():
-    colour, relief = trees_twigs.sheets()
+    colour, relief = trees_twigs.sheets(CELLS)
     Image.fromarray(colour).save(os.path.join(WORK, "twigs.png"))
     rows = colour.shape[0] // trees_twigs.CELL
     half = np.asarray(Image.fromarray(relief).resize((relief.shape[1] // 2, relief.shape[0] // 2), Image.BOX))
@@ -149,7 +178,7 @@ def models():
     listed = []
     before = os.path.join(OUT, "trees.json")
     known = {e["name"]: e.get("outline") for e in json.load(open(before))["trees"]} if os.path.exists(before) else {}
-    for row, t in enumerate(trees_grow.all_trees()):
+    for row, t in enumerate(GROWN()):
         q = TREES[t.name]
         leaves, bark, _ = trees_mesh.build(t, crop, trees_twigs.COLUMNS)
         trees_mesh.write_glb(os.path.join(OUT, t.name + ".glb"), t.name, [leaves, bark])
@@ -157,19 +186,26 @@ def models():
             return int((part["rank"][part["tri"][:, 0]] < keep * (1 + FADE)).sum())
         def keep_at(away):
             return min(1.0, (q["full_to"] / max(away, 0.01)) ** q["pace"])
+        if t.wide != 1.0:
+            q = dict(q, wide=round(float(t.wide), 4), broad=bool(t.wide > 1.6))
         meshes = [dict(starts=s, leaves=left(leaves, keep_at(s * 0.97)), bark=left(bark, keep_at(s * 0.97))) for s in q["starts"]]
         shade = dict(keep=q["shade"], leaves=left(leaves, q["shade"]), bark=left(bark, -0.5))       # of the wood only the trunk: the leaves hide the shadow of the rest
         e = dict(name=t.name, file=t.name + ".glb", row=row, height_m=t.height, meshes=meshes, shade=shade,
                  widest=[round(w, 4) for w in trees_mesh.widest([leaves, bark])])
-        over = max((w - crown(q["kind"], t.name in ("spruce_old", "larch_old"), (k + 1) / len(e["widest"])), k) for k, w in enumerate(e["widest"]))
+        over = (0, 0) if SET else max((w - crown(q["kind"], t.name in ("spruce_old", "larch_old"), (k + 1) / len(e["widest"])), k) for k, w in enumerate(e["widest"]))
         if over[0] > 0.012:
             sys.exit("%s is %.3f of its height wider than crown() in forest.gd allows, at %.2f of its height" % (t.name, over[0], over[1] / len(e["widest"])))
-        e.update({k: q[k] for k in PLAIN})
+        e.update({k: q[k] for k in PLAIN + ("wide", "broad") if k in q})
+        if hasattr(t, "trunk_off"):
+            e["trunk_off"] = t.trunk_off
         if known.get(t.name):          # from the pictures, which come later
             e["outline"] = known[t.name]
         listed.append(e)
         print(t.name, [(m["starts"], m["leaves"] + m["bark"]) for m in meshes], "shade", e["shade"]["leaves"] + e["shade"]["bark"])
-    json.dump(dict(comment="Made by tools/plantbuilder/build_trees.py. What each entry means: scripts/track/tree_models.gd", sheet=[ACROSS, DOWN], trees=listed), open(os.path.join(OUT, "trees.json"), "w"), indent=1)
+    head = dict(comment="Made by tools/plantbuilder/build_trees.py. What each entry means: scripts/track/tree_models.gd", sheet=[ACROSS, DOWN])
+    if SHADE_TO:
+        head.update(shade_to=SHADE_TO, sway=SWAY)
+    json.dump(dict(head, trees=listed), open(os.path.join(OUT, "trees.json"), "w"), indent=1)
 
 
 def values():
@@ -190,7 +226,11 @@ def outlines(colour, listed):
         left = t["row"] // DOWN * SIDES * w
         for r in range(3):
             y = (t["row"] % DOWN * 3 + r) * h
-            a = colour[y:y + h, left:left + SIDES * w, 3].reshape(h, SIDES, w).max(1) > 40
+            a = colour[y:y + h, left:left + SIDES * w, 3]
+            if t.get("broad"):       # four beside each other in two rows, each twice as wide and half as high
+                a = np.concatenate([a[:h // 2], a[h // 2:]], 1).repeat(2, 0)
+                a = np.maximum(a[:, ::2], a[:, 1::2])
+            a = a.reshape(h, SIDES, w).max(1) > 40
             off = np.abs(np.arange(w) + 0.5 - w / 2) / (w / 2)
             half = np.where(a, off[None], 0).max(1)[::-1]          # from the foot up
             half = np.array([half[max(k - 6, 0):k + 7].max() for k in range(h)])
@@ -227,6 +267,7 @@ def far():
     relief = np.zeros((DOWN * 3 * h // 2, ACROSS * SIDES * w // 2, 4), np.uint8)
     from scipy.ndimage import distance_transform_edt
     for t in listed:
+        broad = t.get("broad", False)
         for r in range(3):
             for k in range(SIDES):
                 p = [np.asarray(Image.open(os.path.join(folder, "%s_%d_%d_%d.png" % (t["name"], s, r, k)))).astype(np.float32) / 255 for s in range(3)]
@@ -237,17 +278,22 @@ def far():
                 n = p[1][..., :3][near[0], near[1]] * 2 - 1
                 n /= np.maximum(np.linalg.norm(n, axis=-1, keepdims=True), 1e-4)
                 deep, sky = p[2][..., 0][near[0], near[1]], np.maximum(p[2][..., 1][near[0], near[1]], 0.06)
-                def down(v, f, weight):
-                    s = (v.shape[0] // f, f, v.shape[1] // f, f, -1)
+                def down(v, f, weight):       # to pictures of the size they have in the sheet, or half that
+                    fx, fy = (f // 2, f * 2) if broad else (f, f)
+                    s = (v.shape[0] // fy, fy, v.shape[1] // fx, fx, -1)
                     ww = weight.reshape(s).mean((1, 3))
                     return (v.reshape(s) * weight.reshape(s)).mean((1, 3)) / np.maximum(ww, 1e-6)
                 weight = solid + 1e-3
                 y, x = (t["row"] % DOWN * 3 + r) * h, (t["row"] // DOWN * SIDES + k) * w
-                cov = solid.reshape(h, LARGER, w, LARGER).mean((1, 3))
-                colour[y:y + h, x:x + w] = np.clip(np.dstack([trees_twigs.srgb(down(c, LARGER, weight)), cov]) * 255 + 0.5, 0, 255)
+                ph, pw = h, w
+                if broad:
+                    ph, pw = h // 2, w * 2
+                    y, x = y + k // 4 * ph, t["row"] // DOWN * SIDES * w + k % 4 * pw
+                cov = down(solid.astype(np.float32), LARGER, np.ones(solid.shape))[..., 0]
+                colour[y:y + ph, x:x + pw] = np.clip(np.dstack([trees_twigs.srgb(down(c, LARGER, weight)), cov]) * 255 + 0.5, 0, 255)
                 n = down(n, LARGER * 2, weight)
                 n = n / np.maximum(np.linalg.norm(n, axis=-1, keepdims=True), 1e-4) * down(sky, LARGER * 2, weight)
-                relief[y // 2:(y + h) // 2, x // 2:(x + w) // 2] = np.clip(np.dstack([n * 0.5 + 0.5, down(deep, LARGER * 2, weight)]) * 255 + 0.5, 0, 255)
+                relief[y // 2:(y + ph) // 2, x // 2:(x + pw) // 2] = np.clip(np.dstack([n * 0.5 + 0.5, down(deep, LARGER * 2, weight)]) * 255 + 0.5, 0, 255)
     outlines(colour, listed)
     Image.fromarray(colour).save(os.path.join(WORK, "far.png"))
     Image.fromarray(relief).save(os.path.join(WORK, "far_relief.png"))
@@ -276,8 +322,10 @@ if __name__ == "__main__":
         failed = trees_compare.run(WORK, OUT, engine)
     if "follow" in steps:
         import trees_follow
+        trees_follow.use(SET)
         failed = trees_follow.run(WORK, engine) or failed
     if "before" in steps:
         import trees_before
+        trees_before.use(SET)
         failed = trees_before.run(WORK, engine, flag("keep") == "yes") or failed
     sys.exit(failed)

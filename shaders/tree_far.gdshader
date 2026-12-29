@@ -68,6 +68,21 @@ vec2 corner_of(float model) {
 	return vec2(column * SIDES, (model - column * sheet.y) * 3.0);
 }
 
+#ifdef BROAD
+uniform float broad[MOST];            // 1: its pictures lie four beside each other in two rows, each twice as wide and half as high
+vec2 on_sheet(float model, vec2 which, vec2 at) {
+	if (broad[int(model + 0.5)] > 0.5) {
+		vec2 half_row = vec2(mod(which.x, 4.0), floor(which.x * 0.25 + 0.01));
+		return (corner_of(model) + vec2((half_row.x + at.x) * 2.0, which.y + (half_row.y + at.y) * 0.5)) / sheet_cells();
+	}
+	return (corner_of(model) + which + at) / sheet_cells();
+}
+#else
+vec2 on_sheet(float model, vec2 which, vec2 at) {        // `which`: the side and the height; `at`: the place in that picture
+	return (corner_of(model) + which + at) / sheet_cells();
+}
+#endif
+
 void vertex() {
 	float n = floor(COLOR.a * 16.0 + 0.5);
 	mat4 m = MODEL_MATRIX;
@@ -153,7 +168,7 @@ void vertex() {
 void fragment() {
 	bool higher = between.y > 0.5;
 	float down = higher ? card.z : card.y;
-	vec2 uv = (corner_of(mine.w) + vec2(between.x > 0.5 ? places.y : places.x, higher ? places.w : places.z) + vec2(clamp(card.x, 0.004, 0.996), clamp(down, 0.004, 0.996))) / sheet_cells();
+	vec2 uv = on_sheet(mine.w, vec2(between.x > 0.5 ? places.y : places.x, higher ? places.w : places.z), vec2(clamp(card.x, 0.004, 0.996), clamp(down, 0.004, 0.996)));
 	if (texture(picture, uv).a < between.w || abs(down - 0.5) > 0.496 || (rest.y < 1.0 && dots(FRAGCOORD.xy) < 1.0 - rest.y)) {
 		discard;
 	}
@@ -164,6 +179,12 @@ void fragment() {
 	// below one, neighbours that are gone give no size, and whole slabs of the tree are missing.
 	vec2 dx = dFdx(card.xy) / sheet_cells();
 	vec2 dy = dFdy(card.xy) / sheet_cells();
+#ifdef BROAD
+	if (broad[int(mine.w + 0.5)] > 0.5) {
+		dx *= vec2(2.0, 0.5);
+		dy *= vec2(2.0, 0.5);
+	}
+#endif
 	float dot_here = dots(FRAGCOORD.xy);
 	if (dot_here < 1.0 - rest.y) {     // just the dots the model leaves
 		discard;
@@ -174,9 +195,9 @@ void fragment() {
 	if (uv.y < 0.004 || uv.y > 0.996) {
 		discard;
 	}
-	vec2 corner = corner_of(mine.w) + vec2(second.x ? places.y : places.x, second.y ? places.w : places.z);
+	vec2 which = vec2(second.x ? places.y : places.x, second.y ? places.w : places.z);
 	vec2 on_it = vec2(clamp(uv.x, 0.004, 0.996), uv.y);
-	uv = (corner + on_it) / sheet_cells();
+	uv = on_sheet(mine.w, which, on_it);
 	vec4 colour = textureGrad(picture, uv, dx, dy);
 	if (colour.a < between.w) {
 		discard;
@@ -191,7 +212,7 @@ void fragment() {
 	if (rest.w > 0.0) {
 		for (int i = 0; i < 2; i++) {
 			float far_on = i == 0 ? 0.03 : 0.075;       // heights of the tree
-			float there = textureGrad(relief, (corner + clamp(on_it + to_light.xy * far_on, 0.004, 0.996)) / sheet_cells(), dx, dy).a;
+			float there = textureGrad(relief, on_sheet(mine.w, which, clamp(on_it + to_light.xy * far_on, 0.004, 0.996)), dx, dy).a;
 			covered = max(covered, smoothstep(0.0, 0.05, (there - facing.a) * 2.0 * DEEP - to_light.z * far_on));
 		}
 	}

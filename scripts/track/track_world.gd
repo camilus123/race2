@@ -70,6 +70,9 @@ func setup(track_id: String, sync := false) -> bool:
 	var grown := cover != null and (cover.info.get("trees", {}) as Dictionary).has("grown")
 	if grown:
 		TreeModels.begin()
+	var plants: Variant = track.scenery("open_land", null)
+	if cover == null and plants is Dictionary and DisplayServer.get_name() != "headless" and not OS.get_cmdline_user_args().has("--grown-trees=off"):
+		TreeModels.begin(String((plants as Dictionary)["trees"]))
 	Tex.preload_all((GroundCover.NOT_NEEDED + (GroundCover.OLD_TREES if grown else [])) if cover != null else GroundCover.TEXTURES)
 	scatter = Scatter.new()
 	scatter.begin(track)
@@ -116,6 +119,12 @@ func setup(track_id: String, sync := false) -> bool:
 			add_child(forest)
 			forest.begin()
 		lap("forest opened")
+	else:
+		scatter.land = OpenLand.make(track, scatter)
+		if scatter.land != null:
+			forest = scatter.land
+			add_child(forest)
+			forest.begin()
 	if wall_job >= 0:
 		WorkerThreadPool.wait_for_task_completion(wall_job)
 		if cover != null and not walls_known[0]:

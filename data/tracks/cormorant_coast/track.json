@@ -71,6 +71,12 @@
     "x": -7137.0,
     "z": -7247.0
   },
+  "scenery": {
+    "open_land": {
+      "trees": "coast",
+      "lean_deg": -20.0
+    }
+  },
   "attribution": [
     "Road geometry (c) OpenStreetMap contributors, ODbL 1.0",
     "Elevation: U.S. Geological Survey 3D Elevation Program (3DEP), public domain"

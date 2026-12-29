@@ -17,6 +17,8 @@ extends RefCounted
 ##                  (crown_lets() in shaders/tree_light.gdshaderinc): the model and the picture, then for each what comes from above, then for each what one
 ##                  sees more of with the light behind one
 ##   bend           how far it leans in the wind (sway_bend in shaders/tree_sway.gdshaderinc)
+##   wide           how much wider than tall one unit of the model is drawn; 1 if it is not there
+##   broad          its pictures lie four beside each other in two rows, each twice as wide as others' and half as high
 ##   boughs         how much its boughs bob on it, 1 as the first trees did (sway_boughs there). Both are set so that the crown
 ##                  moves as far at the usual wind as it did before there were these trees
 ##   outline        for the three heights the pictures were taken from: how wide the card is at each cut, from the foot up
@@ -33,6 +35,8 @@ const SHADE_TO := 1.4           # heights away to which the shadow comes from tw
 const SHADE_BAND := 18.0
 
 static var _known := {}
+
+var folder := FOLDER             # of data: that of a track's own trees, see at()
 
 var info: Dictionary
 var trees: Array = []           # of info, in the order of their rows
@@ -51,21 +55,31 @@ var twigs: Texture2D
 var twigs_relief: Texture2D
 var materials: Array[ShaderMaterial] = []
 var _band := BAND
-var shade_to := SHADE_TO        # or almost 0: no twig throws a shadow
+var sway := {}                  # of the set: haste, rock and needles as in shaders/tree_sway.gdshaderinc, where they are not as there
+var twigs_to := SHADE_TO        # heights away to which the shadow of these trees comes from twigs
+var shade_to := SHADE_TO        # the same, or almost 0: no twig throws a shadow
 
 
-static func exists() -> bool:
-	return FileAccess.file_exists(Data.resolve(FOLDER + "/trees.json"))
+## The folder of a set of trees: "" for those of Vršič, or the name of one inside theirs.
+static func at(which: String) -> String:
+	return FOLDER if which == "" else FOLDER.path_join(which)
+
+
+static func exists(which := "") -> bool:
+	return FileAccess.file_exists(Data.resolve(at(which) + "/trees.json"))
 
 
 ## Starts reading the models and pictures on the worker threads, so that load_all() finds them ready.
-static func begin() -> void:
-	if _known.has("trees") or not _reading.is_empty() or not exists() or DisplayServer.get_name() == "headless":
+static func begin(which := "") -> void:
+	var from := at(which)
+	if _known.has(from) or not _reading.is_empty() or not exists(which) or DisplayServer.get_name() == "headless":
 		return
 	for file: String in PICTURES:
-		_reading[file] = WorkerThreadPool.add_task(func() -> void: _put(file, _image(file)))
-	for t: Dictionary in Data.load_json(FOLDER + "/trees.json")["trees"]:
-		_reading[t["file"]] = WorkerThreadPool.add_task(func() -> void: _put(t["file"], _parts(t)))
+		var path := from.path_join(file)
+		_reading[path] = WorkerThreadPool.add_task(func() -> void: _put(path, _image(path)))
+	for t: Dictionary in Data.load_json(from + "/trees.json")["trees"]:
+		var path := from.path_join(t["file"])
+		_reading[path] = WorkerThreadPool.add_task(func() -> void: _put(path, _parts(t, path)))
 
 
 static func _put(file: String, what: Variant) -> void:
@@ -88,22 +102,27 @@ static func _ready_made(file: String) -> Variant:
 
 
 ## Everything ready to draw. Kept, as reading it takes a tenth of a second.
-static func load_all() -> TreeModels:
-	if not _known.has("trees"):
+static func load_all(which := "") -> TreeModels:
+	var from := at(which)
+	if not _known.has(from):
 		var m := TreeModels.new()
+		m.folder = from
 		m._load()
-		_known["trees"] = m
-	return _known["trees"]
+		_known[from] = m
+	return _known[from]
 
 
 func _load() -> void:
-	info = Data.load_json(FOLDER + "/trees.json")
+	info = Data.load_json(folder + "/trees.json")
+	twigs_to = float(info.get("shade_to", SHADE_TO))
+	shade_to = twigs_to
+	sway = info.get("sway", {})
 	trees = info["trees"]
 	twigs = picture("twigs.dds")
 	twigs_relief = picture("twigs_relief.dds")
 	for t: Dictionary in trees:
-		var read: Variant = _ready_made(t["file"])
-		var parts: Array = read if read is Array else _parts(t)
+		var read: Variant = _ready_made(folder.path_join(t["file"]))
+		var parts: Array = read if read is Array else _parts(t, folder.path_join(t["file"]))
 		var own: Array = []
 		var from := PackedFloat32Array()
 		var mats: Array = [_leaves(t, twigs, twigs_relief), _bark(t)]
@@ -123,7 +142,7 @@ func _load() -> void:
 ## Without shadows, or with a shadow map too coarse for twigs, the picture throws the shadow from the start and the
 ## crown shades itself. Cells that are there already have to begin() again after this.
 func set_twig_shadows(on: bool) -> void:
-	shade_to = SHADE_TO if on else 0.01
+	shade_to = twigs_to if on else 0.01
 	for m: ShaderMaterial in materials + [far_material, far_shade_material]:
 		m.set_shader_parameter("shade_from", shade_to)
 		if m.get_shader_parameter("fixed_keep") != null:
@@ -142,7 +161,8 @@ func set_band(wide: float) -> void:
 			m.set_shader_parameter("picture_band", wide)
 
 
-static func picture(file: String) -> Texture2D:
+func picture(file: String) -> Texture2D:
+	file = folder.path_join(file)
 	var img: Image = _ready_made(file)
 	if img == null:
 		img = _image(file)
@@ -151,15 +171,15 @@ static func picture(file: String) -> Texture2D:
 
 static func _image(file: String) -> Image:
 	var img := Image.new()
-	if img.load_dds_from_buffer(FileAccess.get_file_as_bytes(Data.resolve(FOLDER + "/" + file))) != OK:
+	if img.load_dds_from_buffer(FileAccess.get_file_as_bytes(Data.resolve(file))) != OK:
 		push_error("TreeModels: cannot read %s" % file)
 		return null
 	return img
 
 
 ## The surfaces of all a model's meshes, and last those of what throws its shadow: [leaves, bark] each, or null.
-static func _parts(t: Dictionary) -> Array:
-	var arrays := _arrays(Data.resolve("%s/%s" % [FOLDER, t["file"]]))
+static func _parts(t: Dictionary, path: String) -> Array:
+	var arrays := _arrays(Data.resolve(path))
 	return ((t["meshes"] as Array) + [t["shade"]]).map(func(level: Dictionary) -> Array: return _part(arrays, int(level["leaves"]), int(level["bark"])))
 
 
@@ -220,9 +240,15 @@ static func _shader(file: String, kind := "") -> Shader:
 func _material(t: Dictionary, shader: Shader) -> ShaderMaterial:
 	var m := ShaderMaterial.new()
 	m.shader = shader
-	for p: Array in [["full_to", t["full_to"]], ["fewer_by", t["pace"]], ["sway_bend", t["bend"]], ["sway_boughs", t.get("boughs", 1.0)], ["picture_from", t["picture_from"]], ["picture_band", BAND], ["shade_from", SHADE_TO], ["shade_band", SHADE_BAND]]:
+	for p: Array in [["full_to", t["full_to"]], ["fewer_by", t["pace"]], ["sway_bend", t["bend"]], ["sway_boughs", t.get("boughs", 1.0)], ["picture_from", t["picture_from"]], ["picture_band", BAND], ["shade_from", twigs_to], ["shade_band", SHADE_BAND]]:
 		m.set_shader_parameter(p[0], p[1])
 	materials.append(m)
+	return _sways(m)
+
+
+func _sways(m: ShaderMaterial) -> ShaderMaterial:
+	for what: String in sway:
+		m.set_shader_parameter("sway_" + what, sway[what])
 	return m
 
 
@@ -284,7 +310,7 @@ func _shade(t: Dictionary, twigs: Texture2D, bark: bool) -> ShaderMaterial:
 	m.set_shader_parameter("has_leaves", not bark)
 	m.set_shader_parameter("grow", 0.0 if bark else t["grow"])      # trunk and boughs throw a shadow as wide as they are
 	m.set_shader_parameter("fixed_keep", t["shade"]["keep"])
-	m.set_shader_parameter("picture_from", SHADE_TO)
+	m.set_shader_parameter("picture_from", twigs_to)
 	m.set_shader_parameter("picture_band", SHADE_BAND)
 	return m
 
@@ -299,9 +325,12 @@ static func for_all(v: float) -> PackedFloat32Array:
 
 func _far(colour: String, relief: String, kind: String) -> ShaderMaterial:
 	var m := ShaderMaterial.new()
+	if trees.any(func(t: Dictionary) -> bool: return t.has("broad")):
+		kind += "\n#define BROAD"
 	m.shader = _shader("tree_far", kind)
 	m.set_shader_parameter("picture", picture(colour))
 	m.set_shader_parameter("relief", picture(relief))
+	var broad := for_all(0.0)
 	var each := {}                  # one number for every model there may be
 	for what: String in ["picture_from", "bends", "bobs", "thins", "edges", "pales"]:
 		each[what] = for_all(0.0)
@@ -315,6 +344,7 @@ func _far(colour: String, relief: String, kind: String) -> ShaderMaterial:
 		for p: Array in [["picture_from", t["picture_from"]], ["bends", t["bend"]], ["bobs", t.get("boughs", 1.0)], ["thins", t["thin_far"]], ["edges", t.get("edge", 0.5)], ["pales", t.get("pale", 1.0)]]:
 			each[p[0]][int(t["row"])] = p[1]
 		forms[int(t["row"])] = _form(t)
+		broad[int(t["row"])] = 1.0 if t.get("broad", false) else 0.0
 		var c := _leaf(t)
 		leaves[int(t["row"])] = Vector4(c.x, c.y, c.z, t.get("deep_far", 1.0))
 		var own: Array = t.get("lets", [0.0, 0.0, 0.0, 0.0, 0.0, 0.0])
@@ -330,13 +360,15 @@ func _far(colour: String, relief: String, kind: String) -> ShaderMaterial:
 	m.set_shader_parameter("sheet", Vector2(sheet[0], sheet[1]))
 	for what: String in each:
 		m.set_shader_parameter(what, each[what])
+	if kind.contains("BROAD"):
+		m.set_shader_parameter("broad", broad)
 	m.set_shader_parameter("lets", lets)
 	m.set_shader_parameter("leaves", leaves)
 	m.set_shader_parameter("crowns", forms)
-	m.set_shader_parameter("picture_band", SHADE_BAND if kind != "" else BAND)
+	m.set_shader_parameter("picture_band", SHADE_BAND if kind.contains("SHADE") else BAND)
 	m.set_shader_parameter("shade_band", SHADE_BAND)
-	m.set_shader_parameter("shade_from", SHADE_TO)
-	return m
+	m.set_shader_parameter("shade_from", twigs_to)
+	return _sways(m)
 
 
 ## A picture's card, cut across so that in the wind it bends in the curve the model does, and down its middle so that
