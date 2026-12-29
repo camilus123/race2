@@ -98,7 +98,7 @@ func looks(x: float, y: float, z: float, here: Color, gap: float, turf: bool) ->
 	var q := (Vector2(x, z) - rect.position) / rect.size
 	var slope := 0.0
 	if not _lean.is_empty():
-		slope = _lean[clampi(int(q.y * _lean_size.y), 0, _lean_size.y - 1) * _lean_size.x + clampi(int(q.x * _lean_size.x), 0, _lean_size.x - 1)] / 255.0
+		slope = _lean_at(q)
 	if slope > 0.55:
 		return Color(0, 0, 0, 1)
 	var upright := 1.0 - smoothstep(0.62, 0.82, 1.0 - slope + (mid.a - 0.5) * 0.10)
@@ -126,6 +126,22 @@ func looks(x: float, y: float, z: float, here: Color, gap: float, turf: bool) ->
 	col = col.lerp(Color(0.046, 0.058, 0.020), 0.6 * smoothstep(0.25, 0.75, clampf(here.r * 1.5 + here.g * 0.6, 0.0, 1.0) + (mid.r - 0.5) * 0.5))
 	var t := _tint.get_pixel(clampi(int(q.x * _tint.get_width()), 0, _tint.get_width() - 1), clampi(int(q.y * _tint.get_height()), 0, _tint.get_height() - 1))
 	return Color(col.r * (0.25 + 1.5 * t.r), col.g * (0.25 + 1.5 * t.g), col.b * (0.25 + 1.5 * t.b), stone)
+
+
+## How steep it is there, evenly between the points of the map as the shader has it. `q`: 0 to 1 across the map.
+func _lean_at(q: Vector2) -> float:
+	var u := clampf(q.x * _lean_size.x - 0.5, 0.0, _lean_size.x - 1.001)
+	var v := clampf(q.y * _lean_size.y - 0.5, 0.0, _lean_size.y - 1.001)
+	var k := int(v) * _lean_size.x + int(u)
+	return lerpf(lerpf(_lean[k], _lean[k + 1], u - int(u)), lerpf(_lean[k + _lean_size.x], _lean[k + _lean_size.x + 1], u - int(u)), v - int(v)) / 255.0
+
+
+## Whether bare rock may be drawn there or close by: a quick look at what looks() makes it from.
+func near_rock(x: float, z: float, here: Color) -> bool:
+	if here.b > 0.12 or _lean.is_empty():
+		return true
+	var q := (Vector2(x, z) - rect.position) / rect.size
+	return _lean[clampi(int(q.y * _lean_size.y), 0, _lean_size.y - 1) * _lean_size.x + clampi(int(q.x * _lean_size.x), 0, _lean_size.x - 1)] > 38
 
 
 ## Metres from the edge of the road up to ROAD_REACH, and 25.5 beyond.

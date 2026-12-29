@@ -104,16 +104,15 @@ static func herb(mat: Material) -> ArrayMesh:
 	return m.done(mat)
 
 
-static func fern(seed_value: int, mat: Material) -> ArrayMesh:
+static func fern(seed_value: int, mat: Material, many := 9, spread := 1.0, long := 1.0) -> ArrayMesh:
 	var m := LowPlants.new()
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_value
-	var many := 9
 	for k in many:
 		var a := TAU * (k + rng.randf_range(-0.25, 0.25)) / many
-		var steep := rng.randf_range(0.75, 1.5) * (1.5 if k % 3 == 0 else 1.0)
+		var steep := rng.randf_range(0.75, 1.5) * (1.5 if k % 3 == 0 else 1.0) / spread
 		var light := rng.randf_range(0.85, 1.12)
-		m.twig(Twig.FERN, Vector3(cos(a), 0, sin(a)) * 0.05 - Vector3.UP * 0.03, Vector3(cos(a), steep, sin(a)), rng.randf_range(1.05, 1.35), rng.randf_range(-0.25, 0.25), Color(light * 0.78, light * 0.56, light * 0.75), 0.30, 1.0, 3, rng.randf_range(0.30, 0.55))
+		m.twig(Twig.FERN, Vector3(cos(a), 0, sin(a)) * 0.05 - Vector3.UP * 0.03, Vector3(cos(a), steep, sin(a)), rng.randf_range(1.05, 1.35) * long * rng.randf_range(0.6 if many > 9 else 1.0, 1.0), rng.randf_range(-0.25, 0.25), Color(light * 0.78, light * 0.56, light * 0.75), 0.30, 1.0, 3, rng.randf_range(0.30, 0.55))
 	return m.done(mat)
 
 

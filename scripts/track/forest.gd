@@ -31,7 +31,7 @@ const COLUMNS := 8              # of the sheet with the pictures of the trees
 const GROWN_YOUNG := 13.0       # metres up to which a tree is the young one of its kind
 const GROWN_SHADE_TO: Array[float] = [90.0, 110.0, 130.0, 140.0]     # metres to which their pictures throw shadows, by the plants setting
 const GROWN_SHADE_FADE := 20.0  # half of the stretch before that in which they end
-const GROWN_FINE: Array[float] = [0.6, 0.75, 0.9, 1.0]        # and how finely the trees near by are drawn
+const GROWN_FINE: Array[float] = [0.8, 0.88, 0.94, 1.0]       # and how finely the trees near by are drawn
 
 var cover: GroundCover
 var plants := 2                 # the plants setting, 0 to 3
@@ -191,11 +191,13 @@ func _look_near() -> void:
 
 
 ## Moves the dots of the crossfades every frame where something averages over frames, so that they melt into an even
-## mix; without that they stand still.
+## mix; without that they stand still, and the stretch where they are seen is a short one.
 func _move_dots() -> void:
 	var how := get_viewport().scaling_3d_mode
 	var melts: bool = how != Viewport.SCALING_3D_MODE_BILINEAR and how != Viewport.SCALING_3D_MODE_FSR and (how != Viewport.SCALING_3D_MODE_FSR2 or get_viewport().scaling_3d_scale < 1.0)
 	RenderingServer.global_shader_parameter_set("dither_turn", fposmod((Engine.get_process_frames() % 1024) * 0.6180339887, 1.0) if melts else 0.0)
+	if _grown != null:
+		_grown.set_band(TreeModels.BAND if melts else TreeModels.BAND_DOTS)
 
 
 ## Notes the room over the road with its rails and posts, the gates, the barrier at the end and the second
@@ -919,7 +921,7 @@ func _low_grass(cell: Vector2i) -> Dictionary:
 		if wood > 0.30 and pick < wood:
 			# Under trees ferns stand in the damp places, bilberries on the banks, and little else.
 			if damp > 0.12 and pick < wood * 0.10:
-				what = "fern"
+				what = ["fern", "fern_b", "fern_c"][int(own * 997.0) % 3]
 				s = lerpf(0.30, 0.62, own) * (0.7 if gap < 1.8 else 1.0)
 			elif damp < 0.05 and pick < wood * 0.17:
 				what = "berry"
@@ -941,7 +943,10 @@ func _low_grass(cell: Vector2i) -> Dictionary:
 		if ground.a < 0.0:
 			ground = cover.looks(x, _raster.height_at(x, z), z, c, gap, true)
 			looks[spot_i] = ground
-		if ground.a > 0.45:
+		# `a` is how much of it is bare rock. Where rock begins, a square metre is too coarse to say on which side a tuft is.
+		if ground.a < 0.96 and (ground.a > 0.04 or cover.near_rock(x, z, c)):
+			ground = cover.looks(x, _raster.height_at(x, z), z, c, gap, true)
+		if ground.a > (0.12 if what.begins_with("fern") else 0.22):
 			continue
 		if blades:
 			col = Color(col.r * ground.r, col.g * ground.g, col.b * ground.b)
@@ -1036,6 +1041,8 @@ func _low_models() -> void:
 	var leafy: ShaderMaterial = made.call("", 1.0, 0.3, 0.0, GRASS_TO - 16.0, 0.0, 15.0)
 	_models["flowers"] = LowPlants.herb(leafy)
 	_models["fern"] = LowPlants.fern(5, leafy)
+	_models["fern_b"] = LowPlants.fern(23, leafy, 6, 0.55, 1.15)       # a young one, upright and with few fronds
+	_models["fern_c"] = LowPlants.fern(41, leafy, 12, 1.45, 0.8)       # an old one, broad and low
 	var leafy_near: ShaderMaterial = made.call("", 1.0, 0.3, 0.0, GRASS_FULL, 0.0, 5.0)
 	var leafy_far: ShaderMaterial = made.call("", 1.0, 0.3, GRASS_FULL, GRASS_TO - 16.0, 5.0, 15.0)
 	_models["berry"] = LowPlants.bilberry(8, 11, leafy_near)
