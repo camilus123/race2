@@ -186,6 +186,7 @@ func put_up(parent: Node3D, trees: PackedFloat32Array) -> void:
 	_lock.lock()
 	_trees[piece] = trees
 	_lock.unlock()
+	_looked.x = INF                     # cells there may have waited for it
 	tree_count += trees.size() / 16
 	var made := _centred(trees, _middle(piece))
 	var nodes: Array = []

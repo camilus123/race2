@@ -59,6 +59,10 @@ var _place_kept: Array = []
 var _models := {}               # name -> Mesh
 var _cells := {}                # layer -> {Vector2i: Array of nodes}
 var _busy := {}                 # [layer, cell] -> true
+var _queue := []                # [layer, cell] still to be started, the nearest first
+var _old := []                  # [layer, cell] to let go of
+var _look_for_old := false
+const BEHIND := 12              # with so many still to come, two go up in a frame
 var _done: Array = []
 var _tasks: Array[int] = []
 var _looked := Vector3(INF, 0, 0)
@@ -557,6 +561,7 @@ func prime(pos: Vector3) -> void:
 	if not _ready_to_draw:
 		return
 	_wait()
+	_queue = []
 	_collect(1000)
 	var wanted := _wanted(pos)
 	var grown: Array = []
@@ -576,38 +581,64 @@ func prime(pos: Vector3) -> void:
 	keep_first = false
 
 
+## Every six metres it looks which cells are due and which are done with. Looking, putting up and letting go each take
+## up to a few milliseconds, so no two of them fall on the same frame, and cells go up and down one at a time.
 func follow(pos: Vector3) -> void:
 	if not _ready_to_draw:
 		return
-	_collect(2)
 	if _grown != null:
 		_set_detail()
 		_look_near()
 		_move_dots()
-	if Vector2(pos.x - _looked.x, pos.z - _looked.z).length() < 6.0 and _busy.is_empty():
+	if _collect(1 if _queue.size() < BEHIND else 2):
 		return
-	_looked = pos
-	var t0 := Perf.begin()
-	var wanted := _wanted(pos)
-	Perf.end("looking for plants", t0)
-	for want: Array in wanted:
-		if _busy.size() >= 4:
-			_looked.x = INF
-			break
-		var layer: String = want[0]
-		var cell: Vector2i = want[1]
-		_busy[want] = true
-		_tasks.append(WorkerThreadPool.add_task(func() -> void:
-			var grown := _cell(layer, cell)
-			_lock.lock()
-			_done.append([layer, cell, grown])
-			_lock.unlock()))
+	var p := Vector2(pos.x, pos.z)
+	if not p.distance_to(Vector2(_looked.x, _looked.z)) < 6.0:
+		_looked = pos
+		var t0 := Perf.begin()
+		_queue = _wanted(pos)
+		_look_for_old = true
+		Perf.end("looking for plants", t0)
+		return
+	while _busy.size() < 4 and not _queue.is_empty():
+		_start(_queue.pop_front())
+	if _look_for_old:
+		_look_for_old = false
+		_old = _too_far(p)
+	elif not _old.is_empty():
+		var t0 := Perf.begin()
+		var cell: Array = _old.pop_back()
+		if (_cells[cell[0]] as Dictionary).has(cell[1]) and _is_too_far(cell[0], cell[1], p, _layers()):
+			_drop(cell[0], cell[1])
+			_cells[cell[0]].erase(cell[1])
+		Perf.end("letting go of plants", t0)
+
+
+func _start(want: Array) -> void:
+	var layer: String = want[0]
+	var cell: Vector2i = want[1]
+	if _busy.has(want) or (_cells[layer] as Dictionary).has(cell):
+		return
+	_busy[want] = true
+	_tasks.append(WorkerThreadPool.add_task(func() -> void:
+		var grown := _cell(layer, cell)
+		_lock.lock()
+		_done.append([layer, cell, grown])
+		_lock.unlock()))
+
+
+func _is_too_far(layer: String, cell: Vector2i, p: Vector2, layers: Dictionary) -> bool:
+	return _centre(cell).distance_to(p) > float(layers[layer]) + CELL * 1.6
+
+
+func _too_far(p: Vector2) -> Array:
+	var out := []
 	var layers := _layers()
 	for layer: String in _cells:
-		for cell: Vector2i in (_cells[layer] as Dictionary).keys():
-			if _centre(cell).distance_to(Vector2(pos.x, pos.z)) > float(layers[layer]) + CELL * 1.6:
-				_drop(layer, cell)
-				_cells[layer].erase(cell)
+		for cell: Vector2i in _cells[layer] as Dictionary:
+			if _is_too_far(layer, cell, p, layers):
+				out.append([layer, cell])
+	return out
 
 
 func _centre(cell: Vector2i) -> Vector2:
@@ -633,13 +664,14 @@ func _wanted(pos: Vector3) -> Array:
 	return out
 
 
-func _collect(most: int) -> void:
+## Whether there was anything to put up.
+func _collect(most: int) -> bool:
 	_lock.lock()
 	var ready: Array = _done.slice(0, most)
 	_done = _done.slice(ready.size())
 	_lock.unlock()
 	if ready.is_empty():
-		return
+		return false
 	var t0 := Perf.begin()
 	for r: Array in ready:
 		_busy.erase([r[0], r[1]])
@@ -647,6 +679,7 @@ func _collect(most: int) -> void:
 	Perf.end("plants", t0)
 	if _busy.is_empty():
 		_wait()
+	return true
 
 
 func _wait() -> void:
@@ -663,6 +696,8 @@ func _exit_tree() -> void:
 
 
 func _clear(layer: String) -> void:
+	_queue = []
+	_looked.x = INF
 	for cell: Vector2i in _cells[layer]:
 		_drop(layer, cell)
 	(_cells[layer] as Dictionary).clear()
