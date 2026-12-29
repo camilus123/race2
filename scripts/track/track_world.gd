@@ -380,9 +380,11 @@ func apply_graphics(s: Dictionary) -> void:
 	var sh := clampi(int(s["gfx_shadows"]), 0, 4)
 	sky.sun.shadow_enabled = sh > 0
 	var q := maxi(sh - 1, 0)
-	sky.sun.directional_shadow_max_distance = [220.0, 400.0, 650.0, 800.0][q] 
-	sky.sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS if q == 0 else DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
-	var splits: Array = SkyEnv.SHADOW_SPLITS if q > 0 else [0.1, 0.2, 0.5]        # with two parts only the first would be too short
+	var near := q == 0 and sky_closed          # on Low nothing is spent on far shadows that a closed sky hides
+	sky.sun.directional_shadow_max_distance = 220.0 if near else [400.0, 400.0, 650.0, 800.0][q]
+	sky.sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS if near else DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+	# The nearest part ends after 22 m on Low, where the shadow map is small.
+	var splits: Array = [0.1, 0.2, 0.5] if near else SkyEnv.SHADOW_SPLITS if q > 0 else [0.055, 0.18, 0.45]
 	sky.sun.directional_shadow_split_1 = splits[0]
 	sky.sun.directional_shadow_split_2 = splits[1]
 	sky.sun.directional_shadow_split_3 = splits[2]
@@ -444,6 +446,7 @@ func _process(_dt: float) -> void:
 	streamer.set_focus(p)
 	if forest != null:
 		forest.follow(p)
+		forest.set_sun(sky.sun.directional_shadow_max_distance if sky.sun.shadow_enabled else 0.0, sky.overcast)
 	var cam := get_viewport().get_camera_3d()
 	RenderingServer.global_shader_parameter_set("view_origin", cam.global_position if cam != null else p)
 	if sea != null:

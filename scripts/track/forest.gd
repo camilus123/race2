@@ -30,6 +30,11 @@ const CARD_CUTS := 3            # parts the picture of a tree is cut into, one a
 const COLUMNS := 8              # of the sheet with the pictures of the trees
 const GROWN_YOUNG := 13.0       # metres up to which a tree is the young one of its kind
 const GROWN_SHADE_TO: Array[float] = [90.0, 110.0, 130.0, 140.0]     # metres to which their pictures throw shadows, by the plants setting
+# Trees whose shadow falls on the road or beside it throw it as far as the sun's shadows reach: see _fall_on_road().
+const SHADE_BESIDE := 30.0       # metres beside the road's edge that count with it
+const SHADE_LENGTH := 160.0     # metres from the road within which a tree is asked
+const SHADE_STEP := 8.0         # metres of road between the places that are looked at
+const LOWEST_SUN := 4.0         # degrees; below that whole slopes lie in the shade
 const GROWN_SHADE_FADE := 20.0  # half of the stretch before that in which they end
 const GROWN_FINE: Array[float] = [0.8, 0.88, 0.94, 1.0]       # and how finely the trees near by are drawn
 
@@ -56,6 +61,8 @@ var _far: Array = []             # for each piece its trees as pictures, until t
 var _cards: Array[MultiMeshInstance3D] = []
 var _card_mat: ShaderMaterial   # null while every tree is one of TreeModels
 var _place_kept: Array = []
+var _kept_shades: Array = []     # where it is kept which trees throw their shadow on the road, and that
+var _shades_kept := false
 var _models := {}               # name -> Mesh
 var _cells := {}                # layer -> {Vector2i: Array of nodes}
 var _busy := {}                 # [layer, cell] -> true
@@ -72,6 +79,13 @@ var _ready_to_draw := false     # after setup()
 var _grown_rows := {}           # kind -> {what: row}
 var _grown_far: Array = []
 var _grown_shades: Array[MultiMeshInstance3D] = []
+var _grown_road: Array = []      # for each piece those of its trees whose shadow falls on the road
+var _road_shades: Array[MultiMeshInstance3D] = []
+var _sun_reach := 0.0            # metres to which the sun throws shadows
+var _open_sky := 1.0             # 1: it throws clear ones, 0: the sky is closed
+var _road_reach := -1.0
+var _sun_at := PackedFloat32Array()      # for each degree round about how steeply light falls from there, 0 where none ever does
+var _road_near := {}             # Vector2i of SHADE_LENGTH -> places on the road
 var _detail := 1.0
 var _lines := 0.0
 var _viewer := Vector3.ZERO
@@ -279,14 +293,33 @@ func begin() -> void:
 			tree_count += (_trees[piece] as PackedFloat32Array).size() / 16
 	_far.resize(_nx * _nz)
 	_grown_far.resize(_nx * _nz)
+	_grown_road.resize(_nx * _nz)
+	var kept_shades: Array = _track.kept("shades", files, [get_script(), GroundCover, Places, RoadBuilder, SkyEnv], SHADE_BESIDE)
+	var falls: Variant = TrackData.load_kept(kept_shades) if _grown != null else null
+	if not (falls is Dictionary and _was_kept):
+		falls = {}
+		_look_at_sun()
+	else:
+		_shades_kept = true
+	_kept_shades = [kept_shades, falls]
 	_job = WorkerThreadPool.add_group_task(func(i: int) -> void:
 		var piece := Vector2i(i % _nx, i / _nx)
 		var t := trees_of(piece)
 		if not t.is_empty():
 			var old := t
 			var new := PackedFloat32Array()
+			var road := PackedFloat32Array()
+			var rest := PackedFloat32Array()
 			if _grown != null:
 				old = PackedFloat32Array()
+				_lock.lock()
+				var on_road: PackedFloat32Array = falls.get(piece, PackedFloat32Array())
+				_lock.unlock()
+				if on_road.size() != t.size() / 16:
+					on_road = _fall_on_road(t)
+					_lock.lock()
+					falls[piece] = on_road
+					_lock.unlock()
 				for k in range(0, t.size(), 16):
 					var row := _grown_row(t, k)
 					var one := t.slice(k, k + 16)
@@ -295,11 +328,18 @@ func begin() -> void:
 					else:
 						one[15] = row / 16.0
 						new.append_array(one)
+						if on_road[k / 16] > 0.0:
+							one[12] = on_road[k / 16]            # for tree_far.gdshader in the place of the tint
+							road.append_array(one)
+						else:
+							rest.append_array(one)
 			var made: Variant = null if old.is_empty() else _centred(old, _middle(piece))
 			var grown: Variant = null if new.is_empty() else _centred(new, _middle(piece))
+			var dark: Array = [null if rest.is_empty() else _centred(rest, _middle(piece)), null if road.is_empty() else _centred(road, _middle(piece))]
 			_lock.lock()
 			_far[i] = made
 			_grown_far[i] = grown
+			_grown_road[i] = dark
 			_lock.unlock(), _nx * _nz, 6)
 
 
@@ -408,6 +448,10 @@ func setup(swap_radius: float) -> void:
 		_job = -1
 		if not _was_kept:
 			TrackData.keep(_place_kept, _trees)
+		if _grown != null and not _shades_kept:
+			TrackData.keep(_kept_shades[0], _kept_shades[1])
+		_kept_shades = []
+		_road_near = {}
 	for i in _far.size():
 		if _far[i] != null:
 			_cards.append(_batch(quad, _far[i], _middle(Vector2i(i % _nx, i / _nx)), PIECE, 45.0, false))
@@ -419,11 +463,18 @@ func setup(swap_radius: float) -> void:
 				_cards.append(_batch(_grown.card, _grown_far[i], middle, PIECE, 45.0, false))
 				_mirrored(_cards[-1])
 			if not GrownCell.without.has("farshade"):
-				_grown_shades.append(_batch(_grown.card_shade, _grown_far[i], middle, PIECE, 45.0, true))
+				var dark: Array = _grown_road[i]
+				if dark[0] != null:
+					_grown_shades.append(_batch(_grown.card_shade, dark[0], middle, PIECE, 45.0, true))
+				if dark[1] != null:
+					_road_shades.append(_batch(_grown.card_shade, dark[1], middle, PIECE, 45.0, true))
+					_road_shades[-1].material_override = _grown.road_shade_material
 	_grown_far.clear()
+	_grown_road.clear()
 	if _grown != null:
 		_grown.far_material.set_shader_parameter("swap_radius", swap_radius)
-		_grown.far_shade_material.set_shader_parameter("swap_radius", swap_radius)
+		for m: ShaderMaterial in [_grown.far_shade_material, _grown.road_shade_material]:
+			m.set_shader_parameter("swap_radius", swap_radius)
 	_ready_to_draw = true
 	set_twig_shadows(twig_shadows)
 	set_plants(plants)
@@ -504,6 +555,88 @@ func shade_reach() -> float:
 	return GROWN_SHADE_TO[plants]
 
 
+## `reach`: metres to which the sun throws shadows. `overcast`: 0 a fair sky, 1 a closed one. Under a closed sky no
+## shadow is seen, so none is drawn farther than those beside the car.
+func set_sun(reach: float, overcast: float) -> void:
+	var open := 1.0 - smoothstep(0.9, 1.0, overcast)
+	if reach != _sun_reach or open != _open_sky:
+		_sun_reach = reach
+		_open_sky = open
+		_reach_road()
+
+
+func _reach_road() -> void:
+	if _grown == null or not _ready_to_draw:
+		return
+	var to := lerpf(shade_reach(), maxf(_sun_reach, shade_reach()), _open_sky)
+	if absf(to - _road_reach) < 1.0:
+		return
+	_road_reach = to
+	_grown.road_shade_material.set_shader_parameter("shown_to", to - GROWN_SHADE_FADE)
+	_grown.road_shade_material.set_shader_parameter("band_to", GROWN_SHADE_FADE)
+	for c in _road_shades:
+		c.visibility_range_end = to + PIECE * 0.75
+
+
+## Where the light comes from in the course of a day, and the places on the road, for _fall_on_road().
+func _look_at_sun() -> void:
+	_sun_at.resize(360)
+	_sun_at.fill(0.0)
+	var lat := float(_track.info.get("latitude", SkyEnv.LATITUDE))
+	for minute in 1440:
+		_note_light(SkyEnv.sun_at(minute / 60.0, lat))
+	_note_light(SkyEnv.MOON.normalized())
+	_road_near = {}
+	for i in range(0, _track.count(), _track.steps(SHADE_STEP)):
+		var c := Vector2i((Vector2(_track.points[i].x, _track.points[i].z) / SHADE_LENGTH).floor())
+		if not _road_near.has(c):
+			_road_near[c] = []
+		(_road_near[c] as Array).append(_track.points[i])
+
+
+func _note_light(to: Vector3) -> void:
+	if to.y > sin(deg_to_rad(LOWEST_SUN)):
+		_sun_at[int(fposmod(rad_to_deg(atan2(to.z, to.x)), 360.0))] = to.y / Vector2(to.x, to.z).length()
+
+
+## For each tree how many metres off the farthest place on the road is that its shadow falls on at some hour, or 0. Runs
+## on the worker threads.
+func _fall_on_road(t: PackedFloat32Array) -> PackedFloat32Array:
+	var out := PackedFloat32Array()
+	out.resize(t.size() / 16)
+	var beside := _track.road_width * 0.5 + SHADE_BESIDE + SHADE_STEP * 0.5
+	for k in out.size():
+		var x := t[k * 16 + 3]
+		var y := t[k * 16 + 7]
+		var z := t[k * 16 + 11]
+		var tall := t[k * 16 + 5]
+		var c := Vector2i(floori(x / SHADE_LENGTH), floori(z / SHADE_LENGTH))
+		for n in 9:
+			for p: Vector3 in _road_near.get(c + Vector2i(n % 3 - 1, n / 3 - 1), []):
+				var dx := x - p.x
+				var dz := z - p.z
+				var away := sqrt(dx * dx + dz * dz)
+				if away > SHADE_LENGTH or away <= out[k]:
+					continue
+				var half := beside + tall * 0.2
+				if away < half:
+					out[k] = maxf(out[k], half)
+					continue
+				# How steeply light comes down from the lowest boughs to the far edge of the road, and from the top to the near one.
+				var low := (y + tall * 0.1 - p.y) / (away + half)
+				var high := (y + tall - p.y) / (away - half)
+				if high <= 0.0:
+					continue
+				var middle := rad_to_deg(atan2(dz, dx))
+				var wide := rad_to_deg(asin(half / away))
+				for a in range(floori(middle - wide), ceili(middle + wide) + 1):
+					var steep := _sun_at[posmod(a, 360)]
+					if steep > 0.0 and steep > low and steep < high:
+						out[k] = away + half
+						break
+	return out
+
+
 func set_twig_shadows(on: bool) -> void:
 	twig_shadows = on
 	if _grown != null and (_grown.shade_to == _grown.twigs_to) != on:
@@ -531,6 +664,8 @@ func set_plants(level: int) -> void:
 		for c in _grown_shades:
 			c.visible = dark > 0.0
 			c.visibility_range_end = dark + PIECE * 0.75
+		_road_reach = -1.0
+		_reach_road()
 		_set_detail()
 	if changed:
 		_clear("grass")

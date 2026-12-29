@@ -822,3 +822,12 @@ Power lines at both ends of the coast:
 - The power line beside the road of Cormorant Coast no longer begins at the start gate out of nothing and no longer stops before the finish. It goes on beside the road to its ends and from there across the land for 900 m, over the crest behind the start and down the slope behind the finish, where the ground hides it. 45 poles are new, and a car runs into them as into the others. The 426 there were stand where they stood. Vršič has no power line.
 - `scenery.poles_beyond` in a `track.json` sets which way and how far it goes, see `docs/TRACK_PIPELINE.md`.
 - Not done: there is no house or mast for the line to end at. From the hill behind the start one would see it stop after 900 m.
+
+Tree shadows seen from afar:
+
+- The road no longer lies in the sun until one is close and then turns dark. Trees whose shadow falls on the road or within 30 m beside it at any hour of the day throw it as far as the sun's shadows reach: 800 m on Ultra, 650 m on High and 400 m on Medium and Low, where the last fifth fades in. On Vršič it was 90 to 140 m, on the coast 120 to 400 m. On Low the sun's shadows ended at 220 m altogether. Near by they are as fine as before.
+- A tree is left out of the finer parts of the shadow map where its shadow ends before the ground they are for. Without this a low sun would cost four times as much.
+- Under a closed sky, as in rain, the sun throws no shadow one could see, and nothing changes.
+- At 3440x1440 on Ultra with FSR 4 it takes this much on the graphics card, mean of three runs: on Vršič 0.05 ms at noon (117 frames a second as before), 0.04 at 8:00 (116 instead of 117), 0.20 at 18:00 (114 instead of 118) and nothing in heavy rain (112); on the coast 0.01 to 0.04 ms at any hour and in rain. Low, Medium and High change by 0.1 ms at most.
+- The first start on Vršič takes 0.4 s longer, as the game works out which trees these are (23,788 of 283,790). It keeps that in `user://cache`, and later starts take as long as before.
+- Not done: the ground farther from the road than 30 m still gets its tree shadows at 140 m on Vršič. With the sun lower than 4 degrees, trees whose shadow reaches the road only then do so too. Judged from pictures and scripted drives, not by driving.

@@ -35,7 +35,8 @@ var overcast := 0.0           # 0 = fair weather, 1 = a closed grey sky
 var murk := 0.0               # 0..1, how much rain thickens the air
 var wind := Vector2(4.0, 1.5) # metres a second over the ground (x east, y south), set by the weather
 var clouds: CloudMap
-var latitude := 36.3          # degrees north, which sets how high the sun climbs
+const LATITUDE := 36.3
+var latitude := LATITUDE          # degrees north, which sets how high the sun climbs
 var shade_light := 0.0        # light that pale rock all round throws into the shade by day; 0 = none, only the sky's
 var ground_level := 0.0       # metres above the sea the clouds are measured from, for tracks in the mountains
 var cloud_drift := Vector2.ZERO
@@ -139,15 +140,20 @@ func _process(dt: float) -> void:
 	_apply()
 
 
-func _apply() -> void:
-	var lat := deg_to_rad(latitude)
+## Where the sun stands at an hour of the clock, seen from a degree of latitude: +X east, -Z north.
+static func sun_at(hours: float, degrees_north: float) -> Vector3:
+	var lat := deg_to_rad(degrees_north)
 	var dec := deg_to_rad(DECLINATION)
-	var h := deg_to_rad((time_hours - SOLAR_NOON) * 15.0)
+	var h := deg_to_rad((hours - SOLAR_NOON) * 15.0)
 	var up := sin(lat) * sin(dec) + cos(lat) * cos(dec) * cos(h)
 	var east := -cos(dec) * sin(h)
 	var north := cos(lat) * sin(dec) - sin(lat) * cos(dec) * cos(h)
-	var to_sun := Vector3(east, up, -north).normalized()   # +X east, -Z north
-	sun_elevation = rad_to_deg(asin(clampf(up, -1.0, 1.0)))
+	return Vector3(east, up, -north).normalized()
+
+
+func _apply() -> void:
+	var to_sun := sun_at(time_hours, latitude)
+	sun_elevation = rad_to_deg(asin(clampf(to_sun.y, -1.0, 1.0)))
 	var e := sun_elevation
 
 	var sun_e: float = _ramp(SUN_ENERGY, e)
