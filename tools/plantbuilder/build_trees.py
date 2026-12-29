@@ -27,7 +27,7 @@ CELL, LARGER = (256, 512), 3
 ACROSS, DOWN = 2, 6             # trees in the sheet of pictures: no picture card takes one over 16384 dots high
 CUTS = 8                          # of a picture's card, as in scripts/track/tree_models.gd
 
-SPRUCE = dict(kind="spruce", leaf=[1.0, 1.0, 1.0], sky_deep=0.85, pale=1.0, full_to=0.7, pace=0.9, grow=0.49, picture_from=1.9, starts=[0, 0.95, 1.35], shade=0.26, thin=0.32, thin_far=0.42, edge=0.5, bend=0.14,
+SPRUCE = dict(kind="spruce", leaf=[1.0, 1.0, 1.0], sky_deep=0.85, pale=1.0, full_to=0.7, pace=0.9, grow=0.49, picture_from=1.8, starts=[0, 0.95, 1.35], shade=0.26, thin=0.32, thin_far=0.42, edge=0.5, bend=0.14,
               bark=dict(tint=[0.92, 0.84, 0.80], rough=1.0, patches=0.35))
 YOUNG_BEECH = dict(SPRUCE, leaf=[1.44, 1.28, 1.22], sky_deep=0.7, deep_far=0.88, edge=0.41, pale=1.075, kind="beech", thin=1.10, bend=0.127, boughs=0.75, grow=0.5, full_to=0.7, pace=0.9, bark=dict(tint=[1.0, 1.0, 0.97], rough=0.12, patches=0.45))
 TREES = {
