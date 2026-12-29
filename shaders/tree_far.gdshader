@@ -59,6 +59,7 @@ varying vec3 on_card;                 // the place on the card as in_crown has i
 varying flat vec3 toward;             // to the viewer, one unit of depth in the sizes of in_crown
 varying flat vec3 to_light;           // on the picture: right, down, and towards the viewer
 #endif
+const vec2 TURN_OVER = vec2(0.015, 0.03);      // half of the stretch over which one picture gives way to the next, round the tree and in height: at once, two at a time look like a ghost
 #ifdef MIRROR
 uniform vec3 mirror_eye = vec3(0.0, -1e6, 0.0);        // where the mirror's camera is; no other sees these trees
 uniform vec4 water = vec4(0.0, 1.0, 0.0, -1e6);        // the mirror's plane
@@ -160,7 +161,7 @@ void vertex() {
 #ifdef MIRROR
 		step_to.x = smoothstep(0.3, 0.7, step_to.x);
 #else
-		step_to = IN_SHADOW_PASS ? step(vec2(0.5), step_to) : smoothstep(vec2(0.43, 0.38), vec2(0.57, 0.62), step_to);
+		step_to = IN_SHADOW_PASS ? step(vec2(0.5), step_to) : smoothstep(vec2(0.5) - TURN_OVER, vec2(0.5) + TURN_OVER, step_to);
 #endif
 		between = vec4(step_to, thins[k], edges[k]);
 		places = vec4(mod(floor(turn), SIDES), mod(floor(turn) + 1.0, SIDES), high < RISE.y ? 0.0 : 1.0, high < RISE.y ? 1.0 : 2.0);
