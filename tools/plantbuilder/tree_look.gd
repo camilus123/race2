@@ -1,7 +1,7 @@
 extends SceneTree
 ## Takes pictures of single trees where they stand, in the game itself; trees_before.py calls it.
 ##   godot --path . --offscreen --audio-driver Dummy --resolution 1440x1440 -s res://tools/plantbuilder/tree_look.gd -- --windowed --track=vrsic --free --quality=3 --weather=0 --job=<file.json>
-## {"to": <folder>, "time": hour, "trees": [{"name", "foot": [x, y, z], "tall": m, "from": degrees}], "away": [heights], "own": heights}
+## {"to": <folder>, "lights": [[name, hour]], "trees": [{"name", "foot": [x, y, z], "tall": m, "from": degrees}], "away": [heights], "own": heights or 0}
 ## `own`: from there once more in the tree's own colours, with no light on it.
 const FOV := 50.0
 const RISE := 8.0
@@ -25,8 +25,6 @@ func _go() -> void:
 		await process_frame
 	game.controls.scripted = true
 	game.controls.handbrake = true
-	game._fixed_time = float(job["time"])
-	game._reset_clock()
 	game.hud.visible = false
 	game.car.freeze = true
 	var cam := Camera3D.new()
@@ -40,14 +38,24 @@ func _go() -> void:
 		var mid := Vector3(t["foot"][0], t["foot"][1] + tall * 0.5, t["foot"][2])
 		var a := deg_to_rad(float(t["from"]))
 		var up := deg_to_rad(RISE)
-		for away: float in [job["own"]] + job["away"]:
-			var own: bool = root.debug_draw == Viewport.DEBUG_DRAW_DISABLED and away == float(job["own"]) and not FileAccess.file_exists("%s/%s_own.png" % [job["to"], t["name"]])
+		var shots := []                # [name, hour, heights away]
+		if float(job["own"]) > 0.0:
+			shots.append(["own", job["lights"][0][1], job["own"]])
+		for light: Array in job["lights"]:
+			for away: float in job["away"]:
+				shots.append(["%s_%.1f" % [light[0], away], light[1], away])
+		for shot: Array in shots:
+			var own: bool = shot[0] == "own"
+			var away := float(shot[2])
+			if game._fixed_time != float(shot[1]):
+				game._fixed_time = float(shot[1])
+				game._reset_clock()
 			root.debug_draw = Viewport.DEBUG_DRAW_UNSHADED if own else Viewport.DEBUG_DRAW_DISABLED
 			cam.look_at_from_position(mid + Vector3(cos(a) * cos(up), sin(up), sin(a) * cos(up)) * away * tall, mid, Vector3.UP)
 			game.car.global_position = cam.global_position + Vector3(0, 40, 0)
 			await create_timer(2.5).timeout          # the forest follows the car
 			await RenderingServer.frame_post_draw
-			root.get_texture().get_image().save_png("%s/%s_%s.png" % [job["to"], t["name"], "own" if own else "%.1f" % away])
+			root.get_texture().get_image().save_png("%s/%s_%s.png" % [job["to"], t["name"], shot[0]])
 			root.debug_draw = Viewport.DEBUG_DRAW_DISABLED
 	print("TREE LOOK done")
 	quit()

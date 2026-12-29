@@ -36,7 +36,7 @@ LIGHTS = [
 #   step: from one picture to the next, which is 3 in 100 further away, a metre or less.
 #   shadow_least: a change that takes less than this share of the ground's light is none. With a low sun only the trunk's
 #   shadow lies where the test looks, and a fifth of that is nothing one sees.
-LIMITS = dict(brightness=0.10, brightness_coarse=0.16, low_against=0.25, brightness_step=0.03, contrast_left=0.58, contrast_step=0.12, coverage=0.12, coverage_coarse=0.17, coverage_step=0.03, shadow=0.15, shadow_step=0.06,
+LIMITS = dict(brightness=0.10, brightness_coarse=0.16, low_against=0.25, brightness_step=0.05, contrast_left=0.58, contrast_step=0.12, coverage=0.12, coverage_coarse=0.17, coverage_step=0.03, shadow=0.15, shadow_step=0.06,
               shadow_least=0.04)
 FROM = 1.2                        # heights away: where watching starts
 
