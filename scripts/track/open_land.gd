@@ -31,7 +31,9 @@ var _own := {}                      # what Scatter leaves to this: kind -> true
 var _nodes := {}                    # piece -> its batches of far trees
 var _sea := 0.0
 var _road_at := PackedInt32Array()  # for each corner of the ground near the road the nearest point of it + 1, else 0
+var _railed := PackedByteArray()    # for each point of the road whether a guard rail stands there: 1 left, 2 right
 var _broad: Image                   # the slow light and dark over the grass
+var _shown_once := false
 
 
 static func make(track: TrackData, scatter: Scatter) -> OpenLand:
@@ -81,10 +83,11 @@ func begin() -> void:
 
 ## Which point of the road each corner of the ground beside it is nearest to.
 func _measure_road() -> void:
-	var place := _track.kept("road_at", [], [OpenLand])
+	var place := _track.kept("road_at", [_track.info["terrain_near"]["file"]], [OpenLand, Roadside])
 	var known: Variant = TrackData.load_kept(place)
-	if known is PackedInt32Array and (known as PackedInt32Array).size() == _raster.rows * _raster.cols:
-		_road_at = known
+	if known is Array and (known[0] as PackedInt32Array).size() == _raster.rows * _raster.cols:
+		_road_at = known[0]
+		_railed = known[1]
 	else:
 		_road_at.resize(_raster.rows * _raster.cols)
 		var best := PackedFloat32Array()
@@ -103,18 +106,23 @@ func _measure_road() -> void:
 					if dx * dx + dz * dz < best[k]:
 						best[k] = dx * dx + dz * dz
 						_road_at[k] = i + 1
-		TrackData.keep(place, _road_at)
+		_railed.resize(_track.count())
+		for run: Array in Roadside.rail_runs(_track):
+			for i in range(maxi(run[0] - _track.steps(12.0), 0), mini(run[1] + _track.steps(12.0) + 1, _track.count())):
+				_railed[i] |= 1 if run[2] < 0.0 else 2
+		TrackData.keep(place, [_road_at, _railed])
 
 
 ## Metres from the road's edge, and the height of the ground there: beside the road the verge lies on top of the
 ## terrain. x is 99 where the road is further off than ROAD_REACH, and -1 on it, beside a bridge or below one.
-func beside_road(x: float, z: float) -> Vector2:
+## z is 1 where a guard rail stands on that side of the road.
+func beside_road(x: float, z: float) -> Vector3:
 	var high := _raster.height_at(x, z)
 	var c := clampi(roundi((x - _raster.x) / _raster.res), 0, _raster.cols - 1)
 	var r := clampi(roundi((z - _raster.z) / _raster.res), 0, _raster.rows - 1)
 	var i := _road_at[r * _raster.cols + c] - 1
 	if i < 0:
-		return Vector2(99.0, high)
+		return Vector3(99.0, high, 0.0)
 	var here := Vector2(x, z)
 	# The map knows the point for the corner of a cell; the nearest for this very place is a few further on.
 	for turn in 2:
@@ -125,15 +133,15 @@ func beside_road(x: float, z: float) -> Vector2:
 	var off := here - Vector2(p.x, p.z)
 	var gap := off.length() - half
 	var edge := _track.shoulder + _track.verge
+	var t := _track.tangent(i)
+	var side := signf(t.cross(Vector3.UP).dot(Vector3(off.x, 0.0, off.y)))
 	if gap < edge + 1.5:
 		if _track.is_bridge(i) or gap < 0.0:
-			return Vector2(-1.0, high)
+			return Vector3(-1.0, high, 0.0)
 		if gap < edge:
-			var t := _track.tangent(i)
-			var side := signf(t.cross(Vector3.UP).dot(Vector3(off.x, 0.0, off.y)))
 			var on_verge := p.y + side * half * tan(_track.bank[i]) - _track.shoulder_drop * minf(gap / _track.shoulder, 1.0) - _track.verge_drop * clampf((gap - _track.shoulder) / _track.verge, 0.0, 1.0)
 			high = maxf(high, on_verge) if gap > edge - 1.0 else on_verge
-	return Vector2(gap, high)
+	return Vector3(gap, high, 1.0 if _railed[i] & (1 if side < 0.0 else 2) else 0.0)
 
 
 # ---------------------------------------------------------------- trees
@@ -220,6 +228,34 @@ func tree_range() -> float:
 
 func shade_reach() -> float:
 	return SHADES_TO[plants]
+
+
+## Everything that may grow here is shown once, too small to see, while the start is still being loaded: what the graphics
+## card has not met before holds up the picture for a twentieth of a second, and patches are far apart here.
+func prime(pos: Vector3) -> void:
+	super(pos)
+	if _shown_once or not _ready_to_draw or DisplayServer.get_name() == "headless":
+		return
+	_shown_once = true
+	var holder := Node3D.new()
+	add_child(holder)
+	holder.global_position = pos + Vector3(0, 0.4, 0)
+	var one := PackedFloat32Array([0.002, 0, 0, 0, 0, 0.002, 0, 0, 0, 0, 0.002, 0, 1, 1, 1, 1])
+	var all: Array = [_grown.card, _grown.card_shade] + _models.values()
+	for pair: Dictionary in _scatter.variants.get("rock", []):
+		all.append_array([pair["near"], pair["far"]])
+	for m: Mesh in all:
+		for dark: bool in [false, true]:
+			_batch(m, [one, 0.0, 0.0], Vector2.ZERO, 4.0, 4.0, dark).reparent(holder, false)
+	for m: Mesh in (_grown.near[0] as Array) + [_grown.shade[0]]:
+		var mi := MeshInstance3D.new()
+		mi.mesh = m
+		mi.scale = Vector3.ONE * 0.002
+		mi.extra_cull_margin = 4.0
+		holder.add_child(mi)
+	for k in 8:
+		await get_tree().process_frame
+	holder.queue_free()
 
 
 ## A cell gets its trees once the terrain under it is there.
@@ -418,7 +454,8 @@ func _scrub(cell: Vector2i) -> Dictionary:
 		if tall > most:
 			wide *= maxf(most / tall, 0.45)
 			tall = most
-		if gap.x < wide * 0.9 + 1.0:
+		# Nothing hides a guard rail: in front of it only what is as low as the grass.
+		if gap.x < wide * 0.9 + (1.0 if tall < 0.27 or gap.z == 0.0 else _track.shoulder + _track.verge):
 			continue
 		var buf: PackedFloat32Array = out.get(name, PackedFloat32Array())
 		if not _lay(buf, x, z, roll * 40.0 + own * 9.0, wide, tall, col):
@@ -489,7 +526,7 @@ func _grass(cell: Vector2i) -> Dictionary:
 		var stand := sin(x * 0.11 + sin(z * 0.07) * 2.0) * sin(z * 0.13 + sin(x * 0.05) * 2.0)
 		var what := "grass"
 		var s := lerpf(0.20, 0.52, own * own) * lerpf(0.78, 1.1, near_middle)
-		var col := Color(l.col.r * (1.16 + 0.30 * own), l.col.g * (1.20 + 0.20 * roll), l.col.b * 1.15)
+		var col := Color(l.col.r * (1.42 + 0.35 * own), l.col.g * (1.52 + 0.24 * roll), l.col.b * 2.2)
 		if l.field > 0.3 and roll < 0.05 * l.field and gap.x > 1.8:
 			what = "poppies" if l.bloom < 0.54 else "lupines"
 			s = lerpf(0.17, 0.30, own)
@@ -498,6 +535,8 @@ func _grass(cell: Vector2i) -> Dictionary:
 			what = "tall"
 			s *= 1.6
 		s = minf(s, 0.22 + 0.05 * gap.x)
+		if gap.z > 0.0 and gap.x < _track.shoulder + _track.verge + 0.2:       # in front of a guard rail
+			s = minf(s, 0.13)
 		var blades := what == "grass" or what == "tall"
 		if what == "grass":
 			what = "grass/%d" % ((2 if x - x0 > CELL * 0.5 else 1) + (2 if z - z0 > CELL * 0.5 else 0))
@@ -524,6 +563,7 @@ func _low_models() -> void:
 			var m := _set_range(LowPlants.material(kind, _sway_code(), _grown.twigs, _grown.twigs_relief), false, bend, flutter, from, to, band_from, band_to)
 			if kind == "GRASS":
 				m.set_shader_parameter("tip", Vector3(1.10, 1.06, 0.95))
+				m.set_shader_parameter("airy", 0.7)
 			kit[key] = m
 		return kit[key]
 	var near: ShaderMaterial = give.call("", 0.5, 0.7, 0.0, LOW_FULL, 0.0, 6.0)
@@ -542,10 +582,10 @@ func _low_models() -> void:
 	var close: ShaderMaterial = give.call("GRASS", bend, 0.35, 0.0, GRASS_FULL, 0.0, 5.0)
 	var further: ShaderMaterial = give.call("GRASS", bend, 0.35, GRASS_FULL, GRASS_TO - 16.0, 5.0, 15.0)
 	var clumps: ShaderMaterial = give.call("GRASS", bend, 0.35, 0.0, CLUMPS_TO - 40.0, 0.0, 40.0)
-	_put("grass", LowPlants.grass(3, 24, 2, 0.0060, 0.42, close), 0.0, GRASS_FULL + 6.0)
-	_put("grass-", LowPlants.grass(3, 10, 2, 0.0160, 0.46, further), 0.0, GRASS_TO)
-	_put("tall", LowPlants.grass(9, 22, 3, 0.0050, 0.30, close), 0.0, GRASS_FULL + 6.0)
-	_put("tall-", LowPlants.grass(9, 9, 2, 0.0095, 0.30, further), 0.0, GRASS_TO)
+	_put("grass", LowPlants.grass(3, 18, 2, 0.0076, 0.42, close), 0.0, GRASS_FULL + 6.0)
+	_put("grass-", LowPlants.grass(3, 8, 2, 0.0196, 0.46, further), 0.0, GRASS_TO)
+	_put("tall", LowPlants.grass(9, 17, 3, 0.0063, 0.30, close), 0.0, GRASS_FULL + 6.0)
+	_put("tall-", LowPlants.grass(9, 7, 2, 0.0120, 0.30, further), 0.0, GRASS_TO)
 	_put("clump", LowPlants.grass(17, 34, 3, 0.0070, 0.55, clumps), 0.0, CLUMPS_TO)
 	var blooms: ShaderMaterial = give.call("", 1.4, 0.3, 0.0, GRASS_TO - 16.0, 0.0, 15.0)
 	_put("poppies", LowPlants.stalks(CoastTwig.FLOWERS, 3, blooms), 0.0, GRASS_TO)

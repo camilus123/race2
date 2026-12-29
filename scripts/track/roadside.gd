@@ -25,6 +25,11 @@ static func build_rails(shaped: Array) -> Node3D:
 ## Where the rails go and their shapes, as [beam, posts, what cars hit] for every run. Reads the track and the
 ## fitted ground only, so it can be done on a worker thread while other things are built.
 static func shape_rails(track: TrackData) -> Array:
+	return rail_runs(track).map(func(run: Array) -> Array: return _shape_rail(track, run[0], run[1], run[2]))
+
+
+## Every guard rail as [first point of the road, last one, side: -1 left, 1 right].
+static func rail_runs(track: TrackData) -> Array:
 	var out := []
 	var n := track.count()
 	for side: float in [-1.0, 1.0]:
@@ -65,7 +70,7 @@ static func shape_rails(track: TrackData) -> Array:
 			while j + 1 < n and wide[j + 1] == 1:
 				j += 1
 			if j - i >= track.steps(24.0):
-				out.append(_shape_rail(track, i, j, side))
+				out.append([i, j, side])
 			i = j + 1
 	return out
 

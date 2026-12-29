@@ -55,12 +55,12 @@ PINE = dict(OPEN, kind="pine", leaf=[0.50, 0.58, 0.42], bend=0.096, picture_from
 OAK = dict(OPEN, kind="oak", leaf=[0.60, 0.68, 0.55], thin=0.5, thin_far=0.6, bark=dict(tint=[0.82, 0.80, 0.77], rough=0.8, patches=0.45))
 GUM = dict(OPEN, kind="gum", leaf=[0.42, 0.47, 0.30], bend=0.090, picture_from=3.6, starts=[0, 1.2, 2.4], thin=0.8, thin_far=0.9, bark=dict(tint=[1.7, 1.52, 1.30], rough=0.22, patches=0.12))
 COAST = {
-    "cypress": dict(OPEN, lets=[0.253, -0.086, -0.037, 0.227, 0.206, -0.032], thin_far=0.70, deep_far=1.11), "cypress_b": dict(OPEN, lets=[0.209, -0.057, -0.066, 0.149, 0.154, -0.025], thin_far=0.66, deep_far=1.15), "cypress_c": dict(OPEN, lets=[0.126, -0.086, 0.183, 0.351, 0.226, -0.042], thin_far=0.44, deep_far=1.17),
-    "cypress_old": dict(OLD, lets=[0.255, -0.103, 0.214, 0.186, 0.32, 0.172], thin_far=0.10, deep_far=1.15), "cypress_old_b": dict(OLD, lets=[0.5, 0.122, -0.333, -0.097, 0.376, 0.154], thin_far=0.48, deep_far=1.26),
-    "pine": dict(PINE, lets=[0.251, 0.126, -0.118, -0.214, 0.181, 0.182], thin_far=1.70, deep_far=1.19), "pine_b": dict(PINE, lets=[0.285, 0.079, -0.086, -0.155, 0.244, 0.139], thin_far=1.21, deep_far=1.20), "pine_c": dict(PINE, lets=[0.274, 0.164, -0.164, -0.172, 0.24, 0.03], thin_far=0.82, deep_far=1.08),
-    "oak": dict(OAK, lets=[0.082, -0.186, 0.177, 0.348, 0.146, -0.016], thin_far=1.04, deep_far=1.22), "oak_b": dict(OAK, lets=[0.022, -0.258, 0.394, 0.5, 0.137, -0.028], thin_far=1.16, deep_far=1.24), "oak_c": dict(OAK, lets=[0.121, -0.062, 0.141, 0.233, 0.119, -0.005], thin_far=0.96, deep_far=1.29),
-    "gum": dict(GUM, lets=[0.14, -0.107, 0.071, 0.286, 0.136, 0.087], thin_far=1.94, deep_far=2.01), "gum_b": dict(GUM, lets=[0.357, 0.182, -0.065, -0.038, 0.258, 0.132], thin_far=1.52, deep_far=1.90), "gum_c": dict(GUM, lets=[0.271, 0.086, 0.152, 0.081, 0.226, 0.161], thin_far=2.20, deep_far=1.86),
-    "pine_young": dict(PINE, lets=[0.301, 0.22, -0.142, -0.157, 0.244, 0.083], thin_far=1.14, deep_far=1.13),
+    "cypress": dict(OPEN, lets=[0.253, -0.086, -0.037, 0.227, 0.206, -0.032], thin_far=0.70, deep_far=1.11), "cypress_b": dict(OPEN, lets=[0.209, -0.057, -0.066, 0.149, 0.154, -0.024], thin_far=0.67, deep_far=1.15), "cypress_c": dict(OPEN, lets=[0.126, -0.088, 0.183, 0.356, 0.226, -0.042], thin_far=0.44, deep_far=1.17),
+    "cypress_old": dict(OLD, lets=[0.255, -0.156, 0.214, 0.26, 0.32, 0.15], thin_far=0.10, deep_far=1.13), "cypress_old_b": dict(OLD, lets=[0.5, 0.133, -0.333, -0.112, 0.376, 0.156], thin_far=0.47, deep_far=1.26),
+    "pine": dict(PINE, lets=[0.307, 0.15, -0.2, -0.258, 0.208, 0.199], thin_far=1.77, deep_far=1.19), "pine_b": dict(PINE, lets=[0.285, 0.107, -0.087, -0.197, 0.244, 0.156], thin_far=1.26, deep_far=1.21), "pine_c": dict(PINE, lets=[0.336, 0.17, -0.258, -0.18, 0.269, 0.032], thin_far=0.82, deep_far=1.09),
+    "oak": dict(OAK, lets=[0.082, -0.191, 0.178, 0.349, 0.146, -0.009], thin_far=1.13, deep_far=1.22), "oak_b": dict(OAK, lets=[0.022, -0.255, 0.394, 0.5, 0.137, -0.028], thin_far=1.17, deep_far=1.25), "oak_c": dict(OAK, lets=[0.121, -0.094, 0.141, 0.267, 0.119, -0.001], thin_far=1.04, deep_far=1.28),
+    "gum": dict(GUM, lets=[0.14, -0.113, 0.071, 0.232, 0.136, 0.139], thin_far=2.20, deep_far=1.53), "gum_b": dict(GUM, lets=[0.44, 0.171, -0.191, -0.108, 0.296, 0.187], thin_far=1.77, deep_far=1.39), "gum_c": dict(GUM, lets=[0.271, 0.091, 0.152, 0.008, 0.225, 0.181], thin_far=2.20, deep_far=1.33),
+    "pine_young": dict(PINE, lets=[0.352, 0.318, -0.221, -0.296, 0.266, 0.122], thin_far=1.11, deep_far=1.14),
 }
 
 PLAIN = ("kind", "full_to", "pace", "grow", "picture_from", "thin", "thin_far", "pale", "edge", "leaf", "sky_deep", "deep_far", "lets", "bend", "boughs", "bark", "dense")

@@ -250,6 +250,7 @@ render_mode cull_disabled;
 %s
 uniform bool grass = false;           // blades that are there as themselves, without a picture
 uniform vec3 tip = vec3(0.94, 1.08, 0.85);        // what the colour of a blade's tip is times that of its foot
+uniform float airy = 0.0;             // 1: grass so thin that all of it sees the whole sky
 uniform bool puffs = false;           // a dwarf pine: the ends of its twigs turn to the viewer
 uniform sampler2D picture : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
 uniform sampler2D relief : filter_linear_mipmap, repeat_disable;
@@ -321,7 +322,7 @@ void fragment() {
 	NORMAL = n;
 	own_shade = 0.0;
 	openness = COLOR.a;
-	AO = sky_share(COLOR.a, 1.0);
+	AO = mix(sky_share(COLOR.a, 1.0), 1.0, airy);
 	ROUGHNESS = mix(0.9, 0.6, wetness);
 	SPECULAR = 0.15;
 }

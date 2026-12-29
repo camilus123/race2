@@ -156,6 +156,13 @@ Everything in the config's `game` block is copied into `track.json`. All of it i
 | `corner_shade` | Strength of the soft shade in corners and under things (Ambient occlusion in the Graphics settings), 1 when left out. At full strength a high wall close beside the car goes black at the edge of the picture |
 | `scenery` | `walls`: stone walls where the ground falls away beside the road. `hairpin_stones`: boundary stones round the inside of hairpins. `sea`, `houses`, `rails`: true or false. `traffic`: true, false or how it drives, see below. `plants`: which of bush, tree, rock, tuft, kept `road_clear_m` from the road. `furniture`: which of posts, km_boards, bend_signs, speed_signs, poles, fences, viewpoints, house_cars (the coast's), marker_posts and signs (European posts, and the signs of the `places` file) |
 
+`scenery.open_land`, for a coast with few trees (Cormorant Coast has it):
+
+| Key | Meaning |
+|---|---|
+| `trees` | The set of trees and scrub in `data/trees/` to draw, `"coast"`. The trees stand where they would without this block and are as hard to hit; scrub and dry grass come on top and are only to look at |
+| `lean_deg` | Which way the wind has bent the trees, in degrees round the compass of the map |
+
 `scenery.traffic` for a narrow road:
 
 | Key | Meaning |
