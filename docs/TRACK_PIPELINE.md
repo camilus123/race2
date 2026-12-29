@@ -156,6 +156,8 @@ Everything in the config's `game` block is copied into `track.json`. All of it i
 | `corner_shade` | Strength of the soft shade in corners and under things (Ambient occlusion in the Graphics settings), 1 when left out. At full strength a high wall close beside the car goes black at the edge of the picture |
 | `scenery` | `walls`: stone walls where the ground falls away beside the road. `hairpin_stones`: boundary stones round the inside of hairpins. `sea`, `houses`, `rails`: true or false. `traffic`: true, false or how it drives, see below. `plants`: which of bush, tree, rock, tuft, kept `road_clear_m` from the road. `furniture`: which of posts, km_boards, bend_signs, speed_signs, poles, fences, viewpoints, house_cars (the coast's), marker_posts and signs (European posts, and the signs of the `places` file) |
 
+`scenery.poles_beyond`: the telephone line that `poles` puts up beside the road goes on across the land behind the start and behind the finish. `start_deg` and `finish_deg`: how far it turns to the right there, seen away from the road, so that it runs clear of trees and out of sight behind the ground. `metres`: how far it goes (900, farther than a pole is drawn). It ends sooner at the sea or at the edge of the near terrain.
+
 `scenery.open_land`, for a coast with few trees (Cormorant Coast has it):
 
 | Key | Meaning |

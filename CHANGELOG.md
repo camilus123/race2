@@ -816,3 +816,9 @@ Cormorant Coast's plants, second round:
 - The trees sway as far as the old ones did at the default Wind setting, large ones no longer farther than small ones: on average for each kind within 10 % in heavy rain and 15 % under clouds and a clear sky, where cypresses move a millimetre more. Before, large oaks, old cypresses and young pines swung up to a half farther. At the full Wind setting they still move more than the old ones.
 - At 3440x1440 on Ultra with FSR 4 this takes about 0.3 ms on the graphics card: 111 frames a second in heavy rain at night, 121 at noon.
 - Not done: a single tree can still sway up to a third more or less than the one that stood there, as each has its own moment in the gusts. `follow` finds 510 values outside its limits on the coast instead of 492, `compare` 57 instead of 64. Judged from pictures and scripted drives, not by driving.
+
+Power lines at both ends of the coast:
+
+- The power line beside the road of Cormorant Coast no longer begins at the start gate out of nothing and no longer stops before the finish. It goes on beside the road to its ends and from there across the land for 900 m, over the crest behind the start and down the slope behind the finish, where the ground hides it. 45 poles are new, and a car runs into them as into the others. The 426 there were stand where they stood. Vršič has no power line.
+- `scenery.poles_beyond` in a `track.json` sets which way and how far it goes, see `docs/TRACK_PIPELINE.md`.
+- Not done: there is no house or mast for the line to end at. From the hill behind the start one would see it stop after 900 m.
