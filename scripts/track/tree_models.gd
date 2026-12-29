@@ -10,6 +10,8 @@ extends RefCounted
 ##   shade          the same for the shape that throws the shadow, with the share of twigs it keeps
 ##   thin           how much light its leaves let through; thin_far: for the picture, where bright gaps have run together
 ##   pale           how much lighter its picture is drawn than it was taken
+##   leaf           the colour of its leaves, times that of the pictures of twigs
+##   sky_deep       how much darker the sky's light gets inside its crown: 0 not at all
 ##   edge           how solid a dot of the picture has to be to be drawn: higher makes the picture's crown thinner
 ##   lets           how much more light its crown lets through than the other trees', once it shades itself
 ##                  (crown_lets() in shaders/tree_light.gdshaderinc): the model and the picture, and then for each what comes from above
@@ -216,11 +218,18 @@ func _leaves(t: Dictionary, twigs: Texture2D, relief: Texture2D) -> ShaderMateri
 	m.set_shader_parameter("twigs_relief", relief)
 	m.set_shader_parameter("grow", t["grow"])
 	m.set_shader_parameter("thin", t["thin"])
+	m.set_shader_parameter("leaf_colour", _leaf(t))
+	m.set_shader_parameter("sky_deep", t.get("sky_deep", 1.0))
 	var lets: Array = t.get("lets", [0.0, 0.0, 0.0, 0.0])
 	m.set_meta("lets", Vector2(lets[0], lets[2]))
 	m.set_shader_parameter("lets_more", m.get_meta("lets"))
 	m.set_shader_parameter("crown_form", _form(t))
 	return m
+
+
+static func _leaf(t: Dictionary) -> Vector3:
+	var c: Array = t.get("leaf", [1.0, 1.0, 1.0])
+	return Vector3(c[0], c[1], c[2])
 
 
 ## The round body that way_through() in shaders/tree_light.gdshaderinc takes the crown for: the curve that fits its
@@ -285,10 +294,14 @@ func _far(colour: String, relief: String, kind: String) -> ShaderMaterial:
 	forms.resize(MOST)
 	var lets := PackedVector2Array()
 	lets.resize(MOST)
+	var leaves := PackedVector4Array()
+	leaves.resize(MOST)
 	for t: Dictionary in trees:
 		for p: Array in [["picture_from", t["picture_from"]], ["bends", t["bend"]], ["thins", t["thin_far"]], ["edges", t.get("edge", 0.5)], ["pales", t.get("pale", 1.0)]]:
 			each[p[0]][int(t["row"])] = p[1]
 		forms[int(t["row"])] = _form(t)
+		var c := _leaf(t)
+		leaves[int(t["row"])] = Vector4(c.x, c.y, c.z, t.get("sky_deep", 1.0))
 		var own: Array = t.get("lets", [0.0, 0.0, 0.0, 0.0])
 		lets[int(t["row"])] = Vector2(own[1], own[3])
 	var wide := PackedFloat32Array()
@@ -302,6 +315,7 @@ func _far(colour: String, relief: String, kind: String) -> ShaderMaterial:
 	for what: String in each:
 		m.set_shader_parameter(what, each[what])
 	m.set_shader_parameter("lets", lets)
+	m.set_shader_parameter("leaves", leaves)
 	m.set_shader_parameter("crowns", forms)
 	m.set_shader_parameter("picture_band", SHADE_BAND if kind != "" else BAND)
 	m.set_shader_parameter("shade_band", SHADE_BAND)

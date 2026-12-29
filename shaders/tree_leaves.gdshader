@@ -4,6 +4,9 @@ render_mode cull_disabled;
 #include "res://shaders/tree_light.gdshaderinc"
 #include "res://shaders/tree_leaves.gdshaderinc"
 
+uniform vec3 leaf_colour = vec3(1.0);        // the colour of this kind of tree's leaves, times that of the twigs' pictures
+uniform float sky_deep = 1.0;         // how much darker the sky's light gets inside the crown: 0 not at all
+
 void fragment() {
 	// All that compares a dot with its neighbours comes before the first discard: below it they may be gone.
 	vec2 dx = dFdx(UV);
@@ -24,14 +27,14 @@ void fragment() {
 		discard;
 	}
 	float open = COLOR.a;
-	ALBEDO = a.rgb * COLOR.rgb * own_tint * (1.6666 * (1.0 - 0.18 * wetness));
+	ALBEDO = a.rgb * COLOR.rgb * own_tint * leaf_colour * (1.6666 * (1.0 - 0.18 * wetness));
 	NORMAL = facing;
 	own_shade = twigs_gone;
 	openness = open;
 	LIGHT_VERTEX = VERTEX + (VIEW_MATRIX * vec4(light_from * (before_card() * twigs_gone * length(MODEL_MATRIX[1].xyz)), 0.0)).xyz;
 	through = (1.0 - 0.75 * r.z) * mix(0.55, 1.0, open);
-	AO = sky_share(open);
-	AO_LIGHT_AFFECT = 0.25;
+	AO = sky_share(open, sky_deep);
+	AO_LIGHT_AFFECT = 0.4;
 	ROUGHNESS = mix(0.9, 0.6, wetness);
 	SPECULAR = 0.15;
 }

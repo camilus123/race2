@@ -11,9 +11,10 @@ uniform float thin = 0.55;            // how much light comes through a leaf; ne
 #endif
 varying float through;                // and at this spot: 0 a thick part of the twig, 1 a single leaf
 
-// The share of the sky's light at a spot, with what the leaves round it hand on to each other.
-float sky_share(float open) {
-	return open / (open + 0.32 * (1.0 - open));
+// The share of the sky's light at a spot, with what the leaves round it hand on to each other. `deep`: how much of that
+// darkening is left; a crown of light leaves hands on more than this takes for granted.
+float sky_share(float open, float deep) {
+	return mix(1.0, open / (open + 0.32 * (1.0 - open)), deep);
 }
 
 // How much of the sun's light the crown itself lets through to a spot. Near by the shadow of its twigs says so;
@@ -98,7 +99,11 @@ void light() {
 #else
 void light() {
 	float side = dot(NORMAL, LIGHT);
+#if defined(IN_CROWN) || defined(THIN_VARIES)
+	float front = clamp((side + 0.38) / 1.38, 0.0, 1.0);        // all of it on a leaf that faces the light
+#else
 	float front = clamp((side + 0.38) / 1.90, 0.0, 1.0);
+#endif
 #ifdef THIN_VARIES
 	front = mix(max(side, 0.0), front, smoothstep(0.0, 0.1, through));      // nothing comes through bark: light falls on it as on the model's
 #endif

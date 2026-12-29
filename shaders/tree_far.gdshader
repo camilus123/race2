@@ -23,6 +23,7 @@ uniform float picture_band = 26.0;    // metres
 uniform float bends[MOST];            // sway_bend of each model
 uniform float thins[MOST];            // and how much light its leaves let through
 uniform float pales[MOST];            // how much lighter its picture is drawn than it was taken
+uniform vec4 leaves[MOST];            // the colour of its leaves, times that of the picture, and sky_deep
 uniform float edges[MOST];            // how solid a dot of its picture has to be to be drawn
 uniform vec3 crowns[MOST];              // crown_form of each
 uniform vec2 lets[MOST];               // lets_more of each
@@ -49,6 +50,7 @@ varying flat vec4 turns;              // cos and sin of how far the two sides ar
 varying flat vec4 wide_m;             // two axes of the model in the world over their length squared
 varying flat vec4 mine;               // the tree's tint, and its model
 #ifndef SHADE
+varying flat vec4 leaf_here;          // of leaves[]
 varying vec3 on_card;                 // the place on the card as in_crown has it
 varying flat vec3 toward;             // to the viewer, one unit of depth in the sizes of in_crown
 #endif
@@ -120,6 +122,7 @@ void vertex() {
 		wide_m = vec4(m[0].xz / dot(m[0].xyz, m[0].xyz), m[2].xz / dot(m[2].xyz, m[2].xyz));
 #ifndef SHADE
 		lets_here = lets[k];
+		leaf_here = leaves[k];
 		float slender = tall / length(m[0].xyz);
 		crown_here = vec4(crowns[k], slender);
 		vec3 even = vec3(slender, 1.0, slender) / tall;
@@ -169,16 +172,16 @@ void fragment() {
 	vec2 t = second.x ? turns.zw : turns.xy;
 	n.xz = vec2(n.x * t.x - n.z * t.y, n.x * t.y + n.z * t.x);
 	vec3 to = vec3(wide_m.x * n.x + wide_m.z * n.z, n.y * rest.x, wide_m.y * n.x + wide_m.w * n.z);
-	ALBEDO = colour.rgb * mine.rgb * (1.0 - 0.18 * wetness);
+	float leaf = smoothstep(1.02, 1.15, colour.g / max(colour.r, 0.001));      // or bark
+	ALBEDO = colour.rgb * mine.rgb * mix(vec3(1.0), leaf_here.rgb, leaf) * (1.0 - 0.18 * wetness);
 	// What a dot of the picture averages faces the viewer less than what one sees of the model.
 	NORMAL = normalize(normalize((VIEW_MATRIX * vec4(to, 0.0)).xyz) - normalize(VERTEX) * 0.05);
 	LIGHT_VERTEX = VERTEX - normalize(VERTEX) * ((facing.a * 2.0 - 1.0) * DEEP * rest.z);
 	in_crown = on_card + toward * ((facing.a * 2.0 - 1.0) * DEEP);
 	thin_here = between.z;
-	float leaf = smoothstep(1.02, 1.15, colour.g / max(colour.r, 0.001));      // or bark
 	through = 0.74 * mix(0.55, 1.0, open) * leaf;
-	AO = sky_share(open);
-	AO_LIGHT_AFFECT = mix(0.3, 0.25, leaf);
+	AO = sky_share(open, leaf_here.a);
+	AO_LIGHT_AFFECT = mix(0.3, 0.4, leaf);
 	own_shade = rest.w;
 	LIGHT_VERTEX += (VIEW_MATRIX * vec4(light_from * (before_card() * rest.w / rest.x), 0.0)).xyz;
 	openness = open;

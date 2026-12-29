@@ -275,7 +275,7 @@ void fragment() {
 	NORMAL = n;
 	own_shade = 0.0;
 	openness = COLOR.a;
-	AO = sky_share(COLOR.a);
+	AO = sky_share(COLOR.a, 1.0);
 	ROUGHNESS = mix(0.9, 0.6, wetness);
 	SPECULAR = 0.15;
 }

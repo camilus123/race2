@@ -119,7 +119,7 @@ func _bare(code: String, show: int) -> String:
 	code = code.replace("//KIND", "#define PICTURE").replace("render_mode cull_disabled;", "render_mode cull_disabled, unshaded;")
 	if not code.contains("unshaded"):
 		code = code.replace("shader_type spatial;", "shader_type spatial;\nrender_mode unshaded;")
-	code = code.replace("* own_tint", "").replace("AO = sky_share(open);", "AO = open;")
+	code = code.replace("* own_tint * leaf_colour", "").replace("AO = sky_share(open, sky_deep);", "AO = open;")
 	var i := code.rfind("}")
 	var facing := "(INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz" if code.contains("tree_leaves.gdshaderinc") else "normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz)"
 	var value: String = ["pow(clamp(ALBEDO, 0.0, 1.0), vec3(1.0 / 2.2))", facing + " * 0.5 + 0.5",

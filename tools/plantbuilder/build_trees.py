@@ -26,19 +26,21 @@ SIDES, RISES = 8, [-12, 22, 56]   # as in shaders/tree_far.gdshader
 CELL, LARGER = (256, 512), 3
 CUTS = 8                          # of a picture's card, as in scripts/track/tree_models.gd
 
-SPRUCE = dict(kind="spruce", pale=1.0, full_to=0.7, pace=0.9, grow=0.49, picture_from=2.2, starts=[0, 0.95, 1.3, 1.7], shade=0.26, thin=0.32, thin_far=0.42, edge=0.5, bend=0.14,
+SPRUCE = dict(kind="spruce", leaf=[1.0, 1.0, 1.0], sky_deep=0.85, pale=1.0, full_to=0.7, pace=0.9, grow=0.49, picture_from=2.2, starts=[0, 0.95, 1.3, 1.7], shade=0.26, thin=0.32, thin_far=0.42, edge=0.5, bend=0.14,
               bark=dict(tint=[0.92, 0.84, 0.80], rough=1.0, patches=0.35))
 TREES = {
-    "spruce_full": dict(SPRUCE, pale=1.05, lets=[0.023, -0.056, -0.009, 0.035], thin=0.30, thin_far=0.99, edge=0.56),
-    "spruce_old": dict(SPRUCE, pale=1.02, lets=[0.055, -0.054, 0.05, 0.022], thin_far=0.68, edge=0.53),
-    "spruce_young": dict(SPRUCE, pale=1.06, lets=[0.133, 0.19, -0.041, -0.193], grow=0.55, thin=0.25, thin_far=0.78, edge=0.58),
-    "beech": dict(SPRUCE, pale=1.02, lets=[0.008, -0.174, 0.087, 0.175], kind="beech", thin=0.50, thin_far=0.67, bend=0.15, grow=0.46, full_to=0.7, pace=0.9, bark=dict(tint=[1.0, 1.0, 0.97], rough=0.12, patches=0.45)),
-    "beech_tall": dict(SPRUCE, edge=0.43, pale=0.97, lets=[0.023, -0.169, 0.041, 0.1], kind="beech", thin=0.50, thin_far=0.83, bend=0.15, grow=0.52, full_to=0.7, pace=0.9, bark=dict(tint=[1.0, 1.0, 0.97], rough=0.12, patches=0.45)),
-    "beech_young": dict(SPRUCE, edge=0.41, pale=1.075, lets=[0.018, -0.149, 0.109, 0.202], kind="beech", thin=0.50, thin_far=0.42, bend=0.15, grow=0.5, full_to=0.7, pace=0.9, bark=dict(tint=[1.0, 1.0, 0.97], rough=0.12, patches=0.45)),
-    "larch": dict(SPRUCE, kind="larch", lets=[0.03, -0.072, 0.119, 0.072], thin=0.50, thin_far=0.73, edge=0.48, bend=0.17, shade=0.34),
-    "larch_old": dict(SPRUCE, pale=1.03, kind="larch", lets=[0.059, -0.014, 0.112, 0.021], thin=0.50, thin_far=0.85, edge=0.5, bend=0.17, shade=0.34),
-    "larch_young": dict(SPRUCE, kind="larch", lets=[0.102, 0.011, 0.135, 0.017], thin=0.50, thin_far=0.75, edge=0.47, bend=0.17, shade=0.34, grow=0.55),
+    "spruce_full": dict(SPRUCE, leaf=[1.9, 1.7, 1.45], sky_deep=0.8, pale=1.05, lets=[0.023, -0.056, -0.009, 0.035], thin=0.30, thin_far=0.99, edge=0.56),
+    "spruce_old": dict(SPRUCE, leaf=[0.72, 0.68, 0.64], sky_deep=0.85, pale=1.02, lets=[0.055, -0.054, 0.05, 0.022], thin_far=0.68, edge=0.53),
+    "spruce_young": dict(SPRUCE, leaf=[1.05, 1.05, 1.1], sky_deep=0.85, pale=1.06, lets=[0.133, 0.19, -0.041, -0.193], grow=0.55, thin=0.25, thin_far=0.78, edge=0.58),
+    "beech": dict(SPRUCE, leaf=[1.2, 1.12, 0.9], sky_deep=0.85, pale=1.02, lets=[0.008, -0.174, 0.087, 0.175], kind="beech", thin=0.50, thin_far=0.67, bend=0.15, grow=0.46, full_to=0.7, pace=0.9, bark=dict(tint=[1.0, 1.0, 0.97], rough=0.12, patches=0.45)),
+    "beech_tall": dict(SPRUCE, leaf=[1.1, 1.05, 0.8], sky_deep=0.85, edge=0.43, pale=0.97, lets=[0.023, -0.169, 0.041, 0.1], kind="beech", thin=0.50, thin_far=0.83, bend=0.15, grow=0.52, full_to=0.7, pace=0.9, bark=dict(tint=[1.0, 1.0, 0.97], rough=0.12, patches=0.45)),
+    "beech_young": dict(SPRUCE, leaf=[1.25, 1.12, 0.9], sky_deep=0.85, edge=0.41, pale=1.075, lets=[0.018, -0.149, 0.109, 0.202], kind="beech", thin=0.50, thin_far=0.42, bend=0.15, grow=0.5, full_to=0.7, pace=0.9, bark=dict(tint=[1.0, 1.0, 0.97], rough=0.12, patches=0.45)),
+    "larch": dict(SPRUCE, leaf=[0.46, 0.5, 0.42], sky_deep=0.85, kind="larch", lets=[0.03, -0.072, 0.119, 0.072], thin=0.50, thin_far=0.73, edge=0.48, bend=0.17, shade=0.34),
+    "larch_old": dict(SPRUCE, leaf=[0.62, 0.7, 0.62], sky_deep=0.85, pale=1.03, kind="larch", lets=[0.059, -0.014, 0.112, 0.021], thin=0.50, thin_far=0.85, edge=0.5, bend=0.17, shade=0.34),
+    "larch_young": dict(SPRUCE, leaf=[0.62, 0.72, 0.6], sky_deep=0.95, kind="larch", lets=[0.102, 0.011, 0.135, 0.017], thin=0.50, thin_far=0.75, edge=0.47, bend=0.17, shade=0.34, grow=0.55),
 }
+
+PLAIN = ("kind", "full_to", "pace", "grow", "picture_from", "thin", "thin_far", "pale", "edge", "leaf", "sky_deep", "lets", "bend", "bark")
 
 
 def flag(name, default=""):
@@ -157,12 +159,21 @@ def models():
         over = max((w - crown(q["kind"], t.name in ("spruce_old", "larch_old"), (k + 1) / len(e["widest"])), k) for k, w in enumerate(e["widest"]))
         if over[0] > 0.012:
             sys.exit("%s is %.3f of its height wider than crown() in forest.gd allows, at %.2f of its height" % (t.name, over[0], over[1] / len(e["widest"])))
-        e.update({k: q[k] for k in ("kind", "full_to", "pace", "grow", "picture_from", "thin", "thin_far", "pale", "edge", "lets", "bend", "bark")})
+        e.update({k: q[k] for k in PLAIN})
         if known.get(t.name):          # from the pictures, which come later
             e["outline"] = known[t.name]
         listed.append(e)
         print(t.name, [(m["starts"], m["leaves"] + m["bark"]) for m in meshes], "shade", e["shade"]["leaves"] + e["shade"]["bark"])
     json.dump(dict(comment="Made by tools/plantbuilder/build_trees.py. What each entry means: scripts/track/tree_models.gd", trees=listed), open(os.path.join(OUT, "trees.json"), "w"), indent=1)
+
+
+def values():
+    """Only those of TREES that the game reads as they are, for trees that are there already."""
+    path = os.path.join(OUT, "trees.json")
+    d = json.load(open(path))
+    for e in d["trees"]:
+        e.update({k: TREES[e["name"]][k] for k in PLAIN})
+    json.dump(d, open(path, "w"), indent=1)
 
 
 def outlines(colour, listed):
@@ -245,6 +256,8 @@ if __name__ == "__main__":
         twigs()
     if "models" in steps:
         models()
+    if "values" in steps:
+        values()
     if "far" in steps:
         if not os.path.exists(os.path.join(OUT, "far.dds")):      # the tool that takes the pictures loads the old ones first
             blank = np.zeros((4, 4, 4), np.uint8)
