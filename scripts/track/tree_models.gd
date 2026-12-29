@@ -301,6 +301,8 @@ func _bark(t: Dictionary) -> ShaderMaterial:
 	m.set_shader_parameter("bark_tint", Vector3(b["tint"][0], b["tint"][1], b["tint"][2]))
 	m.set_shader_parameter("bark_rough", b["rough"])
 	m.set_shader_parameter("bark_patches", b["patches"])
+	for what: String in ["streaks", "moss", "foot"]:
+		m.set_shader_parameter("bark_" + what, b.get(what, 0.0))
 	return m
 
 

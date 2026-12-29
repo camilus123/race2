@@ -319,7 +319,7 @@ def put_wood(t, N, r, kids, load, thinnest=0.014, bark=1.0, joints=0):
         t.tube(N[line][keep], rr[keep], sides, rank, bark)
 
 
-def beech(name, height, seed, spread, foot, spray, attractors=5200, rough=0.42, gaps=-0.42, widest=0.42, lopsided=0.0, low=0.45, straight=0.80, top=0.62):
+def beech(name, height, seed, spread, foot, spray, attractors=5200, rough=0.42, gaps=-0.42, widest=0.42, lopsided=0.0, low=0.45, straight=0.80, top=0.62, forks=()):
     """Grown towards points in the room its crown takes up (space colonisation), which makes the limbs fork as real
     ones do; how thick each is follows from all that hangs on it."""
     t = Tree(name, height, seed)
@@ -337,6 +337,16 @@ def beech(name, height, seed, spread, foot, spray, attractors=5200, rough=0.42, 
         parent.append(len(nodes) - 1)
         nodes.append(nodes[-1] + w * step)
     trunk_n = len(nodes)
+    for y, turn, lean_out, to in forks:       # a second stem low down: where, to which side, how far it leans and how high it goes, in heights
+        at = int(np.argmin(np.abs(np.array([p[1] for p in nodes[:trunk_n]]) - y * height)))
+        out = np.array([np.cos(np.radians(turn)), 0, np.sin(np.radians(turn))])
+        p, k = nodes[at], 0
+        while p[1] < to * height:
+            w = unit(UP + out * np.tan(np.radians(lean_out)) * (1.35 - 0.9 * (p[1] / height - y) / (to - y)) + 0.05 * np.array([np.sin(k * 0.9), 0, np.cos(k * 0.7)]))
+            p = p + w * step
+            parent.append(at if k == 0 else len(nodes) - 1)
+            nodes.append(p)
+            k += 1
     N, parent = colonise(rng, nodes, parent, P, step, kill, reach, foot * 0.80)
     kids, load, r = thicken(N, parent)
     want = 0.0100 * height
@@ -393,13 +403,13 @@ def all_trees():
         spruce("spruce_old", 30.0, 5, spread=3.75, foot=10.2, whorl=0.88, per_whorl=5, twig_gap=0.155, twig_long=0.84, hang=1.05, lift_top=34, lift_low=-20, dead_from=4.0,
                old=True, ragged=0.38, lean=(-0.22, 0.12), shape=0.70),
         spruce("spruce_young", 9.0, 8, spread=1.56, foot=0.30, whorl=0.46, per_whorl=5, twig_gap=0.105, twig_long=0.42, hang=0.30, lift_top=52, lift_low=2, young=True, lean=(0.03, -0.02), shape=0.86),
-        beech("beech", 24.0, 17, spread=5.35, foot=4.6, spray=0.80, attractors=4200),
+        beech("beech", 24.0, 17, spread=5.35, foot=4.6, spray=0.80, attractors=4200, forks=[(0.13, 35, 13, 0.62), (0.21, 205, 17, 0.55)]),
         beech("beech_tall", 27.0, 29, spread=5.2, foot=11.2, spray=0.82, attractors=3300, widest=0.50, low=0.35),
         beech("beech_young", 9.0, 41, spread=1.88, foot=0.8, spray=0.50, attractors=620, rough=0.75, gaps=-0.05, widest=0.34, lopsided=0.10, low=0.55, top=1.05),
         larch("larch", 23.0, 51, spread=4.05, foot=5.9, gap=0.50, many=3, twig_long=0.95, hang=0.66, lean=(0.10, -0.06), shape=0.95),
         larch("larch_old", 29.0, 55, spread=4.4, foot=9.2, gap=0.62, many=3, twig_long=1.15, hang=0.80, lean=(-0.16, 0.12), shape=0.86),
         larch("larch_young", 9.0, 58, spread=1.55, foot=2.0, gap=0.26, many=3, twig_long=0.46, hang=0.42, young=True, lean=(0.03, 0.02), shape=0.80),
-        beech("beech_young_b", 9.0, 47, spread=1.92, foot=1.0, spray=0.50, attractors=600, rough=0.85, gaps=0.0, widest=0.60, lopsided=0.26, low=0.40, straight=0.60),
+        beech("beech_young_b", 9.0, 47, spread=1.92, foot=1.0, spray=0.50, attractors=600, rough=0.85, gaps=0.0, widest=0.60, lopsided=0.26, low=0.40, straight=0.60, forks=[(0.10, 250, 15, 0.60)]),
         beech("beech_young_c", 9.0, 44, spread=1.90, foot=0.6, spray=0.50, attractors=560, rough=0.70, gaps=-0.05, widest=0.22, lopsided=-0.12, low=0.75, straight=0.78, top=1.3),
     ]
 

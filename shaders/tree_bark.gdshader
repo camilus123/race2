@@ -10,6 +10,9 @@ uniform sampler2D patches : filter_linear_mipmap, repeat_enable;
 uniform vec3 bark_tint = vec3(1.0);
 uniform float bark_rough = 1.0;       // how much of the picture's pattern shows: a beech is nearly smooth
 uniform float bark_patches = 0.3;     // grey and green growth on it
+uniform float bark_streaks = 0.0;     // light and dark ones along the trunk
+uniform float bark_moss = 0.0;        // at its foot
+uniform float bark_foot = 0.0;        // how much wider its foot is drawn; what a car meets stays as thick as the trunk
 uniform float full_to = 1.2;
 uniform float fewer_by = 1.0;
 uniform float fixed_keep = 0.0;
@@ -28,6 +31,7 @@ void vertex() {
 	model_share = 1.0 - as_picture(away, tall, picture_from, picture_band);
 	twigs_gone = as_picture(away, tall, shade_from, shade_band);
 	VERTEX = CUSTOM0.xyz + (VERTEX - CUSTOM0.xyz) * (CUSTOM0.w < 0.0 ? 1.0 : left_of(CUSTOM0.w, keep));
+	VERTEX.xz *= 1.0 + bark_foot * exp(-max(VERTEX.y, 0.0) * 38.0);
 	slender = tall / length(MODEL_MATRIX[0].xyz);
 	in_crown = mat3(MODEL_MATRIX) * VERTEX * vec3(slender, 1.0, slender) / tall;
 	VERTEX = tree_sway(VERTEX, MODEL_MATRIX, distance(foot.xz, view_origin.xz), TIME);
@@ -42,6 +46,11 @@ void fragment() {
 	float q = texture(patches, UV * vec2(1.7, 2.3) + 0.4).g;
 	c *= bark_tint * (0.75 + 0.5 * q);
 	c = mix(c, vec3(0.16, 0.18, 0.13), bark_patches * smoothstep(0.45, 0.75, p * 0.7 + q * 0.3));
+	if (bark_streaks > 0.0) {
+		float wide_ones = mix(0.72, 1.45, smoothstep(0.35, 0.65, texture(patches, UV * vec2(0.35, 0.10) + 0.2).r));
+		c *= mix(1.0, wide_ones * mix(0.8, 1.2, texture(patches, vec2(UV.x * 5.0, UV.y * 0.3)).g), bark_streaks);
+	}
+	c = mix(c, vec3(0.05, 0.075, 0.025), bark_moss * smoothstep(0.07, 0.0, in_crown.y) * smoothstep(0.3, 0.6, q));
 	ALBEDO = c * COLOR.rgb * (1.6666 * (1.0 - 0.35 * wetness));
 	NORMAL_MAP = texture(bark_relief, UV).rgb;
 	NORMAL_MAP_DEPTH = 1.1 * bark_rough;
