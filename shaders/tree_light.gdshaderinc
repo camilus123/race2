@@ -135,7 +135,12 @@ void light() {
 #endif
 		lit = min(lit, max(share, lit - own_shade * (1.0 - share)));
 	} else if (!LIGHT_IS_DIRECTIONAL) {
-		lit *= FROM_LAMP + own_shade * LAMP * FROM_LAMP;
+#ifdef THIN_VARIES
+		float leaf = smoothstep(0.0, 0.1, through);           // the trunk stands in the light, as the model's does
+		lit *= mix(1.0, FROM_LAMP * (1.0 + own_shade * LAMP), leaf);
+#else
+		lit *= FROM_LAMP * (1.0 + own_shade * LAMP);
+#endif
 	}
 	vec3 c = vec3(front) + vec3(1.10, 1.05, 0.50) * glow;
 	// Wet leaves shine a little.
