@@ -220,6 +220,43 @@ static func mound(seed_value: int, twigs: Array, detail: int, mat: Material) -> 
 	return m.done(mat)
 
 
+## A shrub in the open: several unequal heaps grown into each other, and twigs that lie on the ground round about, so that
+## it has no edge below. `dark`: for its shadow, drawn in so far that none of it falls outside or into the shrub.
+static func heaps(seed_value: int, twigs: Array, detail: int, mat: Material, dark := false) -> ArrayMesh:
+	var m := LowPlants.new()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_value
+	var parts: Array = []
+	for k in 5:
+		var a := TAU * (k + rng.randf_range(-0.35, 0.35)) / 5.0
+		var off := rng.randf_range(0.30, 0.62) if k > 0 else 0.12
+		parts.append([Vector3(cos(a) * off, 0.0, sin(a) * off), rng.randf_range(0.60, 0.84), rng.randf_range(0.66, 1.06) if k > 0 else 1.18])
+	var many: int = [24, 78, 165][detail]
+	var long: float = [0.88, 0.57, 0.39][detail] * (0.8 if dark else 1.0)
+	for k in many:
+		var heap: Array = parts[k % 5]
+		var size := long * rng.randf_range(0.7, 1.25)
+		var a := (k / 5) * 2.399963 + k * 0.7
+		var side := Vector3(cos(a), 0.0, sin(a))
+		var up := 1.0 - (k / 5 + 0.5) * 5.0 / many              # from the top of its heap down to the ground
+		var flat := sqrt(maxf(1.0 - up * up, 0.0))
+		var at: Vector3
+		var way: Vector3
+		if rng.randf() < 0.18:
+			at = (heap[0] as Vector3) * 1.1 + side * float(heap[1]) * rng.randf_range(0.9, 1.35) + Vector3.UP * rng.randf_range(0.02, 0.14)
+			way = Vector3(at.x, 0.0, at.z).normalized() + Vector3(rng.randf_range(-0.4, 0.4), rng.randf_range(0.05, 0.45), rng.randf_range(-0.4, 0.4))
+		else:
+			at = (heap[0] as Vector3) + side * flat * float(heap[1]) + Vector3.UP * up * float(heap[2])
+			way = side * flat * 0.8 + Vector3(rng.randf_range(-0.55, 0.55), up * 0.8 + 0.45 + rng.randf_range(-0.1, 0.4), rng.randf_range(-0.55, 0.55))
+		way = way.normalized()
+		var open := clampf(0.50 + 0.50 * at.y, 0.3, 1.0)
+		var foot := (at * 0.8 if dark else at) - way * size * 0.75
+		foot.y = maxf(foot.y, -0.12)
+		var light := rng.randf_range(0.78, 1.16)
+		m.twig(twigs[k % twigs.size()], foot, way, size, rng.randf() * TAU, Color(light * rng.randf_range(0.92, 1.12), light, light * rng.randf_range(0.9, 1.05)), open * 0.55, open, 1, 0.0, 1.15)
+	return m.done(mat)
+
+
 ## A spruce too young to be one of the trees: whorls of twigs round a thin stem down to the ground.
 static func sapling(seed_value: int, detail: int, mat: Material) -> ArrayMesh:
 	var m := LowPlants.new()
@@ -256,7 +293,9 @@ uniform sampler2D picture : source_color, filter_linear_mipmap_anisotropic, repe
 uniform sampler2D relief : filter_linear_mipmap, repeat_disable;
 uniform sampler2D bark : source_color, filter_linear_mipmap, repeat_enable;
 varying vec3 normal_v;
+varying flat vec3 slope_w;          // which way the ground faces below a tuft of grass
 void vertex() {
+	slope_w = normalize(cross(MODEL_MATRIX[2].xyz, MODEL_MATRIX[0].xyz));
 	float d = distance(MODEL_MATRIX[3].xz, view_origin.xz);
 	shown = shown_at(d);
 	if (shown.x <= 0.0 || shown.y <= 0.0) {
@@ -293,9 +332,7 @@ void fragment() {
 		discard;
 	}
 	vec3 c = COLOR.rgb;
-varying flat vec3 slope_w;          // which way the ground faces below a tuft of grass
 	vec3 n = normalize(normal_v);
-	slope_w = normalize(cross(MODEL_MATRIX[2].xyz, MODEL_MATRIX[0].xyz));
 	through = 0.0;
 	AO_LIGHT_AFFECT = 0.35;
 	if (grass) {
