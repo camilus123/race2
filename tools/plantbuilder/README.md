@@ -60,7 +60,7 @@ None is drawn yet. What it needs is there at every level: which way a spot faces
 | `tree_leaves.gdshader` | `crown_v`, which is in view space: `(INV_VIEW_MATRIX * vec4(crown_v, 0.0)).xyz`. Not `NORMAL`, which turns with each twig | `COLOR.a`, worked out from how dense the leaves are all round |
 | `tree_bark.gdshader` | `NORMAL` in `fragment()`, turned into the world in the same way. The relief is only laid on it afterwards | `COLOR.a` |
 | `tree_far.gdshader`, also as `MIRROR` | `normalize(to)` | `open`, the length of the facing in `far_relief.dds`. The smaller pictures of the sheet average it on its own, so it does not sink with distance |
-| the shader in `low_plants.gd`: scrub, dwarf pines, ferns, herbs, grass | `NORMAL` in `vertex()`, times `MODEL_MATRIX`; for `puffs` it is in the world already. Not in `fragment()`, where it leans towards the viewer | `COLOR.a`: about 0.3 at the foot of a blade or a frond and 1 at its tip. The colour that comes with each plant has 1 in alpha and must keep it |
+| the shader in `low_plants.gd`: scrub, dwarf pines, ferns, herbs, grass | `NORMAL` in `vertex()`, times `MODEL_MATRIX`; for `puffs` it is in the world already. For grass `slope_w`, the way the ground below it faces. Not in `fragment()`, where it leans towards the viewer | `COLOR.a`: about 0.3 at the foot of a blade or a frond and 1 at its tip. The colour that comes with each plant has 1 in alpha and must keep it |
 
 Snow lies where the facing points up and the spot is open: something like `smoothstep(0.3, 0.7, facing.y) * smoothstep(0.35, 0.8, open)`. On a far tree `COLOR.a` is not openness but which tree it is.
 

@@ -293,7 +293,9 @@ void fragment() {
 		discard;
 	}
 	vec3 c = COLOR.rgb;
+varying flat vec3 slope_w;          // which way the ground faces below a tuft of grass
 	vec3 n = normalize(normal_v);
+	slope_w = normalize(cross(MODEL_MATRIX[2].xyz, MODEL_MATRIX[0].xyz));
 	through = 0.0;
 	AO_LIGHT_AFFECT = 0.35;
 	if (grass) {
@@ -302,8 +304,12 @@ void fragment() {
 		c *= mix(0.80, 1.50, UV.y) * mix(vec3(1.0), tip, UV.y);
 		// The meadow as a whole faces up, a blade to one of its sides, and the one that is seen is the one a lamp beside
 		// the viewer shines on. Facing up alone, every tuft stood black in the headlights before a bright bank.
-		n = normalize(VIEW_MATRIX[1].xyz * 0.80 + n * (dot(n, VERTEX) > 0.0 ? -0.60 : 0.60));
-		through = 0.85;
+		vec3 up_v = (VIEW_MATRIX * vec4(slope_w, 0.0)).xyz;
+		n = normalize(up_v * 0.80 + n * (dot(n, VERTEX) > 0.0 ? -0.60 : 0.60));
+		// On a bank that faces away from the light the ground is dark, and no light comes through the grass on it either.
+		float to_light = smoothstep(-0.10, 0.25, dot(slope_w, light_from));
+		through = 0.85 * to_light;
+		n = normalize(mix(up_v, n, 0.25 + 0.75 * to_light));
 		AO_LIGHT_AFFECT = 0.45;
 	} else if (UV.x > 1.5) {
 		c *= 0.45 + 2.2 * textureGrad(bark, vec2(UV.x, UV.y * 9.0), dx, dy).g;

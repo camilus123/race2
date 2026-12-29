@@ -550,6 +550,12 @@ func _grass(cell: Vector2i) -> Dictionary:
 		var buf: PackedFloat32Array = list.get(what, PackedFloat32Array())
 		_add(buf, x, z, own * 40.0 + roll * 7.0, s * (1.0 if what != "tall" else 0.8), s, 0.03, col)
 		buf[buf.size() - 9] = gap.y - 0.03 * s
+		if gap.x > _track.shoulder + _track.verge:         # it stands on the slope, not on steps in it, and has its light
+			var east := clampf((_raster.height_at(x + 1.0, z) - _raster.height_at(x - 1.0, z)) * 0.5, -1.2, 1.2)
+			var south := clampf((_raster.height_at(x, z + 1.0) - _raster.height_at(x, z - 1.0)) * 0.5, -1.2, 1.2)
+			var q := buf.size() - 16
+			buf[q + 4] = east * buf[q] + south * buf[q + 8]
+			buf[q + 6] = east * buf[q + 2] + south * buf[q + 10]
 		list[what] = buf
 	for what: String in odd:
 		var all: PackedFloat32Array = out.get(what, PackedFloat32Array())
