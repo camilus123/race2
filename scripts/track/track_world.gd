@@ -371,6 +371,10 @@ func apply_graphics(s: Dictionary) -> void:
 	var q := maxi(sh - 1, 0)
 	sky.sun.directional_shadow_max_distance = [220.0, 400.0, 650.0, 800.0][q] 
 	sky.sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS if q == 0 else DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+	var splits: Array = SkyEnv.SHADOW_SPLITS if q > 0 else [0.1, 0.2, 0.5]        # with two parts only the first would be too short
+	sky.sun.directional_shadow_split_1 = splits[0]
+	sky.sun.directional_shadow_split_2 = splits[1]
+	sky.sun.directional_shadow_split_3 = splits[2]
 	RenderingServer.directional_shadow_atlas_set_size([2048, 4096, 8192, 8192][q], true)
 	_shadow_soft = [RenderingServer.SHADOW_QUALITY_SOFT_LOW, RenderingServer.SHADOW_QUALITY_SOFT_LOW,
 		RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM, RenderingServer.SHADOW_QUALITY_SOFT_HIGH][q]

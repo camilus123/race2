@@ -47,6 +47,12 @@ var bolt_power := 0.0
 var _cloud_offset := Vector2.ZERO
 
 
+const SHADOW_BLUR := 0.8         # as fine as the shadow map is: more, and the boughs of a tree ran together to a blot
+# Where one part of the shadow map hands over to the next, as shares of its reach. The nearest is short, so that the
+# shadows beside the road show boughs: a dot of it is 2 cm at the highest setting.
+const SHADOW_SPLITS := [0.05, 0.14, 0.40]
+
+
 func _init(fog_density := 0.0006, shadow_distance := 300.0) -> void:
 	base_fog = fog_density
 	sun = DirectionalLight3D.new()
@@ -54,7 +60,7 @@ func _init(fog_density := 0.0006, shadow_distance := 300.0) -> void:
 	sun.directional_shadow_max_distance = shadow_distance
 	sun.directional_shadow_blend_splits = true
 	sun.directional_shadow_fade_start = 0.8
-	sun.shadow_blur = 1.6
+	sun.shadow_blur = SHADOW_BLUR
 	sun.shadow_normal_bias = 1.6
 	sun.shadow_bias = 0.06
 	add_child(sun)
