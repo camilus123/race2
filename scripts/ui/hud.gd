@@ -18,6 +18,7 @@ var notice := ""            # a few quiet words under the clock ("Rain starting"
 var notice_age := 99.0
 var board_name := ""        # which leaderboard the best time is from, when not the dry one
 var show_help := false
+var glare := 0.0             # 0..1, how white the land behind the writing is
 var wind_push := 0.0       # how hard the wind is shoving the car, m/s2, + = to the right
 var ghost: GhostCar
 var corner := {}            # the next corner, as last worked out: {dist, right, radius}
@@ -51,7 +52,8 @@ func _process(dt: float) -> void:
 
 
 func _text(pos: Vector2, text: String, size: int, color := Color.WHITE, align := HORIZONTAL_ALIGNMENT_LEFT, width := -1.0) -> void:
-	draw_string_outline(_font, pos, text, align, width, size, maxi(size / 6, 3), Color(0, 0, 0, 0.75))
+	color.a = lerpf(color.a, 1.0, glare * smoothstep(0.4, 0.6, color.a))
+	draw_string_outline(_font, pos, text, align, width, size, maxi(size / 6, 3 + int(glare * 3.0)), Color(0, 0, 0, lerpf(0.75, 0.95, glare)))
 	draw_string(_font, pos, text, align, width, size, color)
 
 
@@ -71,6 +73,8 @@ func _draw() -> void:
 	var a1 := deg_to_rad(405.0)
 	var red := car.def.redline_rpm
 	var max_rpm := red * 1.08
+	if glare > 0.0:
+		draw_circle(centre, radius + 8.0, Color(0, 0, 0, 0.42 * glare), true, -1.0, true)
 	draw_arc(centre, radius, a0, a1, 64, Color(0, 0, 0, 0.45), 16.0, true)
 	var marks := int(max_rpm / 1000.0)
 	var apart := 1000.0 / max_rpm        # of the arc, from one number to the next

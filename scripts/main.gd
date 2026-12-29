@@ -891,6 +891,9 @@ func _process(dt: float) -> void:
 	_follow_weather()
 	camera.look_back = (Input.is_action_pressed("look_back") or _args.has("look-back")) and mode != Mode.MENU and menu.current == ""
 	hud.camera_name = camera.mode_name()
+	var glare := minf(weather.snow_lies * 1.35, 1.0) * track_world.sky.daylight() if weather != null and track_world != null else 0.0      # white land by day
+	CarVisual.beam_share = 1.0 - 0.9 * glare
+	hud.glare = glare
 	if track_world != null:
 		car.visual.set_lights(track_world.sky.lamps_needed())
 		ghost.set_lights(track_world.sky.lamps_needed())

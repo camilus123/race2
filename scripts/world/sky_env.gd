@@ -215,7 +215,7 @@ func _apply() -> void:
 		clouds.heaps = 1.0 - smoothstep(0.3, 0.6, overcast)
 		clouds.cover = lerpf(clouds.cover, 0.37, clouds.heaps * (1.0 - overcast))
 		clouds.base_h = ground_level + lerpf(lerpf(1500.0, 750.0, overcast), 1300.0, clouds.heaps) - 250.0 * murk
-		clouds.thick = lerpf(1080.0, 1900.0, overcast)
+		clouds.thick = lerpf(950.0, 1900.0, overcast)
 		clouds.dense = lerpf(1.0, 1.5, overcast)
 		clouds.sheet = smoothstep(0.5, 1.0, overcast)
 		clouds.plain = minf(snowing * 2.5, 1.0)

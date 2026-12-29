@@ -17,7 +17,7 @@ static func build_rails(shaped: Array) -> Node3D:
 	steel.metallic = 0.35
 	steel.roughness = 0.5
 	steel.cull_mode = BaseMaterial3D.CULL_DISABLED
-	SnowCaps.on(steel)
+	SnowCaps.on(steel, 0.05)
 	for run: Array in shaped:
 		root.add_child(_rail_run(run, steel))
 	return root

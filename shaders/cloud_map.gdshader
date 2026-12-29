@@ -43,7 +43,7 @@ float lumps(vec3 q) {
 	return 0.40 - l * l * 1.9;
 }
 
-// Cumulus: heaps that stand apart, each about as wide as it is tall, with a flat foot at the height
+// Cumulus: heaps that stand apart, each wider than it is tall, with a flat foot at the height
 // where the air begins to form cloud, and a domed top of round lumps with smaller lumps on them.
 float heap_cloud(vec3 p, bool fine) {
 	float hf = (p.y - base_h) / thick;
@@ -52,7 +52,7 @@ float heap_cloud(vec3 p, bool fine) {
 	}
 	vec2 w = p.xz - drift;
 	float crowd = textureLod(noise_tex, w / 19000.0 + vec2(churn * 0.000004, 0.0), 2.0).r;       // many together, or few
-	float one = textureLod(noise_tex, w / 5200.0 + vec2(0.37, 0.61) - vec2(0.0, churn * 0.00001), 3.5).r;
+	float one = textureLod(noise_tex, w / 7000.0 + vec2(0.37, 0.61) - vec2(0.0, churn * 0.00001), 3.5).r;
 	// 0 at the edge of a heap, 1 in the middle of a big one.
 	float in_heap = (crowd * 0.42 + one * 0.58 - (1.0 - cover)) / 0.23;
 	if (in_heap < -0.3) {
@@ -62,18 +62,18 @@ float heap_cloud(vec3 p, bool fine) {
 		in_heap = 0.6 + 0.4 * (1.0 - exp(-(in_heap - 0.6) / 0.4));
 	}
 	// The higher up, the further inside the heap a spot must be to have cloud: that makes the dome.
-	float d = in_heap * 1.15 - hf * hf * 0.85 - hf * 0.34 - 0.02;
+	float d = in_heap * 1.15 - hf * hf * 0.80 - hf * 0.35 - 0.02;
 	if (d < -0.36) {
 		return 0.0;
 	}
 	// The foot stays flat, and nothing floats by itself beside a heap.
-	float amount = (smoothstep(0.0, 0.22, hf) * 0.75 + 0.25) * smoothstep(-0.34, 0.0, d);
+	float amount = (smoothstep(0.0, 0.22, hf) * 0.5 + 0.5) * smoothstep(-0.34, 0.0, d);
 	vec3 q = vec3(w.x, p.y, w.y) / 2900.0 + vec3(0.0, churn * 0.00003, 0.0);
-	d += (lumps(q) * 0.50 + lumps(q * 2.63 + 0.43) * 0.42) * amount;
+	d += (lumps(q) * 0.75 + lumps(q * 2.63 + 0.43) * 0.50) * amount;
 	if (fine) {
 		d += (lumps(q * 6.9 + 0.31) * 0.20 + lumps(q * 17.3 + 0.67) * 0.10) * amount;
 	}
-	return clamp(d * 5.5, 0.0, 1.0) * smoothstep(0.0, 0.045, hf) * dense;
+	return clamp(d * 4.0, 0.0, 1.0) * smoothstep(0.0, 0.045, hf) * dense;
 }
 
 // A broken or closed layer. `fine` adds the small shapes that eat into the edges.
@@ -147,9 +147,27 @@ void fragment() {
 			// Light scatters mostly onwards: clouds between the eye and the sun glow at their edges.
 			float g1 = 0.62;
 			float phase = mix((1.0 - g1 * g1) / pow(1.0 + g1 * g1 - 2.0 * g1 * cos_sun, 1.5), 1.0, 0.72) * 0.5 + 0.35;
+			bool inside = false;
 			for (int i = 0; i < STEPS; i++) {
 				vec3 p = origin + d * t;
 				float c = cloud(p, true);
+				// A heap has a firm edge. The steps go over it by a different way at each point, which would show as
+				// ribs in a low sun: so the edge is looked for, and the steps go on from there.
+				if (heaps > 0.0 && c > 0.002 && !inside && i > 0) {
+					float before = t - dt;
+					for (int k = 0; k < 4; k++) {
+						float middle = (before + t) * 0.5;
+						if (cloud(origin + d * middle, true) > 0.002) {
+							t = middle;
+						} else {
+							before = middle;
+						}
+					}
+					t += dt * 0.35;
+					p = origin + d * t;
+					c = cloud(p, true);
+				}
+				inside = c > 0.002;
 				if (c > 0.002) {
 					// Sunlight on its way to this spot.
 					float od = 0.0;

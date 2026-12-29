@@ -17,5 +17,5 @@ float snow_on_plant(float up, float open) {
 // What is not covered loses its summer green: rime and a grey light take the colour out of it.
 vec3 in_winter(vec3 c) {
 	float grey = dot(c, vec3(0.30, 0.59, 0.11));
-	return mix(c, grey * vec3(0.98, 1.0, 1.06), 0.55 * snow);
+	return mix(c, grey * vec3(0.98, 1.0, 1.06), 0.80 * snow);
 }

@@ -14,6 +14,7 @@ var _own_paint := Color.TRANSPARENT      # the paint the car comes in, and how m
 var _own_metal := -1.0
 var _tail: Material
 var _lamp: Material
+static var beam_share := 1.0            # of the headlights' strength: by day on snow they would only dazzle
 var _beams: Array[SpotLight3D] = []
 var _lights_on := false
 var _lit_once := false
@@ -180,6 +181,7 @@ static func _shine(m: Material, energy: float) -> void:
 
 func set_lights(on: bool) -> void:
 	raise_lamps(on)
+	_share_beams()
 	var shine := on and beams_allowed and (_lids == null or _lift > 0.6)
 	if on == _lights_on and (_beams.is_empty() or _beams[0].visible == shine) and _lit_once:
 		return
@@ -192,6 +194,15 @@ func set_lights(on: bool) -> void:
 	if _model != null:
 		(_mats["plate_r"] as StandardMaterial3D).emission_energy_multiplier = 0.16 if on else 0.0      # the lamp over it
 	_update_tail()
+
+
+func _share_beams() -> void:
+	for beam in _beams:
+		if not beam.has_meta("full"):
+			beam.set_meta("full", beam.light_energy)
+		var energy: float = float(beam.get_meta("full")) * beam_share
+		if absf(beam.light_energy - energy) > 0.01:
+			beam.light_energy = energy
 
 
 ## Lamps that fold away rise or go down; at once on a car that has only just been made.
@@ -222,6 +233,7 @@ func single_beam() -> void:
 	beam.spot_range = 60.0
 	beam.spot_angle = 44.0
 	beam.light_energy = 16.0
+	beam.remove_meta("full")
 	beam.light_specular = 0.3
 	beam.distance_fade_enabled = true
 	beam.distance_fade_begin = 260.0

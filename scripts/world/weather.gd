@@ -261,7 +261,16 @@ func choices() -> Array[int]:
 func fitting(index: int) -> int:
 	var k := clampi(index, 0, kinds.size() - 1)
 	var kind_of: Dictionary = kinds[k]
-	return 0 if not has_snow and (float(kind_of.get("snow", 0.0)) > 0.0 or float(kind_of.get("snow_lies", 0.0)) > 0.0) else k
+	if has_snow or not _snowy(kind_of):
+		return k
+	for j in kinds.size():
+		if not _snowy(kinds[j]):
+			return j
+	return k
+
+
+func _snowy(kind_of: Dictionary) -> bool:
+	return float(kind_of.get("snow", 0.0)) > 0.0 or float(kind_of.get("snow_lies", 0.0)) > 0.0
 
 
 func apply(index: int) -> void:

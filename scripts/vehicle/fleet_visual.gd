@@ -202,6 +202,7 @@ func _glow(now: Vector4) -> void:
 
 
 func set_lights(on: bool) -> void:
+	_share_beams()
 	_lights_on = on
 	for beam in _beams:
 		beam.visible = on and beams_allowed

@@ -9,6 +9,7 @@ uniform vec3 block = vec3(40.0, 20.0, 40.0);   // metres
 uniform vec3 centre = vec3(0.0);
 uniform vec3 slid = vec3(0.0);                 // how far the air has carried the flakes against the centre, within one block
 uniform vec3 rush = vec3(0.0);                 // metres a second a flake moves as the camera sees it
+uniform float clock = 0.0;                     // seconds; stands still in a pause
 uniform float amount = 1.0;
 uniform vec3 light = vec3(0.6);
 uniform float strength = 0.9;
@@ -19,7 +20,7 @@ void vertex() {
 	vec3 p = mod(VERTEX * block + slid, block) - block * 0.5;
 	// They do not fall straight: each swings about, in its own time.
 	float turn = UV2.y * 43.0;
-	p += vec3(sin(TIME * (0.9 + UV2.x) + turn), 0.0, cos(TIME * (1.1 + UV2.x * 0.7) + turn * 1.7)) * 0.22;
+	p += vec3(sin(clock * (0.9 + UV2.x) + turn), 0.0, cos(clock * (1.1 + UV2.x * 0.7) + turn * 1.7)) * 0.22;
 	vec3 inside = abs(p) / (block * 0.5);
 	vec3 v = (VIEW_MATRIX * vec4(centre + p, 1.0)).xyz;
 	float away = length(v);

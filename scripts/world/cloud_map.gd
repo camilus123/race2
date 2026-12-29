@@ -44,8 +44,8 @@ var _tile := 0
 var _fill := false               # a picture has to be drawn whole, at the start or after a jump
 var _last_origin := Vector3.INF
 var _order: PackedInt32Array
-var _shown_cover := -1.0
-var _shown_base := 0.0
+var _last_cover := -1.0
+var _last_base := 0.0
 var _shown_light := Vector3.UP
 
 
@@ -119,8 +119,6 @@ func _snapshot(i: int) -> void:
 	_views[i].set_meta("origin", origin)
 	_views[i].set_meta("drift", drift)
 	_views[i].set_meta("ref", base_h + thick * REF_HEIGHT)
-	_shown_cover = cover
-	_shown_base = base_h
 	_shown_light = light_dir
 
 
@@ -143,7 +141,11 @@ func _process(_dt: float) -> void:
 	_last_origin = origin
 	if put_elsewhere:
 		refresh()
-	if not _fill and _shown_cover >= 0.0 and (absf(cover - _shown_cover) > 0.2 or absf(base_h - _shown_base) > 350.0 or light_dir.dot(_shown_light) < 0.9):
+	# Weather that turns by itself is not a jump, however far it goes: there one picture fades into the next.
+	var picked := _last_cover >= 0.0 and (absf(cover - _last_cover) > 0.05 or absf(base_h - _last_base) > 80.0)
+	_last_cover = cover
+	_last_base = base_h
+	if picked or light_dir.dot(_shown_light) < 0.9:
 		refresh()
 	if _fill:
 		_snapshot(0)

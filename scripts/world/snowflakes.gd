@@ -7,6 +7,7 @@ const BLOCK := Vector3(40.0, 20.0, 40.0)
 const FALL := 1.6                # metres a second a flake sinks in still air
 
 var _mat := ShaderMaterial.new()
+var _clock := 0.0
 var _carried := Vector3.ZERO      # how far the air has moved, within one block
 
 
@@ -55,6 +56,8 @@ func follow(dt: float, snowing: float, air: Vector3, cam: Camera3D, going: Vecto
 	visible = snowing > 0.004
 	if not visible:
 		return
+	_clock = fposmod(_clock + dt, 3600.0)
+	_mat.set_shader_parameter("clock", _clock)
 	var flight := Vector3(air.x, -FALL, air.z)
 	_carried = (_carried + flight * dt).posmodv(BLOCK)
 	var ahead := -cam.global_transform.basis.z
