@@ -197,29 +197,6 @@ static func bush(seed_value: int, twigs: Array, detail: int, mat: Material) -> A
 	return m.done(mat)
 
 
-## A bush the wind has pressed into a dense low heap: twigs side by side all over it, no stem to be seen. `detail` as above.
-static func mound(seed_value: int, twigs: Array, detail: int, mat: Material) -> ArrayMesh:
-	var m := LowPlants.new()
-	var rng := RandomNumberGenerator.new()
-	rng.seed = seed_value
-	var many: int = [16, 46, 120][detail]
-	var long: float = [0.78, 0.52, 0.36][detail]
-	var lumps := [rng.randf() * TAU, rng.randf() * TAU]
-	for k in many:
-		var a := k * 2.399963
-		var up := 1.0 - 1.02 * (k + 0.5) / many              # from the top down to the ground
-		var flat := sqrt(maxf(1.0 - up * up, 0.0))
-		var lump := 1.0 + 0.13 * sin(3.0 * a + float(lumps[0])) * flat + 0.10 * sin(2.0 * a + 5.0 * up + float(lumps[1]))
-		var at := Vector3(cos(a) * flat * 0.96, maxf(up, 0.0) * 0.96, sin(a) * flat * 0.96) * lump
-		var size := long * rng.randf_range(0.8, 1.2)
-		var way := (Vector3(cos(a) * flat * 0.9, up * 0.9 + 0.35, sin(a) * flat * 0.9) + Vector3(rng.randf_range(-0.45, 0.45), rng.randf_range(-0.1, 0.3), rng.randf_range(-0.45, 0.45))).normalized()
-		var foot := at - way * size * 0.80
-		var open := clampf(0.42 + 0.58 * at.y, 0.3, 1.0)
-		var light := rng.randf_range(0.84, 1.14)
-		m.twig(twigs[k % twigs.size()], foot, way, size, rng.randf() * TAU, Color(light * rng.randf_range(0.94, 1.08), light, light), open * 0.45, open, 1, 0.0, 1.25)
-	return m.done(mat)
-
-
 ## A shrub in the open: several unequal heaps grown into each other, and twigs that lie on the ground round about, so that
 ## it has no edge below. `dark`: for its shadow, drawn in so far that none of it falls outside or into the shrub.
 static func heaps(seed_value: int, twigs: Array, detail: int, mat: Material, dark := false) -> ArrayMesh:
