@@ -5,6 +5,12 @@
   8
  ],
  "shade_to": 3.2,
+ "sway": {
+  "haste": 3.2,
+  "rock": 0.64,
+  "needles": 9.0,
+  "metres": 1
+ },
  "trees": [
   {
    "name": "cypress",
@@ -109,7 +115,7 @@
     0.231,
     -0.028
    ],
-   "bend": 0.092,
+   "bend": 0.69,
    "boughs": 0.1,
    "bark": {
     "tint": [
@@ -120,6 +126,7 @@
     "rough": 1.0,
     "patches": 0.35
    },
+   "dense": 0.0,
    "wide": 2.8581,
    "broad": true,
    "trunk_off": [
@@ -194,8 +201,7 @@
      0.346,
      0.0
     ]
-   ],
-   "dense": 0.0
+   ]
   },
   {
    "name": "cypress_b",
@@ -300,7 +306,7 @@
     0.173,
     -0.01
    ],
-   "bend": 0.092,
+   "bend": 0.69,
    "boughs": 0.1,
    "bark": {
     "tint": [
@@ -311,6 +317,7 @@
     "rough": 1.0,
     "patches": 0.35
    },
+   "dense": 0.0,
    "wide": 2.3327,
    "broad": true,
    "trunk_off": [
@@ -385,8 +392,7 @@
      0.429,
      0.0
     ]
-   ],
-   "dense": 0.0
+   ]
   },
   {
    "name": "cypress_c",
@@ -491,7 +497,7 @@
     0.249,
     -0.041
    ],
-   "bend": 0.092,
+   "bend": 0.69,
    "boughs": 0.1,
    "bark": {
     "tint": [
@@ -502,6 +508,7 @@
     "rough": 1.0,
     "patches": 0.35
    },
+   "dense": 0.0,
    "wide": 3.0782,
    "broad": true,
    "trunk_off": [
@@ -576,8 +583,7 @@
      0.534,
      0.0
     ]
-   ],
-   "dense": 0.0
+   ]
   },
   {
    "name": "cypress_old",
@@ -682,8 +688,8 @@
     0.356,
     0.166
    ],
-   "bend": 0.088,
-   "boughs": 0.1,
+   "bend": 0.6,
+   "boughs": 0.05,
    "bark": {
     "tint": [
      1.15,
@@ -693,6 +699,7 @@
     "rough": 1.0,
     "patches": 0.25
    },
+   "dense": 0.0,
    "wide": 3.8636,
    "broad": true,
    "trunk_off": [
@@ -767,8 +774,7 @@
      0.392,
      0.0
     ]
-   ],
-   "dense": 0.0
+   ]
   },
   {
    "name": "cypress_old_b",
@@ -873,8 +879,8 @@
     0.398,
     0.162
    ],
-   "bend": 0.088,
-   "boughs": 0.1,
+   "bend": 0.6,
+   "boughs": 0.05,
    "bark": {
     "tint": [
      1.15,
@@ -884,6 +890,7 @@
     "rough": 1.0,
     "patches": 0.25
    },
+   "dense": 0.0,
    "wide": 3.6909,
    "broad": true,
    "trunk_off": [
@@ -958,8 +965,7 @@
      0.156,
      0.0
     ]
-   ],
-   "dense": 0.0
+   ]
   },
   {
    "name": "pine",
@@ -1064,7 +1070,7 @@
     0.252,
     0.214
    ],
-   "bend": 0.096,
+   "bend": 1.06,
    "boughs": 0.1,
    "bark": {
     "tint": [
@@ -1075,6 +1081,7 @@
     "rough": 1.0,
     "patches": 0.25
    },
+   "dense": 0.0,
    "wide": 1.17,
    "broad": false,
    "trunk_off": [
@@ -1149,8 +1156,7 @@
      0.13,
      0.0
     ]
-   ],
-   "dense": 0.0
+   ]
   },
   {
    "name": "pine_b",
@@ -1255,7 +1261,7 @@
     0.318,
     0.168
    ],
-   "bend": 0.096,
+   "bend": 1.06,
    "boughs": 0.1,
    "bark": {
     "tint": [
@@ -1266,6 +1272,7 @@
     "rough": 1.0,
     "patches": 0.25
    },
+   "dense": 0.0,
    "wide": 1.2661,
    "broad": false,
    "trunk_off": [
@@ -1340,8 +1347,7 @@
      0.608,
      0.0
     ]
-   ],
-   "dense": 0.0
+   ]
   },
   {
    "name": "pine_c",
@@ -1446,7 +1452,7 @@
     0.307,
     0.045
    ],
-   "bend": 0.096,
+   "bend": 1.06,
    "boughs": 0.1,
    "bark": {
     "tint": [
@@ -1457,6 +1463,7 @@
     "rough": 1.0,
     "patches": 0.25
    },
+   "dense": 0.0,
    "wide": 1.2432,
    "broad": false,
    "trunk_off": [
@@ -1531,8 +1538,7 @@
      0.128,
      0.0
     ]
-   ],
-   "dense": 0.0
+   ]
   },
   {
    "name": "oak",
@@ -1637,8 +1643,8 @@
     0.183,
     0.0
    ],
-   "bend": 0.092,
-   "boughs": 0.1,
+   "bend": 0.5,
+   "boughs": 0.07,
    "bark": {
     "tint": [
      0.82,
@@ -1648,6 +1654,7 @@
     "rough": 0.8,
     "patches": 0.45
    },
+   "dense": 0.0,
    "wide": 3.064,
    "broad": true,
    "trunk_off": [
@@ -1722,8 +1729,7 @@
      0.039,
      0.0
     ]
-   ],
-   "dense": 0.0
+   ]
   },
   {
    "name": "oak_b",
@@ -1828,8 +1834,8 @@
     0.178,
     -0.019
    ],
-   "bend": 0.092,
-   "boughs": 0.1,
+   "bend": 0.5,
+   "boughs": 0.07,
    "bark": {
     "tint": [
      0.82,
@@ -1839,6 +1845,7 @@
     "rough": 0.8,
     "patches": 0.45
    },
+   "dense": 0.0,
    "wide": 3.369,
    "broad": true,
    "trunk_off": [
@@ -1913,8 +1920,7 @@
      0.0,
      0.0
     ]
-   ],
-   "dense": 0.0
+   ]
   },
   {
    "name": "oak_c",
@@ -2019,8 +2025,8 @@
     0.168,
     0.011
    ],
-   "bend": 0.092,
-   "boughs": 0.1,
+   "bend": 0.5,
+   "boughs": 0.07,
    "bark": {
     "tint": [
      0.82,
@@ -2030,6 +2036,7 @@
     "rough": 0.8,
     "patches": 0.45
    },
+   "dense": 0.0,
    "wide": 2.612,
    "broad": true,
    "trunk_off": [
@@ -2104,8 +2111,7 @@
      0.0,
      0.0
     ]
-   ],
-   "dense": 0.0
+   ]
   },
   {
    "name": "gum",
@@ -2210,7 +2216,7 @@
     0.162,
     0.107
    ],
-   "bend": 0.09,
+   "bend": 1.36,
    "boughs": 0.1,
    "bark": {
     "tint": [
@@ -2223,6 +2229,7 @@
     "streaks": 0.55,
     "peel": 0.85
    },
+   "dense": 0.0,
    "wide": 1.1009,
    "broad": false,
    "trunk_off": [
@@ -2297,8 +2304,7 @@
      0.367,
      0.0
     ]
-   ],
-   "dense": 0.0
+   ]
   },
   {
    "name": "gum_b",
@@ -2403,7 +2409,7 @@
     0.334,
     0.221
    ],
-   "bend": 0.09,
+   "bend": 1.36,
    "boughs": 0.1,
    "bark": {
     "tint": [
@@ -2416,6 +2422,7 @@
     "streaks": 0.55,
     "peel": 0.85
    },
+   "dense": 0.0,
    "wide": 1.2494,
    "broad": false,
    "trunk_off": [
@@ -2490,8 +2497,7 @@
      0.281,
      0.0
     ]
-   ],
-   "dense": 0.0
+   ]
   },
   {
    "name": "gum_c",
@@ -2596,7 +2602,7 @@
     0.24,
     0.149
    ],
-   "bend": 0.09,
+   "bend": 1.36,
    "boughs": 0.1,
    "bark": {
     "tint": [
@@ -2609,6 +2615,7 @@
     "streaks": 0.55,
     "peel": 0.85
    },
+   "dense": 0.0,
    "wide": 1.1492,
    "broad": false,
    "trunk_off": [
@@ -2683,8 +2690,7 @@
      0.169,
      0.0
     ]
-   ],
-   "dense": 0.0
+   ]
   },
   {
    "name": "pine_young",
@@ -2789,8 +2795,8 @@
     0.302,
     0.159
    ],
-   "bend": 0.096,
-   "boughs": 0.1,
+   "bend": 0.6,
+   "boughs": 0.08,
    "bark": {
     "tint": [
      0.88,
@@ -2800,6 +2806,7 @@
     "rough": 1.0,
     "patches": 0.25
    },
+   "dense": 0.0,
    "wide": 1.2425,
    "broad": false,
    "trunk_off": [
@@ -2874,8 +2881,7 @@
      0.038,
      0.0
     ]
-   ],
-   "dense": 0.0
+   ]
   }
  ]
 }

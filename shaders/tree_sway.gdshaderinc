@@ -9,6 +9,7 @@ uniform float sway_boughs = 1.0;              // how much its boughs bob; a crow
 // Of a whole set of trees, so that one moves as its older ones did: see "sway" in trees.json.
 uniform float sway_haste = 7.0;               // how fast a trunk rocks
 uniform float sway_rock = 1.0;                // how far it rocks about its lean
+uniform float sway_metres = 0.0;              // 1: a bend is given in metres at the top, the same for a small and a large tree of a kind
 uniform float sway_needles = 1.0;             // how much the leaves tremble, times sway_boughs
 
 const vec2 NEEDLES_TO = vec2(45.0, 75.0);     // metres: whole up to the first, gone from the second
@@ -27,7 +28,7 @@ vec3 trunk_sway(vec3 foot, float up, float tall, float d, float time, float bend
 		return vec3(0.0);                     // the foot stays where it is
 	}
 	vec4 air = wind_at(time);
-	float force = pow(blowing(air, foot.xz) / 20.0, 1.5) * bend * share;
+	float force = pow(blowing(air, foot.xz) / 20.0, 1.5) * (sway_metres > 0.5 ? bend / tall : bend) * share;
 	float own = own_phase(foot);
 	float pace = time * sway_haste / sqrt(max(tall, 1.0));                // a tall tree rocks slowly
 	float along = 0.62 + sway_rock * (0.24 * sin(pace + own) + 0.10 * sin(pace * 1.73 + own * 1.9));

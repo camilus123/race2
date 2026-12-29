@@ -48,19 +48,19 @@ TREES = {
 # Cormorant Coast's. They are low and up to three times as wide as they are tall, stand in the open and are few: models
 # reach further before the pictures take over, and these are half as fine. `wide` in trees.json: how much wider than
 # tall one unit of the model is drawn, so that every crown fits into its picture.
-OPEN = dict(kind="cypress", dense=0.0, leaf=[0.70, 0.78, 0.62], sky_deep=0.85, pale=1.0, full_to=1.0, pace=0.85, grow=0.425, picture_from=5.0, starts=[0, 1.5, 3.0], shade=0.60, thin=0.25, thin_far=0.45, edge=0.5, bend=0.092, boughs=0.10, lets=[0.0] * 6, deep_far=0.9,
+OPEN = dict(kind="cypress", dense=0.0, leaf=[0.70, 0.78, 0.62], sky_deep=0.85, pale=1.0, full_to=1.0, pace=0.85, grow=0.425, picture_from=5.0, starts=[0, 1.5, 3.0], shade=0.60, thin=0.25, thin_far=0.45, edge=0.5, bend=0.69, boughs=0.10, lets=[0.0] * 6, deep_far=0.9,
             bark=dict(tint=[0.95, 0.90, 0.86], rough=1.0, patches=0.35))
-OLD = dict(OPEN, bend=0.088, bark=dict(tint=[1.15, 1.10, 1.04], rough=1.0, patches=0.25))
-PINE = dict(OPEN, kind="pine", grow=0.45, leaf=[0.50, 0.58, 0.42], bend=0.096, picture_from=4.6, starts=[0, 1.2, 2.4], thin=0.30, thin_far=0.6, bark=dict(tint=[0.88, 0.74, 0.66], rough=1.0, patches=0.25))
-OAK = dict(OPEN, kind="oak", grow=0.44, leaf=[0.60, 0.68, 0.55], thin=0.32, thin_far=0.6, bark=dict(tint=[0.82, 0.80, 0.77], rough=0.8, patches=0.45))
-GUM = dict(OPEN, kind="gum", grow=0.49, leaf=[0.42, 0.47, 0.30], bend=0.090, picture_from=5.0, starts=[0, 1.2, 2.4], thin=0.50, thin_far=0.9, bark=dict(tint=[1.35, 1.20, 1.0], rough=0.25, patches=0.2, streaks=0.55, peel=0.85))
+OLD = dict(OPEN, bend=0.60, boughs=0.05, bark=dict(tint=[1.15, 1.10, 1.04], rough=1.0, patches=0.25))
+PINE = dict(OPEN, kind="pine", grow=0.45, leaf=[0.50, 0.58, 0.42], bend=1.06, picture_from=4.6, starts=[0, 1.2, 2.4], thin=0.30, thin_far=0.6, bark=dict(tint=[0.88, 0.74, 0.66], rough=1.0, patches=0.25))
+OAK = dict(OPEN, kind="oak", bend=0.50, boughs=0.07, grow=0.44, leaf=[0.60, 0.68, 0.55], thin=0.32, thin_far=0.6, bark=dict(tint=[0.82, 0.80, 0.77], rough=0.8, patches=0.45))
+GUM = dict(OPEN, kind="gum", grow=0.49, leaf=[0.42, 0.47, 0.30], bend=1.36, picture_from=5.0, starts=[0, 1.2, 2.4], thin=0.50, thin_far=0.9, bark=dict(tint=[1.35, 1.20, 1.0], rough=0.25, patches=0.2, streaks=0.55, peel=0.85))
 COAST = {
     "cypress": dict(OPEN, lets=[0.261, -0.089, -0.03, 0.227, 0.231, -0.028], thin_far=0.60, deep_far=1.11), "cypress_b": dict(OPEN, lets=[0.22, -0.063, -0.056, 0.143, 0.173, -0.01], thin_far=0.58, deep_far=1.14), "cypress_c": dict(OPEN, lets=[0.145, -0.076, 0.2, 0.337, 0.249, -0.041], thin_far=0.34, deep_far=1.17),
     "cypress_old": dict(OLD, lets=[0.26, -0.176, 0.26, 0.271, 0.356, 0.166], thin_far=0.10, deep_far=1.13), "cypress_old_b": dict(OLD, lets=[0.5, 0.129, -0.304, -0.118, 0.398, 0.162], thin_far=0.36, deep_far=1.24),
     "pine": dict(PINE, lets=[0.337, 0.194, -0.238, -0.316, 0.252, 0.214], thin_far=1.00, deep_far=1.15), "pine_b": dict(PINE, lets=[0.316, 0.117, -0.103, -0.209, 0.318, 0.168], thin_far=0.77, deep_far=1.19), "pine_c": dict(PINE, lets=[0.342, 0.172, -0.252, -0.186, 0.307, 0.045], thin_far=0.47, deep_far=1.08),
     "oak": dict(OAK, lets=[0.081, -0.192, 0.199, 0.338, 0.183, 0.0], thin_far=0.77, deep_far=1.21), "oak_b": dict(OAK, lets=[0.013, -0.258, 0.44, 0.5, 0.178, -0.019], thin_far=0.81, deep_far=1.25), "oak_c": dict(OAK, lets=[0.13, -0.098, 0.154, 0.258, 0.168, 0.011], thin_far=0.74, deep_far=1.26),
     "gum": dict(GUM, lets=[0.135, -0.095, 0.063, 0.228, 0.162, 0.107], thin_far=1.00, deep_far=1.47), "gum_b": dict(GUM, lets=[0.489, 0.223, -0.272, -0.195, 0.334, 0.221], thin_far=1.00, deep_far=1.38), "gum_c": dict(GUM, lets=[0.279, 0.136, 0.122, -0.019, 0.24, 0.149], thin_far=1.00, deep_far=1.34),
-    "pine_young": dict(PINE, lets=[0.363, 0.4, -0.219, -0.412, 0.302, 0.159], thin_far=0.77, deep_far=1.13),
+    "pine_young": dict(PINE, bend=0.60, boughs=0.08, lets=[0.363, 0.4, -0.219, -0.412, 0.302, 0.159], thin_far=0.77, deep_far=1.13),
 }
 
 PLAIN = ("kind", "full_to", "pace", "grow", "picture_from", "thin", "thin_far", "pale", "edge", "leaf", "sky_deep", "deep_far", "lets", "bend", "boughs", "bark", "dense")
@@ -75,15 +75,16 @@ def flag(name, default=""):
 
 WORK = flag("work", os.path.join(ROOT, "build", "trees" + flag("set")))
 SET = flag("set")
-GROWN, CELLS, SHADE_TO = trees_grow.all_trees, trees_twigs.CELLS, None
+GROWN, CELLS, HEAD = trees_grow.all_trees, trees_twigs.CELLS, {}
 if SET == "coast":
     import coast_grow
     import coast_twigs
     TREES, GROWN, CELLS = COAST, coast_grow.all_trees, coast_twigs.CELLS
     OUT = os.path.join(OUT, "coast")
     CELL, LARGER, ACROSS, DOWN = (128, 256), 4, 2, 8
-    SWAY = dict(haste=3.2, rock=0.64, needles=9.0)       # as the trees moved that stood there before
-    SHADE_TO = 3.2                # heights away to which twigs throw the shadow; without it as in tree_models.gd
+    HEAD = dict(
+        shade_to=3.2,             # heights away to which twigs throw the shadow; without it as in tree_models.gd
+        sway=dict(haste=3.2, rock=0.64, needles=9.0, metres=1))       # as the trees moved that stood there before, large or small
 ENGINE = flag("engine", '"' + os.path.join(ROOT, ".tools", "concept-engine", "editor", "godot.windows.editor.x86_64.console.exe") + '"')
 
 
@@ -204,9 +205,7 @@ def models():
         listed.append(e)
         print(t.name, [(m["starts"], m["leaves"] + m["bark"]) for m in meshes], "shade", e["shade"]["leaves"] + e["shade"]["bark"])
     head = dict(comment="Made by tools/plantbuilder/build_trees.py. What each entry means: scripts/track/tree_models.gd", sheet=[ACROSS, DOWN])
-    if SHADE_TO:
-        head.update(shade_to=SHADE_TO, sway=SWAY)
-    json.dump(dict(head, trees=listed), open(os.path.join(OUT, "trees.json"), "w"), indent=1)
+    json.dump(dict(head, **HEAD, trees=listed), open(os.path.join(OUT, "trees.json"), "w"), indent=1)
 
 
 def values():
@@ -215,6 +214,7 @@ def values():
     d = json.load(open(path))
     for e in d["trees"]:
         e.update({k: TREES[e["name"]][k] for k in PLAIN})
+    d = dict({k: d[k] for k in ("comment", "sheet")}, **HEAD, trees=d["trees"])
     json.dump(d, open(path, "w"), indent=1)
 
 

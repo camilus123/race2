@@ -16,13 +16,15 @@ extends RefCounted
 ##   lets           how much more light its crown lets through than the other trees', once it shades itself
 ##                  (crown_lets() in shaders/tree_light.gdshaderinc): the model and the picture, then for each what comes from above, then for each what one
 ##                  sees more of with the light behind one
-##   bend           how far it leans in the wind (sway_bend in shaders/tree_sway.gdshaderinc)
+##   bend           how far it leans in the wind, in radians (sway_bend in shaders/tree_sway.gdshaderinc)
 ##   wide           how much wider than tall one unit of the model is drawn; 1 if it is not there
 ##   broad          its pictures lie four beside each other in two rows, each twice as wide as others' and half as high
 ##   boughs         how much its boughs bob on it, 1 as the first trees did (sway_boughs there). Both are set so that the crown
 ##                  moves as far at the usual wind as it did before there were these trees
 ##   outline        for the three heights the pictures were taken from: how wide the card is at each cut, from the foot up
 ##   bark           what its trunk looks like
+## And of all of them: `sway`, how they move (shaders/tree_sway.gdshaderinc; with `metres` each `bend` is
+## in metres, for trees of every size), and `shade_to`.
 
 const FOLDER := "trees"
 const MOST := 16                # models, as in shaders/tree_far.gdshader
