@@ -105,6 +105,7 @@ static func build(shaped: Array) -> Node3D:
 	mat.roughness = 0.92
 	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	SnowCaps.on(mat)
 	for piece: Array in shaped:
 		var body := _solid(piece[0], piece[1], mat)
 		if piece[2]:

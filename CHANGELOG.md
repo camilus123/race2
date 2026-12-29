@@ -816,3 +816,12 @@ Cormorant Coast's plants, second round:
 - The trees sway as far as the old ones did at the default Wind setting, large ones no longer farther than small ones: on average for each kind within 10 % in heavy rain and 15 % under clouds and a clear sky, where cypresses move a millimetre more. Before, large oaks, old cypresses and young pines swung up to a half farther. At the full Wind setting they still move more than the old ones.
 - At 3440x1440 on Ultra with FSR 4 this takes about 0.3 ms on the graphics card: 111 frames a second in heavy rain at night, 121 at noon.
 - Not done: a single tree can still sway up to a third more or less than the one that stood there, as each has its own moment in the gusts. `follow` finds 510 values outside its limits on the coast instead of 492, `compare` 57 instead of 64. Judged from pictures and scripted drives, not by driving.
+
+Snow and new clouds (written, not yet seen in the game):
+
+- Two new kinds of weather on both tracks, Snowfall and Snowstorm. Flakes hang in the air and the car drives through them. Snow lies on the road, the land, trees, bushes, roofs, rocks, walls and rails; on the road the wheels keep two darker tracks in each lane. In a snowstorm the air is white and loose snow sweeps across the road.
+- Tyres keep 62 % of their grip in snowfall and 54 % in a snowstorm, against 74 % in heavy rain. Other drivers go slower and have their lamps on. Snowy runs have their own leaderboard and ghosts. Changing weather has no snow.
+- Tyres do not squeal or smoke on snow, the road crunches softly, and birds, crickets and cows are quiet.
+- Clouds under a clear or half clear sky are separate heaps with flat undersides and bumpy tops, with a few thin streaks of ice cloud high above. The closed skies of rain are as they were.
+- After a start far along a track the clouds are no longer drawn out into slanted streaks. The picture of the sky was made for the place the car had been before and stretched to fit; now it is made anew when the camera jumps.
+- Not done: nothing of this has been judged from pictures or driving yet.

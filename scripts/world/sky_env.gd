@@ -33,6 +33,8 @@ var sun_elevation := 30.0     # degrees, read by headlights and the HUD
 var base_fog := 0.0006
 var overcast := 0.0           # 0 = fair weather, 1 = a closed grey sky
 var murk := 0.0               # 0..1, how much rain thickens the air
+var snowing := 0.0            # 0..1, how hard it snows: the air is full of white
+var snow_lies := 0.0          # 0..1, how much lies on the land and throws light back up
 var wind := Vector2(4.0, 1.5) # metres a second over the ground (x east, y south), set by the weather
 var clouds: CloudMap
 var latitude := 36.3          # degrees north, which sets how high the sun climbs
@@ -173,6 +175,10 @@ func _apply() -> void:
 		# lighter than the cloud; in rain it is the same murk as the cloud base, never lighter, or far
 		# hills stand out pale against a dark sky like snow.
 		horizon = horizon.lerp(grey * lerpf(1.12, 0.62, murk), overcast)
+		if snowing > 0.0:
+			# In snow sky, air and land run into one pale grey.
+			zenith = zenith.lerp(grey * 1.05, snowing * overcast)
+			horizon = horizon.lerp(grey * 1.25, minf(snowing * 1.5, 1.0) * overcast)
 		cloud_dark = cloud_dark.lerp(grey, overcast)
 	sky_material.set_shader_parameter("zenith_color", zenith)
 	sky_material.set_shader_parameter("horizon_color", horizon)
@@ -187,6 +193,7 @@ func _apply() -> void:
 	sky_material.set_shader_parameter("stars", night)
 	sky_material.set_shader_parameter("moon_dir", MOON)
 	sky_material.set_shader_parameter("moon_power", night * (1.0 - overcast * 0.9) if sun_e <= 0.001 else 0.0)
+	sky_material.set_shader_parameter("cirrus", 0.55 * (1.0 - smoothstep(0.0, 0.5, overcast)))
 	sky_material.set_shader_parameter("gloom", murk)
 	sky_material.set_shader_parameter("flash", flash)
 	sky_material.set_shader_parameter("flash_dir", flash_dir)
@@ -200,14 +207,17 @@ func _apply() -> void:
 		clouds.light_dir = to_sun if sun_e > 0.001 else MOON
 		# From heaps of fair-weather cloud, through a broken layer, to a low thick rain sky.
 		clouds.cover = lerpf(0.40, 1.0, pow(overcast, 0.8))
-		clouds.base_h = ground_level + lerpf(1500.0, 750.0, overcast) - 250.0 * murk
-		clouds.thick = lerpf(1000.0, 1900.0, overcast)
+		clouds.heaps = 1.0 - smoothstep(0.3, 0.6, overcast)
+		clouds.cover = lerpf(clouds.cover, 0.37, clouds.heaps * (1.0 - overcast))
+		clouds.base_h = ground_level + lerpf(lerpf(1500.0, 750.0, overcast), 1300.0, clouds.heaps) - 250.0 * murk
+		clouds.thick = lerpf(1080.0, 1900.0, overcast)
 		clouds.dense = lerpf(1.0, 1.5, overcast)
 		clouds.sheet = smoothstep(0.5, 1.0, overcast)
+		clouds.plain = minf(snowing * 2.5, 1.0)
 	environment.fog_light_color = horizon.lerp(zenith, 0.15)
-	environment.fog_density = base_fog * lerpf(1.0, 1.6, smoothstep(12.0, 0.0, e)) * (1.0 + overcast * 0.6 + murk * 5.0)
+	environment.fog_density = base_fog * lerpf(1.0, 1.6, smoothstep(12.0, 0.0, e)) * (1.0 + overcast * 0.6 + murk * 5.0 + snowing * 3.0 + snowing * snowing * 14.0)
 	# Lightning: the lit clouds light the land through the sky's own light; a little more is added here.
-	environment.ambient_light_energy = lerpf(1.0, 5.0, night) * lerpf(1.0, lerpf(1.5, 2.2, night), overcast) * (1.0 + flash * 1.8)
+	environment.ambient_light_energy = lerpf(1.0, 5.0, night) * lerpf(1.0, lerpf(1.5, 2.2, night), overcast) * (1.0 + flash * 1.8) * (1.0 - 0.18 * snow_lies)
 	if shade_light > 0.0:
 		# The sky's own light takes no factor, so what the rock throws back comes as a plain light beside it.
 		var share := 0.3 * smoothstep(-4.0, 6.0, e)
@@ -231,9 +241,9 @@ static func _ramp(keys: Array, x: float) -> Variant:
 
 
 
-## Whether cars should have their lamps on: at dusk and night, and in the gloom of rain.
+## Whether cars should have their lamps on: at dusk and night, and in rain and snow.
 func lamps_needed() -> bool:
-	return sun_elevation < 5.0 or murk > 0.05
+	return sun_elevation < 5.0 or murk > 0.05 or snowing > 0.05
 
 
 ## 0 at night .. 1 in full daylight.

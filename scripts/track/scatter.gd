@@ -992,7 +992,7 @@ static func _rock_mesh() -> Mesh:
 	m.uv1_scale = Vector3(0.22, 0.22, 0.22)
 	m.roughness = 0.9
 	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
-	mesh.surface_set_material(0, m)
+	mesh.surface_set_material(0, SnowCaps.on(m))
 	return mesh
 
 

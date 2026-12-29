@@ -1118,6 +1118,7 @@ static var _shades := {}
 const CODE := """shader_type spatial;
 render_mode cull_disabled, specular_disabled;
 #include "res://shaders/plants.gdshaderinc"
+#include "res://shaders/snow.gdshaderinc"
 uniform sampler2D picture : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
 uniform sampler2D bark : source_color, filter_linear_mipmap, repeat_enable;
 varying vec3 normal_v;
@@ -1173,8 +1174,9 @@ void fragment() {
 		c *= a.rgb;
 		BACKLIGHT = c * 0.55;
 	}
-	ALBEDO = c;
 	NORMAL = normalize(normal_v);
+	float white = snow_on_plant((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).y, 0.8);
+	ALBEDO = mix(c, SNOW_COLOUR, white);
 	ROUGHNESS = 0.92;
 }
 """

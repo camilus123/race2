@@ -49,7 +49,7 @@ func _process(dt: float) -> void:
 		return
 	var here := car.global_position
 	var speed := (car as RigidBody3D).linear_velocity.length() if car is RigidBody3D else 0.0
-	var rain := weather.rain if weather != null else 0.0
+	var rain := maxf(weather.rain, weather.snow_lies) if weather != null else 0.0      # crickets and birds keep quiet in snow as well
 	var blowing := weather.wind.speed if weather != null else 3.0
 	var sun := sky.sun_elevation if sky != null else 30.0
 	var height := here.y - sea_level

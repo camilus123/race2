@@ -4,6 +4,7 @@ shader_type spatial;
 #include "res://shaders/tree_light.gdshaderinc"
 #include "res://shaders/tree_detail.gdshaderinc"
 #include "res://shaders/tree_sway.gdshaderinc"
+#include "res://shaders/snow.gdshaderinc"
 uniform sampler2D bark : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D bark_relief : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D patches : filter_linear_mipmap, repeat_enable;
@@ -58,6 +59,9 @@ void fragment() {
 	}
 	c = mix(c, vec3(0.05, 0.075, 0.025), bark_moss * smoothstep(0.07, 0.0, in_crown.y) * smoothstep(0.3, 0.6, q));
 	ALBEDO = c * COLOR.rgb * (1.6666 * (1.0 - 0.35 * wetness));
+	if (snow > 0.0) {
+		ALBEDO = mix(ALBEDO, SNOW_COLOUR, snow_on_plant((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).y, COLOR.a));
+	}
 	NORMAL_MAP = texture(bark_relief, UV).rgb;
 	NORMAL_MAP_DEPTH = 1.1 * bark_rough;
 	AO = COLOR.a;

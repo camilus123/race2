@@ -11,6 +11,7 @@ const SIZE := 2048
 const TILES := 16                # across; twice as many down: one of 512 tiles is drawn each frame
 const DETAIL := 32               # size of the block of small lumps
 const REF_HEIGHT := 0.45         # where in the layer a cloud is taken to be when a picture is shifted
+const JUMP := 60.0               # metres from one frame to the next that no car drives: it was put somewhere else
 
 var sky_material: ShaderMaterial
 var noise: Texture2D
@@ -26,6 +27,8 @@ var base_h := 1400.0
 var thick := 900.0
 var dense := 1.0
 var sheet := 0.0
+var heaps := 1.0
+var plain := 0.0
 var frames_drawn := 0            # for the tests and the benchmark
 
 var _views: Array[SubViewport] = []
@@ -34,9 +37,12 @@ var _mats: Array[ShaderMaterial] = []
 var _detail: ImageTexture3D
 var _detail_images: Array[Image] = []
 var _task := -1
-var _cycle := 0
+var _old := 0                    # which picture is fading out, which one in, and which one is being drawn
+var _new := 0
+var _next := 1
 var _tile := 0
-var _fill := 0                   # pictures still to be drawn whole, at the start or after a jump in the weather
+var _fill := false               # a picture has to be drawn whole, at the start or after a jump
+var _last_origin := Vector3.INF
 var _order: PackedInt32Array
 var _shown_cover := -1.0
 var _shown_base := 0.0
@@ -90,10 +96,10 @@ func set_enabled(on: bool) -> void:
 		refresh()
 
 
-## Draws all three pictures whole over the next frames: at the start and when the weather jumps.
+## Draws one picture whole in the next frame and shows only that: at the start, when the weather jumps, and
+## when the car is put somewhere else. The others follow piece by piece as always.
 func refresh() -> void:
-	_fill = 3
-	_cycle = 0
+	_fill = true
 	_tile = 0
 
 
@@ -108,6 +114,8 @@ func _snapshot(i: int) -> void:
 	m.set_shader_parameter("thick", thick)
 	m.set_shader_parameter("dense", dense)
 	m.set_shader_parameter("sheet", sheet)
+	m.set_shader_parameter("heaps", heaps)
+	m.set_shader_parameter("plain", plain)
 	_views[i].set_meta("origin", origin)
 	_views[i].set_meta("drift", drift)
 	_views[i].set_meta("ref", base_h + thick * REF_HEIGHT)
@@ -130,17 +138,24 @@ func _process(_dt: float) -> void:
 	if not enabled or _detail == null:
 		return
 	# A jump (weather picked in the menu, a restart, the sun giving way to the moon) cannot be slid into.
-	if _fill == 0 and _shown_cover >= 0.0 and (absf(cover - _shown_cover) > 0.2 or absf(base_h - _shown_base) > 350.0 or light_dir.dot(_shown_light) < 0.9):
+	# Nor can one of the car: a picture drawn kilometres away, slid that far, is pulled into long slanted streaks.
+	var put_elsewhere := _last_origin.is_finite() and origin.distance_to(_last_origin) > JUMP
+	_last_origin = origin
+	if put_elsewhere:
 		refresh()
-	if _fill > 0:
-		var i := 3 - _fill
-		_snapshot(i)
-		_rects[i].position = Vector2.ZERO
-		_rects[i].size = Vector2(SIZE, SIZE)
-		_views[i].render_target_update_mode = SubViewport.UPDATE_ONCE
-		_fill -= 1
+	if not _fill and _shown_cover >= 0.0 and (absf(cover - _shown_cover) > 0.2 or absf(base_h - _shown_base) > 350.0 or light_dir.dot(_shown_light) < 0.9):
+		refresh()
+	if _fill:
+		_snapshot(0)
+		_rects[0].position = Vector2.ZERO
+		_rects[0].size = Vector2(SIZE, SIZE)
+		_views[0].render_target_update_mode = SubViewport.UPDATE_ONCE
+		_fill = false
+		_old = 0
+		_new = 0
+		_next = 1
 	else:
-		var target := (_cycle + 2) % 3
+		var target := _next
 		if _tile == 0:
 			_snapshot(target)
 		var cell := _order[_tile]
@@ -151,12 +166,14 @@ func _process(_dt: float) -> void:
 		_tile += 1
 		if _tile >= TILES * TILES * 2:
 			_tile = 0
-			_cycle += 1
+			_next = 3 - _new - target if _new != target else (target + 1) % 3
+			_old = _new
+			_new = target
 	frames_drawn += 1
-	var a := _views[_cycle % 3]
-	var b := _views[(_cycle + 1) % 3]
+	var a := _views[_old]
+	var b := _views[_new]
 	var blend := float(_tile) / (TILES * TILES * 2)
-	sky_material.set_shader_parameter("volumetric", _fill == 0)
+	sky_material.set_shader_parameter("volumetric", true)
 	sky_material.set_shader_parameter("map_a", a.get_texture())
 	sky_material.set_shader_parameter("map_b", b.get_texture())
 	sky_material.set_shader_parameter("map_blend", smoothstep(0.0, 1.0, blend))

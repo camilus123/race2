@@ -261,6 +261,7 @@ const CODE := """shader_type spatial;
 render_mode cull_disabled;
 #include "res://shaders/plants.gdshaderinc"
 #include "res://shaders/tree_light.gdshaderinc"
+#include "res://shaders/snow.gdshaderinc"
 %s
 uniform bool grass = false;           // blades that are there as themselves, without a picture
 uniform vec3 tip = vec3(0.94, 1.08, 0.85);        // what the colour of a blade's tip is times that of its foot
@@ -270,6 +271,7 @@ uniform sampler2D picture : source_color, filter_linear_mipmap_anisotropic, repe
 uniform sampler2D relief : filter_linear_mipmap, repeat_disable;
 uniform sampler2D bark : source_color, filter_linear_mipmap, repeat_enable;
 varying vec3 normal_v;
+varying float up_w;                  // how far the spot faces the sky
 varying flat vec3 slope_w;          // which way the ground faces below a tuft of grass
 void vertex() {
 	slope_w = normalize(cross(MODEL_MATRIX[2].xyz, MODEL_MATRIX[0].xyz));
@@ -299,6 +301,7 @@ void vertex() {
 		}
 %s
 	}
+	up_w = puffs ? NORMAL.y : normalize(mat3(MODEL_MATRIX) * NORMAL).y;
 	normal_v = ((puffs ? VIEW_MATRIX : MODELVIEW_MATRIX) * vec4(NORMAL, 0.0)).xyz;
 }
 
@@ -339,6 +342,12 @@ void fragment() {
 		n = normalize(n * 0.72 - normalize(VERTEX) * 0.40 + vec3((r.xy * 2.0 - 1.0) * 0.35, 0.0));
 	}
 	ALBEDO = c * (1.0 - 0.18 * wetness);
+	if (snow > 0.0) {
+		// Grass is half buried: white at the foot, and its tips stand out of the snow.
+		float white = grass ? snow_on_ground(slope_w.y, 0.4) * mix(0.95, 0.35, UV.y) : snow_on_plant(up_w, COLOR.a);
+		ALBEDO = mix(ALBEDO, SNOW_COLOUR, white);
+		through *= 1.0 - white;
+	}
 	NORMAL = n;
 	own_shade = 0.0;
 	openness = COLOR.a;

@@ -3,6 +3,7 @@ render_mode cull_disabled;
 #define IN_CROWN
 #include "res://shaders/tree_light.gdshaderinc"
 #include "res://shaders/tree_leaves.gdshaderinc"
+#include "res://shaders/snow.gdshaderinc"
 
 uniform vec3 leaf_colour = vec3(1.0);        // the colour of this kind of tree's leaves, times that of the twigs' pictures
 uniform float sky_deep = 1.0;         // how much darker the sky's light gets inside the crown: 0 not at all
@@ -35,6 +36,11 @@ void fragment() {
 	through = (1.0 - 0.75 * r.z) * mix(0.55, 1.0, open);
 	AO = sky_share(open, sky_deep);
 	AO_LIGHT_AFFECT = 0.4;
+	if (snow > 0.0) {
+		float white = snow_on_plant((INV_VIEW_MATRIX * vec4(normalize(crown_v), 0.0)).y, open);
+		ALBEDO = mix(ALBEDO, SNOW_COLOUR, white);
+		through *= 1.0 - white;
+	}
 	ROUGHNESS = mix(0.9, 0.6, wetness);
 	SPECULAR = 0.15;
 }

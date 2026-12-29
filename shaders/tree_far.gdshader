@@ -14,6 +14,7 @@ render_mode cull_disabled;
 #include "res://shaders/tree_sway.gdshaderinc"
 #ifndef SHADE
 #include "res://shaders/tree_light.gdshaderinc"
+#include "res://shaders/snow.gdshaderinc"
 #endif
 
 uniform sampler2D picture : source_color, filter_linear_mipmap, repeat_disable;
@@ -266,6 +267,11 @@ void fragment() {
 	in_crown = on_card + toward * ((facing.a * 2.0 - 1.0) * DEEP);
 	thin = between.z;
 	through = 0.74 * mix(0.55, 1.0, open) * leaf;
+	if (snow > 0.0) {
+		float white = snow_on_plant(normalize(to).y, open);
+		ALBEDO = mix(ALBEDO, SNOW_COLOUR, white);
+		through *= 1.0 - white;
+	}
 	AO = sky_share(open, leaf_here.a) * mix(1.0, mix(0.85, 1.0, smoothstep(0.25, 0.8, open)), dense_here);
 	AO_LIGHT_AFFECT = mix(0.3, 0.4, leaf);
 	own_shade = rest.w;

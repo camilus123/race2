@@ -23,6 +23,7 @@ uniform sampler2D map_b : filter_linear, repeat_disable;
 uniform float map_blend = 0.0;
 uniform vec4 shift_a = vec4(0.0, 0.0, 0.0, 1500.0);   // xyz: metres the clouds moved since the picture was drawn, w: their height above the eye
 uniform vec4 shift_b = vec4(0.0, 0.0, 0.0, 1500.0);
+uniform float cirrus = 0.0;      // how much ice cloud there is high up
 uniform float gloom = 0.0;       // 0..1, rain darkens the cloud base
 uniform float flash = 0.0;       // lightning lights the clouds from inside
 uniform vec3 flash_dir = vec3(1.0, 0.2, 0.0);
@@ -63,12 +64,25 @@ void sky() {
 	vec3 moon_light = vec3(0.72, 0.8, 1.0) * moon_power;
 	c += moon_light * (pow(md, 40.0) * 0.035 + pow(md, 900.0) * 0.12);
 	float moon_disc = smoothstep(0.99972, 0.99986, md);
+	if (d.y > 0.03 && volumetric && cirrus > 0.0) {
+		// Cirrus: ice cloud kilometres above the rest, combed into long threads that all run one way.
+		vec2 at = d.xz / (d.y + 0.05) + cloud_offset * 0.4;
+		at = vec2(at.x * 0.8253 + at.y * 0.5646, at.y * 0.8253 - at.x * 0.5646);
+		float where = textureLod(noise_tex, at * vec2(0.021, 0.034) + vec2(0.2, 0.7), 3.0).r;
+		at.y += (where - 0.5) * 3.2;
+		float threads = textureLod(noise_tex, at * vec2(0.018, 0.17) + vec2(0.1, 0.0), 1.0).r * 0.6
+			+ texture(noise_tex, at * vec2(0.06, 0.61) + vec2(0.5, 0.3)).r * 0.4;
+		float veil = smoothstep(0.50, 0.86, where) * smoothstep(0.36, 0.80, threads) * smoothstep(0.03, 0.22, d.y) * cirrus;
+		c = mix(c, cloud_lit * 0.92 + sun_color * sun_power * pow(sd, 8.0) * 0.5, veil);
+	}
 	if (d.y > 0.0 && volumetric) {
 		vec4 m = mix(cloud_picture(map_a, shift_a, d), cloud_picture(map_b, shift_b, d), map_blend);
-		// The picture is coarse: a little fine grain breaks up its edges.
-		vec2 uv = d.xz / (d.y + 0.11);
+		// The picture is coarse: a little fine grain breaks up its edges. On a layer it lies flat, like the
+		// layer; on heaps it is as fine one way as the other, or it would comb them.
+		float heaped = 1.0 - smoothstep(0.3, 0.6, overcast);
+		vec2 uv = d.xz / mix(d.y + 0.11, (1.0 + d.y) / 2.7, heaped);
 		float grain = texture(noise_tex, uv * 0.9 + cloud_offset * 9.0).r * 0.6 + texture(noise_tex, uv * 2.9 + cloud_offset * 29.0 + vec2(0.17, 0.43)).r * 0.4;
-		float a = clamp(m.a + (grain - 0.5) * 0.85 * m.a * (1.0 - m.a) * 4.0, 0.0, 1.0);
+		float a = clamp(m.a + (grain - 0.5) * mix(0.85, 0.5, heaped) * m.a * (1.0 - m.a) * 4.0, 0.0, 1.0);
 		m *= a / max(m.a, 1e-4);
 		float far = m.b / max(a, 1e-4);
 		// Sunlit parts take the colour of the sunlight, the rest that of the sky around; rain clouds are dark underneath.
@@ -76,7 +90,7 @@ void sky() {
 		cl *= mix(1.0, 0.7, overcast);
 		cl += sun_color * sun_power * pow(sd, 12.0) * m.r * 0.6 * (1.0 - overcast);   // bright rims towards the sun
 		cl += moon_light * pow(md, 10.0) * (m.r * 0.5 + a * (1.0 - a) * 0.6);          // and, at night, towards the moon
-		cl *= 1.0 + (grain - 0.5) * 0.4 * (1.0 - overcast);                           // the lumps on a heap of cloud
+		cl *= 1.0 + (grain - 0.5) * mix(0.4, 0.12, heaped) * (1.0 - overcast);                           // the lumps on a heap of cloud
 		float haze = max(smoothstep(0.25, 1.0, far), 1.0 - smoothstep(0.0, 0.12, d.y)) * 0.9;
 		cl = mix(cl, horizon_color * a, haze);
 		// Lightning lights the cloud from inside, brightest around the stroke; thick parts stay darker.

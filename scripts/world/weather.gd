@@ -1,6 +1,6 @@
 class_name Weather
 extends Node3D
-## The weather: a closed sky, falling rain, a wet road, spray behind the wheels and less grip.
+## The weather: a closed sky, falling rain or snow, a wet or white road, spray behind the wheels and less grip.
 ## Every kind of weather is an entry in data/weather/weather.json.
 
 ## Emitted when the weather starts to turn, with a few words for the driver ("Rain starting").
@@ -14,6 +14,8 @@ var kinds: Array = []
 var kind := 0
 var overcast := 0.0           # 0 fair .. 1 a closed grey sky
 var rain := 0.0               # 0..1, how hard it falls
+var snowing := 0.0            # 0..1, how hard it snows
+var snow_lies := 0.0          # 0..1, how much of it lies on the road and the land
 var wetness := 0.0            # of the road surface: 0 dry .. 1 soaked
 var spray_day := 0.0          # how bright spray is by the day's light just now
 var splash_settings := {}     # "splash" from the data file, for Puddles
@@ -41,6 +43,7 @@ var _rng := RandomNumberGenerator.new()
 var _stage := 0
 var _owed := 0.0
 var _drops: GPUParticles3D
+var _flakes: Snowflakes
 var _drop_mat: ParticleProcessMaterial
 var _drop_look: StandardMaterial3D
 var _spray: Array[GPUParticles3D] = []
@@ -133,6 +136,8 @@ func setup(sky_env: SkyEnv, player: Car) -> void:
 	_drops.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	_drops.emitting = false
 	add_child(_drops)
+	_flakes = Snowflakes.new()
+	add_child(_flakes)
 
 	# Spray: mist thrown up behind every wheel of the player's car, and behind other cars.
 	var puff := soft_dot()
@@ -245,6 +250,8 @@ func apply(index: int) -> void:
 	kind = clampi(index, 0, kinds.size() - 1)
 	var k: Dictionary = kinds[kind]
 	changing = bool(k.get("changing", false)) and not (_sequence.get("stages", {}) as Dictionary).is_empty()
+	snowing = 0.0 if changing else clampf(float(k.get("snow", 0.0)), 0.0, 1.0)
+	snow_lies = 0.0 if changing else clampf(float(k.get("snow_lies", 0.0)), 0.0, 1.0)
 	restart()
 	if changing:
 		return
@@ -394,11 +401,15 @@ func _show() -> void:
 	if sky != null:
 		sky.overcast = overcast
 		sky.murk = rain
+		sky.snowing = snowing
+		sky.snow_lies = snow_lies
 		sky.wind = wind.dir() * wind.speed
 	lightning.rain = rain
 	RenderingServer.global_shader_parameter_set("wetness", wetness)
 	RenderingServer.global_shader_parameter_set("puddles", puddles)
 	RenderingServer.global_shader_parameter_set("rain", rain)
+	RenderingServer.global_shader_parameter_set("snow", snow_lies)
+	SnowCaps.show(snow_lies > 0.0)
 	RenderingServer.global_shader_parameter_set("cloudy", overcast)
 	RenderingServer.global_shader_parameter_set("wind_extra", wind.extra())
 	var blows := wind.dir()
@@ -495,7 +506,7 @@ func _process(dt: float) -> void:
 	if cam != null:
 		# Leaves cross the road from upwind, low down: a few in a breeze, a stream in a gale.
 		var open := wind.exposure(here)
-		var carried := smoothstep(2.0, 24.0, blowing) * lerpf(0.5, 1.0, open)
+		var carried := smoothstep(2.0, 24.0, blowing) * lerpf(0.5, 1.0, open) * (1.0 - snow_lies)      # under snow there are none to carry
 		var look := -cam.global_transform.basis.z
 		look.y = 0.0
 		var drift := Vector3(air.x, 0.0, air.z) * 0.8
@@ -507,7 +518,8 @@ func _process(dt: float) -> void:
 		_leaf_mat.gravity = Vector3(air.x * 0.25, -1.2, air.z * 0.25)
 		var ground := here.y - (cam.global_position.y - car.global_position.y if car != null else 2.0)
 		_leaves.global_position = Vector3(here.x, ground + 1.0, here.z) + look.normalized() * 16.0 - drift * (_leaves.lifetime * 0.45)
-		var torn := smoothstep(0.3, 0.8, rain) * smoothstep(15.0, 26.0, blowing) * open
+		# In a snowstorm it is loose snow that sweeps across the road.
+		var torn := maxf(smoothstep(0.3, 0.8, rain) * smoothstep(15.0, 26.0, blowing), smoothstep(0.4, 1.0, snowing) * smoothstep(9.0, 20.0, blowing)) * open
 		_sheets.emitting = torn > 0.03
 		_sheets.amount_ratio = clampf(torn, 0.05, 1.0)
 		_sheet_mat.direction = (drift + Vector3.UP * 0.5).normalized() if drift.length() > 0.1 else Vector3.UP
@@ -530,6 +542,9 @@ func _process(dt: float) -> void:
 		ahead.y = 0.0
 		_drops.global_position = cam.global_position + ahead.normalized() * 9.0 - fall.normalized() * (speed * _drops.lifetime * 0.5)
 		_drop_look.albedo_color = Color(day * 1.3, day * 1.36, day * 1.45, (0.16 + 0.10 * rain) * smoothstep(0.0, 0.08, rain))
+	if cam != null:
+		var bright := day * lerpf(1.5, 1.25, smoothstep(0.2, 0.6, day))
+		_flakes.follow(dt, snowing, air, cam, car.linear_velocity if car != null else Vector3.ZERO, Color(bright, bright * 1.02, bright * 1.06))
 	# Spray is seen at night too: by the tail lamps, the moon and what the wet road throws back.
 	spray_day = maxf(day, 0.36)
 	_spray_look.albedo_color = Color(spray_day * 1.25, spray_day * 1.28, spray_day * 1.33)
@@ -556,7 +571,8 @@ func _physics_process(dt: float) -> void:
 	if _drops == null:
 		return
 	# Spray behind the player's wheels: none on a dry road, more as it gets wetter.
-	var spray := smoothstep(0.25, 0.65, wetness)
+	# On snow it is powder.
+	var spray := maxf(smoothstep(0.25, 0.65, wetness), snow_lies * 0.8)
 	var wet := spray > 0.05
 	if car != null:
 		var speed_now := car.linear_velocity.length()

@@ -33,6 +33,8 @@ varying flat float is_sett;
 #include "res://shaders/ground.gdshaderinc"
 #ifdef ALPINE
 #include "res://shaders/alpine.gdshaderinc"
+#else
+#include "res://shaders/snow.gdshaderinc"
 #endif
 
 void vertex() {
@@ -223,6 +225,19 @@ void fragment() {
 	float rim = smoothstep(0.68 - 0.24 * pool, 0.86 - 0.24 * pool, hollow) * pool * on_road;
 	c *= 1.0 - 0.22 * rim * (1.0 - puddle);
 	c = mix(c, c * 0.55 + vec3(0.004, 0.005, 0.006), puddle);
+	// --- Snow. The wheels keep two tracks in each lane down to dark, wet asphalt, or in a snowstorm to thin grey snow;
+	// between them and along the edges it lies thick. On the lanes it is trodden and a little grey, beside them clean,
+	// so that the road still shows.
+	float lying = 0.0;
+	float bared = 0.0;
+	if (snow > 0.0) {
+		float rag = clamp(fbm(m * vec2(0.55, 0.12) + 5.7) * 0.7 + noise(m * vec2(3.1, 0.9)) * 0.3, 0.0, 1.0);
+		lying = smoothstep(0.0, 0.30, snow * 1.3 - rag * 0.50 - tracks * 0.75 * on_road);
+		bared = (1.0 - lying) * snow * on_road;
+		c *= 1.0 - 0.35 * bared;
+		vec3 trodden = SNOW_COLOUR * mix(0.74, 0.56, tracks) * (0.90 + 0.2 * rag);
+		c = mix(c, mix(SNOW_COLOUR, trodden, on_road), lying);
+	}
 	ALBEDO = c;
 	vec3 nm = mix(texture(gravel_n, m / 2.2).rgb, mix(texture(asphalt_n, uv).rgb, texture(asphalt_n, uv2).rgb, pick), on_road);
 	if (is_sett > 0.5) {
@@ -245,7 +260,7 @@ void fragment() {
 		ring_sum *= 1.0 - smoothstep(20.0, 35.0, length(VERTEX));
 		water_n.xy += ring_sum * 0.14;
 	}
-	NORMAL_MAP = mix(mix(nm, vec3(0.5, 0.5, 1.0), damp * 0.35 * on_road), water_n, puddle);
+	NORMAL_MAP = mix(mix(nm, vec3(0.5, 0.5, 1.0), max(damp * 0.35 * on_road, lying * 0.75)), water_n, puddle);
 	NORMAL_MAP_DEPTH = 0.8;
 	// The outer edge of the verge folds down under the terrain. Light it as level ground so it
 	// does not show as a darker stripe where the two meet.
@@ -263,8 +278,9 @@ void fragment() {
 	road_rough = mix(road_rough, 0.24 + 0.32 * rough, damp);   // wet asphalt shines but is no mirror
 	road_rough = mix(road_rough, 0.03, puddle);
 	ROUGHNESS = mix(mix(0.95, 0.92, verge) - 0.3 * damp, road_rough, on_road);
-	METALLIC = metal * on_road * 0.8;
-	AO = mix(1.0, mix(0.42, 1.0, cavity), on_road);
+	ROUGHNESS = mix(mix(ROUGHNESS, 0.40, bared * 0.7), 0.82, lying);
+	METALLIC = metal * on_road * 0.8 * (1.0 - lying);
+	AO = mix(1.0, mix(0.42, 1.0, cavity), on_road * (1.0 - lying));
 	AO_LIGHT_AFFECT = 0.7;
 	SPECULAR = mix(mix(0.35, 0.3, verge), mix(0.35, 0.6, max(damp * 0.6, puddle)), on_road);
 	// --- True mirror images of cars and roadside things, laid into the standing water.

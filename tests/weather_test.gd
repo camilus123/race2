@@ -110,6 +110,9 @@ func _run() -> void:
 	_check(grips[wettest] < grips[dry] * 0.9, "less cornering grip in heavy rain (%.2f g against %.2f g)" % [grips[wettest], grips[dry]])
 	if stops.size() >= 4:
 		_check(stops[2] > stops[dry] * 1.05 and stops[2] < stops[3], "rain sits between dry and heavy rain")
+	await _snow(w, wettest, stops, grips)
+	Save.set_setting("weather", wettest)
+	await _wait(0.2)
 	var wet_board: String = main._board_id()
 	_check(wet_board != _dry_board, "wet runs go on their own leaderboard (%s)" % wet_board)
 	Save.set_setting("weather", 0)
@@ -126,6 +129,49 @@ func _run() -> void:
 	Save.set_setting("weather", 0)
 	print("WEATHER TEST %s (%d failed)" % ["PASSED" if _fails == 0 else "FAILED", _fails])
 	get_tree().quit(_fails)
+
+
+## Snow is slipperier than any rain, leaves nothing behind in clear weather, and its flakes hang still in the world.
+func _snow(w: Weather, wettest: int, stops: Dictionary, grips: Dictionary) -> void:
+	var kinds: Array[int] = []
+	for k in w.kinds.size():
+		if float((w.kinds[k] as Dictionary).get("snow", 0.0)) > 0.0:
+			kinds.append(k)
+	_check(kinds.size() == 2, "there are two kinds of snow (%d)" % kinds.size())
+	if kinds.size() != 2:
+		return
+	var light := kinds[0]
+	var storm := kinds[1]
+	_check(stops[light] > stops[wettest] * 1.05 and stops[storm] > stops[light] * 1.05, "braking takes longer in snow than in heavy rain, and longest in a snowstorm (%.1f, %.1f, %.1f m)" % [stops[wettest], stops[light], stops[storm]])
+	_check(stops[storm] < stops[0] * 2.4, "but the car still stops in a snowstorm")
+	_check(grips[light] < grips[wettest] and grips[storm] < grips[light], "less cornering grip the more snow lies (%.2f, %.2f, %.2f g)" % [grips[wettest], grips[light], grips[storm]])
+	Save.set_setting("weather", wettest)
+	await _wait(0.2)
+	var wet: String = main._board_id()
+	_check(w.snow_lies == 0.0 and w.snowing == 0.0, "no snow lies in heavy rain")
+	Save.set_setting("weather", light)
+	await _wait(0.2)
+	var one: String = main._board_id()
+	_check(w.snowing > 0.0 and w.snow_lies > 0.0 and w.rain == 0.0, "snow falls and lies in a snowfall")
+	_check(w.sky.snowing == w.snowing and w.sky.lamps_needed(), "the sky knows of it, and lamps are on")
+	Save.set_setting("weather", storm)
+	await _wait(0.2)
+	_check(main._board_id() == one and one != wet and one != _dry_board, "snow has a leaderboard of its own (%s)" % one)
+	# A flake stays where it is in the world when the camera moves on, also far from the start of a track.
+	var worst := 0.0
+	for from: Vector3 in [Vector3.ZERO, Vector3(9000.0, 400.0, -14000.0)]:
+		for step: Vector3 in [Vector3(0.7, 0.0, 0.3), Vector3(3.0, 1.0, -2.0), Vector3(-45.0, 22.0, 61.0)]:
+			var a := from + Snowflakes.slide(Vector3.ZERO, from)
+			var b := from + step + Snowflakes.slide(Vector3.ZERO, from + step)
+			var off := (b - a) / Snowflakes.BLOCK
+			worst = maxf(worst, (off - off.round()).length())
+	_check(worst < 0.001, "flakes stay put in the world as the camera moves (%.5f of a block)" % worst)
+	var m := StandardMaterial3D.new()
+	SnowCaps.on(m)
+	_check(m.next_pass != null, "snow lies on a rock put down in a snowstorm")
+	Save.set_setting("weather", 0)
+	await _wait(0.2)
+	_check(m.next_pass == null and w.snow_lies == 0.0 and SnowCaps.coated() == 0, "and is gone in clear weather")
 
 
 ## A storm of five minutes on its own, without the clock: [the strikes, brightest flash, brightest flash as drawn].

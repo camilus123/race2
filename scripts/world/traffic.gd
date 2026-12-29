@@ -550,7 +550,7 @@ func _physics_process(dt: float) -> void:
 			car.visual.wheel_nodes[1].rotation.y = dr.steer
 		dr.heading = flat
 		car.visual.beams_allowed = beams
-		car.visual.set_lights(dark or (sky != null and sky.murk > 0.02 + 0.12 * (1.0 - dr.caution)))
+		car.visual.set_lights(dark or (sky != null and maxf(sky.murk, sky.snowing) > 0.02 + 0.12 * (1.0 - dr.caution)))
 		car.visual.set_braking(want_speed < speed - 0.5)
 		var going := (want_lat - lat) * s      # to the car's own right when positive
 		car.visual.set_blink(going < -0.4, going > 0.4)

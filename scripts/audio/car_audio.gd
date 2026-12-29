@@ -24,6 +24,7 @@ var car: Car
 var of_car := ""             # whose sound it is
 var track: TrackData
 var wet := 0.0                # of the road, from the weather
+var snow := 0.0               # how much snow lies on it
 var active := true            # false in the menu: the car stands silent
 
 # Read by the tests.
@@ -252,7 +253,7 @@ func _process(dt: float) -> void:
 		_on_setts = track.surface_at(_hint) == "sett"
 	var dry := 1.0 - wet
 	var pace := clampf(speed / 55.0, 0.0, 1.0)
-	roll_db = lerpf(-46.0, -15.0, pow(pace, 0.55)) + linear_to_db(maxf(down * (1.0 - 0.6 * off_road) * (1.0 - 0.45 * wet), 0.0001)) + master
+	roll_db = lerpf(-46.0, -15.0, pow(pace, 0.55)) + linear_to_db(maxf(down * (1.0 - 0.6 * off_road) * (1.0 - 0.45 * wet) * (1.0 - 0.7 * snow), 0.0001)) + master
 	Sounds.drive(_roll, roll_db if speed > 1.0 else -80.0, lerpf(0.6, 1.35, pace))
 	# Cobbles drum under the tyres, a knock for every row of stones, so the pitch follows the speed.
 	cobbles = move_toward(cobbles, 1.0 if _on_setts else 0.0, dt * 7.0)
@@ -260,9 +261,10 @@ func _process(dt: float) -> void:
 	Sounds.drive(_sett, sett_db if speed > 1.0 else -80.0, clampf(speed / 10.0, 0.4, 2.2))
 	Sounds.drive(_hiss, lerpf(-50.0, -13.0, pow(clampf(speed / 45.0, 0.0, 1.0), 0.7)) + linear_to_db(maxf(down * smoothstep(0.02, 0.6, wet) * (1.0 - off_road), 0.0001)) + master,
 			lerpf(0.7, 1.25, pace))
-	Sounds.drive(_loose, lerpf(-44.0, -11.0, pow(clampf(speed / 30.0, 0.0, 1.0), 0.6)) + linear_to_db(maxf(down * off_road, 0.0001)) + master, lerpf(0.75, 1.3, pace))
+	Sounds.drive(_loose, lerpf(-44.0, -11.0, pow(clampf(speed / 30.0, 0.0, 1.0), 0.6)) + linear_to_db(maxf(down * maxf(off_road, 0.45 * snow), 0.0001)) + master, lerpf(0.75, 1.3, pace))
 	# A tyre sliding on dry asphalt sings; on a wet road it mostly hisses, and on grass it is silent.
-	var grip_noise := (1.0 - 0.8 * wet) * (1.0 - off_road)
+	# On snow it is silent too, and the road crunches softly like loose ground.
+	var grip_noise := (1.0 - 0.8 * wet) * (1.0 - off_road) * (1.0 - 0.95 * minf(snow * 1.3, 1.0))
 	squeal_db = lerpf(-46.0, -11.0, smoothstep(0.06, 0.7, _slide)) + linear_to_db(maxf(grip_noise, 0.0001)) + master
 	Sounds.drive(_squeal, squeal_db if _slide > 0.04 else -80.0, lerpf(0.86, 1.12, _slide) * lerpf(0.94, 1.08, pace))
 	Sounds.drive(_skid, (lerpf(-44.0, -12.0, smoothstep(0.3, 1.0, _lock)) + linear_to_db(maxf(grip_noise, 0.0001)) + master) if _lock > 0.25 else -80.0,

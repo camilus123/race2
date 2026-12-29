@@ -55,7 +55,7 @@ Every folder with a `car.json` in `data/cars/` or `mods/cars/` is on the Car scr
 | `colours` | The paints offered under Car colour, as `"#rrggbb"`, best ten of them. Without it the usual ones |
 | `paint` | The paint it comes in. Put it among `colours` too |
 
-Power, weight and driven wheels are worked out from the rest of the file. The name of the folder is what times, ghosts, colour and choice are kept under, so do not change it later. It cannot end in `_wet` or `_changing`, which stand for the weather there. A car whose file is broken is left out, and a line in the log says which entry is wrong; for one of the game's own cars its own file is used then. If the chosen car is gone the game takes the Corsaire T4 until it is back.
+Power, weight and driven wheels are worked out from the rest of the file. The name of the folder is what times, ghosts, colour and choice are kept under, so do not change it later. It cannot end in `_wet`, `_snow` or `_changing`, which stand for the weather there. A car whose file is broken is left out, and a line in the log says which entry is wrong; for one of the game's own cars its own file is used then. If the chosen car is gone the game takes the Corsaire T4 until it is back.
 
 ### How a car behaves at its limit
 
@@ -129,6 +129,8 @@ Every folder with a `track.json` in `data/tracks/` or `mods/tracks/` is on the T
 | `name` | shown in the settings |
 | `overcast` | 0 broken cloud to 1 a closed grey sky |
 | `rain` | 0 to 1, how hard it falls (streaks, thicker air, sound) |
+| `snow` | 0 to 1, how hard it snows (flakes, white air); from about 0.4 on, with a strong `wind`, loose snow sweeps across the road |
+| `snow_lies` | 0 to 1, how much snow lies on the road, the land, plants and walls. It only changes how things look and sound: set `grip` and `slide_grip` to go with it. Changing weather has no snow |
 | `wetness` | 0 dry, 0.5 damp and shiny, 1 standing water |
 | `grip` | multiplies the car's tyre grip |
 | `slide_grip` | multiplies the grip kept while sliding |

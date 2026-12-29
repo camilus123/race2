@@ -28,7 +28,7 @@ extends Node3D
 ##   --upscaler-test    checks the upscaler setting and its fallback, then exit
 ##   --no-flash         lightning without the flashes (the setting under Settings)
 ##   --strike=<s>       a close stroke of lightning this many seconds in, held lit, for pictures
-##   --weather=<0-4>    clear, overcast, rain, heavy rain, changing (or the id from weather.json)
+##   --weather=<0-6>    clear, overcast, rain, heavy rain, changing, snowfall, snowstorm (or the id from weather.json)
 ##   --weather-speed=<x> changing weather runs x times as fast, --weather-at=<seconds> holds it at
 ##                      that moment of its sequence, --weather-seed=<n> gives another sequence
 ##   --car-test         checks the cars' models, lamps, wheels and dents, then exit
@@ -605,10 +605,11 @@ func _follow_weather() -> void:
 	weather.running = mode == Mode.FREE or (mode == Mode.RACE and race.state == RaceSession.State.RACING)
 	if car_audio != null:
 		car_audio.wet = weather.wetness
+		car_audio.snow = weather.snow_lies
 		car_audio.active = mode != Mode.MENU
 	car.manual = bool(Save.settings.get("manual_gears", false))
 	if tyre_fx != null:
-		tyre_fx.wet = weather.wetness
+		tyre_fx.wet = maxf(weather.wetness, weather.snow_lies)      # no smoke on snow and hardly a mark
 		tyre_fx.wind = weather.wind.dir3() * weather.wind.speed
 	weather.lightning.flashes = bool(Save.settings.get("flashes", true))
 	hud.wind_push = weather.push
