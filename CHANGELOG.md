@@ -806,3 +806,13 @@ Trees in the puddles:
 - Everything that grows has at each level what snow will need, see `tools/plantbuilder/README.md`. There is no snow yet.
 - The first start of the game takes 2.2 s longer on Vršič than with the old plants (26.6 s instead of 24.4, mean of five), as the graphics driver has more to prepare, and 0.2 s longer on the coast (22.3 instead of 22.1). Later starts take 5.4 s instead of 5.0 on Vršič and 6.5 as before on the coast.
 - Not done: the mirror still leaves out the ground, which would hide about an eighth of the wall at 905 m, and bushes and grass. Things far away still come out up to a quarter too tall in the water, because the mirror's picture does not say how far off they are.
+
+Cormorant Coast's plants, second round:
+
+- Gums and pines against the sky no longer look like a ghost of two trees. Two pictures of a tree from neighbouring sides are only shown together for a thirtieth of the way from one to the next instead of a seventh, on Vršič too, where distant trees are a little crisper and nothing jumps at 100 or 200 km/h. Gums stay models up to 5 of their heights away and pines up to 4.6 instead of 3.6.
+- The scrub sits on the ground. Bushes are uneven, have twigs down to the soil round about and no black wedge beside them.
+- Trunks of gums and old cypresses get thinner on their way up and wider at the foot, and gums have a darker bark with streaks and brown strips that peel off. Where a car meets a trunk it is as thick as before, and what a car can hit is the same to the last digit.
+- Grass on a bank that a low sun does not reach no longer glows orange, such as at 15,990 m in the morning.
+- The trees sway as far as the old ones did at the default Wind setting, large ones no longer farther than small ones: on average for each kind within 10 % in heavy rain and 15 % under clouds and a clear sky, where cypresses move a millimetre more. Before, large oaks, old cypresses and young pines swung up to a half farther. At the full Wind setting they still move more than the old ones.
+- At 3440x1440 on Ultra with FSR 4 this takes about 0.3 ms on the graphics card: 111 frames a second in heavy rain at night, 121 at noon.
+- Not done: a single tree can still sway up to a third more or less than the one that stood there, as each has its own moment in the gusts. `follow` finds 510 values outside its limits on the coast instead of 492, `compare` 57 instead of 64. Judged from pictures and scripted drives, not by driving.
