@@ -163,7 +163,7 @@ Traffic is checked for keeping apart from walls, rails, trees and, on a narrow r
 .\.tools\concept-engine\editor\godot.windows.editor.x86_64.console.exe --path . -- --menu-pad-test
 # braking and cornering in every kind of weather; wind: no push in a breeze, a limited one in a gale, the same gusts every run; lightning: near and far in heavy rain, only far off in ordinary rain, the same storm every run, thunder late by the distance, flashes can be switched off; changing weather: no jumps in grip, same weather on a restart, its own leaderboard and ghost
 .\.tools\concept-engine\editor\godot.windows.editor.x86_64.console.exe --headless --path . --fixed-fps 120 -- --weather-test
-# how long each start-up step takes (add --no-cache to work out again what is kept in user://cache: the ground and, on Vršič, trees, walls, road distances and what stands around the start)
+# how long each start-up step takes (add --no-cache to work out again what is kept in user://cache: the ground, road distances and what stands around the start, and on Vršič trees and walls)
 .\.tools\concept-engine\editor\godot.windows.editor.x86_64.console.exe --path . --quit-after 4 -- --timing
 ```
 

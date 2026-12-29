@@ -300,16 +300,9 @@ static func load_kept(place: Array) -> Variant:
 	if f == null or f.get_pascal_string() != place[1]:
 		return null
 	# A file that was cut short or damaged is as good as none.
-	var sum := f.get_buffer(16)
+	var sum := f.get_32()
 	var body := f.get_buffer(f.get_length() - f.get_position())
-	return bytes_to_var(body) if not body.is_empty() and _sum(body) == sum else null
-
-
-static func _sum(body: PackedByteArray) -> PackedByteArray:
-	var h := HashingContext.new()
-	h.start(HashingContext.HASH_MD5)
-	h.update(body)
-	return h.finish()
+	return bytes_to_var(body) if not body.is_empty() and hash(body) == sum else null
 
 
 ## Written beside the old one and then put in its place, so that a game that is closed meanwhile leaves no half file.
@@ -321,7 +314,7 @@ static func keep(place: Array, value: Variant) -> void:
 		return
 	f.store_pascal_string(place[1])
 	var body := var_to_bytes(value)
-	f.store_buffer(_sum(body))
+	f.store_32(hash(body))
 	var whole := f.store_buffer(body)
 	f.close()
 	if not whole or DirAccess.rename_absolute(ProjectSettings.globalize_path(beside), ProjectSettings.globalize_path(place[0])) != OK:
