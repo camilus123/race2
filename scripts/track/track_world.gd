@@ -150,6 +150,8 @@ func setup(track_id: String, sync := false) -> bool:
 	lap("road mesh")
 	if cover != null and not sync and walls_known[0]:        # nobody else needs the worker threads now, or they would be in each other's way
 		_start_mountains()
+	elif cover == null and not sync:       # begun later it was only ready after the first seconds of driving
+		_far_task = WorkerThreadPool.add_task(_build_far)
 	if not walls_kept.is_empty():
 		if wall_job >= 0:
 			WorkerThreadPool.wait_for_task_completion(wall_job)
@@ -245,9 +247,7 @@ func setup(track_id: String, sync := false) -> bool:
 	lap("forest")
 
 	if not sync:   # the far backdrop has no collision, so tests skip it
-		if cover == null:
-			_far_task = WorkerThreadPool.add_task(_build_far)
-		elif _far_group < 0:
+		if cover != null and _far_group < 0:
 			_start_mountains()
 
 	if has_sea():
