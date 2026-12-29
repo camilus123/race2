@@ -27,14 +27,14 @@ CELL, LARGER = (256, 512), 3
 ACROSS, DOWN = 2, 6             # trees in the sheet of pictures: no picture card takes one over 16384 dots high
 CUTS = 8                          # of a picture's card, as in scripts/track/tree_models.gd
 
-SPRUCE = dict(kind="spruce", leaf=[1.0, 1.0, 1.0], sky_deep=0.85, pale=1.0, full_to=0.7, pace=0.9, grow=0.49, picture_from=1.8, starts=[0, 0.95, 1.35], shade=0.26, thin=0.32, thin_far=0.42, edge=0.5, bend=0.14,
+SPRUCE = dict(kind="spruce", leaf=[1.0, 1.0, 1.0], sky_deep=0.85, dense=0.0, pale=1.0, full_to=0.7, pace=0.9, grow=0.49, picture_from=1.8, starts=[0, 0.95, 1.35], shade=0.26, thin=0.32, thin_far=0.42, edge=0.5, bend=0.14,
               bark=dict(tint=[0.92, 0.84, 0.80], rough=1.0, patches=0.35))
 BEECH_BARK = dict(tint=[0.97, 1.0, 1.0], rough=0.25, patches=0.6, streaks=1.0, moss=0.75, foot=0.45)
 YOUNG_BEECH = dict(SPRUCE, leaf=[1.44, 1.28, 1.22], sky_deep=0.7, deep_far=0.88, edge=0.41, pale=1.075, kind="beech", thin=1.10, bend=0.127, boughs=0.75, grow=0.5, full_to=0.7, pace=0.9, bark=BEECH_BARK)
 TREES = {
-    "spruce_full": dict(SPRUCE, bend=0.115, boughs=0.762, leaf=[1.72, 1.63, 1.67], sky_deep=0.6, deep_far=0.85, pale=1.05, lets=[0.023, -0.025, -0.017, -0.017, 0.007, 0.008], thin=0.30, thin_far=0.84, edge=0.56),
-    "spruce_old": dict(SPRUCE, bend=0.080, boughs=0.531, leaf=[0.91, 0.97, 0.92], sky_deep=0.6, deep_far=0.99, pale=1.02, lets=[0.036, 0.036, 0.045, -0.115, 0.029, 0.040], thin_far=0.48, edge=0.53),
-    "spruce_young": dict(SPRUCE, bend=0.122, boughs=0.826, leaf=[0.79, 0.86, 1.02], sky_deep=0.6, deep_far=0.89, pale=1.06, lets=[0.113, 0.117, -0.062, -0.071, 0.018, -0.076], grow=0.55, thin=0.25, thin_far=0.73, edge=0.58),
+    "spruce_full": dict(SPRUCE, bend=0.115, boughs=0.762, leaf=[1.72, 1.63, 1.67], sky_deep=0.6, dense=1.0, deep_far=0.85, pale=1.05, lets=[0.023, -0.025, -0.017, -0.017, 0.007, 0.008], thin=0.30, thin_far=0.84, edge=0.56),
+    "spruce_old": dict(SPRUCE, bend=0.080, boughs=0.531, leaf=[0.91, 0.97, 0.92], sky_deep=0.6, dense=1.0, deep_far=0.99, pale=1.02, lets=[0.036, 0.036, 0.045, -0.115, 0.029, 0.040], thin_far=0.48, edge=0.53),
+    "spruce_young": dict(SPRUCE, bend=0.122, boughs=0.826, leaf=[0.79, 0.86, 1.02], sky_deep=0.6, dense=1.0, deep_far=0.89, pale=1.06, lets=[0.113, 0.117, -0.062, -0.071, 0.018, -0.076], grow=0.55, thin=0.25, thin_far=0.73, edge=0.58),
     "beech": dict(SPRUCE, bend=0.138, boughs=0.77, leaf=[1.50, 1.31, 1.14], sky_deep=0.8, deep_far=1.00, pale=1.02, lets=[0.028, -0.150, 0.058, 0.104, -0.023, -0.010], kind="beech", thin=1.16, thin_far=1.50, grow=0.46, full_to=0.7, pace=0.9, bark=BEECH_BARK),
     "beech_tall": dict(SPRUCE, bend=0.139, boughs=0.722, leaf=[1.66, 1.49, 0.99], sky_deep=0.85, deep_far=1.06, edge=0.43, pale=0.97, lets=[0.040, -0.219, 0.073, 0.024, -0.016, 0.044], kind="beech", thin=1.04, thin_far=2.03, grow=0.52, full_to=0.7, pace=0.9, bark=BEECH_BARK),
     "beech_young": dict(YOUNG_BEECH, lets=[-0.008, -0.162, 0.120, 0.142, -0.005, 0.034], thin_far=1.39),
@@ -48,7 +48,7 @@ TREES = {
 # Cormorant Coast's. They are low and up to three times as wide as they are tall, stand in the open and are few: models
 # reach further before the pictures take over, and these are half as fine. `wide` in trees.json: how much wider than
 # tall one unit of the model is drawn, so that every crown fits into its picture.
-OPEN = dict(kind="cypress", leaf=[0.70, 0.78, 0.62], sky_deep=0.85, pale=1.0, full_to=1.0, pace=0.85, grow=0.49, picture_from=5.0, starts=[0, 1.5, 3.0], shade=0.60, thin=0.35, thin_far=0.45, edge=0.5, bend=0.092, boughs=0.10, lets=[0.0] * 6, deep_far=0.9,
+OPEN = dict(kind="cypress", dense=0.0, leaf=[0.70, 0.78, 0.62], sky_deep=0.85, pale=1.0, full_to=1.0, pace=0.85, grow=0.49, picture_from=5.0, starts=[0, 1.5, 3.0], shade=0.60, thin=0.35, thin_far=0.45, edge=0.5, bend=0.092, boughs=0.10, lets=[0.0] * 6, deep_far=0.9,
             bark=dict(tint=[0.95, 0.90, 0.86], rough=1.0, patches=0.35))
 OLD = dict(OPEN, bend=0.088, bark=dict(tint=[1.15, 1.10, 1.04], rough=1.0, patches=0.25))
 PINE = dict(OPEN, kind="pine", leaf=[0.50, 0.58, 0.42], bend=0.096, picture_from=3.6, starts=[0, 1.2, 2.4], thin=0.5, thin_far=0.6, bark=dict(tint=[0.88, 0.74, 0.66], rough=1.0, patches=0.25))
@@ -63,7 +63,7 @@ COAST = {
     "pine_young": dict(PINE),
 }
 
-PLAIN = ("kind", "full_to", "pace", "grow", "picture_from", "thin", "thin_far", "pale", "edge", "leaf", "sky_deep", "deep_far", "lets", "bend", "boughs", "bark")
+PLAIN = ("kind", "full_to", "pace", "grow", "picture_from", "thin", "thin_far", "pale", "edge", "leaf", "sky_deep", "deep_far", "lets", "bend", "boughs", "bark", "dense")
 
 
 def flag(name, default=""):

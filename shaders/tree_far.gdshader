@@ -25,6 +25,7 @@ uniform float bobs[MOST];             // and its sway_boughs
 uniform float thins[MOST];            // and how much light its leaves let through
 uniform float pales[MOST];            // how much lighter its picture is drawn than it was taken
 uniform vec4 leaves[MOST];            // the colour of its leaves, times that of the picture, and deep_far
+uniform float dense[MOST];            // how deep the shade in its crown gets, see dense_here in tree_light.gdshaderinc
 uniform float edges[MOST];            // how solid a dot of its picture has to be to be drawn
 uniform vec3 crowns[MOST];              // crown_form of each
 uniform vec3 lets[MOST];               // lets_more of each
@@ -148,7 +149,7 @@ void vertex() {
 		turns = vec4(cos(part), sin(part), cos(part - TAU / SIDES), sin(part - TAU / SIDES));
 		wide_m = vec4(m[0].xz / dot(m[0].xyz, m[0].xyz), m[2].xz / dot(m[2].xyz, m[2].xyz));
 #ifndef SHADE
-		lets_here = lets[k];
+		lets_here = vec4(lets[k], dense[k]);
 		leaf_here = leaves[k];
 		float slender = tall / length(m[0].xyz);
 		crown_here = vec4(crowns[k], slender);
@@ -227,7 +228,7 @@ void fragment() {
 	in_crown = on_card + toward * ((facing.a * 2.0 - 1.0) * DEEP);
 	thin = between.z;
 	through = 0.74 * mix(0.55, 1.0, open) * leaf;
-	AO = sky_share(open, leaf_here.a);
+	AO = sky_share(open, leaf_here.a) * mix(1.0, mix(0.65, 1.0, smoothstep(0.25, 0.8, open)), dense_here);
 	AO_LIGHT_AFFECT = mix(0.3, 0.4, leaf);
 	own_shade = rest.w;
 	LIGHT_VERTEX += (VIEW_MATRIX * vec4(light_from * (before_card() * rest.w / rest.x), 0.0)).xyz;

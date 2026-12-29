@@ -334,7 +334,7 @@ func _far(colour: String, relief: String, kind: String) -> ShaderMaterial:
 	m.set_shader_parameter("relief", picture(relief))
 	var broad := for_all(0.0)
 	var each := {}                  # one number for every model there may be
-	for what: String in ["picture_from", "bends", "bobs", "thins", "edges", "pales"]:
+	for what: String in ["picture_from", "bends", "bobs", "thins", "edges", "pales", "dense"]:
 		each[what] = for_all(0.0)
 	var forms := PackedVector3Array()
 	forms.resize(MOST)
@@ -343,7 +343,7 @@ func _far(colour: String, relief: String, kind: String) -> ShaderMaterial:
 	var leaves := PackedVector4Array()
 	leaves.resize(MOST)
 	for t: Dictionary in trees:
-		for p: Array in [["picture_from", t["picture_from"]], ["bends", t["bend"]], ["bobs", t.get("boughs", 1.0)], ["thins", t["thin_far"]], ["edges", t.get("edge", 0.5)], ["pales", t.get("pale", 1.0)]]:
+		for p: Array in [["picture_from", t["picture_from"]], ["bends", t["bend"]], ["bobs", t.get("boughs", 1.0)], ["thins", t["thin_far"]], ["edges", t.get("edge", 0.5)], ["pales", t.get("pale", 1.0)], ["dense", t.get("dense", 0.0)]]:
 			each[p[0]][int(t["row"])] = p[1]
 		forms[int(t["row"])] = _form(t)
 		broad[int(t["row"])] = 1.0 if t.get("broad", false) else 0.0

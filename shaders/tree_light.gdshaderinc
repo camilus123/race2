@@ -35,14 +35,17 @@ varying vec3 in_crown;
 #ifdef THIN_VARIES
 // A dot of the picture averages twigs that face here and there, so that less hangs on where it faces, and more comes
 // through from all round and less straight from behind.
-varying flat vec3 lets_here;
+varying flat vec4 lets_here;          // lets_more, and 0 to 1: a crown so dense that much of it lies in deep shade, as a spruce's
 varying flat vec4 crown_here;         // crown_form, and slender
-#define lets_more lets_here
+#define lets_more lets_here.xyz
+#define dense_here lets_here.w
 const vec4 LETS = vec4(0.426, 0.768, -0.570, 0.185);       // at all; for a spot that is open; for a light from above; for one that is open and faces it
 const float THICK = -0.039;         // what it loses on its way through the crown, for each height of the tree
 const float OWN_SIDE = 0.018;         // for one that faces the light
 const float WITH = 0.195;             // for looking along with it
 const float OWN_DEPTH = 1.150;        // how sharply light and shade part
+const float DENSE_DEPTH = 1.900;      // OWN_DEPTH of a dense one, and the amount of light that is neither light nor shade
+const float DENSE_MIDDLE = 0.380;
 const float ROUND = 0.152;
 const float STRAIGHT = 0.641;
 const float HIGH = 0.062;            // for a spot high up: openness counts the trees round about, the shadow of the twigs does not
@@ -92,7 +95,11 @@ float crown_lets(float side, vec3 to_light, float with) {
 #ifdef THIN_VARIES
 	z -= COVERED * covered;
 #endif
+#ifdef THIN_VARIES
+	return 0.1 + 0.9 * smoothstep(0.0, 1.0, 0.5 + (z - mix(0.5, DENSE_MIDDLE, dense_here)) * mix(OWN_DEPTH, DENSE_DEPTH, dense_here));      // some comes through everywhere
+#else
 	return 0.1 + 0.9 * smoothstep(0.0, 1.0, 0.5 + (z - 0.5) * OWN_DEPTH);      // some comes through everywhere
+#endif
 }
 
 // A lamp throws no shadow and would light every leaf of a crown at once: a wall of light in the headlights. This share is
