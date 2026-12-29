@@ -29,16 +29,14 @@ LIGHTS = [
     dict(name="headlights", high=50, round=0.9, sun=0, sky=0.02, lamp=3.0),
 ]
 # What may be seen of a tree that is driven past. All against the first picture.
-#   brightness: 0.10 was the aim, and what an eye notices between two looks. The trees are held to what they reach,
-#   since between 1.2 and 3.3 heights lie some 50 m of road and the change is a slow one.
-#   brightness_coarse: below the highest preset. There a tree near by has fewer twigs or shades itself already, while
-#   the picture is the same. low_against: on the lowest one a tree near by glows too little with the sun ahead or
-#   beside: known, not cured. coverage_coarse: there the two newer beeches grow up to 16 % thinner, evenly over 40 m.
-#   step: from one picture to the next, which is 3 in 100 further away, a metre or less. The largest are where the
-#   shadow of the twigs ends.
+#   brightness: what an eye notices between two looks. brightness_coarse: below the highest preset, where a tree near by
+#   has fewer twigs. low_against: on the lowest one with the sun ahead or beside, where trees shade themselves at any
+#   distance. Not every tree meets these in every light: which ones do not is what this prints.
+#   coverage_coarse: there some beeches get thinner, evenly over 40 m.
+#   step: from one picture to the next, which is 3 in 100 further away, a metre or less.
 #   shadow_least: a change that takes less than this share of the ground's light is none. With a low sun only the trunk's
 #   shadow lies where the test looks, and a fifth of that is nothing one sees.
-LIMITS = dict(brightness=0.152, brightness_coarse=0.24, low_against=0.46, brightness_step=0.045, contrast_left=0.58, contrast_step=0.12, coverage=0.12, coverage_coarse=0.17, coverage_step=0.03, shadow=0.15, shadow_step=0.06,
+LIMITS = dict(brightness=0.10, brightness_coarse=0.16, low_against=0.25, brightness_step=0.03, contrast_left=0.58, contrast_step=0.12, coverage=0.12, coverage_coarse=0.17, coverage_step=0.03, shadow=0.15, shadow_step=0.06,
               shadow_least=0.04)
 FROM = 1.2                        # heights away: where watching starts
 LINES = 240                       # all pictures are brought to a tree of about this height

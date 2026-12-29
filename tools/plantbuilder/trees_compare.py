@@ -15,17 +15,17 @@ SIDES, RISES = [0, 22, 100], [-8, 24]
 # Outlines are compared to about two pixels, which few twigs of a ragged spruce meet: coverage and brightness are
 # what one sees change.
 #            outline shared   coverage    brightness  colour
-# The picture was held to 5 and 10 in 100 here while there were four trees. Since then its light is set by the follow
-# check, with the tone curve and the shadows of the game, which this one has not: there it stays within 15 in 100.
+# They are the ones there were with four trees. A tree that does not meet one is known from what this prints: the limit
+# stays, or the check no longer says anything.
 LIMITS = {
     "mesh": [(0.97, 0.95), (0.02, 0.03), (0.02, 0.03), (0.01, 0.015)],      # one mesh taking over from another
-    "far": [(0.60, 0.55), (0.14, 0.16), (0.11, 0.24), (0.035, 0.05)],      # the picture taking over from the last mesh
-    "full": [(0.70, 0.64), (0.10, 0.14), (0.12, 0.25), (0.03, 0.05)],       # any level against the tree with all its twigs
+    "far": [(0.60, 0.55), (0.05, 0.10), (0.10, 0.18), (0.03, 0.05)],       # the picture taking over from the last mesh
+    "full": [(0.70, 0.64), (0.10, 0.14), (0.10, 0.21), (0.03, 0.05)],       # any level against the tree with all its twigs
 }
 # The young spruce and the larches are mostly gaps between thin twigs, and their pictures have them in other places:
-# lower limits for their outline only, set after it was measured.
-OUTLINES = {"spruce_young": {"far": (0.57, 0.50), "full": (0.69, 0.61)}, "larch": {"far": (0.49, 0.42), "full": (0.62, 0.50)},
-            "larch_old": {"far": (0.51, 0.40), "full": (0.65, 0.49)}, "larch_young": {"far": (0.41, 0.36), "full": (0.54, 0.45)}}
+# limits of their own for the outline only, 0.02 to 0.03 below what each kind reached when it was measured.
+OUTLINES = {"spruce_young": {"far": (0.57, 0.50), "full": (0.69, 0.60)}, "larch": {"far": (0.63, 0.60), "full": (0.71, 0.63)},
+            "larch_old": {"far": (0.65, 0.61), "full": (0.73, 0.65)}, "larch_young": {"far": (0.59, 0.55), "full": (0.69, 0.61)}}
 
 
 def soft(v, n=3):
@@ -77,8 +77,8 @@ def judge(work, out):
     for f in glob.glob(os.path.join(folder, "*.png")):
         m = re.match(r"(\w+?)_(\d+\.\d)_(\d+)_(-?\d+)_(\d)_(\w+)\.png", os.path.basename(f))
         views.setdefault((m[1], float(m[2])), {}).setdefault((int(m[3]), int(m[4]), int(m[5])), {})[m[6]] = f
-    # Each tree at three changes of mesh and at the change to the picture, seen from six places in three lights.
-    if len(views) != 4 * (1 if os.environ.get("TREE") else len(json.load(open(os.path.join(out, "trees.json")))["trees"])) or min(len(v) for v in views.values()) < 12:
+    # Each tree at two changes of mesh and at the change to the picture, seen from six places in three lights.
+    if len(views) != 3 * (1 if os.environ.get("TREE") else len(json.load(open(os.path.join(out, "trees.json")))["trees"])) or min(len(v) for v in views.values()) < 12:
         print("FAILED: pictures are missing")
         return 1
     bad = 0

@@ -219,6 +219,7 @@ func _compare(job: Dictionary) -> void:
 						RenderingServer.global_shader_parameter_set("view_origin", _cam.position)
 						var b := a + (0.7 if light == 0 else 2.6)
 						sun.look_at_from_position(Vector3(cos(b), 0.75, sin(b)) * 100.0, Vector3.ZERO, Vector3.UP)
+						RenderingServer.global_shader_parameter_set("light_from", sun.basis.z)         # or the picture lies in its own shadow
 						for what: Variant in ["full"] + stop[1]:
 							for k in nodes.size():
 								nodes[k].visible = what is int and what == k
@@ -258,7 +259,8 @@ func _follow(job: Dictionary) -> void:
 	_env.ambient_light_color = Color(0.62, 0.74, 1.0)
 	var sun := DirectionalLight3D.new()
 	sun.shadow_enabled = true
-	sun.shadow_blur = 1.6
+	var game: Dictionary = (load("res://scripts/world/sky_env.gd") as Script).get_script_constant_map()
+	sun.shadow_blur = float(game["SHADOW_BLUR"])
 	sun.shadow_normal_bias = 1.6
 	sun.shadow_bias = 0.06
 	sun.directional_shadow_blend_splits = true
@@ -295,6 +297,9 @@ func _follow(job: Dictionary) -> void:
 			models.set_twig_shadows(bool(setting["twig_shadows"]))
 		sun.directional_shadow_max_distance = float(setting["shadows_to"])
 		sun.directional_shadow_mode = int(setting["splits"]) as DirectionalLight3D.ShadowMode
+		var ends: Array = game["SHADOW_SPLITS"] if int(setting["splits"]) == DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS else [0.1, 0.2, 0.5]
+		for k in 3:
+			sun.set("directional_shadow_split_%d" % (k + 1), ends[k])
 		RenderingServer.directional_shadow_atlas_set_size(int(setting["shadow_size"]), true)
 		var forest: Dictionary = (load("res://scripts/track/forest.gd") as Script).get_script_constant_map()
 		var fade := float(forest.get("GROWN_SHADE_FADE", 40.0))
