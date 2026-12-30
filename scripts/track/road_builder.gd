@@ -141,15 +141,19 @@ static func build(track: TrackData, cover: GroundCover = null) -> Node3D:
 	root.name = "Road"
 	var road_mat := ShaderMaterial.new()
 	road_material = road_mat
-	road_mat.shader = load("res://shaders/road_alpine.gdshader" if cover != null else "res://shaders/road.gdshader")
+	var street := StreetGround.used(track)
+	road_mat.shader = load("res://shaders/road_street.gdshader" if street else ("res://shaders/road_alpine.gdshader" if cover != null else "res://shaders/road.gdshader"))
 	road_mat.set_shader_parameter("road_width", track.road_width)
 	var own_widths := not track.widths.is_empty()
 	road_mat.set_shader_parameter("own_widths", own_widths)
 	var paint: Dictionary = track.info.get("paint", {})
 	var centre_line := 1.0 if paint.get("centre", true) else 0.0
-	Tex.bind(road_mat, {"asphalt_d": "asphalt_02_diff", "asphalt_n": "asphalt_02_nor", "asphalt_r": "asphalt_02_rough",
-		"gravel_d": "gravel_floor_02_diff", "gravel_n": "gravel_floor_02_nor"})
-	if cover != null:
+	Tex.bind(road_mat, {"gravel_d": "gravel_floor_02_diff", "gravel_n": "gravel_floor_02_nor"})
+	if not street:
+		Tex.bind(road_mat, {"asphalt_d": "asphalt_02_diff", "asphalt_n": "asphalt_02_nor", "asphalt_r": "asphalt_02_rough"})
+	if street:
+		StreetGround.bind_road(road_mat, track)
+	elif cover != null:
 		cover.bind(road_mat)
 	else:
 		Tex.bind(road_mat, {"grass_d": "sparse_grass_diff", "macro_d": "aerial_grass_rock_diff"})

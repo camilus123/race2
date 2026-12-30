@@ -1,0 +1,55 @@
+"""Puts the finished parts into the game: data/tracks/ljubljana with its track.json.
+
+    python -X utf8 tools/trackbuilder/ljubljana/package.py        (last step of build.py)
+
+Everything in track.json comes from here, from the config's "game" block and from the other steps' results:
+do not change it by hand."""
+from common import *
+import json, shutil
+import numpy as np
+from road import config
+
+DEST = os.path.abspath(os.path.join(HERE, "..", "..", "..", "data", "tracks", "ljubljana"))
+FILES = ("centerline.json", "terrain_near.r16", "terrain_far.r16", "streets.bin", "paint.bin", "wear.png", "kinds.png", "photo_tint.jpg")
+
+
+def main():
+    cfg = config()
+    info = json.load(open(os.path.join(OUT, "road.json"), encoding="utf-8"))
+    terrain = json.load(open(os.path.join(OUT, "terrain.json")))
+    c = json.load(open(os.path.join(OUT, "centerline.json")))
+    tubes = json.load(open(os.path.join(OUT, "tubes.json")))
+    start, finish = info["start_dist"], info["finish_dist"]
+    n = cfg["game"]["checkpoints"] + 1
+    r = lambda v, k=2: np.round(np.array(v), k).tolist()
+    tunnels = []
+    for q in tubes:
+        t = {k: q[k] for k in ("name", "ours", "shape", "height", "front")}
+        t.update({k: q[k] for k in ("from", "to", "axis", "half", "wall") if q.get(k) is not None})
+        if not q["ours"]:
+            t["line"] = r([(x, z, -y) for (x, y), z in zip(q["line"][::3], q["z"][::3])])
+        t["mouths"] = [{"place": r((m["mouth"][0], m["z"][0], -m["mouth"][1])), "way": r((m["way"][0], -m["way"][1]), 4), "half": round(m["half"], 2), "wide": m["wide"], "top": r(m["wall_top"])} for m in q["mouths"]]
+        tunnels.append(t)
+    track = {"id": cfg["id"], "name": cfg["name"], "made_by": "tools/trackbuilder/ljubljana/build.py; do not edit by hand",
+             "length_m": round(finish - start), "road_width": round(float(np.median(c["width"])), 1), "start_dist": start, "finish_dist": finish,
+             "checkpoints": [round(start + (finish - start) * k / n) for k in range(1, n)],
+             "bridges": [[a, b, ""] for a, b, *_ in info["bridges"]],
+             "covered": [q for q in info["covered"] if q[2] != "tunnel"], "tunnels": tunnels,
+             "origin": info["origin"], "centerline": "centerline.json", **terrain,
+             "streets": {"file": "streets.bin", "paint": "paint.bin", "wear": "wear.png", "kinds": "kinds.png", "tint": "photo_tint.jpg"},
+             "attribution": cfg["attribution"], **{k: v for k, v in cfg["game"].items() if k != "checkpoints"}}
+    os.makedirs(DEST, exist_ok=True)
+    for f in FILES:
+        shutil.copyfile(os.path.join(OUT, f), os.path.join(DEST, f))
+    old = os.path.join(DEST, "track.json")
+    if os.path.exists(old):                              # what other steps have added stays: buildings, traffic, things beside the road
+        had = json.load(open(old, encoding="utf-8"))
+        for k in cfg["added_by_others"]:
+            if k in had:
+                track[k] = had[k]
+    json.dump(track, open(old, "w", encoding="utf-8"), indent=1, ensure_ascii=False)
+    print(f"  {DEST}: {sum(os.path.getsize(os.path.join(DEST, f)) for f in os.listdir(DEST)) / 1e6:.0f} MB")
+
+
+if __name__ == "__main__":
+    main()

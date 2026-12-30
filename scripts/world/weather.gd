@@ -524,6 +524,11 @@ func _process(dt: float) -> void:
 	_sounds(dt, here)
 	if _drops == null:
 		return
+	var outside := Tunnels.here <= 0.0          # in a tunnel nothing falls and nothing blows about
+	_drops.visible = outside
+	_flakes.visible = outside
+	_leaves.visible = outside
+	_sheets.visible = outside
 	var blowing := wind.speed_at(here)
 	var air := wind.dir3() * blowing
 	for p in _spray:
@@ -585,7 +590,7 @@ func _physics_process(dt: float) -> void:
 	if car != null and car.def != null:
 		# A gale shoves the car sideways; ordinary wind does not.
 		var right := car.global_transform.basis.x
-		push = wind.side_push(car.global_position, right, side_area(car.def), car.mass, car.linear_velocity.length())
+		push = wind.side_push(car.global_position, right, side_area(car.def), car.mass, car.linear_velocity.length()) * (1.0 - Tunnels.depth_at(car.global_position))
 		if push != 0.0:
 			# It catches the body ahead of the middle, so the nose is turned downwind as well.
 			car.apply_force(right * push * car.mass, -car.global_transform.basis.z * wind.push_ahead)
@@ -603,10 +608,11 @@ func _physics_process(dt: float) -> void:
 	var wet := spray > 0.05
 	if car != null:
 		var speed_now := car.linear_velocity.length()
+		var dry_place := Tunnels.depth_at(car.global_position)
 		for k in mini(car.wheels.size(), _spray.size()):
 			var w := car.wheels[k]
 			var p := _spray[k]
-			p.emitting = wet and w.grounded and speed_now > 11.0
+			p.emitting = wet and w.grounded and speed_now > 11.0 and dry_place <= 0.0
 			p.amount_ratio = spray
 			p.global_position = w.contact + Vector3.UP * 0.15
 			var m := p.process_material as ParticleProcessMaterial
@@ -617,7 +623,7 @@ func _physics_process(dt: float) -> void:
 
 	# Other moving cars trail one cloud each.
 	for other in KnockableCar.all:
-		var going := wet and other.visible and other.cruise.length() > 11.0 and not other.crashed
+		var going := wet and other.visible and other.cruise.length() > 11.0 and not other.crashed and Tunnels.depth_at(other.global_position) <= 0.0
 		var e: GPUParticles3D = _others.get(other)
 		if e == null:
 			if not going:

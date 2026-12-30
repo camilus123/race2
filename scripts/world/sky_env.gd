@@ -236,6 +236,7 @@ func _apply() -> void:
 		environment.ambient_light_color = Color(0.93, 0.96, 1.0)
 		if share > 0.0:
 			environment.ambient_light_energy = shade_light * smoothstep(-4.0, 25.0, e) * lerpf(1.0, 0.45, overcast) / 0.3
+	environment.fog_density *= 1.0 - Tunnels.here
 	environment.fog_light_energy = 1.0 + flash * 1.6
 	environment.background_energy_multiplier = 1.0
 

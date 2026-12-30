@@ -7,6 +7,7 @@ const SWAP_RADIUS := 980.0
 var track: TrackData
 var streamer: TerrainStreamer
 var sea: MeshInstance3D
+var tunnels: Tunnels          # on tracks that list some
 var life: AmbientLife          # gulls and boats, where there is a sea
 var focus: Node3D
 var sky: SkyEnv
@@ -73,7 +74,14 @@ func setup(track_id: String, sync := false) -> bool:
 	var plants: Variant = track.scenery("open_land", null)
 	if cover == null and plants is Dictionary and DisplayServer.get_name() != "headless" and not OS.get_cmdline_user_args().has("--grown-trees=off"):
 		TreeModels.begin(String((plants as Dictionary)["trees"]))
-	Tex.preload_all((GroundCover.NOT_NEEDED + (GroundCover.OLD_TREES if grown else [])) if cover != null else GroundCover.TEXTURES)
+	var street := StreetGround.used(track)
+	var spare: Array = GroundCover.TEXTURES if cover == null else GroundCover.NOT_NEEDED + (GroundCover.OLD_TREES if grown else [])
+	if street:
+		var needed := ["leafy_grass_diff", "rocks_ground_01_diff", "rocks_ground_01_nor", "sparse_grass_diff"]
+		spare = spare.filter(func(t: String) -> bool: return not needed.has(t)) + (StreetGround.NOT_NEEDED if cover == null else [])
+	else:
+		spare = spare + StreetGround.TEXTURES
+	Tex.preload_all(spare)
 	scatter = Scatter.new()
 	scatter.begin(track)
 	var gap_job := -1
@@ -84,9 +92,9 @@ func setup(track_id: String, sync := false) -> bool:
 				places.mark(cover))
 	var mask_bytes: Array = [PackedByteArray()]
 	var mask_job := -1
-	if DisplayServer.get_name() != "headless" and cover == null:
+	if DisplayServer.get_name() != "headless" and cover == null and not street:
 		mask_job = WorkerThreadPool.add_task(func() -> void: mask_bytes[0] = _road_mask_bytes())
-	blocks = GroundBlocks.open(track)
+	blocks = StreetGround.open_streets(track) if street else GroundBlocks.open(track)
 	if blocks != null:
 		pass                # the track tool has fitted it already
 	elif not _load_fitted():
@@ -149,10 +157,13 @@ func setup(track_id: String, sync := false) -> bool:
 		first_kept = track.kept("start%d%s" % [forest.plants, forest.grown_name], files, [TerrainStreamer, TerrainRaster, GroundBlocks, GroundCover, Forest, OpenLand, Scatter, Places, Walls, RoadBuilder, Roadside], forest.made_from())
 		first_job = WorkerThreadPool.add_task(func() -> void: first_known[0] = TrackData.load_kept(first_kept), true)
 	add_child(RoadBuilder.build(track, cover))
+	tunnels = Tunnels.open(track)
+	if tunnels != null:
+		add_child(tunnels)
 	lap("road mesh")
 	if cover != null and not sync and walls_known[0]:        # nobody else needs the worker threads now, or they would be in each other's way
 		_start_mountains()
-	elif cover == null and not sync:       # begun later it was only ready after the first seconds of driving
+	elif cover == null and not sync and not street:       # begun later it was only ready after the first seconds of driving
 		_far_task = WorkerThreadPool.add_task(_build_far)
 	if not walls_kept.is_empty():
 		if wall_job >= 0:
@@ -162,7 +173,7 @@ func setup(track_id: String, sync := false) -> bool:
 		add_child(walls)
 	lap("walls")
 
-	var shader: Shader = load("res://shaders/terrain_alpine.gdshader" if cover != null else "res://shaders/terrain.gdshader")
+	var shader: Shader = load("res://shaders/terrain_street.gdshader" if street else "res://shaders/terrain_alpine.gdshader" if cover != null else "res://shaders/terrain.gdshader")
 	var near_mat := ShaderMaterial.new()
 	near_mat.shader = shader
 	near_mat.set_shader_parameter("swap_radius", SWAP_RADIUS)
@@ -173,6 +184,9 @@ func setup(track_id: String, sync := false) -> bool:
 	_far_material.set_shader_parameter("is_far", true)
 	_near_material = near_mat
 	for m: ShaderMaterial in [near_mat, _far_material]:
+		if street:
+			StreetGround.bind(m, track)
+			continue
 		if cover != null:
 			cover.bind(m)
 			continue
@@ -189,8 +203,10 @@ func setup(track_id: String, sync := false) -> bool:
 	scatter.setup(track)
 	lap("scatter setup")
 	if DisplayServer.get_name() != "headless" and cover == null:
-		var groves := scatter.grove_texture()
+		var groves: Texture2D = null if street else scatter.grove_texture()
 		for m: ShaderMaterial in [near_mat, _far_material]:
+			if street:
+				continue
 			m.set_shader_parameter("grove_tex", groves)
 			m.set_shader_parameter("grove_rect", Vector4(track.near.x, track.near.z, track.near.cols * track.near.res, track.near.rows * track.near.res))
 			m.set_shader_parameter("has_grove", true)
@@ -222,7 +238,12 @@ func setup(track_id: String, sync := false) -> bool:
 	streamer.setup(track.near, near_mat, SWAP_RADIUS + 60.0)
 	if blocks != null:
 		add_child(blocks)
-		if cover != null:
+		if street:
+			_block_material = ShaderMaterial.new()
+			_block_material.shader = load("res://shaders/street.gdshader")
+			StreetGround.bind(_block_material, track)
+			blocks.show_with(_block_material)
+		elif cover != null:
 			_block_material = near_mat.duplicate()
 			_block_material.shader = load("res://shaders/terrain_alpine_blocks.gdshader")
 			blocks.show_with(_block_material)
@@ -249,7 +270,7 @@ func setup(track_id: String, sync := false) -> bool:
 	lap("forest")
 
 	if not sync:   # the far backdrop has no collision, so tests skip it
-		if cover != null and _far_group < 0:
+		if (cover != null or street) and _far_group < 0:
 			_start_mountains()
 
 	if has_sea():
@@ -449,6 +470,8 @@ func _process(_dt: float) -> void:
 		forest.set_sun(sky.sun.directional_shadow_max_distance if sky.sun.shadow_enabled else 0.0, 1.0 if sky.snowing > 0.0 else sky.overcast)
 	var cam := get_viewport().get_camera_3d()
 	RenderingServer.global_shader_parameter_set("view_origin", cam.global_position if cam != null else p)
+	if tunnels != null:
+		Tunnels.here = Tunnels.depth_at(cam.global_position if cam != null else p)
 	if sea != null:
 		sea.position.x = snappedf(p.x, 64.0)
 		sea.position.z = snappedf(p.z, 64.0)

@@ -895,8 +895,8 @@ func _process(dt: float) -> void:
 	CarVisual.beam_share = 1.0 - 0.9 * glare
 	hud.glare = glare
 	if track_world != null:
-		car.visual.set_lights(track_world.sky.lamps_needed())
-		ghost.set_lights(track_world.sky.lamps_needed())
+		car.visual.set_lights(track_world.sky.lamps_needed() or Tunnels.depth_at(car.global_position) > 0.0)
+		ghost.set_lights(track_world.sky.lamps_needed() or Tunnels.depth_at(ghost.global_position) > 0.0)
 	car.visual.set_braking(controls.brake > 0.1 and not controls.locked and mode != Mode.MENU)
 	# Speed blur: off below about 90 km/h, full at about 230 km/h.
 	var blur_amount := 0.0

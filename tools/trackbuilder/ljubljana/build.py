@@ -1,0 +1,24 @@
+"""Builds the whole track Ljubljana from the downloaded data into data/tracks/ljubljana, on the processor only,
+about ten minutes (four when the shapes from the map and the photo are there already).
+
+    python -X utf8 tools/trackbuilder/ljubljana/build.py [step ...]
+
+Without names all steps run, in this order. All settings are in draft.json, the paint in paint.txt.
+  near_points   the laser scan's points near the drive
+  road          the driven line, its widths, heights and bends
+  terrain       the ground, 2 m near and 20 m far
+  map_shapes    roads, paths, car parks, lawns, rails and water from the map; colours from the photo
+  build_paint   the paint and wear of the driven road
+  build_tubes   the tunnels
+  build_kinds   surfaces and colours of the ground further away
+  build_streets the ground beside the drive in triangles, bridges, rails, guard rails
+  package       copies it all into the game and writes track.json"""
+from common import *
+import subprocess
+
+STEPS = ("near_points", "road", "terrain", "map_shapes", "build_paint", "build_tubes", "build_kinds", "build_streets", "package")
+for step in sys.argv[1:] or STEPS:
+    if step not in STEPS:
+        raise SystemExit(f"no step {step}; there are {', '.join(STEPS)}")
+    print(f"[{step}]", flush=True)
+    subprocess.check_call([sys.executable, "-X", "utf8", os.path.join(HERE, step + ".py")])

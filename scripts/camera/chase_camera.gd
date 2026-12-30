@@ -123,7 +123,8 @@ func _update(dt: float) -> void:
 	# On a slope the ground can rise to where the camera wants to be. Go up over it, quickly, and
 	# come back down gently once it is clear.
 	var need := 0.0
-	if is_inside_tree():
+	var indoors := Tunnels.depth_at(xf.origin) > 0.0
+	if is_inside_tree() and not indoors:
 		var space := get_world_3d().direct_space_state
 		# Is there ground between the car and the camera? Then find its top there. If not, the
 		# camera is in the open and only has to keep off the ground right under it. (Looking for
@@ -142,7 +143,13 @@ func _update(dt: float) -> void:
 			need += 0.4
 	_lift = need if (need > _lift or dt >= 1.0) else lerpf(_lift, need, 1.0 - exp(-dt * 3.0))
 	global_position = pos + Vector3.UP * _lift
-	if land != null and is_inside_tree():
+	if indoors and is_inside_tree():
+		# In a tunnel there is no going up: it comes closer until the wall is behind it.
+		var to := global_position - pivot
+		var wall := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(pivot, pivot + to.normalized() * (to.length() + 0.6), Breakables.GROUND))
+		if not wall.is_empty():
+			global_position = pivot + to.normalized() * maxf(pivot.distance_to(wall.position) - 0.6, 0.5)
+	elif land != null and is_inside_tree():
 		var way := global_position - pivot
 		var reach := way.length() + 0.8
 		var bank := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(pivot, pivot + way.normalized() * reach, Breakables.GROUND))

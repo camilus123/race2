@@ -8,7 +8,14 @@ uniform sampler2D asphalt_n : hint_normal, filter_linear_mipmap_anisotropic, rep
 uniform sampler2D asphalt_r : hint_default_white, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D gravel_d : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D gravel_n : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
-#ifndef ALPINE
+#ifdef STREET
+uniform sampler2D paint_near : filter_linear, repeat_disable;               // red: how near white paint is, green: yellow; above 0.5 is paint
+uniform sampler2D paint_far : filter_linear_mipmap_anisotropic, repeat_disable;  // the share of a place that is painted
+uniform sampler2D wear_tex : filter_linear, repeat_disable;                 // wheel tracks, lightness / 3, under a roof, pavement
+uniform vec4 paint_rows = vec4(1600.0, 5.0, 11.2, 0.1);                     // metres in a row, spare metres before it, half a row's width, metres of a texel
+uniform sampler2D slab_d : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform float tunnel_lit = 1.0;
+#elif !defined(ALPINE)
 uniform sampler2D grass_d : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D macro_d : source_color, filter_linear_mipmap, repeat_enable;
 #endif
@@ -55,6 +62,14 @@ vec4 setts(vec2 m) {
 	return vec4(joint, hash(cell), q * smoothstep(0.12, 0.45, max(e.x, e.y)));
 }
 
+#ifdef STREET
+// The paint maps hold the road in rows of 1600 m below each other.
+vec2 paint_uv(float along, float left, vec2 size) {
+	float row = floor(along / paint_rows.x);
+	return vec2(along - row * paint_rows.x + paint_rows.y, row * paint_rows.z * 2.0 + paint_rows.z - left) / (size * paint_rows.w);
+}
+#endif
+
 void fragment() {
 	float wide = own_widths ? UV2.x : road_width;   // the road's width at this point
 	float across = own_widths ? UV.x : UV.x * wide;   // metres from the left edge
@@ -63,6 +78,11 @@ void fragment() {
 	vec2 uv = m / 3.0;
 	vec2 uv_big = m / 17.0 + vec2(0.4, 0.2);
 
+#ifdef STREET
+	float off_left = wide * 0.5 - across;           // metres to the left of the middle
+	vec4 use = texture(wear_tex, vec2((UV.y + 0.5) / float(textureSize(wear_tex, 0).x), (10.5 - off_left) / 21.0));
+	float roofed = use.b;
+#endif
 	// Asphalt: fine texture plus slow patches, darker wheel tracks in each lane.
 	// Two copies of the texture at different angles and sizes, swapped in irregular patches, so the
 	// same crack never lines up down the road.
@@ -75,6 +95,13 @@ void fragment() {
 	asphalt *= 0.62 + 0.3 * noise(m * vec2(0.9, 0.05));
 	float lane = abs(abs(across - wide * 0.5) - wide * 0.25);
 	float tracks = 1.0 - smoothstep(0.25, 0.75, abs(lane - 0.75));
+#ifdef STREET
+	float lane_tracks = tracks;      // where the water stands is worked out the same way in Puddles
+	tracks = use.r;
+	cavity = 1.0;
+	asphalt = vec3(dot(asphalt_raw, vec3(0.333)) * (0.72 + 1.1 * texture(asphalt_d, uv_big).g)) * vec3(1.0, 0.985, 0.955);
+	asphalt *= 0.50 * clamp(use.g * 3.0, 0.6, 1.5) * (0.86 + 0.28 * noise(m * vec2(0.5, 0.04)));
+#endif
 	asphalt *= 1.0 - 0.14 * tracks;
 	// Dirt gathers along the edges of the asphalt.
 	asphalt *= 1.0 - 0.2 * (1.0 - smoothstep(0.0, 0.8, min(across, wide - across) + (noise(m * vec2(1.3, 0.3)) - 0.5) * 0.5));
@@ -85,6 +112,9 @@ void fragment() {
 	float out_m = max(-edge_uv.x, edge_uv.x - 1.0) * wide;
 	float ragged = (fbm(m * vec2(0.9, 0.22)) - 0.5) * 1.3 + (noise(m * 3.1) - 0.5) * 0.25;
 	float verge = smoothstep(0.55, 1.35, out_m + ragged);
+#ifdef STREET
+	verge = 0.0;
+#endif
 	vec3 gravel = texture(gravel_d, m / 2.2).rgb * vec3(0.50, 0.45, 0.38);
 	gravel *= 0.8 + 0.4 * noise(m * vec2(0.7, 0.13));
 #ifdef ALPINE
@@ -104,7 +134,7 @@ void fragment() {
 		alpine_ground(wpos, up_world, distance(wpos.xz, view_origin.xz), 1.0, grass, grass_n, grass_rough, bare);
 		gravel = mix(gravel, grass, verge);
 	}
-#else
+#elif !defined(STREET)
 	float g_big;
 	float g_mid;
 	vec3 grass = ground_grass(grass_d, macro_d, wpos.xz, distance(wpos.xz, view_origin.xz), g_big, g_mid);
@@ -119,6 +149,27 @@ void fragment() {
 	float yellow = 1.0 - smoothstep(0.05, 0.05 + aa, centre);
 	float wear = clamp(0.55 + 0.6 * noise(m * 2.0) - 0.5 * (1.0 - rough), 0.0, 1.0);
 
+#ifdef STREET
+	{
+		vec2 size = vec2(textureSize(paint_near, 0));
+		vec2 at = paint_uv(UV.y, off_left, size);
+		vec2 dx = vec2(dFdx(UV.y), -dFdx(off_left)) / (size * paint_rows.w);
+		vec2 dy = vec2(dFdy(UV.y), -dFdy(off_left)) / (size * paint_rows.w);
+		float far_off = max(smoothstep(0.05, 0.12, fwidth(across)), smoothstep(0.8, 2.0, fwidth(UV.y)));
+		vec2 lines = vec2(0.0);
+		if (far_off < 1.0) {
+			vec2 s = textureLod(paint_near, at, 0.0).rg;
+			vec2 soft = clamp(fwidth(s) * 0.7, 0.012, 0.3);
+			lines = smoothstep(0.5 - soft, 0.5 + soft, s);
+		}
+		if (far_off > 0.0) {
+			lines = mix(lines, textureGrad(paint_far, at, dx, dy).rg, far_off);
+		}
+		white = lines.r;
+		yellow = lines.g;
+		wear = clamp(0.80 + 0.45 * noise(m * vec2(1.7, 0.6)) - 0.22 * tracks - 0.35 * (0.5 - dot(asphalt_raw, vec3(0.333))), 0.35, 0.95);
+	}
+#endif
 	// --- Signs of use, placed by a hash of the stretch of road they are on.
 	float metal = 0.0;
 	if (edge_uv.x > -0.03 && edge_uv.x < 1.03 && length(VERTEX) < 260.0) {
@@ -143,10 +194,18 @@ void fragment() {
 	{
 		float seg = floor(UV.y / 61.0);
 		float r1 = hash(vec2(seg, 23.0));
+#ifdef STREET
+		if (r1 > 0.80) {
+#else
 		if (r1 > 0.35) {
+#endif
 			float along = fract(UV.y / 61.0);
 			float x0 = mix(0.8, wide - 0.8, hash(vec2(seg, 29.0)));
+#ifdef STREET
+			float x = x0 + (noise(vec2(UV.y * 0.22, seg)) - 0.5) * 0.25;
+#else
 			float x = x0 + (noise(vec2(UV.y * 0.22, seg)) - 0.5) * 1.6;
+#endif
 			float seam = (1.0 - smoothstep(0.02, 0.05, abs(across - x))) * smoothstep(0.0, 0.06, along) * (1.0 - smoothstep(0.55 + r1 * 0.4, 0.6 + r1 * 0.4, along));
 			asphalt = mix(asphalt, vec3(0.010), seam * 0.9);
 			rough = mix(rough, 0.35, seam);
@@ -192,10 +251,20 @@ void fragment() {
 	}
 	}
 	vec3 c = asphalt;
+#ifdef STREET
+	if (use.a > 0.5) {
+		// The rim is pavement here.
+		vec3 flags = texture(slab_d, m / 2.4).rgb;
+		c = mix(vec3(dot(flags, vec3(0.333))), flags, 0.35) * (0.70 + 0.3 * noise(m * 0.2));
+		c = mix(c, c * 0.45, 1.0 - smoothstep(0.5, 0.62, use.a));
+		tracks = 0.0;
+	}
+#else
 	if (own_widths) {
 		white *= step(0.5, COLOR.g);
 		yellow *= step(0.5, COLOR.b);
 	}
+#endif
 	vec4 stone = vec4(0.0);
 	if (is_sett > 0.5) {
 		stone = setts(m);
@@ -214,10 +283,23 @@ void fragment() {
 	c = mix(c, vec3(0.78, 0.78, 0.75), white * wear);
 	c = mix(c, vec3(0.80, 0.58, 0.07), yellow * wear);
 	float on_road = smoothstep(-0.02, 0.02, edge_uv.x) * (1.0 - smoothstep(0.98, 1.02, edge_uv.x));
+#ifdef STREET
+	on_road = 1.0;        // the strip beside the lanes lies under the kerb or beside more asphalt
+#endif
 	c = mix(gravel, c, on_road);
 	// --- Rain. A wet road is darker and shiny; water gathers in the wheel tracks and in hollows.
 	float damp = smoothstep(0.0, 0.5, wetness);
 	float pool = puddles;
+#ifdef STREET
+	damp *= 1.0 - roofed;
+	pool *= (1.0 - roofed) * (1.0 - step(0.5, use.a));
+	float open_snow = snow * (1.0 - roofed);
+#else
+	float open_snow = snow;
+#endif
+#ifdef STREET
+	tracks = lane_tracks;
+#endif
 	float hollow = fbm(m * vec2(0.30, 0.07) + 11.3) + tracks * 0.10 - 0.25 * (1.0 - smoothstep(0.0, 0.5, min(across, wide - across)));
 	float puddle = smoothstep(0.80 - 0.24 * pool, 0.88 - 0.24 * pool, hollow) * pool * on_road;
 	c *= mix(1.0, mix(0.68, 0.70, verge * (1.0 - on_road)), damp);
@@ -230,13 +312,17 @@ void fragment() {
 	// so that the road still shows.
 	float lying = 0.0;
 	float bared = 0.0;
-	if (snow > 0.0) {
+	if (open_snow > 0.0) {
 		float rag = clamp(fbm(m * vec2(0.55, 0.12) + 5.7) * 0.7 + noise(m * vec2(3.1, 0.9)) * 0.3, 0.0, 1.0);
 		// No two cars take quite the same line, so the tracks wander, and their edges are soft and patchy.
+#ifdef STREET
+		float strays = 0.80 * (1.0 - smoothstep(0.1, 0.75, use.r)) + (noise(m * vec2(0.9, 0.045) + 2.3) - 0.5) * 0.35;
+#else
 		float strays = abs(lane + (noise(m * vec2(0.9, 0.045) + 2.3) - 0.5) * 0.55 - 0.75);
+#endif
 		float worn = (1.0 - smoothstep(0.05, 0.80, strays)) * on_road;
-		lying = smoothstep(0.0, 0.55, snow * 1.3 - rag * 0.75 - worn * 0.62);
-		bared = (1.0 - lying) * snow * on_road;
+		lying = smoothstep(0.0, 0.55, open_snow * 1.3 - rag * 0.75 - worn * 0.62);
+		bared = (1.0 - lying) * open_snow * on_road;
 		c = mix(c * (1.0 - 0.35 * bared), SNOW_COLOUR * 0.30, bared * 0.45 * smoothstep(0.35, 0.75, rag));      // slush
 		vec3 trodden = SNOW_COLOUR * mix(0.78, 0.58, worn) * (0.90 + 0.2 * rag);
 		c = mix(c, mix(SNOW_COLOUR, trodden, on_road), lying);
@@ -282,6 +368,10 @@ void fragment() {
 	road_rough = mix(road_rough, 0.03, puddle);
 	ROUGHNESS = mix(mix(0.95, 0.92, verge) - 0.3 * damp, road_rough, on_road);
 	ROUGHNESS = mix(mix(ROUGHNESS, 0.40, bared * 0.7), 0.82, lying);
+#ifdef STREET
+	// Far down a tunnel, beyond the reach of its lamps' real lights.
+	EMISSION += c * vec3(1.0, 0.92, 0.79) * 0.55 * roofed * tunnel_lit * smoothstep(100.0, 160.0, length(VERTEX));
+#endif
 	METALLIC = metal * on_road * 0.8 * (1.0 - lying);
 	AO = mix(1.0, mix(0.42, 1.0, cavity), on_road * (1.0 - lying));
 	AO_LIGHT_AFFECT = 0.7;
@@ -315,7 +405,7 @@ void fragment() {
 				streak += tap * smoothstep(mirror_lamp_from, mirror_lamp_from * 2.0, max(tap.r, max(tap.g, tap.b))) * (k < 2 ? 0.5 : 0.22);
 			}
 			// The picture fades to nothing at its edges, so its colour already carries its cover.
-			EMISSION = (seen.rgb * mix(fresnel, 1.0, 0.25) + (lamps + streak) * mirror_lamp_gain) * amount;
+			EMISSION += (seen.rgb * mix(fresnel, 1.0, 0.25) + (lamps + streak) * mirror_lamp_gain) * amount;
 			// What the mirror shows stands in front of the sky, so the sky's reflection gives way.
 			SPECULAR *= 1.0 - cover;
 			ROUGHNESS = mix(ROUGHNESS, 1.0, cover * 0.7);
