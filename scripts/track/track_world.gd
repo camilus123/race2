@@ -7,6 +7,7 @@ const SWAP_RADIUS := 980.0
 var track: TrackData
 var streamer: TerrainStreamer
 var sea: MeshInstance3D
+var life: AmbientLife          # gulls and boats, where there is a sea
 var focus: Node3D
 var sky: SkyEnv
 var scatter: Scatter
@@ -55,6 +56,8 @@ func setup(track_id: String, sync := false) -> bool:
 	lap("track data")
 	if track == null:
 		return false
+	var driven: Variant = track.scenery("traffic", {})
+	KnockableCar.wide_road = not (driven is Dictionary and float((driven as Dictionary).get("lane_share", 0.0)) > 0.0)
 	CarVisual.european = String(track.info.get("plates", "")) == "european"
 	places = Places.open(track)
 	sky = SkyEnv.new(0.00026, 650.0)
@@ -64,7 +67,13 @@ func setup(track_id: String, sync := false) -> bool:
 	add_child(sky)
 	lap("sky")
 	cover = GroundCover.open(track)
-	Tex.preload_all(GroundCover.NOT_NEEDED if cover != null else GroundCover.TEXTURES)
+	var grown := cover != null and (cover.info.get("trees", {}) as Dictionary).has("grown")
+	if grown:
+		TreeModels.begin()
+	var plants: Variant = track.scenery("open_land", null)
+	if cover == null and plants is Dictionary and DisplayServer.get_name() != "headless" and not OS.get_cmdline_user_args().has("--grown-trees=off"):
+		TreeModels.begin(String((plants as Dictionary)["trees"]))
+	Tex.preload_all((GroundCover.NOT_NEEDED + (GroundCover.OLD_TREES if grown else [])) if cover != null else GroundCover.TEXTURES)
 	scatter = Scatter.new()
 	scatter.begin(track)
 	var gap_job := -1
@@ -110,6 +119,12 @@ func setup(track_id: String, sync := false) -> bool:
 			add_child(forest)
 			forest.begin()
 		lap("forest opened")
+	else:
+		scatter.land = OpenLand.make(track, scatter)
+		if scatter.land != null:
+			forest = scatter.land
+			add_child(forest)
+			forest.begin()
 	if wall_job >= 0:
 		WorkerThreadPool.wait_for_task_completion(wall_job)
 		if cover != null and not walls_known[0]:
@@ -125,15 +140,20 @@ func setup(track_id: String, sync := false) -> bool:
 	var first_kept: Array = []
 	var first_known: Array = [null]
 	var first_job := -1
-	if forest != null and blocks != null and DisplayServer.get_name() != "headless":
+	if forest != null and (blocks != null or cover == null) and DisplayServer.get_name() != "headless":
 		forest.set_plants(int(Save.settings["gfx_plants"]))
-		var files: Array = [track.info["terrain_near"]["file"], track.info["ground"]["file"], track.info["cover"]["near"]["file"], track.info["cover"]["trees"]["file"], track.info["places"]]
-		first_kept = track.kept("start%d" % forest.plants, files, [TerrainStreamer, TerrainRaster, GroundBlocks, GroundCover, Forest, Scatter, Places, Walls, RoadBuilder])
+		forest.twig_shadows = int(Save.settings["gfx_shadows"]) >= 2
+		var files: Array = [track.info["terrain_near"]["file"]]
+		if cover != null:
+			files.append_array([track.info["ground"]["file"], track.info["cover"]["near"]["file"], track.info["cover"]["trees"]["file"], track.info["places"]])
+		first_kept = track.kept("start%d%s" % [forest.plants, forest.grown_name], files, [TerrainStreamer, TerrainRaster, GroundBlocks, GroundCover, Forest, OpenLand, Scatter, Places, Walls, RoadBuilder, Roadside], forest.made_from())
 		first_job = WorkerThreadPool.add_task(func() -> void: first_known[0] = TrackData.load_kept(first_kept), true)
 	add_child(RoadBuilder.build(track, cover))
 	lap("road mesh")
 	if cover != null and not sync and walls_known[0]:        # nobody else needs the worker threads now, or they would be in each other's way
 		_start_mountains()
+	elif cover == null and not sync:       # begun later it was only ready after the first seconds of driving
+		_far_task = WorkerThreadPool.add_task(_build_far)
 	if not walls_kept.is_empty():
 		if wall_job >= 0:
 			WorkerThreadPool.wait_for_task_completion(wall_job)
@@ -215,7 +235,7 @@ func setup(track_id: String, sync := false) -> bool:
 			streamer.first = first[0]
 			forest.first = first[1]
 		else:
-			streamer.keep_first = true
+			streamer.keep_first = blocks != null
 			forest.keep_first = true
 	streamer.prime(spawn_transform().origin)
 	lap("first terrain")
@@ -229,9 +249,7 @@ func setup(track_id: String, sync := false) -> bool:
 	lap("forest")
 
 	if not sync:   # the far backdrop has no collision, so tests skip it
-		if cover == null:
-			_far_task = WorkerThreadPool.add_task(_build_far)
-		elif _far_group < 0:
+		if cover != null and _far_group < 0:
 			_start_mountains()
 
 	if has_sea():
@@ -248,7 +266,7 @@ func setup(track_id: String, sync := false) -> bool:
 		add_child(sea)
 
 	if has_sea() and DisplayServer.get_name() != "headless" and not sync:    # gulls, boats and rocks off the shore
-		var life := AmbientLife.new()
+		life = AmbientLife.new()
 		life.visible = not OS.get_cmdline_user_args().has("--no-life")
 		add_child(life)
 		life.setup(track, scatter)
@@ -362,9 +380,15 @@ func apply_graphics(s: Dictionary) -> void:
 	var sh := clampi(int(s["gfx_shadows"]), 0, 4)
 	sky.sun.shadow_enabled = sh > 0
 	var q := maxi(sh - 1, 0)
-	sky.sun.directional_shadow_max_distance = [220.0, 400.0, 650.0, 800.0][q] 
-	sky.sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS if q == 0 else DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
-	RenderingServer.directional_shadow_atlas_set_size([2048, 4096, 8192, 8192][q], true)
+	var near := q == 0 and sky_closed          # on Low nothing is spent on far shadows that a closed sky hides
+	sky.sun.directional_shadow_max_distance = 220.0 if near else [400.0, 400.0, 650.0, 800.0][q]
+	sky.sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS if near else DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+	# The nearest part ends after 22 m on Low, where the shadow map is small.
+	var splits: Array = [0.1, 0.2, 0.5] if near else SkyEnv.SHADOW_SPLITS if q > 0 else [0.055, 0.18, 0.45]
+	sky.sun.directional_shadow_split_1 = splits[0]
+	sky.sun.directional_shadow_split_2 = splits[1]
+	sky.sun.directional_shadow_split_3 = splits[2]
+	_shadow_size = [2048, 4096, 8192, 8192][q]
 	_shadow_soft = [RenderingServer.SHADOW_QUALITY_SOFT_LOW, RenderingServer.SHADOW_QUALITY_SOFT_LOW,
 		RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM, RenderingServer.SHADOW_QUALITY_SOFT_HIGH][q]
 	_shadow_soft_now = -1
@@ -374,20 +398,26 @@ func apply_graphics(s: Dictionary) -> void:
 	scatter.shadows = sh >= 3
 	if forest != null:
 		forest.set_plants(clampi(int(s["gfx_plants"]), 0, 3))
+		forest.set_twig_shadows(sh >= 2)
 		for m: ShaderMaterial in [_near_material, _far_material, _block_material, RoadBuilder.road_material]:
 			if m != null:
 				m.set_shader_parameter("tree_range", forest.tree_range())
 
 var _shadow_soft := RenderingServer.SHADOW_QUALITY_SOFT_LOW
 var _shadow_soft_now := -1
+var _shadow_size := 8192
+const CLOSED_SKY_SIZE := 4096       # of the shadow map under a closed sky, at most
 var sky_closed := false     # set with the weather, before a run: a closed grey sky for the whole of it
 
 
 ## Under a closed sky the sun gives a sixth of its light and shadows are barely there, so their
-## edges are smoothed the cheap way: nothing changes to the eye, and every pixel costs less.
+## edges are smoothed the cheap way: nothing changes to the eye, and every pixel costs less. The
+## shadow map is half as wide too, which is still as fine beside the road as it was before its
+## nearest part got shorter.
 ## Changing this takes the graphics card about 65 ms, so it is only done when the weather is
 ## chosen, never while driving: changing weather keeps the full smoothing all the way.
 func update_shadow_softness() -> void:
+	RenderingServer.directional_shadow_atlas_set_size(mini(_shadow_size, CLOSED_SKY_SIZE) if sky_closed else _shadow_size, true)
 	var want := RenderingServer.SHADOW_QUALITY_SOFT_LOW if sky_closed else _shadow_soft
 	if want != _shadow_soft_now:
 		_shadow_soft_now = want
@@ -416,6 +446,7 @@ func _process(_dt: float) -> void:
 	streamer.set_focus(p)
 	if forest != null:
 		forest.follow(p)
+		forest.set_sun(sky.sun.directional_shadow_max_distance if sky.sun.shadow_enabled else 0.0, 1.0 if sky.snowing > 0.0 else sky.overcast)
 	var cam := get_viewport().get_camera_3d()
 	RenderingServer.global_shader_parameter_set("view_origin", cam.global_position if cam != null else p)
 	if sea != null:

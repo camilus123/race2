@@ -20,6 +20,8 @@ func _run() -> void:
 	c.scripted = true
 	# On a narrow verge the whole car has to fit beside the road without standing on the guard rail.
 	var clear := t.shoulder + t.verge - Roadside.RAIL_INSET - 0.2 - car.def.half_track
+	# Eight seconds for a car that does 0-100 in 5.2; a slower one gets as much longer.
+	var patience := 8.0 * maxf(1.0, float(car.def.figures.get("zero_100", 5.2)) / 5.2)
 	for d: float in SPOTS:
 		if d > t.finish_dist:
 			continue
@@ -41,14 +43,15 @@ func _run() -> void:
 			var min_up := 1.0
 			var back := false
 			var ticks := 0
-			while ticks < 120 * 8:
+			while ticks < 120 * patience:
 				await get_tree().physics_frame
 				ticks += 1
 				idx = t.nearest_index(car.global_position, idx)
 				var target := t.points[mini(idx + t.steps(24.0 if not t.stacked else 9.0), t.count() - 1)]
 				var local := car.global_transform.affine_inverse() * target
 				c.steer = clampf(atan2(local.x, -local.z) * 2.0, -1.0, 1.0)
-				c.throttle = 0.6
+				# As anyone would, with more throttle the steeper it goes up.
+				c.throttle = clampf(0.6 - car.global_basis.z.y * 3.0, 0.6, 1.0)
 				worst_spin = maxf(worst_spin, car.angular_velocity.length())
 				min_up = minf(min_up, car.global_transform.basis.y.y)
 				var err := Vector2(car.global_position.x - t.points[idx].x, car.global_position.z - t.points[idx].z).length()

@@ -17,6 +17,8 @@ To open the project in the editor, add `--editor`. The game opens on the main me
 
 There are two tracks: Cormorant Coast, 20 km of wide coast road, and Vršič Pass, 15 km of narrow mountain road over the pass in Slovenia, with 46 numbered hairpins, some of them cobbled. Track in the main menu changes between them and shows where each one's map comes from; the choice is remembered. `-- --track=vrsic` or `-- --track=cormorant_coast` picks one for that start only.
 
+There are eight cars, from a gentle family saloon to an electric car of over 2000 horsepower. Car in the main menu goes through them: the one under the focus stands behind the menu, with its class, power, weight, driven wheels, 0-100 km/h, top speed and your best time in it on the track and weather that are set. A chooses it, B leaves everything as it was. The figures are those of the car in this game, measured on a flat dry road, not a real car's. The choice is remembered, and so is a colour for each car, picked under Car colour. Best times and ghosts are kept apart for each track, car and kind of weather. The names and the cars are made up.
+
 On Vršič legs of the road lie above each other, and dropping down the slope to a leg further on does not count: the clock runs on, but progress starts again only where you left the road, or at most 25 m further. Go back, or press X or T.
 
 The terrain, texture and sound files are stored with Git LFS, so run `git lfs install` once before cloning.
@@ -45,7 +47,7 @@ A name can be typed from the pad: the Keyboard button next to a name field opens
 
 Sound has a volume for the whole game and one each for the engine, effects (tyres, crashes, traffic, splashes), weather and surroundings, and the menu and race sounds, under Settings, Audio. There is no music.
 
-Settings, best times and ghosts are saved in `%APPDATA%\Godot\app_userdata\Race2` (`settings.json`, `scores.json`, `ghosts\`). Best times are kept as a top ten per track and car, with separate boards and ghosts for a dry road, a wet road and changing weather.
+Settings, best times and ghosts are saved in `%APPDATA%\Godot\app_userdata\Race2` (`settings.json`, `scores.json`, `ghosts\`). Best times are kept as a top ten per track and car, with separate boards and ghosts for a dry road, a wet road, a snowy road and changing weather, and for each of these another for runs in which the Wind setting pushes the car harder than the weather itself does.
 
 ## Upscaling
 
@@ -73,6 +75,18 @@ A scripted drive checks acceleration, top speed, braking, reverse, cornering, ha
 .\.tools\concept-engine\editor\godot.windows.editor.x86_64.console.exe --headless --path . --fixed-fps 120 -- --autotest
 ```
 
+Every car is measured against the real one it was drawn after (acceleration, top speed and braking within a tenth) and for how it behaves at its limit: running wide on the throttle, tucking in or swinging its tail when the throttle shuts, being caught with a pad, turbo lag, a slide held on the throttle. It also lifts off in tight and fast bends, dry and in heavy rain, with a driver who does nothing or answers 0.17, 0.3 or 0.5 s late with all the stick, pulls away at full throttle with the wheels turned a little, and backs up in a straight line (`--only=lift`, `--only=away` or `--only=back` for one of the three, `--try=overrun_slip:0.4,slide_damping:4000` for other values):
+
+```powershell
+.\.tools\concept-engine\editor\godot.windows.editor.x86_64.console.exe --headless --path . --fixed-fps 120 -- --handling-test --car=falkner_turbo
+```
+
+At 412 km/h the ground, the camera and collisions have to keep up. This leads a car along the whole road at that speed, in real time (three minutes), and then lets it hit a parked and an oncoming car and leave the road on both sides (`--only=hits` leaves out the drive along the road):
+
+```powershell
+.\.tools\concept-engine\editor\godot.windows.editor.x86_64.console.exe --headless --path . --max-fps 120 -- --fast-test --car=velebit_burja
+```
+
 The automatic driver runs a whole time trial and checks the countdown, clock, splits, leaderboard and ghost (it uses a separate test save folder):
 
 ```powershell
@@ -90,6 +104,12 @@ Every test that needs a road takes `--track=vrsic` too. Two more tests: places o
 ```powershell
 .\.tools\concept-engine\editor\godot.windows.editor.x86_64.console.exe --headless --path . --fixed-fps 120 -- --leg-test --track=vrsic
 .\.tools\concept-engine\editor\godot.windows.editor.x86_64.console.exe --headless --path . --fixed-fps 120 -- --track-switch-test
+```
+
+The mirror in the puddles is followed along the whole road at walking pace: it must turn and move evenly, or what is mirrored jumps about, and lie as the road does:
+
+```powershell
+.\.tools\concept-engine\editor\godot.windows.editor.x86_64.console.exe --headless --path . --fixed-fps 120 -- --mirror-test --track=vrsic
 ```
 
 This one walks the whole of either track: every piece of ground shows one of its two meshes, never none; no tree stands on the road; and on Vršič the ground beside the road is where it is seen, no point of it stands up like a tooth on either side of the 15 km, every tree near the road stands in the ground on its downhill side too, the ground or a wall meets the road's edge everywhere and no car fits across the inside of a hairpin:
@@ -116,14 +136,22 @@ The sounds of a track that asks for its own (`sounds` in its `track.json`) are r
 .\.tools\concept-engine\editor\godot.windows.editor.x86_64.console.exe --display-driver headless --audio-driver WASAPI --path . --max-fps 120 -- --track=vrsic --place-record=C:/temp/vrsic
 ```
 
-Crashes into a parked car and an oncoming car are checked for sane results (both cars pushed, speed lost, nothing thrown into the air), and the bits thrown off on the steepest stretch must come to lie on the ground; the chase camera must see the car from the same angle up and down hill as on the level:
+The cars' models are checked for their size against the real thing, stray points, lamps and plates in their places, wheels free in their arches, dents that go in and come out again, and nothing from inside coming through the metal after knocks in either side (`--of=saloon,city` looks at some of them only):
+
+```powershell
+.\.tools\concept-engine\editor\godot.windows.editor.x86_64.console.exe --headless --path . --fixed-fps 120 -- --car-test
+```
+
+Crashes into a parked car and an oncoming car are checked for sane results (both cars pushed, speed lost, nothing thrown into the air), and the bits thrown off on the steepest stretch must come to lie on the ground, as must those dropped along the edges of the road; the chase camera must see the car from the same angle up and down hill as on the level:
 
 ```powershell
 .\.tools\concept-engine\editor\godot.windows.editor.x86_64.console.exe --headless --path . --fixed-fps 120 -- --crash-test
 .\.tools\concept-engine\editor\godot.windows.editor.x86_64.console.exe --headless --path . --fixed-fps 120 -- --knock-test
 ```
 
-On Vršič the knock test picks posts, signs and a house that a car can get at, and drives into the steepest banks too. It also checks the puddle splashes, on both tracks: a wheel in standing water throws a splash, a wheel on the wet road beside it does not, nothing does on a dry day, and the pull of the water on the car is zero when dry and never more than the `drag` set under `splash` in `data/weather/weather.json` (where the splash's size, reach and loudness are set too).
+Run the crash, knock and traffic tests on both tracks, with and without `--track=vrsic`: some faults show on only one of them. Traffic cars that end up inside each other were found only on the coast, bits of wreck hanging in the air only on Vršič.
+
+On Vršič the knock test picks posts, signs and a house that a car can get at, and drives into the steepest banks too. It checks that every parked car has its wheels on the ground. It also checks the puddle splashes, on both tracks: a wheel in standing water throws a splash, a wheel on the wet road beside it does not, nothing does on a dry day, and the pull of the water on the car is zero when dry and never more than the `drag` set under `splash` in `data/weather/weather.json` (where the splash's size, reach and loudness are set too).
 
 Traffic is checked for keeping apart from walls, rails, trees and, on a narrow road, from cars it meets, for going round a car parked in its lane, for stopping at a fully blocked road and for throwing up water from puddles in heavy rain but not on a dry day, and on a track with hairpins for never touching a player who stands in one, at some ninety places in both lanes (`--hairpin=5176,1301` looks at places of your choice only and says what every car does), for making room when "back to road" puts the player where another car is, and the menus for working from a gamepad alone (this one opens a window):
 
@@ -133,13 +161,19 @@ Traffic is checked for keeping apart from walls, rails, trees and, on a narrow r
 
 ```powershell
 .\.tools\concept-engine\editor\godot.windows.editor.x86_64.console.exe --path . -- --menu-pad-test
-# braking and cornering in every kind of weather; wind: no push in a breeze, a limited one in a gale, the same gusts every run; lightning: near and far in heavy rain, only far off in ordinary rain, the same storm every run, thunder late by the distance, flashes can be switched off; changing weather: no jumps in grip, same weather on a restart, its own leaderboard and ghost
+# braking and cornering in every kind of weather; wind: no push in a breeze, a limited one in a gale, the same gusts every run; lightning: near and far in heavy rain, only far off in ordinary rain, the same storm every run, thunder late by the distance, flashes can be switched off; changing weather: no jumps in grip, same weather on a restart, its own leaderboard and ghost; snow: longer stops than in heavy rain, its own leaderboard, all gone in clear weather
 .\.tools\concept-engine\editor\godot.windows.editor.x86_64.console.exe --headless --path . --fixed-fps 120 -- --weather-test
-# how long each start-up step takes (add --no-cache to work out again what is kept in user://cache: the ground and, on Vršič, trees, walls, road distances and what stands around the start)
+# how long each start-up step takes (add --no-cache to work out again what is kept in user://cache: the ground, road distances and what stands around the start, and on Vršič trees and walls)
 .\.tools\concept-engine\editor\godot.windows.editor.x86_64.console.exe --path . --quit-after 4 -- --timing
 ```
 
-Weather from the command line (after `--`): `--weather=<0-4>` picks clear, overcast, rain, heavy rain or changing (the ids from `data/weather/weather.json` work too, as in `--weather=changing`). `--wind=<percent>` sets the Wind setting for that start (0 = no wind at all, 100 = as the weather has it, 300 = the most; the setting is under Settings, Game, and multiplies the wind of whatever weather is on). For changing weather, `--weather-speed=<x>` runs its clock x times as fast, `--weather-at=<seconds>` holds it at that moment of its sequence and `--weather-seed=<n>` gives a different sequence. `--no-flash` switches the lightning flashes off (thunder stays), `--strike=<seconds>` holds a stroke of lightning lit ahead of the camera for pictures.
+The choice of car: with gamepad, keyboard and mouse, colours, times and ghosts on both tracks in every order, a save from before there was a choice, and cars from the mods folder, good and broken. Drawn (`--path . --` without `--headless --fixed-fps 60`) it also prints how long each change takes and checks that every view of the world smooths its edges alike; `--only-pick` stops after that. `--drive-test --through-cars` turns the car into all the others and back before it drives.
+
+```powershell
+.\.tools\concept-engine\editor\godot.windows.editor.x86_64.console.exe --headless --path . --fixed-fps 60 -- --car-choice-test
+```
+
+Weather from the command line (after `--`): `--weather=<0-6>` picks clear, overcast, rain, heavy rain, changing, snowfall or snowstorm (the ids from `data/weather/weather.json` work too, as in `--weather=changing`). `--wind=<percent>` sets the Wind setting for that start (0 = no wind at all, 100 = as the weather has it, 300 = the strongest there is, in any weather, a clear sky included; the setting is under Settings, Game). For changing weather, `--weather-speed=<x>` runs its clock x times as fast, `--weather-at=<seconds>` holds it at that moment of its sequence and `--weather-seed=<n>` gives a different sequence. `--no-flash` switches the lightning flashes off (thunder stays), `--strike=<seconds>` holds a stroke of lightning lit ahead of the camera for pictures.
 
 Frame-rate benchmark, in a window: the automatic driver runs for the given number of seconds and the average, the worst 1 % of frames, the graphics card's time per frame, the cost of the puddle mirror and any hitches are printed.
 
@@ -148,6 +182,8 @@ Frame-rate benchmark, in a window: the automatic driver runs for the given numbe
 ```
 
 `--quality=<0-3>` forces a preset (3 is Ultra), `--time=<hours>` the time of day, `--no-mirror` and `--no-reflect` switch the puddle mirror and the wet-road reflections off, `--upscaler=<off|fsr2|fsr4>` picks the upscaler, `--clouds=<0-1>` picks flat or volumetric clouds, `--scale=<0.5-1>` sets the render scale.
+
+`--car=<id>` starts with that car from `data/cars/` or `mods/cars/`, without changing which one is remembered. `--windowed` keeps the game out of full screen for that start, so that pictures get the size given with `--resolution`. `--car-shots=<folder>` takes pictures of the car from around it and quits; `--shots=` says from where (see `tests/car_shots.gd`), `--brake`, `--blink` and `--dents` show it that way.
 
 Pictures: `--screenshot=<png>` saves a frame after 3 s and quits; `--shot-after=<seconds>` waits longer, `--parked` keeps the car standing, `--camera=<0-2>` takes it through the chase close, chase far or bumper camera and `--look-back` looks behind, `--view=<right>,<up>,<back>,<yaw>[,<pitch>]` places the camera (pitch in degrees, positive looks up). `--burst=<n>` saves n frames one straight after the other as `<name>_0.png` and so on, to see how things move from frame to frame, and `--shift=<right>,<back>[,<turn degrees>]` (with `--at`) puts the car down off the road, on the ground there. `--speed=<km/h>` holds the car at that speed along the road for the picture, and `--ride` makes the camera of `--view` travel with the car. When the picture is taken a line starting `SPLASH` says how deep the wheels are in standing water (0 to 1) and how many particles of water have been thrown up so far.
 
@@ -159,15 +195,16 @@ See [docs/TRACK_PIPELINE.md](docs/TRACK_PIPELINE.md).
 
 | Path | What |
 |---|---|
-| `data/cars/<id>/car.json` | One car per folder: every physics number |
+| `data/cars/<id>/` | One car per folder: `car.json` has every physics number, `body.glb` and `look.json` are its model |
 | `data/tracks/<id>/` | One track per folder, built by `tools/trackbuilder` |
 | `data/cameras/default.json` | Camera modes |
 | `data/input/default_bindings.json` | Bindings, deadzones, steering sensitivity |
-| `data/sounds/` | Every sound, as 16-bit WAV, made by `tools/soundbuilder/build_sounds.py` |
+| `data/sounds/` | Every sound, as 16-bit WAV, made by `tools/soundbuilder/build_sounds.py`; `engines/` has the other cars' engines |
 | `mods/` | Drop-in overrides, see [MODDING.md](MODDING.md) |
 | `scripts/` | Game code (GDScript) |
 | `tests/` | Automated tests |
-| `tools/soundbuilder/` | Makes the sounds (Python with numpy and scipy): `python tools/soundbuilder/build_sounds.py [car rain wind thunder splash place mountain ui]` |
+| `tools/soundbuilder/` | Makes the sounds (Python with numpy and scipy): `python tools/soundbuilder/build_sounds.py [car engines rain wind thunder splash place mountain ui]` |
+| `tools/carbuilder/` | Makes the cars' models (Python in Blender), see its [README](tools/carbuilder/README.md) |
 | `tools/signbuilder/` | Draws a track's road signs: `python tools/signbuilder/build_signs.py data/tracks/<id>` |
 | `tools/package/` | Makes the packaged Windows game |
 

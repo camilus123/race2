@@ -6,6 +6,7 @@ uniform sampler2D stone_d : source_color, filter_linear_mipmap_anisotropic, repe
 uniform sampler2D noise_tex : filter_linear_mipmap, repeat_enable;
 uniform float night = 0.0;             // 0 by day .. 1 when the lamps are on
 global uniform float wetness;
+#include "res://shaders/snow.gdshaderinc"
 
 varying flat float kind;
 varying flat float own;
@@ -66,8 +67,14 @@ void fragment() {
 	}
 	// Rain darkens walls near the ground and roofs all over.
 	c *= 1.0 - 0.28 * smoothstep(0.0, 0.7, wetness) * step(kind, 4.5);
+	rough -= 0.25 * smoothstep(0.0, 0.7, wetness) * step(3.5, kind) * step(kind, 4.5);
+	if (snow > 0.0 && kind < 4.5) {        // on roofs and sills, not on what is upright
+		float white = smoothstep(0.35, 0.60, (INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).y) * smoothstep(0.0, 0.25, snow * 1.2 - n.y * 0.5);
+		c = mix(c, SNOW_COLOUR, white);
+		rough = mix(rough, 0.85, white);
+	}
 	ALBEDO = c;
-	ROUGHNESS = rough - 0.25 * smoothstep(0.0, 0.7, wetness) * step(3.5, kind) * step(kind, 4.5);
+	ROUGHNESS = rough;
 	SPECULAR = kind > 4.5 ? 0.6 : 0.3;
 	EMISSION = glow;
 }

@@ -308,12 +308,14 @@
         "spruce",
         "larch",
         "beech"
-      ]
+      ],
+      "grown": true
     }
   },
   "ground": {
     "file": "ground.bin",
     "lean": "lean.bin"
   },
-  "bridge_posts": true
+  "bridge_posts": true,
+  "snow": true
 }

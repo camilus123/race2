@@ -41,7 +41,7 @@ func setup(sky_env: SkyEnv, weather_node: Weather, player: Node3D, sea: float, w
 ## How loud the sea is, in dB, from `height` metres above it with the wind at `blowing` m/s and
 ## the car doing `speed` m/s.
 static func surf_db(height: float, blowing: float, speed: float) -> float:
-	return lerpf(-13.0, -46.0, smoothstep(8.0, 220.0, height)) + lerpf(0.0, 5.0, clampf(blowing / 25.0, 0.0, 1.0)) - 7.0 * clampf(speed / 45.0, 0.0, 1.0)
+	return lerpf(-13.0, -46.0, smoothstep(8.0, 220.0, height)) + lerpf(0.0, 5.0, clampf(blowing / 25.0, 0.0, 1.0)) + 3.0 * smoothstep(25.0, 45.0, blowing) - 7.0 * clampf(speed / 45.0, 0.0, 1.0)
 
 
 func _process(dt: float) -> void:
@@ -49,7 +49,7 @@ func _process(dt: float) -> void:
 		return
 	var here := car.global_position
 	var speed := (car as RigidBody3D).linear_velocity.length() if car is RigidBody3D else 0.0
-	var rain := weather.rain if weather != null else 0.0
+	var rain := maxf(weather.rain, weather.snow_lies) if weather != null else 0.0      # crickets and birds keep quiet in snow as well
 	var blowing := weather.wind.speed if weather != null else 3.0
 	var sun := sky.sun_elevation if sky != null else 30.0
 	var height := here.y - sea_level

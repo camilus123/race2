@@ -12,14 +12,16 @@ const MOST := 3.0                # the Wind setting goes from 0 to this (300 %)
 const PUSH_MORE := 0.5           # at 300 % the push on cars may reach this much above the ordinary limit, per doubling of the wind
 
 var base := 3.0                  # metres a second the weather asks for, the steady part
-## The player's Wind setting: 0 = no wind at all, 1 = as the weather has it, up to MOST.
+## The player's Wind setting: 0 = no wind at all, 1 = as the weather has it, MOST = as hard as it ever blows (`strongest`),
+## under a clear sky as well.
 var strength := 1.0
 ## Metres a second, the steady part, after the setting. Setting it sets what the weather asks for.
 var speed: float:
 	get:
-		return base * gain()
+		return speed_for(base)
 	set(v):
 		base = v
+var strongest := 42.0            # metres a second at the far end of the setting, in any weather: twice the gale of heavy rain
 var from_deg := 250.0            # compass bearing it comes from (270 = from the west)
 var gustiness := 0.45            # gusts reach this much above and fall this much below the steady speed
 var travel := 0.0                # metres the gust pattern has moved so far
@@ -34,6 +36,7 @@ var terrain: TerrainRaster       # for shelter behind hills; none = always expos
 func configure(d: Dictionary) -> void:
 	from_deg = float(d.get("from_deg", from_deg))
 	gustiness = clampf(float(d.get("gust", gustiness)), 0.0, 0.9)
+	strongest = maxf(float(d.get("strongest", strongest)), 0.0)
 	push_from = float(d.get("push_from", push_from))
 	push_full = maxf(float(d.get("push_full", push_full)), push_from + 0.1)
 	push = float(d.get("push", push))
@@ -41,16 +44,40 @@ func configure(d: Dictionary) -> void:
 	push_ahead = float(d.get("push_ahead", push_ahead))
 
 
-## What the setting multiplies the weather's wind by: 1 to 1 up to 100 %, then half as fast, so
-## 300 % is twice the wind (a 21 m/s gale becomes 42 m/s, which is a hurricane, and enough).
-func gain() -> float:
+## What the setting makes of a weather that asks for so many metres a second.
+func speed_for(asked: float) -> float:
 	var s := clampf(strength, 0.0, MOST)
-	return s if s <= 1.0 else 1.0 + (s - 1.0) * 0.5
+	return asked * s if s <= 1.0 else lerpf(asked, _end(asked), (s - 1.0) / (MOST - 1.0))
+
+
+func _end(asked: float) -> float:
+	return maxf(strongest, asked * 2.0)
+
+
+## Metres a second that the setting adds to the weather's own wind; 0 at 100 % and below.
+func extra() -> float:
+	return maxf(speed - base, 0.0)
+
+
+## Whether the setting has the cars pushed harder, at the height of a gust, than a weather that asks for so many metres
+## a second does by itself. Such a run is not to be measured against the others.
+func harder_on_cars(asked: float) -> bool:
+	return strength > 1.001 and speed_for(asked) * (1.0 + gustiness) > push_from
+
+
+## The strongest wind whose push grows with its square: half of the strongest there is, the gale of heavy rain.
+func _full() -> float:
+	return maxf(_end(base) * 0.5, 0.1)
+
+
+## How far the wind is above that, as a factor: 1 up to there, 2 at 300 %, in any weather.
+func beyond() -> float:
+	return maxf(speed / _full(), 1.0)
 
 
 ## The most a car is ever pushed sideways, in metres a second squared, at the present setting.
 func push_cap() -> float:
-	return push_limit * (1.0 + PUSH_MORE * (maxf(gain(), 1.0) - 1.0))
+	return push_limit * (1.0 + PUSH_MORE * (beyond() - 1.0))
 
 
 ## The way it blows, on the map (x east, y south).
@@ -83,7 +110,11 @@ func gust(pos: Vector3) -> float:
 
 ## Metres a second at a place right now, gusts included.
 func speed_at(pos: Vector3) -> float:
-	return speed * (1.0 + gustiness * (2.0 * gust(pos) - 1.0))
+	return speed * _gusty(pos)
+
+
+func _gusty(pos: Vector3) -> float:
+	return 1.0 + gustiness * (2.0 * gust(pos) - 1.0)
 
 
 ## 1 in the open .. 0 in the lee of ground that stands higher upwind.
@@ -100,10 +131,10 @@ func exposure(pos: Vector3) -> float:
 ## Nothing in ordinary wind; in a gale it grows with the square of the wind and with the car's side
 ## area, is less for a heavy car, less in shelter and less at low speed (a parked car is not moved).
 func side_push(pos: Vector3, right: Vector3, side_area: float, mass: float, car_speed: float) -> float:
-	# Above 100 % the push does not grow with the square of the wind, which would pin it at the
-	# limit all the time: the gusts keep their shape and the whole is scaled up, to push_cap() at most.
-	var more := maxf(gain(), 1.0)
-	var v := speed_at(pos) / more
+	# Beyond the gale of heavy rain the push does not grow with the square of the wind, which would pin it at
+	# the limit all the time: the gusts keep their shape and the whole is scaled up, to push_cap() at most.
+	var more := beyond()
+	var v := minf(speed, _full()) * _gusty(pos)
 	var felt := v * smoothstep(push_from, push_full, v) * exposure(pos)
 	if felt <= 0.0:
 		return 0.0

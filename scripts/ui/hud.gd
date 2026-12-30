@@ -18,11 +18,13 @@ var notice := ""            # a few quiet words under the clock ("Rain starting"
 var notice_age := 99.0
 var board_name := ""        # which leaderboard the best time is from, when not the dry one
 var show_help := false
+var glare := 0.0             # 0..1, how white the land behind the writing is
 var wind_push := 0.0       # how hard the wind is shoving the car, m/s2, + = to the right
 var ghost: GhostCar
 var corner := {}            # the next corner, as last worked out: {dist, right, radius}
 var _font: Font
 var _at := -1               # the car's place along the road
+var _power := 0.0           # of an electric car, as shown
 var _turn := PackedFloat32Array()    # signed curvature of the road, + = to the right
 var _turn_for: TrackData
 
@@ -50,7 +52,8 @@ func _process(dt: float) -> void:
 
 
 func _text(pos: Vector2, text: String, size: int, color := Color.WHITE, align := HORIZONTAL_ALIGNMENT_LEFT, width := -1.0) -> void:
-	draw_string_outline(_font, pos, text, align, width, size, maxi(size / 6, 3), Color(0, 0, 0, 0.75))
+	color.a = lerpf(color.a, 1.0, glare * smoothstep(0.4, 0.6, color.a))
+	draw_string_outline(_font, pos, text, align, width, size, maxi(size / 6, 3 + int(glare * 3.0)), Color(0, 0, 0, lerpf(0.75, 0.95, glare)))
 	draw_string(_font, pos, text, align, width, size, color)
 
 
@@ -70,20 +73,40 @@ func _draw() -> void:
 	var a1 := deg_to_rad(405.0)
 	var red := car.def.redline_rpm
 	var max_rpm := red * 1.08
+	if glare > 0.0:
+		draw_circle(centre, radius + 8.0, Color(0, 0, 0, 0.42 * glare), true, -1.0, true)
 	draw_arc(centre, radius, a0, a1, 64, Color(0, 0, 0, 0.45), 16.0, true)
-	draw_arc(centre, radius, lerpf(a0, a1, red * 0.93 / max_rpm), a1, 16, Color(0.9, 0.15, 0.1, 0.8), 16.0, true)
-	var frac := clampf(car.rpm / max_rpm, 0.0, 1.0)
-	draw_arc(centre, radius, a0, lerpf(a0, a1, frac), 64, AMBER if car.rpm < red * 0.93 else BAD, 10.0, true)
-	for k in range(0, int(max_rpm / 1000.0) + 1):
-		var ang := lerpf(a0, a1, k * 1000.0 / max_rpm)
+	var marks := int(max_rpm / 1000.0)
+	var apart := 1000.0 / max_rpm        # of the arc, from one number to the next
+	var first := 0
+	if car.def.electric:
+		# Motors with one gear have nothing to tell by their revs. The arc shows how much of their power
+		# is in use instead, in tenths, and to the left of nought how hard they hold the car back.
+		first = -2
+		marks = 10
+		apart = 1.0 / 12.0
+		_power = lerpf(_power, clampf(car.power_now, -0.2, 1.0), 0.25)
+		var nought := lerpf(a0, a1, 2.0 * apart)
+		draw_arc(centre, radius, a0, nought, 16, Color(GOOD, 0.35), 16.0, true)
+		var now := lerpf(a0, a1, (_power * 10.0 + 2.0) * apart)
+		if absf(now - nought) > 0.01:
+			draw_arc(centre, radius, minf(now, nought), maxf(now, nought), 64, AMBER if _power > 0.0 else GOOD, 10.0, true)
+	else:
+		draw_arc(centre, radius, lerpf(a0, a1, red * 0.93 / max_rpm), a1, 16, Color(0.9, 0.15, 0.1, 0.8), 16.0, true)
+		var frac := clampf(car.rpm / max_rpm, 0.0, 1.0)
+		draw_arc(centre, radius, a0, lerpf(a0, a1, frac), 64, AMBER if car.rpm < red * 0.93 else BAD, 10.0, true)
+	for k in range(first, marks + 1):
+		var ang := lerpf(a0, a1, (k - first) * apart)
 		var dir := Vector2(cos(ang), sin(ang))
 		draw_line(centre + dir * (radius - 22.0), centre + dir * (radius - 10.0), Color(1, 1, 1, 0.8), 2.0, true)
-		_text(centre + dir * (radius - 40.0) - Vector2(30, -7), str(k), 18, Color(1, 1, 1, 0.8), HORIZONTAL_ALIGNMENT_CENTER, 60)
+		_text(centre + dir * (radius - 40.0) - Vector2(30, -7), str(k) if k >= 0 else "", 18, Color(1, 1, 1, 0.8), HORIZONTAL_ALIGNMENT_CENTER, 60)
 	var mph: bool = Save.settings["units_mph"]
 	var speed := car.speed_kmh() * (0.621371 if mph else 1.0)
 	_text(centre + Vector2(-110, 20), "%d" % roundi(speed), 76, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, 220)
 	_text(centre + Vector2(-110, 52), "mph" if mph else "km/h", 22, Color(1, 1, 1, 0.7), HORIZONTAL_ALIGNMENT_CENTER, 220)
 	var gear := "R" if car.gear < 0 else ("N" if car.gear == 0 else str(car.gear))
+	if car.def.electric and car.gear > 0:
+		gear = "D"
 	_text(centre + Vector2(-110, 112), gear, 48, AMBER, HORIZONTAL_ALIGNMENT_CENTER, 220)
 
 	# --- Race clock, delta, best, progress: top centre.

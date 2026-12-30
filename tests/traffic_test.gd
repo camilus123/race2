@@ -60,7 +60,7 @@ static func _overlap(a: Transform3D, b: Transform3D, size: Vector3) -> bool:
 func _whole_road(t: TrackData, traffic: Traffic) -> void:
 	var space: PhysicsDirectSpaceState3D = main.car.get_world_3d().direct_space_state
 	var size := Vector3.ZERO
-	for kind: Dictionary in KnockableCar.variants():
+	for kind: Dictionary in KnockableCar.variants(traffic.lane_share <= 0.0):
 		size = size.max((kind["def"] as CarDefinition).collision_size)
 	var box := BoxShape3D.new()
 	box.size = Vector3(size.x, 0.9, size.z)
@@ -130,6 +130,49 @@ func _meetings(t: TrackData, traffic: Traffic) -> void:
 					if _overlap(a.car.global_transform, b.car.global_transform, a.car.def.collision_size.max(b.car.def.collision_size)):
 						touching[int(a.d)] = true
 	_say(met.size() > 0 and touching.is_empty() and not crashed, "cars meeting where the road twists most, at %.0f m" % at, "%d meetings in 60 s, middles %.1f m apart at least, bodies overlap at %s, crash=%s" % [met.size(), least, touching.keys(), crashed])
+
+
+## The player goes 15 km along the road, held in the air beside it: cars are left behind and come back further on all the
+## time, and none may ever be inside another.
+func _long_way(t: TrackData, traffic: Traffic) -> void:
+	const SPEED := 32.0
+	var car: Car = main.car
+	var from := 700.0
+	var to := minf(from + 15000.0, t.length - 700.0)
+	car.freeze = true
+	var place := func(d: float) -> Transform3D:
+		var xf := t.frame_at(d, 0.0)
+		return Transform3D(xf.basis, xf.origin + xf.basis.x * 20.0 + Vector3.UP * 25.0)
+	car.global_transform = place.call(from)
+	traffic.reset()
+	var near_first := traffic._near_first
+	traffic._near_first = false
+	var together := {}          # pair -> for how many steps in a row
+	var reports: PackedStringArray = []
+	var back := 0               # how often a car was put back on the road
+	var was := {}
+	for tick in int((to - from) / SPEED * 120.0):
+		car.global_transform = place.call(from + SPEED * tick / 120.0)
+		await get_tree().physics_frame
+		var out: Array = traffic.drivers.filter(func(dr: Traffic.Driver) -> bool: return dr.active and dr.car.visible)
+		for dr: Traffic.Driver in out:
+			if absf(dr.d - float(was.get(dr, dr.d))) > 50.0:
+				back += 1
+			was[dr] = dr.d
+		for i in out.size():
+			for j in i:
+				var a: Traffic.Driver = out[i]
+				var b: Traffic.Driver = out[j]
+				var pair := [a, b]
+				if absf(a.d - b.d) < 12.0 and Traffic._touch(a.car.global_position, -a.car.global_basis.z, a.car.def.collision_size, b.car.global_transform, Vector3.ZERO, b.car.def.collision_size, -0.02):
+					if not together.has(pair):
+						reports.append("%s and %s going %s at %d m" % [a.kind["name"], b.kind["name"], "the same way" if a.dir == b.dir else "opposite ways", a.d])
+					together[pair] = true
+				else:
+					together.erase(pair)
+	traffic._near_first = near_first
+	car.freeze = false
+	_say(back > 10 and reports.is_empty(), "no car is ever inside another on a long drive", "%.1f km, %d times put back on the road, %d times one in another%s" % [(to - from) / 1000.0, back, reports.size(), "" if reports.is_empty() else ": " + "; ".join(reports.slice(0, 6))])
 
 
 ## The player stands in every hairpin, in its middle and at one of its ends, in either lane. Whoever comes,
@@ -219,7 +262,8 @@ func _hairpins(t: TrackData, traffic: Traffic) -> void:
 							wrong += ", touching %s of %s" % [body.name, body.get_parent().name]
 						for q in traffic.drivers:
 							if q != dr and q.active and q.car.global_position.distance_to(dr.car.global_position) < 9.0:
-								wrong += ", %.1f m from a car going the %s way" % [q.car.global_position.distance_to(dr.car.global_position), "same" if q.dir == dr.dir else "other"]
+								wrong += ", a %s %.1f m from a %s going the %s way, which was at %s" % [dr.kind["name"], q.car.global_position.distance_to(dr.car.global_position), q.kind["name"],
+										"same" if q.dir == dr.dir else "other", " ".join(trail.get(q, PackedStringArray()))]
 					elif dr.car.global_position.distance_to(car.global_position) < 6.0 and _overlap(dr.car.global_transform, car.global_transform, dr.car.def.collision_size.min(car.def.collision_size)):
 						wrong = "%d m %s lane: bodies overlap" % [int(place[0]), "own" if place[1] > 0.0 else "other"]
 						wrong += ", at %.1f m going %s, %.2f m to the right of the middle, %.1f m/s, blown %.2f m, slide %.2f, %s, %.1f m long, live %s; the player %.2f m to the right" % [dr.d, "back" if dr.dir < 0 else "ahead", dr.lat, dr.speed, dr.blown, dr.slide, dr.car.visual.style, dr.car.def.collision_size.z, dr.car.live, traffic._road_coords(car.global_position, at)[1]]
@@ -286,6 +330,93 @@ func _put_back(t: TrackData, traffic: Traffic) -> void:
 	_say(times > 40 and least > 0.93 and spin < 1.5, "put back on the road where another car is", "%d times, least upright %.2f, fastest turn %.1f rad/s" % [times, least, spin])
 
 
+## Knocks every kind of vehicle askew as it drives by, on level road, on slopes and in bends, and looks at its wheels
+## once it has come to rest: none is in the road, and at least two stand on it. `--sink` tries only this.
+func _after_a_knock(t: TrackData, traffic: Traffic) -> void:
+	var car: Car = main.car
+	var space := car.get_world_3d().direct_space_state
+	var seen := {}
+	var deepest := 0.0
+	var deepest_at := ""
+	var highest := 0.0
+	var highest_at := ""
+	var jump := 0.0             # the fastest any of them went up after the knock
+	var jump_at := ""
+	var rested := 0
+	var over := 0
+	var before := traffic.amount
+	traffic.set_amount(traffic.amounts.size() - 1)
+	for r in 16:
+		var d := lerpf(900.0, t.finish_dist - 2600.0, r / 15.0)
+		_wait_beside(t, d, 9.0)
+		car.freeze = true
+		traffic.reset()
+		await get_tree().physics_frame
+		for dr in traffic.drivers:
+			if not dr.active:
+				continue
+			for other in traffic.drivers:         # one at a time: the others are far up the road
+				if other != dr and other.car.crashed:
+					other.car.restore(other.car.global_transform)
+				other.d = d + 1500.0 + 60.0 * traffic.drivers.find(other)
+			dr.d = d - dr.dir * 6.0
+			dr.lat = dr.dir * traffic.lane_at(t.index_at(dr.d))
+			dr.speed = 6.0
+			dr.car.restore(dr.car.global_transform)
+			for tick in 40:
+				await get_tree().physics_frame
+			if not dr.car.live or dr.car.crashed:
+				continue
+			var side := -1.0 if (r + dr.slot) % 2 == 0 else 1.0
+			dr.car.linear_velocity += dr.car.global_basis.x * side * 2.5
+			dr.car.angular_velocity.y = side * 2.0
+			var what := "%s at %d m" % [dr.kind["name"], dr.d]
+			for tick in 120 * 4:
+				await get_tree().physics_frame
+				if dr.car.linear_velocity.y > jump:
+					jump = dr.car.linear_velocity.y
+					jump_at = what
+			if not dr.car.crashed:
+				continue
+			if dr.car.global_basis.y.y < 0.85:
+				over += 1
+				continue
+			rested += 1
+			seen[dr.kind["name"]] = true
+			for a in OS.get_cmdline_user_args():         # --sink-shots=<path>: a picture of each
+				if a.begins_with("--sink-shots="):
+					var cam := Camera3D.new()
+					main.add_child(cam)
+					cam.global_position = dr.car.global_position + dr.car.global_basis.x * 4.6 - dr.car.global_basis.z * 1.5 + Vector3.UP * 1.3
+					cam.look_at(dr.car.global_position + Vector3.UP * 0.5, Vector3.UP)
+					cam.make_current()
+					for tick in 12:
+						await get_tree().process_frame
+					await RenderingServer.frame_post_draw
+					get_viewport().get_texture().get_image().save_png("%s_%s.png" % [a.get_slice("=", 1), what.replace(" ", "_")])
+					cam.queue_free()
+			var gaps: Array[float] = []
+			for k in 4:
+				var hub: Vector3 = (dr.car.visual.wheel_nodes[k] as Node3D).global_position
+				var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(hub + Vector3.UP * 0.6, hub + Vector3.DOWN * 1.5, Breakables.GROUND))
+				if hit.is_empty():
+					continue
+				var gap := (hub - (hit["position"] as Vector3)).dot(hit["normal"]) - dr.car.def.wheel_radius
+				gaps.append(gap)
+				if gap < deepest:
+					deepest = gap
+					deepest_at = what
+			# In a hairpin the road is twisted, and a stiff car stands on two wheels there, or on the bulge between them. The second lowest tells.
+			gaps.sort()
+			if gaps.size() == 4 and gaps[1] > highest:
+				highest = gaps[1]
+				highest_at = what
+	traffic.set_amount(before)
+	car.freeze = false
+	_say(rested > 20 and deepest > -0.05 and highest < 0.1, "after a knock the wheels stand on the road", "%d of %d kinds, %d at rest, %d over; deepest wheel %.3f m in the road (%s), second lowest wheel at most %.3f m above it (%s), fastest up %.2f m/s (%s)" % [
+			seen.size(), KnockableCar.variants(traffic.lane_share <= 0.0).reduce(func(a: Dictionary, k: Dictionary) -> Dictionary: a[k["name"]] = 1; return a, {}).size(), rested, over, -deepest, deepest_at, highest, highest_at, jump, jump_at])
+
+
 func _say(ok: bool, what: String, detail: String) -> void:
 	if not ok:
 		_failures += 1
@@ -305,10 +436,20 @@ func _run() -> void:
 		print("TRAFFIC TEST NOT RUN: this track has no traffic")
 		get_tree().quit(2)
 		return
-	var def := CarDefinition.load_car("saloon_t4")
+	var def: CarDefinition = KnockableCar.named("saloon")["def"]
 	c.scripted = true
 	c.handbrake = true
 	for a in OS.get_cmdline_user_args():
+		if a == "--sink":
+			await _after_a_knock(t, traffic)
+			print("TRAFFIC TEST, KNOCKS ONLY: %s" % ("PASSED" if _failures == 0 else "FAILED"))
+			get_tree().quit(0 if _failures == 0 else 1)
+			return
+		if a == "--long-way":
+			await _long_way(t, traffic)
+			print("TRAFFIC TEST, THE LONG DRIVE ONLY: %s" % ("PASSED" if _failures == 0 else "FAILED"))
+			get_tree().quit(0 if _failures == 0 else 1)
+			return
 		if a.begins_with("--hairpin="):
 			await _hairpins(t, traffic)
 			print("TRAFFIC TEST, HAIRPINS ONLY: %s" % ("PASSED" if _failures == 0 else "FAILED"))
@@ -442,6 +583,8 @@ func _run() -> void:
 	car.freeze = false
 	await _whole_road(t, traffic)
 	await _put_back(t, traffic)
+	await _after_a_knock(t, traffic)
+	await _long_way(t, traffic)
 
 	print("TRAFFIC TEST %s (%d failed)" % ["PASSED" if _failures == 0 else "FAILED", _failures])
 	get_tree().quit(0 if _failures == 0 else 1)

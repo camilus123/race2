@@ -1,7 +1,7 @@
 class_name GameMenu
 extends CanvasLayer
 ## All menu screens, built in code and fully usable with a gamepad (d-pad / stick, A accept, B back):
-## main, track, car colour, settings (with the buttons and keys), pause and results with name entry (typed, or
+## main, track, car, car colour, settings (with the buttons and keys), pause and results with name entry (typed, or
 ## picked from an on-screen keyboard with the pad) and leaderboard.
 
 signal start_requested
@@ -12,6 +12,8 @@ signal quit_requested
 signal paint_changed(color: Color)
 signal score_submitted(player: String)
 signal track_picked(id: String)
+signal car_shown(id: String)       # to be looked at behind the menu
+signal car_picked(id: String)
 
 const AMBER := Color(1.0, 0.72, 0.15)
 const SWATCHES := ["#b01e24", "#e8e8ea", "#101114", "#1d4fa8", "#0f6b3c", "#f2c21a", "#e2601c", "#7a1fa2", "#8a9199", "#12b5c9"]
@@ -20,8 +22,11 @@ const FPS_CAPS := [0, 60, 120, 144, 165, 240]
 var current := ""
 var track_id := ""
 var car_id := ""
-var weather_names: Array = ["Clear"]    # set before the menu is built
+var weather_names: Array = []           # the kinds of weather of this track, set before the menu is built
+var weather_choices: Array[int] = []    # and which each of them is in the setting
 var tracks: Array[Dictionary] = []      # what there is to drive on, see Data.tracks(); set before the menu is built
+var cars: Array[Dictionary] = []        # what there is to drive, see Data.cars(); likewise
+var driven := ""                        # the car that is chosen
 var has_sea := true                     # whether the sea is among the sounds of this track; likewise
 
 var _root: Control
@@ -45,6 +50,17 @@ var _track_name: Label
 var _track_about: Label
 var _track_best: Label
 var _track_credits: Label
+var _car_button: Button
+var _car_buttons: Array[Button] = []
+var _car_name: Label
+var _car_class: Label
+var _car_facts: Dictionary = {}  # what it is about -> the label with the figure
+var _car_about: Label
+var _seen_car := ""              # the one whose figures are shown
+var _paints: Array[Color] = []   # the colours offered now
+var _paint_grid: GridContainer
+var _paint_title: Label
+var _stock := Color.WHITE        # the paint the car comes in
 var _hsv: Array[HSlider] = []
 var _res_title: Label
 var _res_time: Label
@@ -76,6 +92,7 @@ func _ready() -> void:
 	add_child(_root)
 	_build_main()
 	_build_tracks()
+	_build_cars()
 	_build_colour()
 	_build_settings()
 	_build_pause()
@@ -90,6 +107,10 @@ func _ready() -> void:
 
 # ---------------------------------------------------------------- public
 func show_screen(screen: String) -> void:
+	if current == "cars" and screen != "cars":
+		car_shown.emit(driven)          # whatever was looked at, this is the one that was chosen
+	if screen == "colour" and _paint_title != null and driven != "":
+		_offer_paints()
 	current = screen
 	_quiet_until = Time.get_ticks_msec() + 120
 	_end_capture()
@@ -112,6 +133,21 @@ func set_context(track: String, car: String, track_name: String, car_name: Strin
 		if tracks[k]["id"] == track:
 			_first_focus["tracks"] = _track_buttons[k]
 	refresh_boards()
+
+
+## The car that is driven: its name, and the colours that suit it.
+func set_car(def: CarDefinition) -> void:
+	driven = def.id
+	_car_button.text = "Car:  %s" % def.display_name
+	for k in cars.size():
+		if cars[k]["id"] == driven:
+			_first_focus["cars"] = _car_buttons[k]
+	_paints = def.colours.duplicate()
+	if _paints.is_empty():
+		for hex: String in SWATCHES:
+			_paints.append(Color(hex))
+	_stock = def.paint
+	_paint_title.text = def.display_name
 
 
 func refresh_boards() -> void:
@@ -180,7 +216,7 @@ func open_settings(back_to: String) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event.is_action_pressed("ui_cancel") and current in ["colour", "tracks", "settings", "bindings", "keyboard"]:
+	if event.is_action_pressed("ui_cancel") and current in ["colour", "tracks", "cars", "settings", "bindings", "keyboard"]:
 		Sounds.ui("ui_back")
 		show_screen({"settings": _settings_back, "bindings": "settings", "keyboard": _kb_back}.get(current, "main"))
 		get_viewport().set_input_as_handled()
@@ -321,6 +357,8 @@ func _build_main() -> void:
 	left.add_child(start)
 	_track_button = _button("Track", func() -> void: show_screen("tracks"))
 	left.add_child(_track_button)
+	_car_button = _button("Car", func() -> void: show_screen("cars"))
+	left.add_child(_car_button)
 	left.add_child(_button("Car colour", func() -> void: show_screen("colour")))
 	left.add_child(_button("Settings", func() -> void: open_settings("main")))
 	left.add_child(_button("Quit", func() -> void: quit_requested.emit()))
@@ -345,7 +383,7 @@ func _build_tracks() -> void:
 		var id: String = info["id"]
 		var b := _button(String(info.get("name", id)), func() -> void: track_picked.emit(id))
 		b.focus_entered.connect(_show_track.bind(info))
-		b.mouse_entered.connect(_show_track.bind(info))
+		_follow_mouse(b)
 		list.add_child(b)
 		_track_buttons.append(b)
 	var scroll := ScrollContainer.new()         # mods can bring any number of them
@@ -376,6 +414,14 @@ func _build_tracks() -> void:
 	_add_screen("tracks", row, _track_buttons[0] if not _track_buttons.is_empty() else back, Control.PRESET_CENTER_LEFT)
 
 
+## The focus goes where the mouse is moved, so that what is lit, what is shown and what A or Enter takes are the same.
+## A mouse that only rests there while the pad is used leaves it alone.
+func _follow_mouse(b: Button) -> void:
+	b.gui_input.connect(func(event: InputEvent) -> void:
+		if event is InputEventMouseMotion and (event as InputEventMouseMotion).relative != Vector2.ZERO and not b.has_focus():
+			b.grab_focus())
+
+
 func _show_track(info: Dictionary) -> void:
 	_track_name.text = String(info.get("name", info["id"]))
 	var board := Save.board(info["id"], car_id)
@@ -384,29 +430,100 @@ func _show_track(info: Dictionary) -> void:
 	_track_credits.text = "Map data\n" + "\n".join(PackedStringArray(info.get("attribution", [])))
 
 
+## One button for each car, and beside them the figures of the one under the focus. It stands behind the menu
+## meanwhile, so the panel stays narrow.
+func _build_cars() -> void:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 36)
+	var left := _vbox(10)
+	left.add_child(_label("Car", 40, AMBER))
+	var list := _vbox(8)
+	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	for info in cars:
+		var id: String = info["id"]
+		var b := _button(String(info.get("name", id)), func() -> void: car_picked.emit(id))
+		b.custom_minimum_size.x = 280
+		b.clip_text = true
+		b.focus_entered.connect(_show_car.bind(info))
+		_follow_mouse(b)
+		list.add_child(b)
+		_car_buttons.append(b)
+	var scroll := ScrollContainer.new()         # mods can bring any number of them
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.follow_focus = true
+	scroll.custom_minimum_size = Vector2(296, clampf(cars.size() * 66.0 - 8.0, 58.0, 520.0))
+	scroll.add_child(list)
+	left.add_child(scroll)
+	left.add_child(_spacer(4))
+	var back := _button("Back", func() -> void: show_screen("main"))
+	back.custom_minimum_size.x = 280
+	left.add_child(back)
+	row.add_child(left)
+	var right := _vbox(8)
+	right.custom_minimum_size.x = 330
+	_car_name = _label("", 32)
+	_car_name.clip_text = true
+	right.add_child(_car_name)
+	_car_class = _label("", 22, AMBER)
+	right.add_child(_car_class)
+	right.add_child(_spacer(4))
+	var facts := GridContainer.new()
+	facts.columns = 2
+	facts.add_theme_constant_override("h_separation", 20)
+	facts.add_theme_constant_override("v_separation", 6)
+	for what: String in ["Power", "Weight", "Drive", "0-100 km/h", "Top speed", "Best time"]:
+		var l := _label(what, 22, Color(1, 1, 1, 0.65))
+		l.custom_minimum_size.x = 130
+		facts.add_child(l)
+		var value := _label("", 22)
+		facts.add_child(value)
+		_car_facts[what] = value
+		_car_facts[what + " title"] = l
+	right.add_child(facts)
+	right.add_child(_spacer(4))
+	_car_about = _label("", 18, Color(1, 1, 1, 0.85))
+	right.add_child(_car_about)
+	var note := _label("Figures as measured in this game on a dry road, weight with the driver.", 16, Color(1, 1, 1, 0.55))
+	right.add_child(note)
+	for l: Label in [_car_about, note]:
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		l.custom_minimum_size.x = 330
+	row.add_child(right)
+	_add_screen("cars", row, _car_buttons[0] if not _car_buttons.is_empty() else back, Control.PRESET_CENTER_LEFT)
+
+
+func _show_car(info: Dictionary) -> void:
+	var id: String = info["id"]
+	_seen_car = id
+	_car_name.text = String(info.get("name", id))
+	var kind := String(info.get("class", ""))
+	_car_class.text = "   ·   ".join(PackedStringArray([kind, "your car"] if id == driven and kind != "" else ([kind] if id != driven else ["Your car"])))
+	_car_facts["Power"].text = "%d hp" % roundi(info["power"])
+	_car_facts["Weight"].text = "%d kg" % roundi(float((info["body"] as Dictionary).get("mass", 1320.0)))
+	var front := float((info["gearbox"] as Dictionary).get("front_drive_share", 0.4))
+	_car_facts["Drive"].text = "Rear wheels" if front <= 0.0 else ("Front wheels" if front >= 1.0 else "All four wheels")
+	var measured: Dictionary = info.get("measured", {})
+	var mph := bool(Save.settings["units_mph"])
+	_car_facts["0-100 km/h title"].text = "0-62 mph" if mph else "0-100 km/h"
+	_car_facts["0-100 km/h"].text = "%.1f s" % float(measured["zero_100"]) if measured.get("zero_100") is float else "not measured"
+	_car_facts["Top speed"].text = ("%d mph" % roundi(float(measured["top"]) / 1.609344) if mph else "%d km/h" % roundi(float(measured["top"]))) if measured.get("top") is float else "not measured"
+	var board := Save.board(track_id, id + car_id.trim_prefix(driven))      # in the weather that is set
+	_car_facts["Best time"].text = Save.format_time(board[0]["time"]) if not board.is_empty() else "none yet"
+	_car_about.text = String(info.get("description", ""))
+	if current == "cars":          # not if one has left before the focus got here
+		car_shown.emit(id)
+
+
 func _build_colour() -> void:
 	var box := _vbox(14)
 	box.add_child(_label("Car colour", 40, AMBER))
+	_paint_title = _label("", 24, Color(1, 1, 1, 0.8))
+	box.add_child(_paint_title)
 	var grid := GridContainer.new()
+	_paint_grid = grid
 	grid.columns = 5
 	grid.add_theme_constant_override("h_separation", 10)
 	grid.add_theme_constant_override("v_separation", 10)
-	var first: Button = null
-	for hex: String in SWATCHES:
-		var b := Button.new()
-		b.custom_minimum_size = Vector2(76, 56)
-		var color := Color(hex)
-		for state: String in ["normal", "hover", "pressed"]:
-			b.add_theme_stylebox_override(state, _flat(color, 8, 0))
-		var focus := _flat(color, 8, 0)
-		focus.border_color = Color.WHITE
-		focus.set_border_width_all(5)
-		b.add_theme_stylebox_override("focus", focus)
-		b.pressed.connect(func() -> void: _set_paint(color, true))
-		b.focus_entered.connect(func() -> void: _set_paint(color, true))
-		grid.add_child(b)
-		if first == null:
-			first = b
 	box.add_child(grid)
 	box.add_child(_label("Custom", 26))
 	for name: String in ["Hue", "Saturation", "Brightness"]:
@@ -425,29 +542,55 @@ func _build_colour() -> void:
 		box.add_child(line)
 	box.add_child(_spacer(8))
 	box.add_child(_button("Done", func() -> void: show_screen("main")))
-	_add_screen("colour", box, first, Control.PRESET_CENTER_LEFT)
-	_set_paint(Color(String(Save.settings["paint"])), false)
+	_add_screen("colour", box, _hsv[0], Control.PRESET_CENTER_LEFT)
 
 
-func _set_paint(color: Color, save: bool) -> void:
+## Puts out the colours for the car that is driven. The one it has is where the focus starts, as going to a colour
+## already paints the car; if it has one of its own mixing, that is the first slider.
+func _offer_paints() -> void:
+	for b in _paint_grid.get_children():
+		_paint_grid.remove_child(b)
+		b.queue_free()
+	var now := Save.paint_of(driven, _stock)
+	_first_focus["colour"] = _hsv[0]
+	for color in _paints:
+		var b := Button.new()
+		b.custom_minimum_size = Vector2(76, 56)
+		for state: String in ["normal", "hover", "pressed"]:
+			var plain := _flat(color, 8, 0)
+			plain.border_color = Color(1, 1, 1, 0.35)          # or black ones cannot be told from the panel
+			plain.set_border_width_all(1)
+			b.add_theme_stylebox_override(state, plain)
+		var focus := _flat(color, 8, 0)
+		focus.border_color = Color.WHITE
+		focus.set_border_width_all(5)
+		b.add_theme_stylebox_override("focus", focus)
+		b.pressed.connect(func() -> void: _set_paint(color))
+		b.focus_entered.connect(func() -> void: _set_paint(color))
+		_paint_grid.add_child(b)
+		if color.to_html(false) == now.to_html(false):
+			_first_focus["colour"] = b
+	_show_mix(now)
+
+
+func _show_mix(color: Color) -> void:
 	_updating = true
 	_hsv[0].value = color.h
 	_hsv[1].value = color.s
 	_hsv[2].value = color.v
 	_updating = false
-	if save:
-		Save.settings["paint"] = "#" + color.to_html(false)
-		Save.save_settings()
-	paint_changed.emit(color)
+
+
+func _set_paint(color: Color) -> void:
+	_show_mix(color)
+	if color.to_html(false) != Save.paint_of(driven, _stock).to_html(false):
+		paint_changed.emit(color)
 
 
 func _hsv_changed() -> void:
 	if _updating:
 		return
-	var color := Color.from_hsv(_hsv[0].value, _hsv[1].value, _hsv[2].value)
-	Save.settings["paint"] = "#" + color.to_html(false)
-	Save.save_settings()
-	paint_changed.emit(color)
+	paint_changed.emit(Color.from_hsv(_hsv[0].value, _hsv[1].value, _hsv[2].value))
 
 
 func _build_settings() -> void:
@@ -533,8 +676,8 @@ func _build_settings() -> void:
 	_options(game, "Traffic amount", ["Light", "Normal", "Busy"], int(Save.settings["traffic_amount"]),
 		func(i: int) -> void: Save.set_setting("traffic_amount", i))
 	game.add_child(_spacer(6))
-	_options(game, "Weather", weather_names, clampi(int(Save.settings["weather"]), 0, weather_names.size() - 1),
-		func(i: int) -> void: Save.set_setting("weather", i))
+	_options(game, "Weather", weather_names, maxi(weather_choices.find(int(Save.settings["weather"])), 0),
+		func(i: int) -> void: Save.set_setting("weather", weather_choices[i]))
 	_slider(game, "Wind", "wind", 0.0, 3.0, 0.1, true)
 	_slider(game, "Start time", "start_time", 0.0, 23.5, 0.5, false,
 		func(v: float) -> String: return "%02d:%02d" % [int(v), int(fposmod(v, 1.0) * 60.0)])

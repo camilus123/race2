@@ -7,8 +7,9 @@ extends Node
 ## Writes a .wav and a .csv (time, rpm, km/h, gear, throttle, how far the engine
 ## layers are out of step in engine cycles, how many of them sound) for each of:
 ##   limiter    first gear, manual, held against the rev limiter, then lifted off
-##   top_speed  fifth gear, flat out, up to the most the car will do and held there
+##   top_speed  the highest gear it reaches it in, flat out, up to the most the car will do and held there
 ##   gears      from a standstill up through the gears
+##   lift       then off the throttle, on it for two seconds, and off again
 
 var main: Node
 var folder := ""
@@ -83,7 +84,16 @@ func _run() -> void:
 	await _wait(1.0)
 	_stop("limiter")
 
-	await _place(64.0, 5, true)
+	var d: CarDefinition = main.car.def
+	if d.figures.is_empty():
+		await _place(64.0, 5, true)
+	else:
+		# Another car: from a little under its own top speed, in the gear its gearbox would be in there.
+		var fast := float(d.figures["top"]) / 3.6 * 0.95
+		var g := 1
+		while g < d.gear_ratios.size() and fast / (TAU * d.drive_radius) * 60.0 * d.ratio(g) > d.shift_up_rpm:
+			g += 1
+		await _place(fast, g, true)
 	c.throttle = 1.0
 	_start()
 	await _wait(14.0)
@@ -96,8 +106,15 @@ func _run() -> void:
 	c.throttle = 1.0
 	await _wait(14.0)
 	_stop("gears")
+	_start()
 	c.throttle = 0.0
+	await _wait(3.0)
+	c.throttle = 1.0
+	await _wait(2.0)
+	c.throttle = 0.0
+	await _wait(2.0)
+	_stop("lift")
 	# Out of step the layers cancel parts of each other. Only real time can tell, so it is checked here.
-	var ok := _worst < 0.06
+	var ok: bool = _worst < 0.06 or main.car.def.electric      # motors have no cycle to be in step with
 	print("  [%s] the engine layers keep in step: at worst %.3f of an engine cycle apart" % ["ok" if ok else "FAIL", _worst])
 	get_tree().quit(0 if ok else 1)

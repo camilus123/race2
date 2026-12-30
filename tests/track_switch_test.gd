@@ -77,7 +77,10 @@ func _run() -> void:
 		elif other.is_empty():
 			other = info
 	var nodes := 0
+	var snow_at := 5
 	for round_no in 2:
+		# The second time round with snow in the settings, which only some tracks have.
+		Save.set_setting("weather", 0 if round_no == 0 else snow_at)
 		for info: Dictionary in [other, home]:
 			await _pick(info)
 			var m := _main()
@@ -93,6 +96,11 @@ func _run() -> void:
 			_check("nothing is left over from the track before", strangers == 0 and KnockableCar.player == m.car, "%d gone nodes" % strangers)
 			_check("sea, boats and traffic follow the track", (m.track_world.sea != null) == m.track_world.has_sea()
 					and (m.traffic != null) == (t.scenery("traffic", true) is Dictionary or t.scenery("traffic", true) == true), "sea %s, traffic %s" % [m.track_world.sea != null, m.traffic != null])
+			if round_no == 1:
+				var snows: bool = t.info.get("snow", false)
+				_check("it snows only where a track has snow", (m.weather.snow_lies > 0.0) == snows and m.weather.kind == (snow_at if snows else 0)
+						and m.menu.weather_choices.has(snow_at) == snows and m.menu.weather_names.size() == m.weather.choices().size(), "%s: %s" % [t.id, ", ".join(m.menu.weather_names)])
+				_check("and the setting is kept", int(Save.settings["weather"]) == snow_at, str(Save.settings["weather"]))
 			await _go_to("Start")
 			m.start_race()
 			for k in 120 * 5:
@@ -106,5 +114,6 @@ func _run() -> void:
 				nodes = count
 			elif info == home:
 				_check("no nodes pile up", count < nodes * 1.05 + 50, "%d, then %d" % [nodes, count])
+	Save.set_setting("weather", 0)
 	print("TRACK SWITCH TEST %s (%d failed)" % ["PASSED" if _failures == 0 else "FAILED", _failures])
 	get_tree().quit(0 if _failures == 0 else 1)

@@ -1,6 +1,6 @@
 extends Node
 ## Checks the sound, the manual gearbox, the buttons-and-keys screen and the on-screen keyboard:
-##   godot --headless --path . --fixed-fps 120 -- --sound-test
+##   godot --headless --path . --fixed-fps 120 -- --sound-test [--car=<id>]
 ## Nothing here can say whether a sound is pleasant; it checks that every sound is there, loops
 ## where it should, and is played when and as loud as the game means it to be.
 
@@ -40,6 +40,8 @@ func _run() -> void:
 	var c: CarInput = main.controls
 	var a: CarAudio = main.car_audio
 	c.scripted = true
+	var d := car.def
+	var gears := d.gear_ratios.size()
 	car.reset_to(Transform3D(Basis.IDENTITY, Vector3(300, 0.3, 1900)))
 
 	# --- the files
@@ -62,11 +64,27 @@ func _run() -> void:
 	var stereo: AudioStreamWAV = Sounds.stream("rain_bed", true)
 	_check("weather is in stereo, the car in mono", stereo.stereo and not (Sounds.stream("engine_on_2500", true) as AudioStreamWAV).stereo)
 
+	if not d.sound.is_empty():
+		var folder := "engines/%s/" % d.sound["voice"]
+		var wrong := 0
+		var own: Array[String] = []
+		for rpm in a.rpms:
+			own.append(folder + "engine_on_%d" % int(rpm))
+			own.append(folder + "engine_off_%d" % int(rpm))
+		if not d.electric:
+			own.append(folder + "engine_limiter")
+		for s in own:
+			var f: AudioStreamWAV = Sounds.stream(s, true)
+			if f == null or f.stereo or f.loop_mode != AudioStreamWAV.LOOP_FORWARD or f.get_length() < 1.9 or f.data == (Sounds.stream("engine_on_2500", true) as AudioStreamWAV).data:
+				wrong += 1
+		_check("it has an engine sound of its own, %d loops" % own.size(), wrong == 0 and Sounds.missing.is_empty(), "%d wrong, missing %s" % [wrong, str(Sounds.missing)])
+		_check("a turbo is heard only if it has one", a.turbo.is_empty() == not d.sound.has("turbo") and (d.boost_share == 0.0 or not a.turbo.is_empty()))
+
 	# --- the engine
 	var even := true
 	var tuned := true
-	for rpm in range(900, 7001, 50):
-		var w := CarAudio.mix_for(float(rpm))
+	for rpm in range(900, maxi(7000, int(d.redline_rpm)) + 1, 50):
+		var w := CarAudio.mix_for(float(rpm), a.rpms)
 		var sum := 0.0
 		var most := 0
 		for i in w.size():
@@ -74,32 +92,47 @@ func _run() -> void:
 			if w[i] > w[most]:
 				most = i
 		even = even and absf(sum - 1.0) < 0.001
-		var pitch: float = rpm / CarAudio.RPMS[most]
-		tuned = tuned and pitch > 0.8 and pitch < 1.25
+		var pitch: float = rpm / a.rpms[most]
+		tuned = tuned and (d.electric or pitch > 0.8 and pitch < 1.25)
 	_check("at every engine speed the layers add up to the same loudness, none tuned more than a fifth away", even and tuned)
 	await _wait(1.0)
 	var idle_db := a.engine_db
 	var idle_layers := a.layers
-	_check("idling: the engine is heard, quietly, coasting", idle_db > -30.0 and idle_db < -12.0 and a.load < 0.05, "%.1f dB, %d layers" % [idle_db, idle_layers])
+	if d.electric:
+		_check("standing still: hardly a sound from the motors", idle_db < -35.0, "%.1f dB" % idle_db)
+	else:
+		_check("idling: the engine is heard, quietly, coasting", idle_db > -30.0 and idle_db < -12.0 and a.load < 0.05, "%.1f dB, %d layers" % [idle_db, idle_layers])
 	c.throttle = 1.0
 	var most_layers := 0
 	var most_boost := 0.0
 	var loudest := -80.0
 	var shifts_before := int(Sounds.played.get("shift", 0))
-	for i in int(7.0 * 120):
+	var ran := 0
+	# Slower cars need longer for two gear changes, and none is looked at in the middle of one.
+	while ran < 7 * 120 or not d.sound.is_empty() and ran < 25 * 120 and (car.gear < mini(3, gears) or a.load < 0.95 or not a.turbo.is_empty() and a.boost < 0.9):
+		ran += 1
 		await get_tree().physics_frame
 		most_layers = maxi(most_layers, a.layers)
 		most_boost = maxf(most_boost, a.boost)
 		loudest = maxf(loudest, a.engine_db)
 	_check("flat out: louder, pulling, never more than four engine layers at once", loudest > idle_db + 6.0 and a.load > 0.9 and most_layers <= 4,
 			"%.1f dB against %.1f, most layers %d" % [loudest, idle_db, most_layers])
-	_check("the turbo spins up", most_boost > 0.85, "%.2f" % most_boost)
-	_check("gear changes are heard", int(Sounds.played.get("shift", 0)) - shifts_before >= 2 and car.gear >= 3, "%d by gear %d" % [int(Sounds.played.get("shift", 0)) - shifts_before, car.gear])
+	if a.turbo.is_empty():
+		_check("no turbo is heard where there is none", most_boost == 0.0 and a._turbo == null)
+	else:
+		_check("the turbo spins up", most_boost > 0.85, "%.2f" % most_boost)
+	if gears == 1:
+		_check("one gear: no gear change is heard", int(Sounds.played.get("shift", 0)) == shifts_before and car.gear == 1)
+	else:
+		_check("gear changes are heard", int(Sounds.played.get("shift", 0)) - shifts_before >= 2 and car.gear >= 3, "%d by gear %d" % [int(Sounds.played.get("shift", 0)) - shifts_before, car.gear])
 	_check("tyres and air are heard at speed", a.roll_db > -30.0, "roll %.1f dB at %.0f km/h" % [a.roll_db, car.speed_kmh()])
 	var sighs := int(Sounds.played.get("blowoff", 0))
 	c.throttle = 0.0
 	await _wait(0.6)
-	_check("lifting off with the turbo spinning lets the air go, once", int(Sounds.played.get("blowoff", 0)) == sighs + 1 and a.boost < 0.3, "boost now %.2f" % a.boost)
+	if a.turbo.is_empty():
+		_check("lifting off lets no air go", int(Sounds.played.get("blowoff", 0)) == sighs)
+	else:
+		_check("lifting off with the turbo spinning lets the air go, once", int(Sounds.played.get("blowoff", 0)) == sighs + 1 and a.boost < 0.3, "boost now %.2f" % a.boost)
 
 	# --- tyres
 	c.steer = 1.0
@@ -148,9 +181,13 @@ func _run() -> void:
 	var winds := {}
 	for speed: float in [3.0, 12.0, 21.0]:
 		w.wind.speed = speed
-		for i in 80:
-			w._sounds(0.1, car.global_position)
-		winds[speed] = w.sound_levels.duplicate()
+		# The loudest of a dozen places: wind comes in gusts, and one place may lie in a lull.
+		winds[speed] = {"wind": -80.0, "howl": -80.0}
+		for place in 12:
+			for i in 80:
+				w._sounds(0.1, Vector3(300.0, 0.3, 1900.0 - 60.0 * place))
+			for part: String in winds[speed]:
+				winds[speed][part] = maxf(winds[speed][part], w.sound_levels[part])
 	_check("a breeze is faint, a gale roars and howls", winds[3.0]["wind"] < -30.0 and winds[21.0]["wind"] > -15.0 and winds[21.0]["howl"] > winds[12.0]["howl"] + 8.0 and winds[3.0]["howl"] < -55.0,
 			"body %.0f, %.0f, %.0f dB; howl %.0f, %.0f, %.0f dB" % [winds[3.0]["wind"], winds[12.0]["wind"], winds[21.0]["wind"], winds[3.0]["howl"], winds[12.0]["howl"], winds[21.0]["howl"]])
 	w.wind.speed = 3.0
@@ -180,7 +217,7 @@ func _run() -> void:
 
 	# --- the manual gearbox
 	c.brake = 1.0
-	await _wait(6.0)
+	await _wait(6.0 if d.sound.is_empty() else 12.0)
 	c.brake = 0.0
 	car.reset_to(Transform3D(Basis.IDENTITY, Vector3(300, 0.3, 1900)))
 	car.manual = true
@@ -189,33 +226,47 @@ func _run() -> void:
 	c.throttle = 1.0
 	await _wait(6.0)
 	var first_top := car.speed_kmh()
-	_check("manual: it stays in first against the limiter", car.gear == 1 and car.rpm > car.def.redline_rpm - 150.0, "gear %d, %.0f rpm, %.0f km/h" % [car.gear, car.rpm, first_top])
-	_check("and the limiter is heard", a.limiting > 0.99)
+	if d.electric:
+		_check("manual: there is one gear, and nothing to run into", car.gear == 1 and a.limiting < 0.01 and a._limiter == null, "%.0f km/h" % first_top)
+	else:
+		_check("manual: it stays in first against the limiter", car.gear == 1 and car.rpm > car.def.redline_rpm - 150.0, "gear %d, %.0f rpm, %.0f km/h" % [car.gear, car.rpm, first_top])
+	_check("and the limiter is heard" if not d.electric else "nor is a limiter heard", a.limiting > 0.99 if not d.electric else a.limiting < 0.01)
 	c.shift = 1
 	await _wait(0.5)
 	c.shift = 1
-	await _wait(3.0)
-	_check("changing up twice gives third and more speed", car.gear == 3 and car.speed_kmh() > first_top + 20.0, "gear %d, %.0f km/h" % [car.gear, car.speed_kmh()])
+	await _wait(3.0 if d.sound.is_empty() else 9.0)
+	_check("changing up twice gives third and more speed" if gears > 1 else "asking for more gears changes nothing", car.gear == mini(3, gears) and car.speed_kmh() > first_top + 20.0, "gear %d, %.0f km/h" % [car.gear, car.speed_kmh()])
 	c.shift = 1
 	await _wait(0.5)
 	c.shift = 1
 	await _wait(6.0)
-	car.gear = 5
-	car.linear_velocity = car.linear_velocity.normalized() * 67.4
-	await _wait(1.5)
-	_check("flat out in top gear the engine is held smoothly, not cut in bursts", car.gear == 5 and car.rpm > car.def.redline_rpm - 60.0 and a.limiting < 0.01, "%.0f rpm, %.0f km/h" % [car.rpm, car.speed_kmh()])
+	# As fast as top gear goes; not every car has the power to stay there.
+	var fast := 67.4
+	if not d.figures.is_empty():
+		fast = d.redline_rpm / 60.0 * TAU * d.drive_radius / d.ratio(gears) + 0.3
+	car.gear = gears
+	car.linear_velocity = car.linear_velocity.normalized() * fast
+	var burst := 0.0
+	for i in 180:
+		if not d.figures.is_empty():
+			car.linear_velocity = car.linear_velocity.normalized() * maxf(car.linear_velocity.length(), fast)
+		await get_tree().physics_frame
+		burst = maxf(burst, a.limiting) if i > 20 else 0.0
+	_check("flat out in top gear the engine is held smoothly, not cut in bursts", car.gear == gears and (car.rpm > car.def.redline_rpm - 60.0 or d.electric) and burst < 0.01, "%.0f rpm, %.0f km/h" % [car.rpm, car.speed_kmh()])
 	c.shift = -1
 	await _wait(0.3)
 	c.shift = -1
 	await _wait(0.3)
 	c.shift = -1
 	await _wait(0.3)
-	_check("a change down that would over-rev the engine is refused", car.gear >= 3 and car.refused < 1.0 and car.rpm < car.def.redline_rpm + 50.0, "gear %d at %.0f km/h, %.0f rpm" % [car.gear, car.speed_kmh(), car.rpm])
+	_check("a change down that would over-rev the engine is refused" if gears > 1 else "changing down does nothing at speed", car.gear >= mini(3, gears) and (gears == 1 or car.refused < 1.0) and car.rpm < car.def.redline_rpm + 50.0, "gear %d at %.0f km/h, %.0f rpm" % [car.gear, car.speed_kmh(), car.rpm])
 	c.throttle = 0.0
 	c.brake = 1.0
-	await _wait(7.0)
+	await _wait(7.0 if d.sound.is_empty() else 14.0)
 	_check("braking to a stop does not select reverse", car.gear >= 1 and absf(car.forward_speed) < 0.5, "gear %d" % car.gear)
-	for i in 6:
+	for i in 6 if d.sound.is_empty() else 12:
+		if car.gear == -1:
+			break
 		c.shift = -1
 		await _wait(0.3)
 	c.brake = 0.0

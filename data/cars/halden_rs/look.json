@@ -1,0 +1,58 @@
+{
+	"real": [
+		4.345,
+		1.68,
+		1.37,
+		2.562
+	],
+	"half_width": 0.845,
+	"half_width_mirrors": 0.905,
+	"height": 1.365,
+	"fog_colour": "#eceade",
+	"wheels": {
+		"radius": 0.308,
+		"half_track_f": 0.712,
+		"half_track_r": 0.718,
+		"front_z": -1.281,
+		"rear_z": 1.281
+	},
+	"headlights": [
+		0.487,
+		0.577,
+		-1.99
+	],
+	"plate_front": [
+		0,
+		0.396,
+		-2.065,
+		3
+	],
+	"plate_rear": [
+		0,
+		0.634,
+		2.211,
+		0
+	],
+	"plate_size": [
+		0.52,
+		0.112
+	],
+	"plate_size_front": [
+		0.44,
+		0.098
+	],
+	"exhausts": [
+		[
+			-0.497,
+			0.212,
+			2.262
+		],
+		[
+			-0.428,
+			0.212,
+			2.262
+		]
+	],
+	"nose": -2.055,
+	"tail": 2.277
+}

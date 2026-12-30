@@ -27,6 +27,7 @@ varying vec3 wpos;
 varying vec3 wnrm;
 
 #include "res://shaders/ground.gdshaderinc"
+#include "res://shaders/snow.gdshaderinc"
 
 vec3 unpack(vec4 t) {
 	vec3 n = t.xyz * 2.0 - 1.0;
@@ -141,9 +142,18 @@ void fragment() {
 	c *= mix(1.0, 0.45, wet);   // wet at the waterline, higher up the rocks where waves splash
 	n = normalize(mix(N, normalize(n), mix(0.35, 1.0, mid_w)));
 
-	ALBEDO = c * mix(1.0, 0.68, smoothstep(0.0, 0.6, wetness));
+	c *= mix(1.0, 0.68, smoothstep(0.0, 0.6, wetness));
+	// Snow, but not where the waves reach.
+	float white = 0.0;
+	if (snow > 0.0) {
+		white = snow_on_ground(N.y, clamp(mid * 0.6 + (grain + 0.5) * 0.4, 0.0, 1.0)) * smoothstep(1.5, 5.0, h + (mid - 0.5) * 2.0);
+		c = mix(in_winter(c), SNOW_COLOUR * (0.92 + 0.16 * big), white);
+		n = normalize(mix(n, N, white * 0.8));
+	}
+	ALBEDO = c;
 	NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
 	// Rain makes rock shine; wet grass only a little, or the sun coming out after rain would frost the hills.
 	ROUGHNESS = mix(mix(0.92, 0.8, rock_w), 0.45, wet) - mix(0.08, 0.28, rock_w) * smoothstep(0.0, 0.6, wetness);
+	ROUGHNESS = mix(ROUGHNESS, 0.85, white);
 	SPECULAR = 0.3;
 }

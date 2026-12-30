@@ -59,6 +59,18 @@ puddles={
 "type": "float",
 "value": 0.0
 }
+snow={
+"type": "float",
+"value": 0.0
+}
+cloudy={
+"type": "float",
+"value": 0.0
+}
+wind_extra={
+"type": "float",
+"value": 0.0
+}
 wind={
 "type": "vec4",
 "value": Vector4(1, 0, 0, 0)
@@ -68,6 +80,18 @@ wind_pace={
 "value": Vector4(0, 0, 0, 0)
 }
 wind_time={
+"type": "float",
+"value": 0.0
+}
+light_from={
+"type": "vec3",
+"value": Vector3(0, 1, 0)
+}
+tree_detail={
+"type": "float",
+"value": 1.0
+}
+dither_turn={
 "type": "float",
 "value": 0.0
 }

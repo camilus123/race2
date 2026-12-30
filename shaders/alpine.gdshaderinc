@@ -69,6 +69,8 @@ float lean_at(vec2 uv) {
 
 // p a place in the world, N the ground's normal there, d metres from the viewer. `drawn` 0 to 1: how much what is
 // steep is told from N, the shape that is drawn, instead of from the map of it.
+#include "res://shaders/snow.gdshaderinc"
+
 void alpine_ground(vec3 p, vec3 N, float d, float drawn, out vec3 colour, out vec3 normal, out float rough, out float stone) {
 	vec2 dx = dFdx(p.xz);
 	vec2 dy = dFdy(p.xz);
@@ -258,5 +260,13 @@ void alpine_ground(vec3 p, vec3 N, float d, float drawn, out vec3 colour, out ve
 		rough = mix(rough, 0.86, bare);
 	}
 	colour *= tint;
+	if (snow > 0.0) {
+		// Under the trees less of it comes down.
+		float white = snow_on_ground(1.0 - slope, clamp(mid.y * 0.6 + fine.w * 0.4 + 0.35 * trees * near_w, 0.0, 1.0));
+		colour = mix(in_winter(colour), SNOW_COLOUR * (0.92 + 0.16 * broad.x), white);
+		normal = mix(normal, N, white * 0.8);
+		rough = mix(rough, 0.85, white);
+		stone *= 1.0 - white;
+	}
 	normal = normalize(mix(N, normalize(normal), mix(0.75, 1.0, near_w)));
 }

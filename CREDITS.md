@@ -46,14 +46,14 @@ Textures in `data/textures/` are from Poly Haven, <https://polyhaven.com>, all C
 - `leafy_grass` (Leafy Grass)
 - `forest_leaves_02` (Forest Leaves 02)
 
-`alpine_plants`, `alpine_trees` and `noise_mix` in the same folder are not from there: they are made from nothing by the tools in `tools/plantbuilder/`.
+`alpine_plants`, `alpine_trees` and `noise_mix` in the same folder are not from there: they are made from nothing by the tools in `tools/plantbuilder/`. So is everything in `data/trees/`.
 
 Rock models in `data/props/` are from Poly Haven, <https://polyhaven.com>, CC0 1.0 (public domain):
 
 - `rock_07` (Rock 07)
 - `rock_09` (Rock 09)
 
-All other models (car, plants, rails, houses, bridges, signs, poles, fences), the leaf texture, the sign faces and all shaders are generated in code. Road signs are generic shapes, not copies of any agency's artwork. 
+All other models (cars, plants, rails, houses, bridges, signs, poles, fences), the leaf texture, the sign faces and all shaders are generated in code; the cars by `tools/carbuilder/`. They are made-up cars with made-up names. Road signs are generic shapes, not copies of any agency's artwork. 
 
 ## Sound
 

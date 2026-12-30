@@ -113,10 +113,16 @@ func _settle_posts(dt: float) -> void:
 		var most := float(f[2]) * 1.1 + 1.0
 		if flat.length() > most:
 			flat = flat.normalized() * most
-		body.linear_velocity = Vector3(flat.x, minf(v.y, LOW), flat.y)
+		# Every bounce is lower than the one before: a gust or a hump kept some of them hopping for a second and a half.
+		var rise := LOW * clampf(1.25 - float(f[1]) * 1.25, 0.1, 1.0)
+		body.linear_velocity = Vector3(flat.x, minf(v.y, rise), flat.y)
 		if body.angular_velocity.length() > 14.0:
 			body.angular_velocity = body.angular_velocity.normalized() * 14.0
 		if float(f[1]) >= CLEAR_AFTER:
+			# A box can come to stand on its end, and one did so for most of a second, on its head. A thin post tips over.
+			var up_end := body.global_transform.basis.y * signf(body.global_transform.basis.y.y)
+			if up_end.y > 0.5:
+				body.angular_velocity += Vector3.UP.cross(Vector3(up_end.x, 0.0, up_end.z).normalized()) * 20.0 * dt
 			body.linear_damp = 1.6      # it drags and catches on the ground: it does not slide for a hundred metres
 		if float(f[1]) > 1.5:
 			_flying.remove_at(k)
@@ -198,10 +204,11 @@ func _knock_down(i: int) -> void:
 	# forward over its foot. The car itself is left alone: what a 4 kg post would take from it is a third of one percent of its speed.
 	var ahead := flat.normalized()
 	var speed := flat.length()
-	var off := (car.global_transform.affine_inverse() * xf.origin).x / maxf(car.def.collision_size.x * 0.5, 0.1)
-	var aside := car.global_transform.basis.x * clampf(off, -1.0, 1.0) * (0.10 + 0.22 * absf(off)) * speed
+	# At the very edge of the car it is only grazed: thrown any further aside it came down on the slope and leapt.
+	var off := clampf((car.global_transform.affine_inverse() * xf.origin).x / maxf(car.def.collision_size.x * 0.5, 0.1), -1.0, 1.0)
+	var aside := car.global_transform.basis.x * off * (0.10 + 0.22 * minf(absf(off), 0.75)) * speed
 	post.linear_velocity = ahead * (speed * 1.05 + 0.5) + aside + Vector3.UP * 0.6
-	post.angular_velocity = Vector3.UP.cross(ahead) * minf(speed * 1.2, 11.0) + Vector3.UP * off * 3.0
+	post.angular_velocity = Vector3.UP.cross(ahead) * minf(speed * 1.2, 11.0) + Vector3.UP * off * 2.5
 	_flying.append([post, 0.0, flat.length()])
 
 

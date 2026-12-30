@@ -129,6 +129,7 @@ static func concrete_material() -> StandardMaterial3D:
 	m.uv1_scale = Vector3(0.3, 0.3, 0.3)
 	m.roughness = 0.9
 	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	SnowCaps.on(m)
 	return m
 
 

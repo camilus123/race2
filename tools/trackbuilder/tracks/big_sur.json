@@ -30,6 +30,7 @@
     "far_margin_m": 6000
   },
   "checkpoint_every_m": 2000,
+  "game": {"scenery": {"open_land": {"trees": "coast", "lean_deg": -20.0}}},
   "attribution": [
     "Road geometry (c) OpenStreetMap contributors, ODbL 1.0",
     "Elevation: U.S. Geological Survey 3D Elevation Program (3DEP), public domain"

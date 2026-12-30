@@ -6,6 +6,7 @@ extends RefCounted
 
 const POST_EVERY := 50.0        # metres between reflector posts
 const POLE_EVERY := 23          # centreline points between telephone poles (46 m)
+const POLE_HEIGHT := 9.0
 const SIGN_LATERAL := 3.4       # metres beyond the lane edge
 const BEND := 1.0 / 130.0       # curvature that earns a warning sign
 const SHARP := 1.0 / 75.0       # curvature that earns chevron boards
@@ -380,7 +381,6 @@ static func _speed_signs(track: TrackData, root: Node3D) -> void:
 
 # ---------------------------------------------------------------- telephone poles
 static func _poles(track: TrackData, root: Node3D) -> void:
-	const HEIGHT := 9.0
 	var st := _new_tool()
 	var sides := 8
 	for s in sides:
@@ -388,31 +388,26 @@ static func _poles(track: TrackData, root: Node3D) -> void:
 		var a1 := TAU * (s + 1) / sides
 		var d0 := Vector3(cos(a0), 0, sin(a0))
 		var d1 := Vector3(cos(a1), 0, sin(a1))
-		for v: Vector3 in [d0 * 0.16 - Vector3.UP * 1.5, d0 * 0.11 + Vector3.UP * HEIGHT, d1 * 0.11 + Vector3.UP * HEIGHT,
-				d0 * 0.16 - Vector3.UP * 1.5, d1 * 0.11 + Vector3.UP * HEIGHT, d1 * 0.16 - Vector3.UP * 1.5]:
+		for v: Vector3 in [d0 * 0.16 - Vector3.UP * 1.5, d0 * 0.11 + Vector3.UP * POLE_HEIGHT, d1 * 0.11 + Vector3.UP * POLE_HEIGHT,
+				d0 * 0.16 - Vector3.UP * 1.5, d1 * 0.11 + Vector3.UP * POLE_HEIGHT, d1 * 0.16 - Vector3.UP * 1.5]:
 			st.add_vertex(v)
-	_box(st, Vector3(0, HEIGHT - 0.7, 0), Vector3.RIGHT, Vector3.BACK, Vector3(2.3, 0.12, 0.14))
+	_box(st, Vector3(0, POLE_HEIGHT - 0.7, 0), Vector3.RIGHT, Vector3.BACK, Vector3(2.3, 0.12, 0.14))
 	var mesh := _commit(st, _wood())
 	var caps := _new_tool()
 	for x: float in [-1.0, 0.0, 1.0]:
-		_box(caps, Vector3(x, HEIGHT - 0.56, 0), Vector3.RIGHT, Vector3.BACK, Vector3(0.08, 0.16, 0.08))
+		_box(caps, Vector3(x, POLE_HEIGHT - 0.56, 0), Vector3.RIGHT, Vector3.BACK, Vector3(0.08, 0.16, 0.08))
 	_commit(caps, _mat(Color(0.75, 0.78, 0.76), 0.3), mesh)
 
 	var lateral := _edge(track) + 2.5
 	var n := track.count()
-	var xfs: Array[Transform3D] = []
-	var body := StaticBody3D.new()
-	var wires := _new_tool()
-	var wire_origin := Vector3.ZERO
-	var wire_spans := 0
-	var wire_mat := _mat(Color(0.04, 0.04, 0.045), 0.6)
-	wire_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	wire_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	var prev: Transform3D
-	var has_prev := false
+	var wire_mat := ShaderMaterial.new()
+	wire_mat.shader = load("res://shaders/wires.gdshader")
 	var side := 1.0
 	var i := 60
 	var count := 0
+	var line: Array = []             # each pole: where it stands, the point of the road it belongs to, whether wires lead to it from the one before
+	var joined := false
+	var first_side := 0.0
 	while i < n - 60:
 		if count % 10 == 0:
 			# Every ten poles choose the side whose ground stays closest to the road's own height.
@@ -422,48 +417,119 @@ static func _poles(track: TrackData, root: Node3D) -> void:
 					var q := track.points[k] + _right(track, k, s) * lateral
 					cost[s] += minf(absf(track.near.height_at(q.x, q.z) - track.points[k].y), 12.0)
 			side = -1.0 if cost[-1.0] < cost[1.0] else 1.0
+			if first_side == 0.0:
+				first_side = side
 		count += 1
-		var p := track.points[i] + _right(track, i, side) * lateral
-		var g := track.near.height_at(p.x, p.z)
-		if track.is_bridge(i) or absf(g - track.points[i].y) > 7.0 or _near_other_road(track, p, i):
-			has_prev = false
-			i += POLE_EVERY
-			continue
-		var t := track.tangent(i)
-		var xf := Transform3D(Basis.looking_at(Vector3(t.x, 0, t.z).normalized(), Vector3.UP), Vector3(p.x, g, p.z))
-		xfs.append(xf)
-		var shape := CylinderShape3D.new()
-		shape.radius = 0.2
-		shape.height = HEIGHT
-		var cs := CollisionShape3D.new()
-		cs.shape = shape
-		cs.position = xf.origin + Vector3.UP * HEIGHT * 0.5
-		body.add_child(cs)
-		if has_prev and prev.origin.distance_to(xf.origin) < 90.0:
+		var xf: Variant = _pole_at(track, i, side, lateral)
+		if xf == null:
+			joined = false
+		else:
+			line.append([xf, i, joined])
+			joined = true
+		i += POLE_EVERY
+	_string(root, mesh, wire_mat, line, false)
+	if line.is_empty():
+		return
+	# A line does not begin at the start of the road: it comes from somewhere and goes on behind the finish.
+	var beyond: Dictionary = track.scenery("poles_beyond", {})
+	if int(line[0][1]) == 60:
+		_string(root, mesh, wire_mat, _beyond(track, line[0], -1, first_side, lateral, beyond), true)
+	if int(line[-1][1]) == i - POLE_EVERY:
+		_string(root, mesh, wire_mat, _beyond(track, line[-1], 1, side, lateral, beyond), true)
+
+
+## A pole beside point `i` of the road, or null where none can stand.
+static func _pole_at(track: TrackData, i: int, side: float, lateral: float) -> Variant:
+	var p := track.points[i] + _right(track, i, side) * lateral
+	var g := track.near.height_at(p.x, p.z)
+	if track.is_bridge(i) or absf(g - track.points[i].y) > 7.0 or _near_other_road(track, p, i):
+		return null
+	var t := track.tangent(i)
+	return Transform3D(Basis.looking_at(Vector3(t.x, 0, t.z).normalized(), Vector3.UP), Vector3(p.x, g, p.z))
+
+
+## The line from the last pole at one end of the road on to that end and then across the land, straight on or turned to
+## the right by `start_deg` or `finish_deg` of "poles_beyond" in track.json, for `metres`: farther than one sees a pole.
+## `way`: 1 onwards from the finish, -1 backwards from the start.
+static func _beyond(track: TrackData, from: Array, way: int, side: float, lateral: float, how: Dictionary) -> Array:
+	var line: Array = [[from[0], from[1], false]]
+	var i := int(from[1]) + way * POLE_EVERY
+	while i >= 0 and i < track.count():
+		var xf: Variant = _pole_at(track, i, side, lateral)
+		if xf == null:
+			return line
+		line.append([xf, i, true])
+		i += way * POLE_EVERY
+	var last := 0 if way < 0 else track.count() - 1
+	var out := track.tangent(last) * way
+	out = Vector3(out.x, 0.0, out.z).normalized()
+	var corner := track.points[last] + _right(track, last, side) * lateral
+	out = out.rotated(Vector3.UP, -deg_to_rad(float(how.get("start_deg" if way < 0 else "finish_deg", 0.0))))
+	var facing := Basis.looking_at(out * way, Vector3.UP)
+	var r := track.near
+	var away := absi(i - last) * track.spacing
+	while away < float(how.get("metres", 900.0)):
+		var p := corner + out * away
+		if p.x < r.x or p.z < r.z or p.x > r.x + (r.cols - 1) * r.res or p.z > r.z + (r.rows - 1) * r.res:
+			break
+		p.y = r.height_at(p.x, p.z)
+		if p.y < float(track.info.get("sea_level", -1000.0)) + 1.0:
+			break
+		line.append([Transform3D(facing, p), i, true])
+		i += way * POLE_EVERY
+		away += POLE_EVERY * track.spacing
+	return line
+
+
+## Puts up the poles of a line and the wires between them. `stands`: its first pole is there already.
+static func _string(root: Node3D, mesh: Mesh, wire_mat: Material, line: Array, stands: bool) -> void:
+	var xfs: Array[Transform3D] = []
+	var body := StaticBody3D.new()
+	var wires := _new_tool()
+	var wire_origin := Vector3.ZERO
+	var wire_spans := 0
+	for n in line.size():
+		var xf: Transform3D = line[n][0]
+		if n > 0 or not stands:
+			xfs.append(xf)
+			var shape := CylinderShape3D.new()
+			shape.radius = 0.2
+			shape.height = POLE_HEIGHT
+			var cs := CollisionShape3D.new()
+			cs.shape = shape
+			cs.position = xf.origin + Vector3.UP * POLE_HEIGHT * 0.5
+			body.add_child(cs)
+		if line[n][2] and (line[n - 1][0] as Transform3D).origin.distance_to(xf.origin) < 90.0:
+			var prev: Transform3D = line[n - 1][0]
 			if wire_spans == 0:
 				wire_origin = xf.origin
 			wire_spans += 1
 			for x: float in [-1.0, 0.0, 1.0]:
-				var a := prev * Vector3(x, HEIGHT - 0.46, 0) - wire_origin
-				var b := xf * Vector3(x, HEIGHT - 0.46, 0) - wire_origin
+				var a := prev * Vector3(x, POLE_HEIGHT - 0.46, 0) - wire_origin
+				var b := xf * Vector3(x, POLE_HEIGHT - 0.46, 0) - wire_origin
 				var last := a
+				var way := (b - a).normalized()
+				var hang := 0.0           # how far the wire hangs at the end of the last piece, as a share of the most
 				for k in range(1, 9):
 					var f := k / 8.0
 					var q := a.lerp(b, f) - Vector3.UP * 1.1 * (4.0 * f * (1.0 - f))
 					var along := q - last
 					var wide := along.cross(Vector3.UP).normalized() * 0.022
 					var tall := Vector3.UP * 0.022
+					var hangs := 4.0 * f * (1.0 - f)
+					# For the shader: which way the span runs, and how low each corner hangs.
+					wires.set_color(Color(way.x * 0.5 + 0.5, way.z * 0.5 + 0.5, fposmod(int(line[n][1]) * 0.37 + x * 0.09, 1.0)))
 					for w: Vector3 in [wide, tall]:
-						for v: Vector3 in [last - w, q - w, q + w, last - w, q + w, last + w]:
-							wires.add_vertex(v)
+						var corners: Array[Vector3] = [last - w, q - w, q + w, last - w, q + w, last + w]
+						for c in 6:
+							wires.set_uv(Vector2(hang if c in [0, 3, 5] else hangs, 0.0))
+							wires.add_vertex(corners[c])
 					last = q
+					hang = hangs
 		if wire_spans >= 8:
 			_wire_section(root, wires, wire_mat, wire_origin)
 			wires = _new_tool()
 			wire_spans = 0
-		prev = xf
-		has_prev = true
-		i += POLE_EVERY
 	_multimesh(root, mesh, xfs, 8, 650.0, true)
 	if wire_spans > 0:
 		_wire_section(root, wires, wire_mat, wire_origin)
@@ -665,31 +731,27 @@ static func _viewpoints(track: TrackData, root: Node3D, scatter: Scatter, rng: R
 
 
 # ---------------------------------------------------------------- parked cars
-static var _car_def: CarDefinition
-
-
 static func _parked_car(parent: Node3D, xf: Transform3D, rng: RandomNumberGenerator) -> KnockableCar:
-	if _car_def == null:
-		_car_def = CarDefinition.load_car("saloon_t4")
-	if _car_def == null:
-		return null
 	var kind := KnockableCar.next_variant()
-	var body := KnockableCar.create(kind.get("def", _car_def), PAINTS[rng.randi() % PAINTS.size()], false, kind.get("style", "saloon"))
+	if kind.is_empty():
+		return null
+	var body := KnockableCar.of_kind(kind, false, rng.randi(), PAINTS)
 	body.transform = xf
-	_limit_range(body.visual, 450.0)
+	body.visual.limit_range(450.0)      # none of its parts need drawing from far away
 	parent.add_child(body)
 	return body
 
 
-## Parked cars need no headlights, and none of their parts need drawing from far away.
-static func _limit_range(node: Node, range_m: float) -> void:
-	for child in node.get_children():
-		if child is Light3D:
-			child.free()
-			continue
-		if child is GeometryInstance3D:
-			(child as GeometryInstance3D).visibility_range_end = range_m
-		_limit_range(child, range_m)
+## Something that stands level at a place, stood on its four wheels on the ground there.
+static func _on_slope(track: TrackData, at: Transform3D) -> Transform3D:
+	const HALF := Vector2(0.72, 1.25)
+	var under: Array[Vector3] = []
+	for k: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]:
+		var q := at * Vector3(k.x * HALF.x, 0.0, k.y * HALF.y)
+		under.append(Vector3(q.x, track.near.height_at(q.x, q.z), q.z))
+	var back := (under[2] + under[3] - under[0] - under[1]).normalized()
+	var up := back.cross(under[1] + under[2] - under[0] - under[3]).normalized()
+	return Transform3D(Basis(up.cross(back), up, back), (under[0] + under[1] + under[2] + under[3]) * 0.25)
 
 
 static func _house_cars(track: TrackData, root: Node3D, house_spots: Array, rng: RandomNumberGenerator) -> void:
@@ -704,6 +766,6 @@ static func _house_cars(track: TrackData, root: Node3D, house_spots: Array, rng:
 		if absf(g - xf.origin.y) > 0.45:
 			continue   # the ground in front is too uneven to park on
 		var holder := Node3D.new()
-		holder.transform = Transform3D(xf.basis * Basis(Vector3.UP, PI * 0.5 + rng.randf_range(-0.2, 0.2)), Vector3(p.x, g, p.z))
+		holder.transform = _on_slope(track, Transform3D(xf.basis * Basis(Vector3.UP, PI * 0.5 + rng.randf_range(-0.2, 0.2)), Vector3(p.x, g, p.z)))
 		root.add_child(holder)
 		_parked_car(holder, Transform3D.IDENTITY, rng)

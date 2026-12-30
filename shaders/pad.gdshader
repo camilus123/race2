@@ -8,6 +8,7 @@ uniform sampler2D gravel_d : source_color, filter_linear_mipmap_anisotropic, rep
 uniform sampler2D gravel_n : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D noise_tex : filter_linear_mipmap, repeat_enable;
 global uniform float wetness;
+#include "res://shaders/snow.gdshaderinc"
 
 varying vec3 wpos;
 
@@ -36,10 +37,11 @@ void fragment() {
 	vec3 c = mix(gravel, tar, hard);
 	float wet = smoothstep(0.0, 0.7, wetness);
 	float pool = wet * smoothstep(0.56, 0.62, mid.y + (fine.w - 0.5) * 0.12) * smoothstep(0.55, 1.0, wetness);
-	ALBEDO = c * mix(1.0, 0.55, wet) * mix(1.0, 0.45, pool);
+	float white = snow_on_ground(1.0, clamp(mid.x * 0.6 + fine.z * 0.4, 0.0, 1.0));
+	ALBEDO = mix(c * mix(1.0, 0.55, wet) * mix(1.0, 0.45, pool), SNOW_COLOUR * 0.88, white);
 	vec3 t = texture(gravel_n, p / 2.3).xyz * 2.0 - 1.0;
 	vec3 n = normalize(vec3(t.x * (1.0 - 0.6 * hard), 1.3, -t.y * (1.0 - 0.6 * hard)));
 	NORMAL = normalize((VIEW_MATRIX * vec4(mix(n, vec3(0.0, 1.0, 0.0), pool), 0.0)).xyz);
-	ROUGHNESS = mix(mix(0.95, 0.55, wet), 0.06, pool);
+	ROUGHNESS = mix(mix(mix(0.95, 0.55, wet), 0.06, pool), 0.85, white);
 	SPECULAR = 0.4;
 }

@@ -2,6 +2,7 @@ extends Node
 ## Drives the car into a parked car and into an oncoming one and checks that both are pushed like
 ## cars, that speed is lost, and that nothing is thrown into the air:
 ##   godot --headless --path . --fixed-fps 120 -- --crash-test
+## --other=<name> takes another of the vehicles in data/traffic instead of the saloon.
 
 var main: Node
 var _failures := 0
@@ -38,7 +39,10 @@ func _run() -> void:
 	var car: Car = main.car
 	var c: CarInput = main.controls
 	var t: TrackData = main.track_world.track
-	var def := CarDefinition.load_car("saloon_t4")
+	var def: CarDefinition = KnockableCar.named("saloon")["def"]
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--other="):
+			def = KnockableCar.named(arg.get_slice("=", 1))["def"]
 	c.scripted = true
 	if t.stacked:
 		_spot = _straightest(t, 300.0, -1.0)
@@ -49,7 +53,7 @@ func _run() -> void:
 			_shots = arg.get_slice("=", 1)
 	# [name, start distance, other car's speed towards the player, sideways offset of the other car]
 	for case: Array in [["parked, square on", _spot, 0.0, 0.0], ["parked, corner", _spot2, 0.0, 1.1],
-			["oncoming, square on", _spot, 18.0, 0.0], ["oncoming, glancing", _spot2, 18.0, 1.3]]:
+			["oncoming, square on", _spot, 18.0, 0.0], ["oncoming, glancing", _spot2, 18.0, 1.1]]:
 		var d0: float = case[1]
 		var xf := t.frame_at(d0, 0.0)
 		main.track_world.streamer.prime(xf.origin)
@@ -61,7 +65,10 @@ func _run() -> void:
 		main.add_child(other)
 		other.global_transform = oxf
 		other.cruise = -t.tangent(t.index_at(d0 + 70.0)) * float(case[2])
+		# Slow cars start with some way on them and fast ones hold back, so that all of them hit about as hard.
+		var rolling := 11.0 if not car.def.figures.is_empty() else 0.0
 		var start := oxf.origin
+		var shown_before := CrashFx.instance.hits if CrashFx.instance != null else 0
 		var idx := -1
 		var peak_speed := 0.0
 		var speed_after := INF
@@ -77,6 +84,11 @@ func _run() -> void:
 			var local := car.global_transform.affine_inverse() * aim
 			c.steer = clampf(atan2(local.x, -local.z) * 2.0, -1.0, 1.0) if hit_tick < 0 else 0.0
 			c.throttle = 1.0 if hit_tick < 0 else 0.0
+			if rolling > 0.0:
+				if ticks < 24:
+					car.linear_velocity = -car.global_basis.z * rolling + Vector3.UP * car.linear_velocity.y
+				elif car.linear_velocity.length() > 26.0:
+					c.throttle = 0.0
 			if not other.live and float(case[2]) > 0.0:
 				if t.stacked:       # up and down with the road
 					var there := d0 + 70.0 - ticks * float(case[2]) / 120.0
@@ -108,11 +120,12 @@ func _run() -> void:
 				if ticks > hit_tick + 120 * 3:
 					break
 		var moved := other.global_position.distance_to(start)
-		var ok := hit_tick > 0 and moved > 1.0 and speed_after < peak_speed * 0.95 and max_lift < 2.0 and min_up > 0.3
+		var shown_now := (CrashFx.instance.hits if CrashFx.instance != null else 0) - shown_before
+		var ok := hit_tick > 0 and shown_now > 0 and moved > 1.0 and speed_after < peak_speed * 0.95 and max_lift < 2.0 and min_up > 0.3
 		if not ok:
 			_failures += 1
-		print("  [%s] %s: hit=%s, speed %.0f -> %.0f km/h, other car moved %.1f m, highest %.2f m, least upright %.2f" % [
-			"ok" if ok else "FAIL", case[0], hit_tick > 0, peak_speed * 3.6, speed_after * 3.6, moved, max_lift, min_up])
+		print("  [%s] %s: hit=%s, speed %.0f -> %.0f km/h, other car moved %.1f m, highest %.2f m, least upright %.2f, hits shown %d" % [
+			"ok" if ok else "FAIL", case[0], hit_tick > 0, peak_speed * 3.6, speed_after * 3.6, moved, max_lift, min_up, shown_now])
 		other.queue_free()
 		await get_tree().physics_frame
 	# Sliding with the handbrake on must leave marks on the road.
@@ -203,10 +216,83 @@ func _run() -> void:
 	if not shown:
 		_failures += 1
 	print("  [%s] crash effects: %d hits shown, player's car dented and repaired=%s" % ["ok" if shown else "FAIL", fx.hits if fx != null else -1, shown])
+	await _brushes(t, car, def)
 	await _bits_on_a_hill(t, car, fx)
 	await _camera_on_a_hill(t, car)
+	await _bits_on_the_edge(t, car, fx)
 	print("CRASH TEST %s (%d failed)" % ["PASSED" if _failures == 0 else "FAILED", _failures])
 	get_tree().quit(0 if _failures == 0 else 1)
+
+
+## Corner to corner with an oncoming car, at many speeds and by a hand's breadth or less: some of these are over
+## within one step of the physics, and then nothing is told of the contact. Each has to show all the same.
+func _brushes(t: TrackData, car: Car, def: CarDefinition) -> void:
+	var c: CarInput = main.controls
+	c.throttle = 0.0
+	c.steer = 0.0
+	c.handbrake = false
+	var xf := t.frame_at(_spot, 0.0)
+	var along := -xf.basis.z.normalized()
+	main.track_world.streamer.prime(xf.origin)
+	var met := 0
+	var unseen: Array[String] = []
+	var tried := 0
+	# The cars close by up to half a metre a step, so where within a step they meet matters too: it changes from start to start.
+	for speed: float in [22.0, 40.0, 50.0, 60.0]:
+		for n in 120:
+			var deep := 0.01 + 0.001 * n
+			tried += 1
+			var side := (car.def.collision_size.x + def.collision_size.x) * 0.5 - deep
+			car.reset_to(Transform3D(xf.basis, xf.origin + Vector3.UP * 0.05))
+			var other := KnockableCar.create(def, Color(0.2, 0.3, 0.6), true)
+			var at := xf.origin + along * (16.0 + 0.13 * (n % 4) + 0.017 * (n % 7))          # straight ahead, though the road may bend
+			at.y = t.frame_at(_spot + 16.0, 0.0).origin.y
+			main.add_child(other)
+			other.global_transform = Transform3D(xf.basis.rotated(Vector3.UP, PI), at + xf.basis.x * side)
+			other.player = car
+			other.cruise = -along * 18.0
+			var before := CrashFx.instance.hits
+			for i in int(16.6 / (speed + 18.0) * 120.0) + 14:
+				if not other.crashed:
+					car.linear_velocity = along * speed
+					car.angular_velocity = Vector3.ZERO
+				await get_tree().physics_frame
+			if other.crashed:
+				met += 1
+				if CrashFx.instance.hits == before:
+					unseen.append("%.0f km/h, %.1f cm" % [speed * 3.6, deep * 100.0])
+			other.queue_free()
+			await get_tree().physics_frame
+	var ok := met >= 200 and unseen.is_empty()
+	if not ok:
+		_failures += 1
+	print("  [%s] brushing past an oncoming car shows every time: %d of %d touched, %d of them unseen %s" % ["ok" if ok else "FAIL", met, tried, unseen.size(), str(unseen)])
+	car.visual.repair()
+	# A parked car whose first touch is a mere scrape, too slow to count, and which is then knocked away: that has
+	# to show a moment later. A scrape and nothing more must not.
+	for knock: float in [0.0, 5.0]:
+		car.reset_to(Transform3D(xf.basis, xf.origin + Vector3.UP * 0.05))
+		var parked := KnockableCar.create(def, Color(0.2, 0.3, 0.6), false)
+		main.add_child(parked)
+		parked.global_transform = Transform3D(xf.basis, xf.origin + along * ((car.def.collision_size.z + def.collision_size.z) * 0.5 + 0.4))
+		parked.player = car
+		for i in 12:
+			await get_tree().physics_frame
+		car.linear_velocity = Vector3.ZERO
+		parked.linear_velocity = Vector3.ZERO
+		var before := CrashFx.instance.hits
+		parked._on_hit(car)
+		await get_tree().physics_frame
+		parked.linear_velocity += along * knock
+		for i in 14:
+			await get_tree().physics_frame
+		var shown := CrashFx.instance.hits - before
+		var right := shown == (1 if knock > 0.0 else 0)
+		if not right:
+			_failures += 1
+		print("  [%s] a parked car scraped and then %s: %d hits shown" % ["ok" if right else "FAIL", "knocked away" if knock > 0.0 else "left alone", shown])
+		parked.queue_free()
+		await get_tree().physics_frame
 
 
 ## Bits thrown off where the road is steepest must come down on the ground, downhill and uphill.
@@ -249,6 +335,71 @@ func _bits_on_a_hill(t: TrackData, car: Car, fx: CrashFx) -> void:
 			_failures += 1
 		print("  [%s] bits on a %.0f %% slope at %.0f m, thrown %s: %d lying, up to %.0f m away, %d off the ground, worst %.2f m" % [
 			"ok" if ok else "FAIL", steepest * 100.0, best, "on along the road" if way > 0.0 else "back", bits.size(), far, off, worst])
+
+
+## A bit that comes to rest on the very edge of the road lies on the road, not in the air beside it. On the steepest stretch,
+## where the edge leans the most.
+func _bits_on_the_edge(t: TrackData, car: Car, fx: CrashFx) -> void:
+	var space := car.get_world_3d().direct_space_state
+	var lying := 0
+	var off := 0
+	var worst := 0.0
+	for place: Array in _edges(t):
+		var i: int = place[0]
+		var out: Vector3 = t.tangent(i).cross(Vector3.UP).normalized() * float(place[1])
+		var spot := t.points[i] + out * t.edges_at(i, place[1]).z
+		main.track_world.streamer.prime(spot)
+		# So high up that it is still falling when the bits are counted: where it comes down it throws bits of its own.
+		car.reset_to(Transform3D(Basis.IDENTITY, spot + Vector3.UP * 100.0))
+		car.angular_velocity = Vector3.UP * 0.5        # a car that never turns at all makes the camera's sums complain
+		for k in 3:
+			await get_tree().physics_frame
+		var top := space.intersect_ray(PhysicsRayQueryParameters3D.create(spot - out * 0.15 + Vector3.UP * 5.0, spot - out * 0.15 + Vector3.DOWN * 20.0, Breakables.GROUND))
+		if top.is_empty():
+			continue
+		spot.y = top.position.y
+		fx.clear()
+		fx.hit(spot + Vector3.UP * 0.5, 9.0, car, null)
+		fx.hit(spot + Vector3.UP * 0.5, 9.0, car, null)
+		var n := 0
+		for k in fx._d_pos.size():
+			if fx._d_life[k] > 0.0:
+				# Two millimetres apart, from the road out over its edge, and let fall.
+				var over := spot + out * (n * 0.002 - 0.15) + t.tangent(i) * (n % 5) * 0.2
+				var under := space.intersect_ray(PhysicsRayQueryParameters3D.create(over + Vector3.UP * 5.0, over + Vector3.DOWN * 60.0, Breakables.GROUND))
+				fx._d_pos[k] = (over if under.is_empty() else under.position as Vector3) + Vector3.UP * 0.3
+				fx._d_vel[k] = Vector3.ZERO
+				n += 1
+		for k in 360:
+			await get_tree().physics_frame
+		for k in fx._d_pos.size():
+			if fx._d_up[k] == Vector3.ZERO or fx._d_life[k] <= 1.0:
+				continue        # still on its way
+			var p := fx._d_pos[k]
+			lying += 1
+			var ground := space.intersect_ray(PhysicsRayQueryParameters3D.create(p + Vector3.UP * 0.5, p + Vector3.DOWN * 60.0, Breakables.GROUND))
+			var gap: float = absf(p.y - ground.position.y) if not ground.is_empty() else 99.0
+			worst = maxf(worst, gap)
+			off += int(gap > 0.08)
+	fx.clear()
+	var ok := lying >= 100 and off == 0
+	if not ok:
+		_failures += 1
+	print("  [%s] bits dropped along the edge of the road: %d lying, %d off the ground, worst %.2f m" % ["ok" if ok else "FAIL", lying, off, worst])
+
+
+## Points on the outer edge of what is built beside the road, on its twelve steepest stretches: [place on the road, side].
+func _edges(t: TrackData) -> Array:
+	var steep: Array = []
+	var d := t.start_dist + 50.0
+	while d + 50.0 < t.finish_dist:
+		steep.append([absf(t.tangent(t.index_at(d)).y), d])
+		d += 40.0
+	steep.sort_custom(func(a: Array, b: Array) -> bool: return a[0] > b[0])
+	var out: Array = []
+	for k in mini(12, steep.size()):
+		out.append_array([[t.index_at(steep[k][1]), -1.0], [t.index_at(steep[k][1]), 1.0]])
+	return out
 
 
 ## The chase camera looks at the car from the same angle on a hill as on a level road.

@@ -190,6 +190,7 @@
     "fit": {"clearance": 0.25, "rise": 0.55, "curve": 0.05, "reach": 9.0},
     "pier_from_m": 40,
     "bridge_posts": true,
+    "snow": true,
     "places": "places.json", "plates": "european", "sounds": {"low_m": 800, "high_m": 1600}, "corners": {"up_to_radius_m": 60, "sharp_radius_m": 34, "hairpin_radius_m": 20, "within_m": 250, "map_reach_m": 260}, "race": {"rejoin_ahead_m": 25, "off_course_m": 9, "off_course_height_m": 3},
     "paint": {"centre": false, "edges": [[6870, 16000]]},
     "scenery": {

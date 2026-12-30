@@ -74,6 +74,13 @@ func _check(what: String, ok: bool, detail: String) -> void:
 	print("  [%s] %s: %s" % ["ok" if ok else "FAIL", what, detail])
 
 
+## Taken off the car's speed (m/s) at the place of the thing in the runs without it. Far too little to feel, but a rough
+## verge can make a real swerve of it, and of the touch of a post as well: such a place says nothing about the post.
+const NUDGE := 0.03
+var _nudge := 0.0
+var _spread := [0.0, 0.0, 0.0, 0.0]      # the most such a touch did here: speed, sideways, up or down, turning
+
+
 ## Puts the car `back` metres before `target`, pointing at it at `speed`, and lets it roll for `seconds`.
 func _charge(target: Vector3, dir: Vector3, back: float, speed: float, seconds: float, hold := 30) -> void:
 	var car: Car = main.car
@@ -89,6 +96,13 @@ func _charge(target: Vector3, dir: Vector3, back: float, speed: float, seconds: 
 	if not hit.is_empty():
 		from.y = hit.position.y
 	car.reset_to(Transform3D(Basis.looking_at(dir, Vector3.UP), from + Vector3.UP * 0.35))
+	# In one gear all the way: a change down that comes a moment sooner in one of two runs is not the post's doing.
+	var gear := 1
+	while gear < car.def.gear_ratios.size() and speed / (TAU * car.def.drive_radius) * 60.0 * car.def.ratio(gear) > car.def.shift_up_rpm * 0.9:
+		gear += 1
+	car.manual = true
+	Save.settings["manual_gears"] = true
+	car.gear = gear
 	main.camera.snap()
 	car.visual.repair()
 	if _shots != "" and _shot_name != "":
@@ -107,6 +121,9 @@ func _charge(target: Vector3, dir: Vector3, back: float, speed: float, seconds: 
 		log.append([car.linear_velocity.dot(dir), car.linear_velocity.dot(across_line), car.linear_velocity.y, car.angular_velocity.y])
 		if struck < 0 and main.breakables.broken > broken_before:
 			struck = tick
+		if _nudge != 0.0 and tick == int(back / speed * 120.0):
+			car.linear_velocity -= dir * _nudge
+			car.angular_velocity.y += _nudge * 0.1
 		if tick < hold:
 			car.linear_velocity = dir * speed + Vector3.UP * car.linear_velocity.y
 			if hold > 30:
@@ -125,7 +142,8 @@ func _charge(target: Vector3, dir: Vector3, back: float, speed: float, seconds: 
 			if _hit_tick < 0:
 				_hit_tick = tick
 			_peak = maxf(_peak, up)
-			var still := up < 0.35
+			# Lying flat across a hollow it is down as well, though its middle is higher.
+			var still := up < 0.35 or (up < 0.6 and absf(body.global_basis.y.y) < 0.3 and body.linear_velocity.length() < 0.5)
 			_end_speed = body.linear_velocity.length()
 			if still and _rest_tick < 0:
 				_rest_tick = tick
@@ -144,6 +162,32 @@ func _charge(target: Vector3, dir: Vector3, back: float, speed: float, seconds: 
 	_log = log
 	_struck = struck
 	_end_off = (car.global_position - target).dot(across_line)
+
+
+## True if this place says something about the thing: runs without it, each with a touch far too light to feel, all go
+## like the first one, given as its log and how far aside it ended. all: make every run, for the most they differ by.
+func _quiet(target: Vector3, dir: Vector3, back: float, speed: float, seconds: float, hold: int, first: Array, first_off: float, all := false) -> bool:
+	var same := true
+	var most := [0.0, 0.0, 0.0, 0.0]
+	_spread = [0.0, 0.0, 0.0, 0.0]
+	for touch: float in ([1.0, -1.0, 2.0, -2.0, 3.0, -3.0] if main.track_world.track.stacked else [1.0]):
+		_nudge = NUDGE * touch
+		main.weather.wind.restart(0.0)
+		await _charge(target, dir, back, speed, seconds, hold)
+		_nudge = 0.0
+		_struck = int(back / speed * 120.0)
+		_compare(first, first_off)
+		# Something beside the verge can hold the car up before it gets there.
+		if float(_log[mini(_struck, _log.size() - 1)][0]) < speed * 0.6:
+			return false
+		same = same and _car_untroubled()
+		if not same and not all:
+			return false
+		var now := [_car_loss, _car_side, _car_hop, _car_turn]
+		for m in 4:
+			most[m] = maxf(most[m], now[m])
+	_spread = most
+	return same
 
 
 ## What striking the thing did to the car: this run against the same run with the thing not there,
@@ -166,9 +210,10 @@ func _compare(clear_log: Array, clear_off: float) -> void:
 	_car_turn = most[3]
 
 
-## True when striking the thing left the car as good as undisturbed.
+## True when striking the thing left the car as good as undisturbed: no more than the limits beyond what a light touch
+## comes to at this place anyway.
 func _car_untroubled() -> bool:
-	return _car_loss < 0.3 and _car_side < 0.15 and _car_hop < 0.15 and _car_turn < 0.03 and _car_off < 0.3
+	return _car_loss < 0.3 + _spread[0] and _car_side < 0.15 + _spread[1] and _car_hop < 0.15 + _spread[2] and _car_turn < 0.03 + _spread[3] and _car_off < 0.3
 
 
 func _car_report() -> String:
@@ -274,6 +319,7 @@ func _run() -> void:
 	c.scripted = true
 	c.throttle = 0.0
 	c.steer = 0.0
+	var calmest := {}          # there are few signs: if none stands on even ground, the best of them is taken
 	var post := {}
 	var sign := {}
 	for it: Dictionary in RoadFurniture.breakable:
@@ -285,29 +331,34 @@ func _run() -> void:
 			var on := t.tangent(t.nearest_index(there))
 			if not await _open(there, on, 14.0, 36.0):
 				continue
-			# As with the posts further down: two runs without the thing have to agree there.
+			# As with the posts further down: runs without the thing have to agree there.
 			it["down"] = true
 			main.weather.wind.restart(0.0)
 			await _charge(there, on, 14.0, 22.0, 3.0)
 			var one := _log
 			var one_off := _end_off
-			main.weather.wind.restart(0.0)
-			await _charge(there, on, 14.0, 22.0, 3.0)
-			_struck = int(14.0 / 22.0 * 120.0)
-			_compare(one, one_off)
+			var quiet := await _quiet(there, on, 14.0, 22.0, 3.0, 30, one, one_off, it.has("node"))
 			it["down"] = false
-			if not _car_untroubled() or car.visual.damaged or car.linear_velocity.length() < 13.0:
+			it["spread"] = _spread
+			var free := not car.visual.damaged and car.linear_velocity.length() >= 13.0
+			if free and not quiet and it.has("node") and (calmest.is_empty() or _spread[3] < calmest["spread"][3]):
+				calmest = it
+			if not quiet or not free:
 				print("  a run past %.0f m is not smooth or free even without the thing: another place is taken" % d)
 				continue
 		if it.has("mm") and post.is_empty():
 			post = it
 		if it.has("node") and sign.is_empty():
 			sign = it
+	if sign.is_empty():
+		sign = calmest
+		print("  no sign stands on even ground; the calmest is taken, where a light touch comes to %s" % str(sign["spread"]))
 	for case: Array in [["marker post", post], ["sign", sign]]:
 		var it: Dictionary = case[1]
 		var at: Vector3 = (it["xf"] as Transform3D).origin
 		var along := t.tangent(t.nearest_index(at))
 		var before := b.broken
+		_spread = it.get("spread", [0.0, 0.0, 0.0, 0.0])
 		# First the same run with the thing left out, to compare the car's path with.
 		it["down"] = true
 		main.weather.wind.restart(0.0)
@@ -350,11 +401,16 @@ func _run() -> void:
 		_check("posts with room to run at them", posts.size() >= 6, "%d" % posts.size())
 	var n := 0
 	var moved := 0
+	# A corner is 8 cm in from the side, whatever the car's width; --corner=<metres> tries another place.
+	var corner: float = main.car.def.collision_size.x * 0.5 - 0.08
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--corner="):
+			corner = a.trim_prefix("--corner=").to_float()
 	for gale: bool in [false, true]:
 		main.weather.apply(3 if gale else 0)
 		for speed: float in speeds:
-			for side: float in ([-0.62, 0.0, 0.62] if t.stacked else [-0.78, 0.0, 0.78]):
-				var it: Dictionary = posts[n % posts.size() if t.stacked else n * 7]
+			for side: float in ([-0.62, 0.0, 0.62] if t.stacked else [-corner, 0.0, corner]):
+				var it: Dictionary = posts[(n if t.stacked else n * 7) % posts.size()]
 				n += 1
 				if it["down"]:
 					b.restore()
@@ -368,16 +424,12 @@ func _run() -> void:
 				var clear_log := _log
 				var clear_off := _end_off
 				# Rough ground can throw the car differently each time all by itself. Such a place says nothing
-				# about the post, so two runs without it have to agree there.
-				for again in (6 if t.stacked else 0):
-					main.weather.wind.restart(0.0)
-					await _charge(at + along.cross(Vector3.UP) * side, along, maxf(speed * 0.6, 8.0), speed, 3.2, hold)
-					_struck = int(maxf(speed * 0.6, 8.0) / speed * 120.0)
-					_compare(clear_log, clear_off)
-					if _car_untroubled():
+				# about the post, so runs without it have to agree there.
+				for again in 18:
+					if await _quiet(at + along.cross(Vector3.UP) * side, along, maxf(speed * 0.6, 8.0), speed, 3.2, hold, clear_log, clear_off):
 						break
 					it["down"] = false
-					it = posts[n % posts.size()]
+					it = posts[(n if t.stacked else n * 7) % posts.size()]
 					n += 1
 					moved += 1
 					if it["down"]:
@@ -400,12 +452,38 @@ func _run() -> void:
 				var took := (_rest_tick - _hit_tick) / 120.0 if _rest_tick >= 0 else 99.0
 				_check("post at %.0f km/h, %s, struck %s" % [speed * 3.6, "gale" if gale else "calm", "square on" if side == 0.0 else ("with the left corner" if side > 0.0 else "with the right corner")],
 					it["down"] and _peak < 1.2 and took < 1.3 and _end_speed < 3.0 and not _on_car,
-					"highest %.2f m, down on the ground after %.2f s, speed 3 s later %.1f m/s, on the car at the end: %s" % [_peak, took, _end_speed, _on_car])
+					"at %.0f m, highest %.2f m, down on the ground after %.2f s, speed 3 s later %.1f m/s, on the car at the end: %s" % [t.nearest_index(at) * t.spacing, _peak, took, _end_speed, _on_car])
 				_compare(clear_log, clear_off)
 				_check("  and the car is not upset", _car_untroubled(), _car_report())
 				_watch = {}
+	# One that comes to stand on its foot or its head must tip over: some stood there for most of a second.
+	_watch = {}
 	main.weather.apply(0)
-	if t.stacked:
+	var upright := ""
+	var longest := 0.0
+	for k in 12:
+		b.restore()
+		var it: Dictionary = posts[(k * 5 + 3) % posts.size()]
+		var i := t.nearest_index((it["xf"] as Transform3D).origin)
+		car.reset_to(t.frame_at(i * t.spacing + 40.0, 0.35))
+		b._knock_down(b._items.find(it))
+		var fresh: Array = b._flying.back()
+		var body: RigidBody3D = fresh[0]
+		fresh[1] = Breakables.CLEAR_AFTER
+		var lean := Basis(Vector3.RIGHT.rotated(Vector3.UP, k * 1.3), deg_to_rad(1.0) + (PI if k % 2 == 1 else 0.0))
+		body.global_transform = Transform3D(lean, t.points[i] + Vector3.UP * (1.05 if k % 2 == 1 else 0.05))
+		body.linear_velocity = Vector3.ZERO
+		body.angular_velocity = Vector3.ZERO
+		var ticks := 0
+		while ticks < 360 and absf(body.global_transform.basis.y.y) > 0.5:
+			await get_tree().physics_frame
+			ticks += 1
+		longest = maxf(longest, ticks / 120.0)
+		if ticks > 120:
+			upright += "; %.0f m, on its %s: %.2f s" % [i * t.spacing, "head" if k % 2 == 1 else "foot", ticks / 120.0]
+	_check("a post left standing on its foot or its head tips over", upright == "", "12 tried, the slowest after %.2f s (wanted under 1)%s" % [longest, upright])
+	main.weather.apply(0)
+	if moved > 0:
 		print("  %d times the ground was too rough to tell, and another post was taken" % moved)
 	b.restore()
 	_check("everything stands again at a restart", b.broken == 0 and not post["down"] and (sign["node"] as Node3D).global_transform.is_equal_approx(sign["xf"]), "broken=%d" % b.broken)
@@ -472,22 +550,23 @@ func _run() -> void:
 	await _splashes()
 	car.visual.repair()
 
-	# No glass or cabin trim may stick out of a car's cabin, on any body shape, whole or dented.
+	await _parked_cars_stand()
+
+	# No glass or cabin trim may stick out of a car's cabin, on any vehicle of the traffic, whole or dented.
 	var stray: Array = []
-	for shape: String in ["saloon", "estate", "hatch", "van"]:
-		var look := CarVisual.new()
-		look.style = shape
-		main.add_child(look)
-		look.build(car.def, false)
-		for line: String in look.stray_points():
-			stray.append("%s: %s" % [shape, line])
-		look.dent(Vector3(-0.6, 1.3, -0.4), Vector3(1, -0.3, 0).normalized(), 0.12)
-		for line: String in look.stray_points():
-			stray.append("%s, dented: %s" % [shape, line])
-		look.queue_free()
+	var kinds := KnockableCar.variants()
+	for kind: Dictionary in kinds:
+		var one := KnockableCar.of_kind(kind, false, 1, [Color(0.4, 0.4, 0.45)])
+		main.add_child(one)
+		for line: String in one.visual.stray_points():
+			stray.append("%s: %s" % [kind["name"], line])
+		one.visual.dent(Vector3(-0.6, 1.3, -0.4), Vector3(1, -0.3, 0).normalized(), 0.12)
+		for line: String in one.visual.stray_points():
+			stray.append("%s, dented: %s" % [kind["name"], line])
+		one.queue_free()
 	for line: String in car.visual.stray_points():
 		stray.append("player's car: %s" % line)
-	_check("no glass sticks out of any car", stray.is_empty(), "4 body shapes, whole and dented, and the player's car%s" % ("" if stray.is_empty() else ": " + "; ".join(stray.slice(0, 4))))
+	_check("no glass sticks out of any car", stray.is_empty(), "%d vehicles of the traffic, whole and dented, and the player's car%s" % [kinds.size(), "" if stray.is_empty() else ": " + "; ".join(stray.slice(0, 4))])
 
 	# No camera may sit inside the car's body, looking forward or back.
 	var inside := ""
@@ -588,3 +667,33 @@ func _run() -> void:
 	_check("camera stays above the ground", _least_clear > 0.3 and _blocked * 200 < _ticks, "least clearance %.2f m, ground between camera and car in %d of %d steps" % [_least_clear, _blocked, _ticks])
 	print("KNOCK TEST %s (%d failed)" % ["PASSED" if _failures == 0 else "FAILED", _failures])
 	get_tree().quit(0 if _failures == 0 else 1)
+
+
+## Cars standing by the road and by the houses have all four wheels on the ground, on a slope too.
+func _parked_cars_stand() -> void:
+	var seen := 0
+	var worst := 0.0
+	var where := ""
+	var car: Car = main.car
+	var space := car.get_world_3d().direct_space_state
+	for one: KnockableCar in KnockableCar.all.duplicate():
+		if one.cruise != Vector3.ZERO or one.crashed or one.live:
+			continue
+		main.track_world.streamer.prime(one.global_position)
+		for i in 3:
+			await get_tree().physics_frame
+		var lie: float = one.global_position.y - main.track_world.track.near.height_at(one.global_position.x, one.global_position.z)
+		for x: float in [-1.0, 1.0]:
+			for front: bool in [true, false]:
+				var p := one.global_transform * Vector3(x * one.def.half_track, 0.0, one.def.front_z if front else one.def.rear_z)
+				var ground := space.intersect_ray(PhysicsRayQueryParameters3D.create(p + Vector3.UP * 1.0, p + Vector3.DOWN * 5.0, Breakables.GROUND))
+				if ground.is_empty() and lie > 0.15:
+					continue        # on the pad of a viewpoint, which is level
+				# Away from the road the ground is only there to be seen.
+				var high: float = main.track_world.track.near.height_at(p.x, p.z) if ground.is_empty() else (ground.position as Vector3).y
+				seen += 1
+				var off := absf(p.y - high)
+				if off > worst:
+					worst = off
+					where = str(one.global_position)
+	_check("parked cars stand on the ground", seen > 0 and worst < 0.12, "%d wheels looked at, at most %.2f m off it, at %s" % [seen, worst, where])

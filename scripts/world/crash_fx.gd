@@ -8,6 +8,7 @@ const SPARKS := 140
 
 static var instance: CrashFx
 
+var wind: Wind                 # what the Wind setting adds to the weather's own carries bits and sparks off
 var _debris: MultiMesh
 var _sparks: MultiMesh
 var _d_pos := PackedVector3Array()
@@ -101,8 +102,8 @@ func _multi(mesh: Mesh, count: int, colours: bool) -> MultiMesh:
 	return mm
 
 
-## Draws the things a crash shows for the first time (cracked glass, the smoke puff) once, small
-## and under the car, so that the graphics card prepares them now and not in the middle of a crash.
+## Draws the things a crash shows for the first time (cracked glass, the smoke puff) and one of the other
+## vehicles once, small and under the car, so that the graphics card prepares them now and not in the middle of a crash.
 func warm_up(visual: CarVisual, extra: Array[Material] = []) -> void:
 	if DisplayServer.get_name() == "headless" or visual == null:
 		return
@@ -121,6 +122,18 @@ func warm_up(visual: CarVisual, extra: Array[Material] = []) -> void:
 		mi.mesh = st.commit()
 		mi.material_override = m
 		holder.add_child(mi)
+	# One of the other vehicles with everything it can show: whole and dark, and lit with broken windows.
+	for kind: Dictionary in KnockableCar.variants():
+		if FleetVisual.has_model(kind["def"]):
+			for k in 2:
+				var other := FleetVisual.new()
+				holder.add_child(other)
+				other.build(kind["def"])
+				other.scale = Vector3.ONE * 0.01
+				other.beams_allowed = false
+				other.set_lights(k == 1)
+				other.set_cracked(k == 1)
+			break
 	for k in 6:
 		await get_tree().process_frame
 	holder.queue_free()
@@ -224,18 +237,28 @@ func clear() -> void:
 		_sparks.set_instance_transform(i, Transform3D(Basis.IDENTITY.scaled(Vector3.ZERO), Vector3.ZERO))
 
 
+## How the extra wind speeds up something light that moves at `v`, in metres a second squared.
+func _blown(v: Vector3, light: float) -> Vector3:
+	var extra := wind.extra() if wind != null else 0.0
+	if extra <= 0.0:
+		return Vector3.ZERO
+	var short := wind.dir3() * extra - v
+	return Vector3(short.x, 0.0, short.z) * light * minf(extra / 20.0, 1.0)
+
+
 ## Moves one bit through the air. It looks for the ground along its own way, because on a hill the
 ## ground where a bit comes down is higher or lower than under the crash.
 func _fly(i: int, dt: float) -> void:
 	var half := _d_size[i].y * 0.5
-	var v := _d_vel[i] + Vector3.DOWN * 9.81 * dt
+	var v := _d_vel[i] + Vector3.DOWN * 9.81 * dt + _blown(_d_vel[i], 0.35) * dt
 	var p := _d_pos[i] + v * dt
 	_look.from = _d_pos[i] + Vector3.UP * 0.1
 	_look.to = p + Vector3.DOWN * half
 	var ground := get_world_3d().direct_space_state.intersect_ray(_look)
 	if not ground.is_empty():
 		var n: Vector3 = ground.normal
-		p = ground.position + n * half
+		# Straight up from where it touches: out along the slope would carry a bit at the road's edge past that edge.
+		p = ground.position + (Vector3.UP * (half / n.y) if n.y > 0.4 else n * half)
 		var into := v.dot(n)
 		var along := v - n * into
 		v = along * 0.55 - n * (into * 0.28 if into < -1.0 else 0.0)
@@ -289,6 +312,7 @@ func _process(dt: float) -> void:
 		active = true
 		_s_life[i] -= dt
 		var v := _s_vel[i]
+		v += _blown(v, 1.2) * dt
 		v.y -= 9.81 * dt
 		_s_vel[i] = v
 		_s_pos[i] += v * dt

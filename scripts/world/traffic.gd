@@ -18,6 +18,7 @@ const PAINTS := [Color(0.75, 0.75, 0.73), Color(0.12, 0.2, 0.42), Color(0.5, 0.0
 
 class Driver:
 	var car: KnockableCar
+	var kind: Dictionary        # which vehicle it is, from the list
 	var dir := -1               # -1 comes towards the player's start, 1 goes the player's way
 	var slot := 0
 	var active := true
@@ -71,7 +72,7 @@ func setup(track_data: TrackData, player: Node3D, sky_env: SkyEnv) -> void:
 	_rng.seed = 99
 	if track.scenery("traffic", true) is Dictionary:
 		_read(track.scenery("traffic", {}))
-	var kinds := KnockableCar.variants()
+	var kinds := KnockableCar.variants(lane_share <= 0.0)
 	if kinds.is_empty():
 		return
 	for dir: int in [-1, 1]:
@@ -80,19 +81,18 @@ func setup(track_data: TrackData, player: Node3D, sky_env: SkyEnv) -> void:
 			for arg in OS.get_cmdline_user_args():     # --traffic-style=van: all of one shape, for looking at it
 				if arg.begins_with("--traffic-style="):
 					for other: Dictionary in kinds:
-						if other["style"] == arg.get_slice("=", 1):
+						if arg.get_slice("=", 1) in [other["style"], other["name"]]:
 							kind = other
 			var dr := Driver.new()
-			dr.car = KnockableCar.create(kind["def"], PAINTS[_rng.randi() % PAINTS.size()], true, kind["style"])
+			dr.car = KnockableCar.of_kind(kind, true, _rng.randi(), PAINTS)
+			dr.kind = kind
 			if lane_share > 0.0:
 				# Clear of the road underneath, which twists and bulges in a hairpin.
-				var body := dr.car.get_child(1) as CollisionShape3D
-				(body.shape as BoxShape3D).size.y -= 0.18
-				body.position.y += 0.09
+				dr.car.raise_belly(0.18)
 			dr.dir = dir
 			dr.slot = k + 1
 			dr.caution = fposmod(dr.slot * 0.618 + (0.5 if dir > 0 else 0.0), 1.0)
-			_limit_range(dr.car.visual)
+			dr.car.visual.limit_range(900.0)
 			add_child(dr.car)
 			drivers.append(dr)
 	set_amount(amount)
@@ -197,13 +197,6 @@ func _park(car: KnockableCar) -> void:
 	(car.get_child(1) as CollisionShape3D).disabled = true
 
 
-static func _limit_range(node: Node) -> void:
-	for child in node.get_children():
-		if child is GeometryInstance3D:
-			(child as GeometryInstance3D).visibility_range_end = 900.0
-		_limit_range(child)
-
-
 ## Where a point is in road terms: [distance along the road, metres right of the centreline, index].
 func _road_coords(pos: Vector3, hint: int) -> Array:
 	var i := track.nearest_index(pos, hint)
@@ -299,13 +292,13 @@ func _respawn(dr: Driver, me: float) -> void:
 		dr.cruise = _rng.randf_range(cruise_same.x, cruise_same.y)     # slow enough to be caught and passed
 	if _near_first:
 		dr.d = me + (20.0 + 45.0 * dr.slot) * (1.0 if dr.dir < 0 else 0.8)   # --traffic-near: for tests and screenshots
-	elif track.stacked:
-		# The road ahead may lie just across the slope: not where the player would see it appear, nor on top
-		# of another car.
+	else:
+		# Not on top of another car; and where the road ahead may lie just across the slope, not where the player would
+		# see it appear.
 		for k in 12:
-			var free := track.points[track.index_at(dr.d)].distance_to(target.global_position) > OUT_OF_SIGHT
+			var free := not track.stacked or track.points[track.index_at(dr.d)].distance_to(target.global_position) > OUT_OF_SIGHT
 			for other in drivers:
-				if other != dr and other.active and other.d >= 0.0 and absf(other.d - dr.d) < 30.0:
+				if other != dr and other.active and other.d >= 0.0 and absf(other.d - dr.d) < 30.0 and (track.stacked or other.dir == dr.dir):
 					free = false
 			if free:
 				break
@@ -319,7 +312,7 @@ func _respawn(dr: Driver, me: float) -> void:
 	dr.recover = 0.0
 	dr.wrecked_for = 0.0
 	dr.heading = Vector3.ZERO
-	dr.car.visual.set_paint(PAINTS[_rng.randi() % PAINTS.size()])
+	dr.car.visual.set_paint(KnockableCar.paint_for(dr.kind, _rng.randi(), PAINTS))
 	dr.car.visual.repair()
 	dr.car.restore(dr.car.global_transform)
 
@@ -351,10 +344,11 @@ func _physics_process(dt: float) -> void:
 		var dr: Driver = by_car.get(other)
 		if dr == null and not other.crashed:
 			continue    # parked where it belongs, off the road
-		if other.global_position.distance_squared_to(target.global_position) > 700.0 * 700.0:
-			continue
 		if dr != null and not other.crashed:
+			# However far away: out there too the faster one would drive into the slower one, and stay in it.
 			hazards.append([dr.d, dr.lat, other, dr.dir, dr.dir * dr.speed])
+			continue
+		if other.global_position.distance_squared_to(target.global_position) > 700.0 * 700.0:
 			continue
 		var rc := _road_coords(other.global_position, int(other.get_meta("road_i", -1)))
 		other.set_meta("road_i", rc[2])
@@ -449,6 +443,8 @@ func _physics_process(dt: float) -> void:
 				if int(h[3]) == -dr.dir and not across and ahead > 0.0 and ahead < look and float(h[1]) * s > 0.0:
 					# Someone is coming round something on this side: wait far enough back for them to finish.
 					limit = minf(limit, sqrt(maxf(2.0 * 4.0 * (ahead - 17.0), 0.0)))
+			if lane_share <= 0.0 and h[2] != car and int(h[3]) == dr.dir and ahead > 0.0 and ahead < 6.0 and absf(float(h[1]) - lat) < body_room:
+				limit = minf(limit, maxf(float(h[4]) * s - 1.0, 0.0))         # too close behind: let the gap grow again
 			if h[2] != car and ahead > 3.0 and ahead < look and absf(float(h[1]) - lat) < body_room - 0.15:
 				limit = minf(limit, maxf(float(h[4]) * s, 0.0) + sqrt(maxf(2.0 * 5.0 * (ahead - 7.0), 0.0)))
 		var stands := lane_share <= 0.0         # whether what is in its lane stands still
@@ -488,7 +484,9 @@ func _physics_process(dt: float) -> void:
 		dr.honk_wait -= dt
 		var want_speed := dr.cruise * pace
 		if not found:
-			want_lat = s * minf(lat * s, aside)
+			# It waits where it is, but not nearer the middle than its own lane: one that had come from a
+			# narrower stretch stood where others had to pass. Those already across stay across.
+			want_lat = s * minf(maxf(lat * s, absf(home)) if lat * s > 0.0 else lat * s, aside)
 		if absf(want_lat - lat) > 0.3 or want_lat != home:
 			want_speed *= 0.6           # ease off while going round something
 		if not _slow.is_empty():
@@ -552,7 +550,7 @@ func _physics_process(dt: float) -> void:
 			car.visual.wheel_nodes[1].rotation.y = dr.steer
 		dr.heading = flat
 		car.visual.beams_allowed = beams
-		car.visual.set_lights(dark or (sky != null and sky.murk > 0.02 + 0.12 * (1.0 - dr.caution)))
+		car.visual.set_lights(dark or (sky != null and maxf(sky.murk, sky.snowing) > 0.02 + 0.12 * (1.0 - dr.caution)))
 		car.visual.set_braking(want_speed < speed - 0.5)
 		var going := (want_lat - lat) * s      # to the car's own right when positive
 		car.visual.set_blink(going < -0.4, going > 0.4)

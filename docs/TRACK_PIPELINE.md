@@ -87,7 +87,7 @@ It adds to the package:
 | `tint_near.jpg`, `tint_far.jpg` | The ground's colour against the usual one, 128 = as usual |
 | `trees.bin` | Every tree: `TREE`, version 1, pieces across and down (uint32 each); one uint32 for each piece of near terrain saying where its trees start, and one for the end; then 6 bytes a tree: uint16 east and south within the piece (65536 = its width), uint8 height in fifths of a metre, uint8 kind (low 3 bits, see `cover.trees.kinds` in `track.json`) and a number of its own |
 
-A track with these maps is drawn with `shaders/alpine.gdshaderinc` and `scripts/track/forest.gd` in place of the coast's ground and plants. The pictures on the plants come from `python tools\plantbuilder\build_plants.py`, and the pictures of whole trees for the distance from `tools\plantbuilder\bake_trees.gd` (run it after a change to `scripts/track/plant_models.gd`).
+A track with these maps is drawn with `shaders/alpine.gdshaderinc` and `scripts/track/forest.gd` in place of the coast's ground and plants. With `"grown": true` in `cover.trees` its trees and plants are those of `python tools\plantbuilder\build_trees.py` (see the README there). Without it they are the older ones, with pictures from `build_plants.py` and `bake_trees.gd` in the same folder.
 
 ### The ground beside the road
 
@@ -142,6 +142,7 @@ Everything in the config's `game` block is copied into `track.json`. All of it i
 | `edges` | `shoulder`, `verge`, `skirt` widths and their drops, in metres |
 | `fit` | How the ground is kept below the road: `clearance`, and beyond the edge `rise` and `curve` over `reach` metres |
 | `bridge_posts` | Posts at the open ends of bridge walls |
+| `snow` | true: Snowfall and Snowstorm can be chosen here. Left out, they are not among the kinds of weather, and a player who comes from a track with snow drives under a clear sky |
 | `pier_from_m` | Shorter bridges have no piers |
 | `race` | `rejoin_ahead_m` how far past the furthest point reached progress may go on, `off_course_m` and `off_course_height_m` how far from the road it stops |
 | `paint` | `centre` line, and `edges` lines: true, false or a list of `[from, to]` in metres |
@@ -155,6 +156,15 @@ Everything in the config's `game` block is copied into `track.json`. All of it i
 | `bounced_light` | Strength of the bounced light in the Graphics settings, 1 when left out. It also darkens what lies in the shade, most of all high walls beside the road and at the edges of the picture; less keeps those light |
 | `corner_shade` | Strength of the soft shade in corners and under things (Ambient occlusion in the Graphics settings), 1 when left out. At full strength a high wall close beside the car goes black at the edge of the picture |
 | `scenery` | `walls`: stone walls where the ground falls away beside the road. `hairpin_stones`: boundary stones round the inside of hairpins. `sea`, `houses`, `rails`: true or false. `traffic`: true, false or how it drives, see below. `plants`: which of bush, tree, rock, tuft, kept `road_clear_m` from the road. `furniture`: which of posts, km_boards, bend_signs, speed_signs, poles, fences, viewpoints, house_cars (the coast's), marker_posts and signs (European posts, and the signs of the `places` file) |
+
+`scenery.poles_beyond`: the telephone line that `poles` puts up beside the road goes on across the land behind the start and behind the finish. `start_deg` and `finish_deg`: how far it turns to the right there, seen away from the road, so that it runs clear of trees and out of sight behind the ground. `metres`: how far it goes (900, farther than a pole is drawn). It ends sooner at the sea or at the edge of the near terrain.
+
+`scenery.open_land`, for a coast with few trees (Cormorant Coast has it):
+
+| Key | Meaning |
+|---|---|
+| `trees` | The set of trees and scrub in `data/trees/` to draw, `"coast"`. The trees stand where they would without this block and are as hard to hit; scrub and dry grass come on top and are only to look at |
+| `lean_deg` | Which way the wind has bent the trees, in degrees round the compass of the map |
 
 `scenery.traffic` for a narrow road:
 

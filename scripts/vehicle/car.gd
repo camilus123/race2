@@ -36,11 +36,19 @@ var grounded_wheels := 0
 var surface_grip := 1.0       # the weather's share: 1 on a dry road, less in the wet
 var surface_slide := 1.0      # how much more grip is lost once sliding on a wet road
 var manual := false           # the driver changes gear (the Gearbox setting)
+var boost := 0.0              # how far the turbo has spun up, in a car with turbo lag
+var power_now := 0.0          # of the engine, as a share of its most; below 0 it is holding the car back
 var throttle_now := 0.0       # how far the engine's throttle is open, whichever pedal that is
 var shifting := false         # between gears: the drive is cut for a moment
 var refused := 0.0            # seconds since a change was refused because it would over-rev the engine
 
 var _shift_timer := 0.0
+var _overrun_for := 0.0       # seconds since the throttle shut
+var _slide := 0.0             # radians the car points away from where it is going, and how fast that grows
+var _slide_rate := 0.0
+var _overrun := 0.0           # 0..1, the throttle has shut and the weight has moved off the rear wheels
+var _most_power := 0.0
+var _shape: CollisionShape3D
 var _hit_wait := 0.0
 var _last_velocity := Vector3.ZERO
 
@@ -53,7 +61,9 @@ const CRUMPLE_DRAG := 2.5      # metres a second squared lost to the body foldin
 var tumbling := 0.0            # 0 on its wheels .. 1 on its side or roof
 
 
-func setup(definition: CarDefinition, input: CarInput) -> void:
+## Also makes another car of it, in place: everything that holds on to the player's car keeps doing so. `look` is
+## the car's body if it has been put together before; the one before it is only taken off, whoever made it keeps it.
+func setup(definition: CarDefinition, input: CarInput, look: CarVisual = null) -> void:
 	def = definition
 	controls = input
 	mass = def.mass
@@ -72,22 +82,33 @@ func setup(definition: CarDefinition, input: CarInput) -> void:
 	pm.bounce = 0.05
 	physics_material_override = pm
 
-	var shape := CollisionShape3D.new()
+	if _shape == null:
+		_shape = CollisionShape3D.new()
+		add_child(_shape)
 	var box := BoxShape3D.new()
 	box.size = def.collision_size
-	shape.shape = box
-	shape.position = def.collision_center
-	add_child(shape)
+	_shape.shape = box
+	_shape.position = def.collision_center
 
-	visual = CarVisual.new()
+	if visual != null:
+		remove_child(visual)
+	visual = look
+	if visual == null:
+		visual = CarVisual.new()
+		visual.modelled = true
 	add_child(visual)
-	visual.build(def)
+	if look == null:
+		visual.build(def)
 
+	wheels.clear()
+	_most_power = 0.0
+	power_now = 0.0
+	throttle_now = 0.0
 	for i in 4:
 		var w := Wheel.new()
 		w.front = i < 2
 		var x := -def.half_track if i % 2 == 0 else def.half_track
-		w.origin = Vector3(x, def.mount_height, def.front_z if w.front else def.rear_z)
+		w.origin = Vector3(x, def.mount_height + (0.0 if w.front else def.wheel_radius_rear - def.wheel_radius), def.front_z if w.front else def.rear_z)
 		w.length = def.susp_travel
 		w.node = visual.wheel_nodes[i]
 		w.spinner = visual.wheel_spinners[i]
@@ -140,12 +161,36 @@ func reset_to(xf: Transform3D) -> void:
 	_hit_wait = 0.3
 	gear = 1
 	steer_angle = 0.0
+	boost = 0.0
+	_overrun = 0.0
+	_overrun_for = 0.0
+	_slide = 0.0
+	_slide_rate = 0.0
 	_shift_timer = 0.0
 	shifting = false
 	for w in wheels:
 		w.grounded = false
 		w.prev_compression = 0.0
 	reset_physics_interpolation()
+
+
+## Stands it on level ground as it comes to rest there by itself, sunk into its springs, so that it does not drop
+## and rock. `ground` is the place on the ground under its middle.
+func settle_at(ground: Transform3D) -> void:
+	var share := clampf((center_of_mass.z - def.front_z) / (def.rear_z - def.front_z), 0.0, 1.0)      # of the weight on the rear axle
+	var high: Array[float] = []       # of the car's own middle over the ground, by the front wheels and by the rear ones
+	for front: bool in [true, false]:
+		var load := mass * GRAVITY * 0.5 * ((1.0 - share) if front else share)
+		var w := wheels[0 if front else 2]
+		w.length = clampf(def.susp_travel - load / (def.spring_front if front else def.spring_rear), 0.0, def.susp_travel)
+		wheels[1 if front else 3].length = w.length
+		high.append(w.length + (def.wheel_radius if front else def.wheel_radius_rear) - w.origin.y)
+	var lean := atan((high[1] - high[0]) / (def.rear_z - def.front_z))
+	var xf := ground.translated_local(Vector3.UP * lerpf(high[0], high[1], -def.front_z / (def.rear_z - def.front_z)))
+	reset_to(xf.rotated_local(Vector3.RIGHT, -lean))
+	for w in wheels:
+		w.node.position = w.origin - Vector3.UP * w.length
+		w.node.rotation.y = 0.0
 
 
 func speed_kmh() -> float:
@@ -183,6 +228,18 @@ func _physics_process(dt: float) -> void:
 
 	var max_steer := deg_to_rad(lerpf(def.steer_max_deg, def.steer_min_deg,
 			pow(clampf(absf(forward_speed) / def.steer_speed_ref, 0.0, 1.0), 0.6)))
+	if def.counter_steer > 0.0 and forward_speed > 4.0:
+		# Into a slide there is more lock, so that a pad can catch it; the other way nothing changes.
+		var sliding := atan2(linear_velocity.dot(xf.basis.x), forward_speed)
+		if sliding * controls.steer > 0.0:
+			max_steer = clampf(max_steer + absf(sliding) * def.counter_steer, max_steer, maxf(deg_to_rad(def.steer_max_deg), max_steer))
+	if def.overrun_slip > 0.0:
+		_overrun = move_toward(_overrun, 1.0 if throttle < 0.1 and forward_speed > 8.0 else 0.0, dt * (4.0 if throttle < 0.1 else 2.5))
+		_overrun_for = _overrun_for + dt if throttle < 0.1 else (0.0 if _overrun == 0.0 else _overrun_for)
+	if def.slide_damping > 0.0:
+		var slide := atan2(linear_velocity.dot(xf.basis.x), forward_speed) if linear_velocity.length() > 3.0 else 0.0
+		_slide_rate = lerpf(_slide_rate, wrapf(slide - _slide, -PI, PI) / dt, 1.0 - exp(-dt * 30.0))
+		_slide = slide
 	steer_angle = move_toward(steer_angle, controls.steer * max_steer, deg_to_rad(def.steer_rate_deg) * dt)
 
 	var space := get_world_3d().direct_space_state
@@ -206,6 +263,9 @@ func _physics_process(dt: float) -> void:
 	visual.set_grounded(grounded_wheels > 0)
 	if grounded_wheels >= 2 and def.yaw_damping > 0.0:
 		apply_torque(-up * angular_velocity.dot(up) * def.yaw_damping)
+	if grounded_wheels >= 2 and def.slide_damping > 0.0 and not controls.handbrake:
+		apply_torque(-up * _slide_rate * def.slide_damping * smoothstep(0.05, 0.2, absf(_slide) + absf(_slide_rate) * 0.2)
+				* smoothstep(3.0, 8.0, forward_speed))        # backwards there is no such angle, and at a walk it leaps about
 	# Off its wheels (on its side, on its roof, or turning over in the air) a car sheds its energy
 	# quickly: bodywork grips the ground far more than it slides, and the tumbling is damped. None of
 	# this applies on its wheels: it comes in only as the car goes over, and goes as it comes back.
@@ -240,7 +300,7 @@ func _manual_shift(way: int) -> void:
 	if to >= 1 and gear == -1 and forward_speed < -1.5:
 		refused = 0.0
 		return
-	var wheel_rpm := absf(forward_speed) / (TAU * def.wheel_radius) * 60.0
+	var wheel_rpm := absf(forward_speed) / (TAU * def.drive_radius) * 60.0
 	if way < 0 and to >= 1 and wheel_rpm * def.ratio(to) > def.redline_rpm * 1.04:
 		refused = 0.0
 		return
@@ -255,7 +315,7 @@ func _update_gearbox(dt: float, throttle: float) -> void:
 		return
 	if manual or gear < 1 or grounded_wheels < 2:
 		return
-	var wheel_rpm := forward_speed / (TAU * def.wheel_radius) * 60.0
+	var wheel_rpm := forward_speed / (TAU * def.drive_radius) * 60.0
 	var now := wheel_rpm * def.ratio(gear)
 	if now > def.shift_up_rpm and gear < def.gear_ratios.size():
 		gear += 1
@@ -269,25 +329,61 @@ func _update_gearbox(dt: float, throttle: float) -> void:
 
 func _drive_force(dt: float, throttle: float) -> float:
 	var ratio := def.ratio(gear)
-	var wheel_rpm := forward_speed / (TAU * def.wheel_radius) * 60.0
+	var wheel_rpm := forward_speed / (TAU * def.drive_radius) * 60.0
 	var wheel_side := absf(wheel_rpm * ratio)
 	var target := maxf(wheel_side, lerpf(def.idle_rpm, def.launch_rpm, throttle))
+	if def.electric:
+		target = wheel_side          # tied to the wheels, and still when they are
 	target = minf(target, def.redline_rpm)
 	rpm = lerpf(rpm, target, 1.0 - exp(-dt * 14.0))
 	if _shift_timer > 0.0 or ratio == 0.0:
+		if def.boost_share > 0.0:
+			boost = move_toward(boost, 0.0, dt * 0.5)     # the turbo keeps most of its speed through a change
 		return 0.0
 	var torque := def.torque_at(rpm) * throttle
+	if def.boost_share > 0.0:
+		torque *= _boosted(dt, throttle)
 	if wheel_side >= def.redline_rpm:
 		torque = 0.0
 	# Engine braking only while rolling in the gear's direction.
 	var rolling := clampf(forward_speed * signf(ratio) / 3.0, 0.0, 1.0)
 	torque -= def.engine_brake * (rpm / def.redline_rpm) * (1.0 - throttle) * rolling
-	return torque * ratio * def.efficiency / def.wheel_radius
+	if def.regen > 0.0:
+		torque -= def.regen * (1.0 - throttle) * rolling
+	if def.electric:
+		power_now = torque * rpm / _peak_power()
+	var force := torque * ratio * def.efficiency / def.drive_radius
+	if def.inertia > 0.0:
+		# The engine and what turns with it has to be sped up too: in first gear that is like a good part of
+		# the car's own weight again.
+		var extra := def.inertia * pow(ratio / def.drive_radius, 2.0)
+		force *= mass / (mass + extra)
+	return force
+
+
+## How much of its torque a turbocharged engine has just now, against what it has once the turbo turns.
+func _boosted(dt: float, throttle: float) -> float:
+	var ready := smoothstep(def.boost_from_rpm, def.boost_full_rpm, rpm)
+	var want := ready * throttle
+	# It spins up faster the more exhaust there is, and slows down by itself.
+	var rate := lerpf(0.6, 1.4, clampf(rpm / def.redline_rpm, 0.0, 1.0)) / maxf(def.boost_lag, 0.01)
+	boost = move_toward(boost, want, dt * (rate if want > boost else 1.8))
+	if want < 0.01:
+		return 1.0
+	return 1.0 - def.boost_share * ready * (1.0 - clampf(boost / want, 0.0, 1.0))
+
+
+func _peak_power() -> float:
+	if _most_power <= 0.0:
+		for k in range(1, 41):
+			var at := def.redline_rpm * k / 40.0
+			_most_power = maxf(_most_power, def.torque_at(at) * at)
+	return maxf(_most_power, 1.0)
 
 
 func _update_wheel(w: Wheel, dt: float, xf: Transform3D, up: Vector3, com_global: Vector3,
 		space: PhysicsDirectSpaceState3D, drive: float, brake: float) -> void:
-	var r := def.wheel_radius
+	var r := def.wheel_radius if w.front else def.wheel_radius_rear
 	var max_len := def.susp_travel
 	var from := xf * w.origin
 	var query := PhysicsRayQueryParameters3D.create(from, from - up * (max_len + r))
@@ -340,7 +436,7 @@ func _update_wheel(w: Wheel, dt: float, xf: Transform3D, up: Vector3, com_global
 		# Longitudinal: drive share plus brakes that can also hold the car still.
 		var share := def.front_drive_share if w.front else 1.0 - def.front_drive_share
 		var fx := drive * share * 0.5
-		var brake_f := brake * def.brake_force * 0.5 * (def.brake_front_bias if w.front else 1.0 - def.brake_front_bias)
+		var brake_f := brake * def.brake_force * (1.0 - def.brake_wet * (1.0 - surface_grip)) * 0.5 * (def.brake_front_bias if w.front else 1.0 - def.brake_front_bias)
 		if handbrake:
 			brake_f += def.handbrake_force * 0.5
 		brake_f += def.rolling_resistance * n_force
@@ -350,8 +446,17 @@ func _update_wheel(w: Wheel, dt: float, xf: Transform3D, up: Vector3, com_global
 		var mu := (def.grip_front if w.front else def.grip_rear) * surface_grip
 		var limit := mu * n_force
 		var spinning := absf(fx) > limit * 1.3 and absf(v_long) > 2.0 and absf(v_long) < 18.0
-		fx = clampf(fx, -limit, limit)
-		var lat_limit := sqrt(maxf(limit * limit - pow(fx * def.combined_slip, 2.0), 0.0))
+		var lost := maxf(1.0 - surface_grip, def.traction_damp * clampf((1.0 - surface_grip) / 0.04, 0.0, 1.0))
+		var traction := def.traction * maxf(1.0 - def.traction_wet * lost, 0.0)
+		fx = clampf(fx, -limit, limit * (traction if drive > 0.0 else 1.0))
+		var takes := def.combined_slip
+		if w.front and gear != -1:
+			takes = def.combined_slip_front
+			if def.combined_slip_front_wet >= 0.0:
+				takes = lerpf(takes, def.combined_slip_front_wet, clampf((1.0 - surface_grip) / 0.16, 0.0, 1.0))
+		var lat_limit := sqrt(maxf(limit * limit - pow(fx * takes, 2.0), 0.0))
+		if _overrun > 0.0 and not w.front:
+			lat_limit *= 1.0 - def.overrun_slip * _overrun * (smoothstep(2.0, 1.0, _overrun_for / def.overrun_fade) if def.overrun_fade > 0.0 else 1.0)
 		if handbrake:   # locked wheels still brake hard but give up most of their side grip
 			lat_limit = minf(lat_limit, limit * def.handbrake_grip)
 		var fy := -v_lat * m_eff / dt * def.lateral_response

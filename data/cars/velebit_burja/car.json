@@ -1,0 +1,97 @@
+{
+  "id": "velebit_burja",
+  "name": "Velebit Burja R",
+  "description": "Electric hypercar with a motor for every wheel, one gear and a big fixed wing. Enormously strong, and heavy.",
+  "class": "Electric",
+  "paint": "#6a7f75",
+  "paint_metal": 0.8,
+  "colours": ["#6a7f75", "#15171a", "#dfe2e3", "#2b5f9e", "#8d1420", "#9aa3a8", "#d3a12a", "#3b2d5c", "#1f6f66", "#c25a20"],
+  "measured": {"zero_100": 1.77, "top": 414},
+
+  "body": {
+    "mass": 2300.0,
+    "center_of_mass": [0.0, 0.34, 0.06],
+    "collision_size": [1.94, 0.70, 4.62],
+    "collision_center": [0.0, 0.60, -0.10],
+    "angular_damp": 0.35,
+    "yaw_damping": 3200.0,
+    "max_angular_speed": 3.2
+  },
+
+  "wheels": {
+    "radius": 0.350,
+    "radius_rear": 0.364,
+    "width": 0.30,
+    "half_track": 0.818,
+    "front_z": -1.3725,
+    "rear_z": 1.3725,
+    "mount_height": 0.530
+  },
+
+  "suspension": {
+    "travel": 0.25,
+    "spring_front": 74000.0,
+    "spring_rear": 80200.0,
+    "damper_bump": 6800.0,
+    "damper_rebound": 8500.0,
+    "force_height": 0.20
+  },
+
+  "tyres": {
+    "grip_front": 1.68,
+    "grip_rear": 1.76,
+    "lateral_response": 0.55,
+    "slide_grip": 0.90,
+    "slide_falloff_speed": 5.0,
+    "combined_slip": 0.7,
+    "handbrake_grip": 0.45,
+    "rolling_resistance": 0.015
+  },
+
+  "engine": {
+    "idle_rpm": 0.0,
+    "launch_rpm": 0.0,
+    "redline_rpm": 17000.0,
+    "torque_curve": [[0, 3300], [4560, 3300], [5200, 2900], [6000, 2510], [7000, 2150], [8500, 1770], [10000, 1505], [12000, 1254], [14000, 1075], [16000, 940], [17000, 885]],
+    "engine_brake": 0.0,
+    "efficiency": 0.73,
+    "electric": true,
+    "regen": 220.0
+  },
+
+  "gearbox": {
+    "ratios": [1.0],
+    "reverse": 1.0,
+    "final_drive": 5.55,
+    "shift_up_rpm": 17500.0,
+    "shift_down_rpm": 1000.0,
+    "shift_time": 0.18,
+    "front_drive_share": 0.42
+  },
+
+  "brakes": {
+    "force": 30000.0,
+    "front_bias": 0.58,
+    "handbrake_force": 26000.0,
+    "wet": 0.6
+  },
+
+  "steering": {
+    "max_deg": 28.0,
+    "min_deg": 5.0,
+    "speed_ref": 55.0,
+    "rate_deg": 105.0,
+    "counter_steer": 0.5
+  },
+
+  "aero": {
+    "drag_cda": 0.66,
+    "downforce_cla": 1.30
+  },
+
+  "figures": {"zero_100": 1.81, "zero_200": 4.38, "zero_300": 8.66, "top": 412, "stop_100": 29.1},
+
+  "character": ["electric"],
+
+  "sound": {"voice": "motors", "rpms": [6000.0], "level_db": -2.7, "pops": 0.0}
+}
