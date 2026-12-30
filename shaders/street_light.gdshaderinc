@@ -12,6 +12,21 @@ const vec3 LAMP_WHITE = vec3(0.80, 0.90, 1.0);
 const float LAMP_MOST = 1.6;                // the brightest the picture can hold, as in thing_light.py
 const float LAMP_GAIN = 1.0;
 
+// How much of the light of the warm and of the white lamps falls on a place. A plant asks for each corner of its
+// leaves and not for each dot of the picture.
+vec2 street_lamps(vec2 at) {
+	if (street_light_on <= 0.0) {
+		return vec2(0.0);
+	}
+	vec2 v = textureLod(street_light_map, (at - street_light_rect.xy) * street_light_rect.zw, 0.0).rg;
+	return v * v * LAMP_MOST * street_light_on;
+}
+
+// And on leaves so many metres up: the lamps stand among the crowns, and what they do not reach stays dark.
+vec3 lamps_on_leaves(vec2 v, float above) {
+	return (v.x * LAMP_WARM + v.y * LAMP_WHITE) * (0.85 * (1.0 - 0.95 * smoothstep(4.0, 12.0, above)) * LAMP_GAIN);
+}
+
 vec3 street_light(vec3 at, vec3 n, float above) {
 	if (street_light_on <= 0.0) {
 		return vec3(0.0);

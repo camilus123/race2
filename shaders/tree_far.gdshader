@@ -15,6 +15,8 @@ render_mode cull_disabled;
 #ifndef SHADE
 #include "res://shaders/tree_light.gdshaderinc"
 #include "res://shaders/snow.gdshaderinc"
+#include "res://shaders/street_light.gdshaderinc"
+uniform float snow_catches = 0.0;     // how much more of the sky a crown counts as seeing when it snows
 #endif
 
 uniform sampler2D picture : source_color, filter_linear_mipmap, repeat_disable;
@@ -49,7 +51,8 @@ const vec3 RISE = vec3(-0.2094, 0.3840, 0.9774);       // how high the camera st
 const vec2 SIZE = vec2(0.52, 1.04);   // of a picture, in heights of the tree
 const float DEEP = 0.40;              // depth runs from -DEEP to DEEP
 
-varying vec3 card;                    // across in the picture, down in the one taken lower and in the one taken higher
+varying vec4 card_all;                // across in the picture, down in the one taken lower and in the one taken higher; the light of the warm street lamps
+#define card card_all.xyz
 varying flat vec4 places;             // the two sides, the two heights
 varying flat vec4 between;            // how far towards the second of each; thins and edges of this model
 varying flat vec4 turns;              // cos and sin of how far the two sides are turned to face the viewer
@@ -57,7 +60,10 @@ varying flat vec4 wide_m;             // two axes of the model in the world over
 varying flat vec4 mine;               // the tree's tint, and its model
 #ifndef SHADE
 varying flat vec4 leaf_here;          // of leaves[]
-varying vec3 on_card;                 // the place on the card as in_crown has it
+varying vec4 on_it_all;               // the place on the card as in_crown has it, and the light of the white street lamps
+#define on_card on_it_all.xyz
+#define lamps_white on_it_all.w
+#define lamps_warm card_all.w
 varying flat vec3 toward;             // to the viewer, one unit of depth in the sizes of in_crown
 varying flat vec3 to_light;           // on the picture: right, down, and towards the viewer
 #endif
@@ -153,6 +159,15 @@ void vertex() {
 			// A little behind the trunk. The tree itself looks up its shade in front of it: see before_card().
 			at -= eye * 0.05;
 		}
+#ifndef SHADE
+		card_all.w = 0.0;
+		on_it_all.w = 0.0;
+		if (street_light_on > 0.0 && !IN_SHADOW_PASS) {
+			vec2 lamps = street_lamps((m * vec4(at + eye * 0.12, 1.0)).xz);
+			card_all.w = lamps.x;
+			on_it_all.w = lamps.y;
+		}
+#endif
 		VERTEX = at;
 		vec3 moved = trunk_sway(m[3].xyz, clamp(0.5 + along, 0.0, 1.0), tall, d, TIME, bends[k]);
 		// The boughs bob on it as those of the model do: at the edges those to both sides, in the middle those that
@@ -276,12 +291,15 @@ void fragment() {
 	thin = between.z;
 	through = 0.74 * mix(0.55, 1.0, open) * leaf;
 	if (snow > 0.0) {
-		float white = snow_on_plant(normalize(to).y, open);
+		float white = snow_on_plant(normalize(to).y, open + snow_catches);
 		ALBEDO = mix(in_winter(ALBEDO), SNOW_COLOUR, white);
 		through *= (1.0 - white) * (1.0 - 0.6 * snow);
 	}
 	AO = sky_share(open, leaf_here.a) * mix(1.0, mix(0.85, 1.0, smoothstep(0.25, 0.8, open)), dense_here);
 	AO_LIGHT_AFFECT = mix(0.3, 0.4, leaf);
+	if (street_light_on > 0.0) {
+		EMISSION = ALBEDO * lamps_on_leaves(vec2(lamps_warm, lamps_white), on_card.y / rest.x) * mix(0.25, 1.0, open);
+	}
 	own_shade = rest.w;
 	LIGHT_VERTEX += (VIEW_MATRIX * vec4(light_from * (before_card() * rest.w / rest.x), 0.0)).xyz;
 	openness = open;

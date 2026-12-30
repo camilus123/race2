@@ -21,6 +21,8 @@ var _indices := PackedInt32Array()
 var _coarse := PackedInt32Array()      # the same for the half-detail mesh; empty = this track has none
 var _focus := Vector3.ZERO
 var _waiting: Array = []       # finer ground still to be made solid: [piece of terrain, what GroundBlocks.solids gave]
+var _steps: Array[Callable] = []        # what is left to do for new pieces of terrain, one of them a frame
+var _looked := Vector2.INF     # where the focus was when all that was wanted there had been started
 var _size := 256.0
 var _nx := 0
 var _nz := 0
@@ -125,6 +127,10 @@ func prime(pos: Vector3) -> void:
 		_finish(data)
 	_results = []
 	_pending.clear()
+	for step in _steps:
+		step.call()
+	_steps.clear()
+	_looked = Vector2.INF
 	var keys: Array[Vector2i] = []
 	for key in _wanted():
 		if not _chunks.has(key) and not _pending.has(key):
@@ -182,14 +188,21 @@ func set_focus(pos: Vector3) -> void:
 func _process(_dt: float) -> void:
 	if raster == null:
 		return
-	var wanted := _wanted()
+	# Which pieces are wanted is looked up again only once the car is a few metres on.
+	var here := Vector2(_focus.x, _focus.z)
+	var wanted: Array[Vector2i] = []
+	if synchronous or here.distance_squared_to(_looked) > 64.0:
+		wanted = _wanted()
+		_looked = here
 	var started := 0
 	for key in wanted:
 		if _chunks.has(key) or _pending.has(key):
 			continue
 		if synchronous:
 			_finish(_build(key))
-		elif _pending.size() < 6 and started < 2:
+			continue
+		_looked = Vector2.INF           # there may be more to start in the next frame
+		if _pending.size() < 6 and started < 2:
 			_pending[key] = true
 			started += 1
 			_tasks.append(WorkerThreadPool.add_task(_thread_build.bind(key)))
@@ -199,10 +212,15 @@ func _process(_dt: float) -> void:
 	_mutex.unlock()
 	for data: Dictionary in done:
 		_pending.erase(data["key"])
+		_finish(data, true)
+	# Putting a piece into the world takes a few milliseconds: its parts share them out among as many frames, and the
+	# finer ground waits for its turn. All of it is far off still.
+	if not _steps.is_empty():
 		var t0 := Perf.begin()
-		_finish(data)
+		(_steps.pop_front() as Callable).call()
 		Perf.end("terrain piece", t0)
-	_settle(1 << 30 if synchronous else SOLID_TIME)
+	else:
+		_settle(1 << 30 if synchronous else SOLID_TIME)
 	if _pending.is_empty() and not _tasks.is_empty():
 		for id in _tasks:
 			WorkerThreadPool.wait_for_task_completion(id)
@@ -225,6 +243,9 @@ func _exit_tree() -> void:
 	for id in _tasks:
 		WorkerThreadPool.wait_for_task_completion(id)
 	_tasks.clear()
+	for step in _steps:             # or a half finished piece would be left over
+		step.call()
+	_steps.clear()
 
 
 func _center(key: Vector2i) -> Vector2:
@@ -342,11 +363,27 @@ func _cut(out: Dictionary, r0: int, c0: int) -> void:
 	out["heights"] = heights
 
 
-func _finish(data: Dictionary) -> void:
+func _finish(data: Dictionary, by_and_by := false) -> void:
 	var key: Vector2i = data["key"]
 	if _chunks.has(key):
 		return
-	var cells := raster.chunk_cells
+	var body := StaticBody3D.new()
+	body.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF   # it never moves
+	body.collision_layer = 1 | Breakables.GROUND
+	body.position = Vector3(raster.x + key.x * _size, 0.0, raster.z + key.y * _size)
+	_chunks[key] = body
+	var box: Array = []
+	var steps: Array[Callable] = [_show_ground.bind(body, data, box), _show_coarse.bind(body, data, box), _make_solid.bind(body, data)]
+	if by_and_by:
+		_steps.append_array(steps)
+	else:
+		for step in steps:
+			step.call()
+
+
+func _show_ground(body: Variant, data: Dictionary, share_box: Array) -> void:
+	if not is_instance_valid(body):
+		return                  # the car went elsewhere in the meantime
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = data["verts"]
@@ -357,10 +394,6 @@ func _finish(data: Dictionary) -> void:
 		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 		mesh.surface_set_material(0, material)
 
-	var body := StaticBody3D.new()
-	body.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF   # it never moves
-	body.collision_layer = 1 | Breakables.GROUND
-	body.position = Vector3(raster.x + key.x * _size, 0.0, raster.z + key.y * _size)
 	var mi := MeshInstance3D.new()
 	mi.mesh = mesh
 	body.add_child(mi)
@@ -370,6 +403,13 @@ func _finish(data: Dictionary) -> void:
 		var box := mesh.get_aabb().grow(HEM)
 		mi.custom_aabb = box
 		mi.visibility_range_end = COARSE_FROM
+		share_box.append(box)
+
+
+func _show_coarse(body: Variant, data: Dictionary, share_box: Array) -> void:
+	if not is_instance_valid(body):
+		return
+	if data.has("coarse"):
 		var plain := []
 		plain.resize(Mesh.ARRAY_MAX)
 		plain[Mesh.ARRAY_VERTEX] = data["coarse"][0]
@@ -381,9 +421,15 @@ func _finish(data: Dictionary) -> void:
 		far_mesh.surface_set_material(0, material)
 		var far_mi := MeshInstance3D.new()
 		far_mi.mesh = far_mesh
-		far_mi.custom_aabb = box
+		far_mi.custom_aabb = share_box[0]
 		far_mi.visibility_range_begin = COARSE_FROM
 		body.add_child(far_mi)
+
+
+func _make_solid(body: Variant, data: Dictionary) -> void:
+	if not is_instance_valid(body):
+		return
+	var cells := raster.chunk_cells
 	var shape := HeightMapShape3D.new()
 	shape.map_width = cells + 1
 	shape.map_depth = cells + 1
@@ -398,4 +444,3 @@ func _finish(data: Dictionary) -> void:
 		_waiting.append([body, made])
 	if scatter != null and data.has("scatter"):
 		scatter.finish_chunk(body, data["scatter"], _size)
-	_chunks[key] = body

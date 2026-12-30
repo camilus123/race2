@@ -60,7 +60,13 @@ func _ear_velocity() -> Vector3:
 	return (listener as RigidBody3D).linear_velocity if listener is RigidBody3D else Vector3.ZERO
 
 
-func _process(_dt: float) -> void:
+func _process(dt: float) -> void:
+	var t0 := Perf.begin()
+	_each_frame(dt)
+	Perf.end("traffic's sound", t0)
+
+
+func _each_frame(_dt: float) -> void:
 	if listener == null or _voices[0].stream == null:
 		return
 	_tick += 1

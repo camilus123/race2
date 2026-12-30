@@ -30,12 +30,14 @@ def map_things():
     from map_shapes import polygons
     f = os.path.join(OUT, "green_map.pkl")
     if os.path.exists(f):
-        return pickle.load(open(f, "rb"))
+        known = pickle.load(open(f, "rb"))
+        if "fences" in known:
+            return known
     o = load()[1]["origin"]
     o = np.array([o["easting"], o["northing"]])
     T = Transformer.from_crs(4326, EPSG, always_xy=True)
     conv = lambda g: np.column_stack(T.transform([p["lon"] for p in g if p], [p["lat"] for p in g if p]))
-    out = dict(trees=[], shrubs=[], rows=[], masts=[], woods=[], scrub=[], hedges=[], grass=[])
+    out = dict(trees=[], shrubs=[], rows=[], masts=[], woods=[], scrub=[], hedges=[], fences=[], grass=[])
     for e in json.load(open(os.path.join(RAW, "osm", "area.json"), encoding="utf-8"))["elements"]:
         t = e.get("tags", {})
         n = t.get("natural")
@@ -44,12 +46,12 @@ def map_things():
             if k:
                 out[k].append((conv([e])[0] - o, t))
             continue
-        k = "rows" if n == "tree_row" else "scrub" if n == "scrub" else "woods" if n == "wood" or t.get("landuse") == "forest" else "hedges" if t.get("barrier") == "hedge" else None
+        k = "rows" if n == "tree_row" else "scrub" if n == "scrub" else "woods" if n == "wood" or t.get("landuse") == "forest" else "hedges" if t.get("barrier") == "hedge" else "fences" if t.get("barrier") in ("fence", "wall", "retaining_wall", "city_wall") else None
         if k is None:
             continue
         if e["type"] == "way":
             g = conv(e["geometry"])
-            if k in ("rows", "hedges"):
+            if k in ("rows", "hedges", "fences"):
                 out[k].append((g - o, t))
                 if k == "hedges" and t.get("area") == "yes":
                     out[k][-1] = (g - o, dict(t, area="yes"))
@@ -68,6 +70,18 @@ def number(s, usual=None):
         return float(str(s).replace(",", ".").split()[0])
     except (ValueError, IndexError):
         return usual
+
+
+def things(D):
+    """What stands in the streets (build_things.py): kind, x and y, height of its top above the ground, the room it needs, and the ground's height."""
+    f = os.path.join(OUT, "street_places.json")
+    a = json.load(open(f, encoding="utf-8"))["places"] if os.path.exists(f) else []
+    kind, v = np.array([q[0] for q in a], object), np.array([q[1:] for q in a], float).reshape(-1, 4)
+    v[:, 1] *= -1
+    return kind, v[:, :2], v[:, 2], v[:, 3], D.height(v[:, 0], v[:, 1])
+
+
+ON_RAILS = ("railcar_end", "railcar_mid", "coach", "engine", "wagon_box", "wagon_tank", "wagon_flat")       # they keep to the rails, and the plants keep clear of those
 
 
 class Clear:
@@ -115,6 +129,13 @@ class Clear:
             decks.append(R.polygon(int(a0), int(b0), 1.5))
         self.deck = G.draw(decks)
         self.water = G.draw(s["all_area"]["water"])
+        # What no bough may hide: lamps, boards, signs and traffic lights. From which height to which, and how far round it.
+        kind, at, top, room, ground = things(D)
+        self.things = kind, at, room
+        lamp, board = kind == "lamp head", kind == "direction board"
+        sign = np.array([str(k).startswith(("sign_", "signal_")) and k != "sign_bars" for k in kind], bool)
+        m = lamp | board | sign
+        self.shown = at[m], np.where(lamp, top - room, np.where(board, .5, top - 1.2))[m] + ground[m], np.where(lamp, top + room, top + .3)[m] + ground[m], np.where(sign, .6, room)[m]
         self.near = cKDTree(R.p[~under])
         self.near_z = R.z[~under]
 
@@ -140,7 +161,38 @@ class Clear:
                 m = share > .14               # the trunk is dealt with elsewhere
                 i, share = i[m], share[m]
                 out[i] = np.minimum(out[i], 2 * np.maximum(gap[i], 0) / share)
+        at, low, high, room = self.shown
+        if len(at) and len(x):
+            by = cKDTree(np.column_stack([x, y])).query_ball_point(at, 10 + room, workers=4)
+            j = np.repeat(np.arange(len(at)), [len(q) for q in by])
+            i = np.concatenate([np.asarray(q, int) for q in by])
+            gap = np.hypot(x[i] - at[j, 0], y[i] - at[j, 1]) - room[j]
+            for k in range(50):
+                h, share = z[i] + (k + .5) / 50 * tall[i], profiles[row[i], k] / peak[row[i]]
+                m = (h > low[j]) & (h < high[j]) & (share > .14)
+                np.minimum.at(out, i[m], 2 * np.maximum(gap[m], 0) / share[m])
         return out
+
+    def beside(self, x, y, need, most=2.6):
+        """Moves what stands in one of the things out of it; and which could not be moved so far. `need`: metres beyond the thing's own room."""
+        kind, at, room = self.things
+        m = ~np.isin(kind, ON_RAILS + ("lamp head",))
+        at, room = at[m], room[m]
+        p0 = np.column_stack([x, y])
+        p, left = p0.copy(), np.zeros(len(x), bool)
+        for turn in range(5):
+            left[:] = False
+            for k, near in enumerate(cKDTree(p).query_ball_point(at, room + need.max())):
+                for i in near:
+                    v = p[i] - at[k]
+                    d = np.hypot(*v)
+                    if d < room[k] + need[i] - 1e-6:
+                        left[i] = True
+                        if turn < 4:
+                            p[i] = at[k] + (v / d if d > .01 else np.array([1.0, 0])) * (room[k] + need[i])
+        left |= np.hypot(*(p - p0).T) > most
+        p[left] = p0[left]
+        return p[:, 0], p[:, 1], left
 
 
 @numba.njit(cache=False)
@@ -369,12 +421,17 @@ def main():
         row[i] = np.array([ix(k) for k in others])[fit.argmin(1)]
     diam = np.clip(diam, .60 * native[row] * tall, 1.36 * native[row] * tall)
     # Out of the way. A tree of the map a little inside a lane is moved out of it, others are not there.
+    x, y, stuck = C.beside(X, Y, .1 + .012 * tall)
+    say(int(((x != X) | (y != Y)).sum()), "moved out of what stands in the streets")
+    X, Y = x, y
+    p = np.column_stack([X, Y])
     keep = np.ones(len(X), bool)
     def drop(m, why):
         say(f"{int((m & keep).sum()):7d} {why}")
         keep[m] = False
     road, lane, house, rail = (C.at(w, X, Y) for w in (C.road, C.lanes, C.house, C.rail))
     r, c = G.cell(X, Y)
+    drop(stuck, "in what stands in the streets")
     drop(road < .9, "on the driven road")
     drop(lane < .35, "on other roads")
     drop(house < .7, "in houses")

@@ -931,3 +931,18 @@ Ljubljana, the sounds:
 - New `--ride-record=<folder>` records any track without a sound card and checks the levels. `--sound-test` has three more checks.
 - The automatic driver takes 6:31.431, as before.
 - Not done: other roads' cars do not echo when one stands outside a tunnel, and traffic was left out of the recordings. Measured only: nobody has listened to any of it.
+
+Second round on the trees and green of Ljubljana, for speed, snow and lamplight:
+
+- At 3440x1440 on Ultra with FSR 4, in heavy rain at 23:00 with houses, street things and busy traffic, two runs before and two after (three at 13,000 m), as average / slowest hundredth in frames a second. At 700 m 115 and 113 / 78 and 72 before, 123 and 123 / 99 and 100 now. At 2,700 m 122 and 117 / 79 and 72, now 136 and 137 / 106 and 107. At 4,500 m 136 and 127 / 82 and 71, now 147 and 147 / 110 and 106. At 5,600 m 127 and 126 / 75 and 74, now 138 and 137 / 114 and 108. At 11,300 m 133 and 127 / 85 and 76, now 138 and 138 / 100 and 95. At 13,000 m 133, 132 and 136 / 69, 85 and 100, now 138, 133 and 139 / 105, 87 and 110. One more run at 13,000 m, 106 / 50, is left out: the processor was busy with something else.
+- The goal of 125 on average is met everywhere measured except between 700 and 1,200 m, where the graphics card needs 7.6 ms for the leaves in view. The slowest hundredth stays above 90 but for one of the runs at 13,000 m.
+- The slow frames came from new pieces of terrain and new plants being put into the world all at once, 2.4 and 1.2 to 1.7 ms in one frame. Both are now spread over several frames, on all tracks for the terrain. Traffic (0.4 ms a frame, 0.5 to 0.6 in the slow ones) and street things (0.05 ms) were not the cause.
+- Bushes and grass that nobody on the drive ever sees are left out: 34,000 low plants and half of the grass. Grass stands in batches of 16 m, and far bushes have fewer and larger leaves.
+- In snowfall bushes and trees now carry about the same share of white.
+- Street lamps light crowns, trunks, bushes and grass from below.
+- No trunk stands in a parked car, a pylon or a column of `street_places.json`. Of 3,959 lamps, boards and signs one still has a bough in front of it. Hedges that ran along a fence or a wall stand beside it.
+- The first start after a change of the data takes 11.4 s, on Vršič 13.1 (three runs each, with what the graphics driver keeps left in place). Later starts take 10 to 12.5 s, on Vršič about 7.3.
+- Medium runs at 149 and 150 frames a second at 700 m (slowest hundredth 78 and 84), the lowest quality at 176 (100, one run).
+- `--bench` names what the slowest hundredth spent its time on, and `--bench-hide` leaves out parts of the scene.
+- Checked: pictures every 6 m at about 216 km/h against the same places at rest, 240 m each from 560, 5,460 and 11,060 m: no plant came late. That run saved pictures as it went, which gave loading more time than a real drive. Pictures of the coast and Vršič by day, at night and with snowfall chosen look as before.
+- Judged from pictures and scripted drives, not by driving.

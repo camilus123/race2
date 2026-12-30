@@ -198,6 +198,12 @@ func speed_kmh() -> float:
 
 
 func _physics_process(dt: float) -> void:
+	var t0 := Perf.begin()
+	_step(dt)
+	Perf.end("the player's car", t0)
+
+
+func _step(dt: float) -> void:
 	if def == null:
 		return
 	var xf := global_transform

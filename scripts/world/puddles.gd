@@ -215,6 +215,12 @@ func splash(depth: float, speed: float) -> float:
 
 # ---------------------------------------------------------------- every step
 func _physics_process(dt: float) -> void:
+	var t0 := Perf.begin()
+	_step(dt)
+	Perf.end("puddles", t0)
+
+
+func _step(dt: float) -> void:
 	_tick += 1
 	var deepest := 0.0
 	var held := 0.0

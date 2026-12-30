@@ -3,6 +3,7 @@
 // too). NORMAL: which way the crown faces there. TANGENT: along the twig. CUSTOM0: where the twig hangs on, and its rank.
 #include "res://shaders/tree_detail.gdshaderinc"
 #include "res://shaders/tree_sway.gdshaderinc"
+#include "res://shaders/street_light.gdshaderinc"
 
 uniform sampler2D twigs : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
 uniform sampler2D twigs_plain : source_color, filter_linear_mipmap, repeat_disable;     // the same without the dear filter
@@ -16,6 +17,7 @@ uniform float picture_band = 26.0;    // metres
 
 varying vec3 along_v;
 varying vec3 crown_v;
+varying vec3 lamps_here;                   // the light of the street lamps
 varying flat vec3 own_tint;
 varying flat float model_share;
 varying flat float close;                 // 1 near by; at 0 the plain filter does for the twigs. In one step their outlines would jump by 4 %
@@ -42,7 +44,13 @@ void vertex() {
 	in_crown = mat3(MODEL_MATRIX) * VERTEX * vec3(slender, 1.0, slender) / tall;
 #endif
 	VERTEX = tree_sway(VERTEX, MODEL_MATRIX, distance(foot.xz, view_origin.xz), TIME);
-	crown_v = (VIEW_MATRIX * vec4(normalize(turned(NORMAL, MODEL_MATRIX)), 0.0)).xyz;
+	vec3 crown_w = normalize(turned(NORMAL, MODEL_MATRIX));
+	crown_v = (VIEW_MATRIX * vec4(crown_w, 0.0)).xyz;
+	lamps_here = vec3(0.0);
+	if (street_light_on > 0.0) {
+		vec3 up = mat3(MODEL_MATRIX) * VERTEX;
+		lamps_here = lamps_on_leaves(street_lamps(foot.xz + up.xz + crown_w.xz * 1.5), up.y);
+	}
 	along_v = (MODELVIEW_MATRIX * vec4(TANGENT, 0.0)).xyz;
 	// Fewer twigs also shade each other less than all of them would: made up for here, or the tree got brighter.
 	own_tint = tree_tint(foot.xz) * (1.0 - 0.07 * (1.0 - keep));

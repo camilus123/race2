@@ -517,6 +517,12 @@ func _sounds(dt: float, here: Vector3) -> void:
 
 
 func _process(dt: float) -> void:
+	var t0 := Perf.begin()
+	_work(dt)
+	Perf.end("weather", t0)
+
+
+func _work(dt: float) -> void:
 	_show()
 	var cam := get_viewport().get_camera_3d()
 	# What the wind is doing where the camera is: it slants the rain and is what the driver hears.

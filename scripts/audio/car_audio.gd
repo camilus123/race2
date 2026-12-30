@@ -165,6 +165,12 @@ func _layer(k: int, p: AudioStreamPlayer, at_rpm: float, gain: float, level: flo
 
 
 func _process(dt: float) -> void:
+	var t0 := Perf.begin()
+	_each_frame(dt)
+	Perf.end("the car's sound", t0)
+
+
+func _each_frame(dt: float) -> void:
 	if car == null or car.def == null:
 		return
 	_fade = move_toward(_fade, 1.0 if active else 0.0, dt * 3.0)

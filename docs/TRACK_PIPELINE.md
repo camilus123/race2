@@ -154,10 +154,11 @@ On the roads beside it, lane lines, arrows and stop lines follow the map's lanes
 
 - `green_scan.py` boils each square kilometre of the laser scan down to how high plants stand in every half metre.
 - `green_trees.py` takes every tree of the map and every further top the scan shows, measures height and crown there, and drops what the newer photo shows as paved. Trees the map has and the scan has not are drawn as planted since. The kind comes from the map where it says one (a few hundred), else one for each street (`green.json` names some), else by how slender the tree is; needles from how much of the laser reached the ground, for the scan was flown in March. Then it keeps every bough clear of the driven road (4.75 m up), other roads, houses and wires, by the outline of the very model, and sets every foot into the ground.
+- `green_seen.py` works out what nobody on the drive ever sees, from the ground, the houses, and how many metres of leaves lie in between, for the bumper's camera and one higher than the farthest behind the car. Bushes and grass there are left out.
 - `green_low.py` does hedges, bushes and a map of what grows on every quarter of a metre near the road, with the ground's colour worked out by the sums of `surface()` in `street.gdshaderinc`: whoever changes one has to change the other.
-- `green_check.py` measures in the finished file that nothing is in the way.
+- `green_check.py` measures in the finished file that nothing is in the way, and that no bough hides a lamp, a board or a sign of `street_places.json` (written by `build_things.py`).
 
-The game moves none of these plants: after a change to roads, houses or terrain `build_green.py` has to run again.
+The game moves none of these plants: after a change to roads, houses, terrain or what stands in the streets `build_green.py` has to run again.
 
 ### How the game treats a track
 
@@ -221,7 +222,6 @@ Everything in the config's `game` block is copied into `track.json`. All of it i
 - `beside`: the metre of the opposite way beside every `every` metres of the drive.
 - `paint`: the lane lines themselves, for the road's surface. For `ours` and `opposite` a list of stretches, junctions left out: `from`, `to`, `toward` (names of oncoming lanes on the same surface, left of ours), `lanes` (names from left to right), `at` (metres) and `lines`: for each line from left to right, the edges included, its metres right of the road's line at each of `at`. n lanes have n + 1 lines; the number of lanes at a metre is the length of `lanes` there.
 
-## Licences
 ### What is heard in a town
 
 `"sounds": {"file": "sounds.json"}` gives a track the hum of a town, the wash of its motorway, birds, rain on roofs, bells, trains and echoes in place of the sea and the coast's birds (`scripts/audio/city_sounds.gd`). For Ljubljana `tools/trackbuilder/ljubljana/build_sounds.py` makes the file, from OpenStreetMap and the buildings. All of it may be left out:
@@ -231,6 +231,7 @@ Everything in the config's `game` block is copied into `track.json`. All of it i
 - `bells`: `[x, y, z, pitch, name]` of churches. One that comes within 750 m between 6:00 and 22:00 strikes the quarters, and the nearest strikes the hour when the clock passes it.
 - `rails`: lines of `[x, y, z]`, one point every 50 m. Trains are heard on them 230 to 650 m from the car.
 
+## Licences
 
 - OpenStreetMap data is © OpenStreetMap contributors under the ODbL 1.0. Keep the credit in `CREDITS.md` and in the package's `attribution` list.
 - Copernicus GLO-30 and the Slovenian data must be credited, see `CREDITS.md`.

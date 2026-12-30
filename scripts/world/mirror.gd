@@ -107,6 +107,12 @@ static func tag(node: Node) -> void:
 
 
 func _process(dt: float) -> void:
+	var t0 := Perf.begin()
+	_each_frame(dt)
+	Perf.end("mirror", t0)
+
+
+func _each_frame(dt: float) -> void:
 	# The second camera only runs while there is standing water to show its picture. Puddles grow
 	# from nothing as the road gets wetter, so the picture comes and goes with them unseen.
 	# The first picture ever drawn takes the graphics card a few hundredths of a second to prepare

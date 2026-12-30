@@ -5,6 +5,7 @@ shader_type spatial;
 #include "res://shaders/tree_detail.gdshaderinc"
 #include "res://shaders/tree_sway.gdshaderinc"
 #include "res://shaders/snow.gdshaderinc"
+#include "res://shaders/street_light.gdshaderinc"
 uniform sampler2D bark : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D bark_relief : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D patches : filter_linear_mipmap, repeat_enable;
@@ -21,6 +22,7 @@ uniform float fixed_keep = 0.0;
 uniform float picture_from = 4.6;
 uniform float picture_band = 26.0;
 varying flat float model_share;
+varying vec3 lamps_here;              // the light of the street lamps
 varying flat float twigs_gone;
 uniform float shade_from = 1.4;
 uniform float shade_band = 12.0;
@@ -38,6 +40,11 @@ void vertex() {
 	in_crown = mat3(MODEL_MATRIX) * VERTEX * vec3(slender, 1.0, slender) / tall;
 	VERTEX = tree_sway(VERTEX, MODEL_MATRIX, distance(foot.xz, view_origin.xz), TIME);
 	NORMAL = normalize(NORMAL);
+	lamps_here = vec3(0.0);
+	if (street_light_on > 0.0) {
+		vec3 up = mat3(MODEL_MATRIX) * VERTEX;
+		lamps_here = lamps_on_leaves(street_lamps(foot.xz + up.xz + normalize(turned(NORMAL, MODEL_MATRIX)).xz * 1.5), up.y);
+	}
 }
 
 void fragment() {
@@ -62,6 +69,7 @@ void fragment() {
 	if (snow > 0.0) {
 		ALBEDO = mix(ALBEDO, SNOW_COLOUR, snow_on_plant((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).y, COLOR.a));
 	}
+	EMISSION = ALBEDO * lamps_here * mix(0.25, 1.0, COLOR.a);
 	NORMAL_MAP = texture(bark_relief, UV).rgb;
 	NORMAL_MAP_DEPTH = 1.1 * bark_rough;
 	AO = COLOR.a;

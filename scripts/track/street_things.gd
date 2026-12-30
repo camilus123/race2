@@ -748,6 +748,12 @@ func set_night(amount: float, anyway := false) -> void:
 
 
 func _process(dt: float) -> void:
+	var t0 := Perf.begin()
+	_each_frame(dt)
+	Perf.end("street things", t0)
+
+
+func _each_frame(dt: float) -> void:
 	clock = fposmod(clock + dt, cycle)
 	for m in _materials:
 		m.set_shader_parameter("clock", clock)
@@ -766,4 +772,6 @@ func _physics_process(dt: float) -> void:
 		return
 	_wait = 0.03
 	var body := KnockableCar.player as RigidBody3D
+	var t0 := Perf.begin()
 	_swap_cars(KnockableCar.player.global_position, body.linear_velocity if body != null else Vector3.ZERO)
+	Perf.end("parked cars", t0)

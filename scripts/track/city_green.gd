@@ -10,10 +10,14 @@ const LOW_BYTES := 8
 const LOW_TO := 260.0             # metres to which hedges and bushes are drawn
 const LOW_FULL := 17.0
 const LOW_HALF := 62.0
+const TURF := 16.0                # metres of a batch of grass: small, for all of a batch is worked out as finely as its nearest part needs
+const PUT_UP := 350               # microseconds a frame spent putting up what has grown
 const DOTS := 256                 # of a cell's map of what grows there, along each side
 const COLOURS := 33
 enum Low { BUSH, BUSH_2, HEDGE, FERN }
 enum Grows { NOTHING, LAWN, ROUGH, FIELD, WOOD }
+const SNOW_LIES := Vector2(0.45, 1.70)       # see snow_lies in low_plants.gd: bushes stay as green as the trees above them
+const SNOW_CATCHES := 0.20         # and see shaders/tree_leaves.gdshader
 const LAWN_WIDE := 0.34           # half the width of a tuft of lawn, metres
 
 var _info: Dictionary
@@ -25,6 +29,8 @@ var _grass_at := {}               # cell -> [where in the file, how long]
 var _set := ""
 var _reaches := {}
 var _shown_once := false
+var _to_put: Array = []           # batches that have grown and wait to be put up: see _place()
+var _next_put := 0
 
 
 static func used(track: TrackData) -> bool:
@@ -61,6 +67,8 @@ static func make(track: TrackData) -> CityGreen:
 		var at := 12 + k * 16
 		f._grass_at[Vector2i(f._grass_file.decode_s32(at), f._grass_file.decode_s32(at + 4))] = [f._grass_file.decode_u32(at + 8), f._grass_file.decode_u32(at + 12)]
 	f._grown = TreeModels.load_all(f._set)
+	for m: ShaderMaterial in f._grown.materials + [f._grown.far_material, f._grown.mirror_material]:
+		m.set_shader_parameter("snow_catches", SNOW_CATCHES)
 	f.grown_name = "_green"
 	f._fov = 90.0
 	for m: Dictionary in Data.load_json("cameras/default.json").get("modes", []):
@@ -295,7 +303,7 @@ func _turf(cell: Vector2i) -> Dictionary:
 			col = Color(col.r * light * (0.88 + 0.10 * roll), col.g * light * 1.03, col.b * light)
 		var blades := what != "flowers"
 		if what == "grass" or what == "lawn":
-			what += "/%d" % ((2 if u > CELL * 0.5 else 1) + (2 if v > CELL * 0.5 else 0))
+			what += "/%d" % (int(v / TURF) * int(CELL / TURF) + int(u / TURF) + 1)
 		var list: Dictionary = odd if blades and i % 2 == 1 else out          # every other one first: see _place()
 		if not list.has(what):
 			list[what] = PackedFloat32Array()
@@ -325,12 +333,16 @@ func _put(name: String, mesh: Mesh, from: float, to: float) -> void:
 ## A name's versions follow each other with distance: "", "-", "~"; "#" is what throws its shadow.
 func _low_models() -> void:
 	var made := func(kind: String, bend: float, flutter: float, from: float, to: float, band_from: float, band_to: float) -> ShaderMaterial:
-		return _set_range(LowPlants.material(kind, _sway_code(), _grown.twigs, _grown.twigs_relief), false, bend, flutter, from, to, band_from, band_to)
+		var m := LowPlants.material(kind, _sway_code(), _grown.twigs, _grown.twigs_relief)
+		m.set_shader_parameter("snow_lies", SNOW_LIES)
+		return _set_range(m, false, bend, flutter, from, to, band_from, band_to)
 	for stiff: bool in [false, true]:
 		var bend := 0.10 if stiff else 0.30
 		var near: ShaderMaterial = made.call("", bend, 0.4, 0.0, LOW_FULL, 0.0, 6.0)
 		var mid: ShaderMaterial = made.call("", bend, 0.4, LOW_FULL, LOW_HALF, 6.0, 13.0)
 		var far: ShaderMaterial = made.call("", bend, 0.4, LOW_HALF, LOW_TO - 60.0, 13.0, 55.0)
+		mid.set_shader_parameter("plain", true)
+		far.set_shader_parameter("plain", true)
 		var dark := _shade_material(bend)
 		if stiff:
 			_put("hedge", _hedge(2, near), 0.0, LOW_FULL + 6.0)
@@ -341,7 +353,7 @@ func _low_models() -> void:
 		for b: Array in [["bush0", [LowPlants.Twig.BUSH], 11], ["bush1", [LowPlants.Twig.BILBERRY, LowPlants.Twig.BEECH_3], 23]]:       # the city's sheet has a hedge's twig in the place of the bilberry's
 			_put(b[0], LowPlants.heaps(b[2], b[1], 2, near), 0.0, LOW_FULL + 6.0)
 			_put(b[0] + "-", LowPlants.heaps(b[2], b[1], 1, mid), LOW_FULL - 6.0, LOW_HALF + 13.0)
-			_put(b[0] + "~", LowPlants.heaps(b[2], b[1], 0, far), LOW_HALF - 13.0, LOW_TO)
+			_put(b[0] + "~", LowPlants.heaps(b[2], b[1], 0, far, false, 0.63), LOW_HALF - 13.0, LOW_TO)
 			_put(b[0] + "#", LowPlants.heaps(b[2], b[1], 0, dark, true), 0.0, 90.0)
 	var leafy: ShaderMaterial = made.call("", 1.0, 0.3, 0.0, GRASS_TO - 16.0, 0.0, 15.0)
 	_put("flowers", LowPlants.stalks(LowPlants.Twig.HERB, 3, leafy), 0.0, GRASS_TO)
@@ -436,6 +448,16 @@ func _hedge(detail: int, mat: Material) -> ArrayMesh:
 	return m.done(mat)
 
 
+## The middle of a cell, or of the part of it that the name of its plants ends in.
+func _part_middle(cell: Vector2i, key: String) -> Vector2:
+	if not key.contains("/"):
+		return _centre(cell)
+	var k := int(key.get_slice("/", 1)) - 1
+	var n := int(CELL / TURF)
+	return _origin + Vector2(cell) * CELL + Vector2(k % n + 0.5, k / n + 0.5) * TURF
+
+
+## Notes what has to be put up for a cell. Doing it takes milliseconds, so follow() does it a little at a time.
 func _place(layer: String, cell: Vector2i, grown: Dictionary) -> void:
 	if layer == "grown":
 		super(layer, cell, grown)
@@ -443,28 +465,61 @@ func _place(layer: String, cell: Vector2i, grown: Dictionary) -> void:
 	if (_cells[layer] as Dictionary).has(cell):
 		return
 	var nodes: Array = []
+	_cells[layer][cell] = nodes
 	for key: String in grown:
-		var name := key.get_slice("/", 0)
-		var side := CELL if name == key else CELL * 0.5
 		if (grown[key][0] as PackedFloat32Array).is_empty():
 			continue
+		var name := key.get_slice("/", 0)
 		for model: String in [name, name + "-", name + "~", name + "#"]:
-			if not _models.has(model) or GrownCell.without.has(model):
-				continue
-			var n := _batch(_models[model], grown[key], _part_middle(cell, key), side, 5.0, model.ends_with("#"))
-			var r: Vector2 = _reaches[model]
-			n.visibility_range_begin = maxf(r.x - side * 0.75, 0.0)
-			n.visibility_range_end = r.y + side * 0.75
-			if model in ["grass-", "tall-", "lawn-"]:        # half as many, with wider blades
-				n.multimesh.visible_instance_count = (n.multimesh.instance_count + 1) / 2
-			nodes.append(n)
-	_cells[layer][cell] = nodes
+			if _models.has(model) and not GrownCell.without.has(model):
+				_to_put.append([nodes, layer, cell, model, grown[key], _part_middle(cell, key), CELL if name == key else TURF])
+
+
+## Puts up what waits, for at most so many microseconds. Whether there was anything.
+func _put_up(budget: int) -> bool:
+	if _next_put >= _to_put.size():
+		return false
+	var began := Time.get_ticks_usec()
+	var t0 := Perf.begin()
+	while _next_put < _to_put.size():
+		var w: Array = _to_put[_next_put]
+		_to_put[_next_put] = null
+		_next_put += 1
+		var held: Variant = (_cells[w[1]] as Dictionary).get(w[2])
+		if held == null or not is_same(held, w[0]):
+			continue                    # let go of in the meantime
+		var model: String = w[3]
+		var side: float = w[6]
+		var n := _batch(_models[model], w[4], w[5], side, 5.0, model.ends_with("#"))
+		var r: Vector2 = _reaches[model]
+		n.visibility_range_begin = maxf(r.x - side * 0.75, 0.0)
+		n.visibility_range_end = r.y + side * 0.75
+		if model in ["grass-", "tall-", "lawn-"]:        # half as many, with wider blades
+			n.multimesh.visible_instance_count = (n.multimesh.instance_count + 1) / 2
+		(w[0] as Array).append(n)
+		if Time.get_ticks_usec() - began >= budget:
+			break
+	if _next_put >= _to_put.size():
+		_to_put.clear()
+		_next_put = 0
+	Perf.end("putting up plants", t0)
+	return true
+
+
+func follow(pos: Vector3) -> void:
+	if _ready_to_draw and _put_up(PUT_UP if _to_put.size() - _next_put < 400 else PUT_UP * 3):
+		_set_detail()
+		_look_near()
+		_move_dots()
+		return
+	super(pos)
 
 
 ## Everything that grows anywhere here is shown once, too small to see, while the start is still being loaded: a street's kind of
 ## tree may be seen for the first time kilometres on, and that would hold up the picture.
 func prime(pos: Vector3) -> void:
 	super(pos)
+	_put_up(1 << 30)
 	if _shown_once or not _ready_to_draw or DisplayServer.get_name() == "headless":
 		return
 	_shown_once = true

@@ -199,7 +199,7 @@ static func bush(seed_value: int, twigs: Array, detail: int, mat: Material) -> A
 
 ## A shrub in the open: several unequal heaps grown into each other, and twigs that lie on the ground round about, so that
 ## it has no edge below. `dark`: for its shadow, drawn in so far that none of it falls outside or into the shrub.
-static func heaps(seed_value: int, twigs: Array, detail: int, mat: Material, dark := false) -> ArrayMesh:
+static func heaps(seed_value: int, twigs: Array, detail: int, mat: Material, dark := false, fewer := 1.0) -> ArrayMesh:
 	var m := LowPlants.new()
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_value
@@ -208,8 +208,8 @@ static func heaps(seed_value: int, twigs: Array, detail: int, mat: Material, dar
 		var a := TAU * (k + rng.randf_range(-0.35, 0.35)) / 5.0
 		var off := rng.randf_range(0.30, 0.62) if k > 0 else 0.12
 		parts.append([Vector3(cos(a) * off, 0.0, sin(a) * off), rng.randf_range(0.60, 0.84), rng.randf_range(0.66, 1.06) if k > 0 else 1.18])
-	var many: int = [24, 78, 165][detail]
-	var long: float = [0.88, 0.57, 0.39][detail] * (0.8 if dark else 1.0)
+	var many := roundi([24, 78, 165][detail] * fewer)
+	var long: float = [0.88, 0.57, 0.39][detail] * (0.8 if dark else 1.0) / sqrt(fewer)
 	for k in many:
 		var heap: Array = parts[k % 5]
 		var size := long * rng.randf_range(0.7, 1.25)
@@ -262,15 +262,20 @@ render_mode cull_disabled;
 #include "res://shaders/plants.gdshaderinc"
 #include "res://shaders/tree_light.gdshaderinc"
 #include "res://shaders/snow.gdshaderinc"
+#include "res://shaders/street_light.gdshaderinc"
 %s
 uniform bool grass = false;           // blades that are there as themselves, without a picture
 uniform vec3 tip = vec3(0.94, 1.08, 0.85);        // what the colour of a blade's tip is times that of its foot
 uniform float airy = 0.0;             // 1: grass so thin that all of it sees the whole sky
+uniform vec2 snow_lies = vec2(-0.30, 0.50);       // how far a twig has to face the sky for snow to begin to lie on it, and to be covered
 uniform bool puffs = false;           // a dwarf pine: the ends of its twigs turn to the viewer
 uniform sampler2D picture : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
+uniform sampler2D picture_plain : source_color, filter_linear_mipmap, repeat_disable;     // the same without the dear filter, for plants further off
+uniform bool plain = false;
 uniform sampler2D relief : filter_linear_mipmap, repeat_disable;
 uniform sampler2D bark : source_color, filter_linear_mipmap, repeat_enable;
 varying vec3 normal_v;
+varying vec3 lamps_here;             // the light of the street lamps
 varying float up_w;                  // how far the spot faces the sky
 varying flat vec3 slope_w;          // which way the ground faces below a tuft of grass
 void vertex() {
@@ -302,6 +307,12 @@ void vertex() {
 %s
 	}
 	up_w = puffs ? NORMAL.y : normalize(mat3(MODEL_MATRIX) * NORMAL).y;
+	lamps_here = vec3(0.0);
+	if (street_light_on > 0.0 && shown.x > 0.0) {
+		vec3 up = mat3(MODEL_MATRIX) * VERTEX;
+		vec2 out_there = grass ? vec2(0.0) : normalize(mat3(MODEL_MATRIX) * NORMAL).xz * 0.6;
+		lamps_here = lamps_on_leaves(street_lamps(MODEL_MATRIX[3].xz + up.xz + out_there), 0.0) * (grass ? 1.176 : mix(0.4, 1.0, COLOR.a));
+	}
 	normal_v = ((puffs ? VIEW_MATRIX : MODELVIEW_MATRIX) * vec4(NORMAL, 0.0)).xyz;
 }
 
@@ -331,7 +342,7 @@ void fragment() {
 	} else if (UV.x > 1.5) {
 		c *= 0.45 + 2.2 * textureGrad(bark, vec2(UV.x, UV.y * 9.0), dx, dy).g;
 	} else {
-		vec4 a = textureGrad(picture, UV, dx, dy);
+		vec4 a = plain ? textureGrad(picture_plain, UV, dx, dy) : textureGrad(picture, UV, dx, dy);
 		if (a.a < 0.5) {
 			discard;
 		}
@@ -344,10 +355,12 @@ void fragment() {
 	ALBEDO = c * (1.0 - 0.18 * wetness);
 	if (snow > 0.0) {
 		// Grass is half buried: white at the foot, and its tips stand out of the snow.
-		float white = grass ? snow_on_ground(slope_w.y, 0.4) * mix(0.95, 0.35, UV.y) : snow_on_plant(up_w, COLOR.a);
+		float white = grass ? snow_on_ground(slope_w.y, 0.4) * mix(0.95, 0.35, UV.y)
+				: snow_on_plant(mix(-0.30, 0.50, (up_w - snow_lies.x) / (snow_lies.y - snow_lies.x)), COLOR.a);
 		ALBEDO = mix(in_winter(ALBEDO), SNOW_COLOUR, white);
 		through *= 1.0 - white;
 	}
+	EMISSION = ALBEDO * lamps_here;
 	NORMAL = n;
 	own_shade = 0.0;
 	openness = COLOR.a;
@@ -368,6 +381,7 @@ static func material(kind: String, sway: String, twigs: Texture2D, relief: Textu
 	m.set_shader_parameter("grass", kind == "GRASS")
 	m.set_shader_parameter("puffs", kind == "PUFFS")
 	m.set_shader_parameter("picture", twigs)
+	m.set_shader_parameter("picture_plain", twigs)
 	m.set_shader_parameter("relief", relief)
 	Tex.bind(m, {"bark": "pine_bark_diff"})
 	return m

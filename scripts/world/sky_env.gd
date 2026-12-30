@@ -134,6 +134,12 @@ func clock_text() -> String:
 
 
 func _process(dt: float) -> void:
+	var t0 := Perf.begin()
+	_each_frame(dt)
+	Perf.end("sky", t0)
+
+
+func _each_frame(dt: float) -> void:
 	# Clouds travel with the wind, faster than the air at the ground.
 	cloud_drift += wind * 1.6 * dt
 	_cloud_offset = -cloud_drift * 0.0003

@@ -193,6 +193,8 @@ Frame-rate benchmark, in a window: the automatic driver runs for the given numbe
 .\.tools\concept-engine\editor\godot.windows.editor.x86_64.console.exe --path . -- --drive-test --bench=30 --quality=3 --weather=3 --time=23 --with-traffic --traffic-amount=2
 ```
 
+It also says what the slowest hundredth of the frames spent their time on. `--bench-hide=<class or name>,...` leaves out parts of the scene, such as `City` or `StreetThings`, to see what they cost; `--bench-from=<metres>` starts there.
+
 `--quality=<0-3>` forces a preset (3 is Ultra), `--time=<hours>` the time of day, `--no-mirror` and `--no-reflect` switch the puddle mirror and the wet-road reflections off, `--upscaler=<off|fsr2|fsr4>` picks the upscaler, `--clouds=<0-1>` picks flat or volumetric clouds, `--scale=<0.5-1>` sets the render scale.
 
 `--car=<id>` starts with that car from `data/cars/` or `mods/cars/`, without changing which one is remembered. `--windowed` keeps the game out of full screen for that start, so that pictures get the size given with `--resolution`. `--car-shots=<folder>` takes pictures of the car from around it and quits; `--shots=` says from where (see `tests/car_shots.gd`), `--brake`, `--blink` and `--dents` show it that way.

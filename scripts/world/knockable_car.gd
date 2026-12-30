@@ -263,7 +263,13 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 		return
 
 
-func _physics_process(_dt: float) -> void:
+func _physics_process(dt: float) -> void:
+	var t0 := Perf.begin()
+	_step(dt)
+	Perf.end("other cars", t0)
+
+
+func _step(_dt: float) -> void:
 	if crashed:
 		_set_belly(false)
 	if player == null or not is_instance_valid(player):

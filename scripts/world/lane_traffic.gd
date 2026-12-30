@@ -972,6 +972,12 @@ func _is_first(dr: LaneDriver, k: int) -> bool:
 # ---------------------------------------------------------------- driving
 
 func _physics_process(dt: float) -> void:
+	var t0 := Perf.begin()
+	_step(dt)
+	Perf.end("traffic", t0)
+
+
+func _step(dt: float) -> void:
 	if not enabled or target == null or track == null or drivers.is_empty():
 		return
 	_tick += 1

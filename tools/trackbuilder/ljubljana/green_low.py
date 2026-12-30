@@ -6,7 +6,8 @@ Writes green_low.bin (hedges metre by metre and bushes, where the map or the sca
 grows on every quarter of a metre near the road, and the ground's own colour there, by the sums of street.gdshaderinc)."""
 from green_ground import *
 import functools
-from green_trees import Clear, map_things, number, rnd, say
+from green_seen import Seen
+from green_trees import Clear, ON_RAILS, map_things, number, rnd, say
 from scipy.spatial import cKDTree
 
 CELL = 64
@@ -156,6 +157,20 @@ def main():
     p = np.array([q[0] for q in M["shrubs"]])
     items.append(np.column_stack([p, 1.1 + .7 * rnd(p[:, 0], p[:, 1], 3), 1.3 + .6 * rnd(p[:, 0], p[:, 1], 5), np.zeros(len(p)), rnd(p[:, 0], p[:, 1], 6) * 255]))
     q = np.concatenate(items)
+    # A hedge along a fence or a wall grows beside it, not through it.
+    fences = [g for g, _ in M["fences"] if len(g) > 1]
+    lines = shapely.linestrings(np.concatenate(fences), indices=np.repeat(np.arange(len(fences)), [len(g) for g in fences]))
+    h = np.nonzero(q[:, 4] == HEDGE)[0]
+    pts = shapely.points(q[h, :2])
+    k = shapely.STRtree(lines).query_nearest(pts, all_matches=False)[1]
+    foot = shapely.get_coordinates(shapely.line_interpolate_point(lines[k], shapely.line_locate_point(lines[k], pts)))
+    v, turn = q[h, :2] - foot, q[h, 5] / 256 * np.pi
+    across = np.column_stack([np.sin(turn), np.cos(turn)])
+    side = (v * across).sum(1)
+    d, need = np.hypot(*v.T), q[h, 3] / 2 + .12
+    m = d < need
+    q[h[m], :2] += across[m] * (np.where(side[m] < 0, -1, 1) * need[m] - side[m])[:, None]
+    say(int(m.sum()), "metres of hedge set beside a fence or wall")
     # Out of the way: nothing grows over a kerb.
     half = np.where(q[:, 4] == HEDGE, q[:, 3] / 2, q[:, 3] * .56)
     road, lane, house, rail = (C.at(k, q[:, 0], q[:, 1]) for k in (C.road, C.lanes, C.house, C.rail))
@@ -168,12 +183,26 @@ def main():
     q[:, 2] = np.where(small, np.minimum(q[:, 2], .7 + .16 * np.maximum(road, 0)), q[:, 2])
     r, c = G.cell(q[:, 0], q[:, 1])
     ok = (room > np.where(small, .35, half)) & (q[:, 3] > .55) & (C.deck[r, c] == 0) & (C.water[r, c] == 0) & (near.query(q[:, :2])[0] < LOW_WITHIN)
+    kind, at, thing_room = C.things
+    m = ~np.isin(kind, ON_RAILS + ("lamp head",))
+    for near_it, own in zip(cKDTree(q[:, :2]).query_ball_point(at[m], thing_room[m] + 2.4), np.column_stack([at, thing_room])[m]):
+        near_it = np.asarray(near_it, int)
+        ok[near_it[np.hypot(*(q[near_it, :2] - own[:2]).T) < own[2] + half[near_it] * less[near_it] * .8]] = False
     mouths = np.array([[m["place"][0], -m["place"][2]] for t in D.info["tunnels"] for m in t["mouths"]])
     ok &= cKDTree(mouths).query(q[:, :2])[0] > 9
     q = q[ok]
+    # What nobody on the drive can see is left out.
+    S = Seen(D, C)
+    leafy = q[:, 4] != FERN
+    S.add_leaves(*q[leafy, :4].T)
+    there = np.zeros(len(q), bool)
+    there[leafy] = S.plants(*q[leafy, :4].T, LOW_WITHIN)
+    there[~leafy] = S.plants(*q[~leafy, :4].T, GRASS_WITHIN)
+    say("of", np.bincount(q[:, 4].astype(int)), "low plants nobody sees", np.bincount(q[~there, 4].astype(int)))
+    q = q[there]
     write_low(os.path.join(GAME, "green_low.bin"), D, q)
     say(len(q), "low plants:", np.bincount(q[:, 4].astype(int)), f"{os.path.getsize(os.path.join(GAME, 'green_low.bin')) / 1e6:.2f} MB")
-    grass(D, C, near, kind_at, scrub)
+    grass(D, C, near, kind_at, scrub, S)
     f = os.path.join(GAME, "track.json")
     info = json.load(open(f, encoding="utf-8"))
     info["green"] = {"set": "city", "trees": "green_trees.bin", "low": "green_low.bin", "grass": "green_grass.bin"}
@@ -198,7 +227,7 @@ def write_low(f, D, q):
         o.write(b"GREL" + struct.pack("<II", 1, nx * nz) + first.tobytes() + rec[order].tobytes())
 
 
-def grass(D, C, near, kind_at, scrub):
+def grass(D, C, near, kind_at, scrub, S):
     """"GREG", version 1, how many cells; for each its column, its row, where it begins in the file and how long it is; each packed: 256 x 256 bytes of what
     grows, then 33 x 33 colours, three bytes each: 400 times the root of the linear value."""
     tint = cv2.imread(os.path.join(GAME, D.info["streets"]["tint"]))[..., ::-1].astype(np.float32)
@@ -214,7 +243,7 @@ def grass(D, C, near, kind_at, scrub):
     of = np.zeros(32, np.uint8)
     for a, b in ((KINDS["lawn"], LAWN), (KINDS["rough"], ROUGH), (KINDS["field"], FIELD), (KINDS["forest"], WOOD)):
         of[a] = b
-    made = []
+    made, hidden = [], 0
     for i in cells:
         x, z = int(i % nx), int(i // nx)
         gx, gz = np.meshgrid((np.arange(256) + .5) / 4, (np.arange(256) + .5) / 4)
@@ -240,6 +269,16 @@ def grass(D, C, near, kind_at, scrub):
         a[bare > 0] = 0
         if not a.any():
             continue
+        # Of each square metre whether anybody sees it, and one more all round.
+        square = np.nonzero(a.reshape(64, 4, 64, 4).any((1, 3)))
+        sx, sy = D.x0 + x * CELL + square[1] + .5, D.y1 - z * CELL - square[0] - .5
+        lit = np.zeros((64, 64), np.uint8)
+        lit[square] = S.look(sx, sy, D.height(sx, sy) + .4, 1.0, GRASS_WITHIN)
+        lit = cv2.dilate(lit, np.ones((3, 3), np.uint8)).repeat(4, 0).repeat(4, 1)
+        hidden += int(((a > 0) & (lit == 0)).sum())
+        a[lit == 0] = 0
+        if not a.any():
+            continue
         # The colour asks every two metres, of what grows nearest there.
         hx, hz = np.meshgrid(np.arange(33) * 2.0, np.arange(33) * 2.0)
         near_kind = cv2.dilate(a, np.ones((9, 9), np.uint8))[np.minimum((hz * 4).astype(int), 255), np.minimum((hx * 4).astype(int), 255)]
@@ -252,6 +291,7 @@ def grass(D, C, near, kind_at, scrub):
         at += len(b)
     f = os.path.join(GAME, "green_grass.bin")
     open(f, "wb").write(b"GREG" + struct.pack("<II", 1, len(made)) + head + b"".join(q[2] for q in made))
+    say("hectares of grass nobody sees:", round(hidden / 16e4, 1))
     say(len(made), "cells of grass, hectares of lawn, rough, field, wood:", np.round(sum(q[3] for q in made)[1:] / 16e4, 1), f"{os.path.getsize(f) / 1e6:.2f} MB")
 
 

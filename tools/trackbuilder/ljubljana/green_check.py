@@ -2,7 +2,7 @@
 
     python -X utf8 tools/trackbuilder/ljubljana/green_check.py"""
 from green_ground import *
-from green_trees import Clear, SETS
+from green_trees import Clear, ON_RAILS, SETS
 from scipy.spatial import cKDTree
 
 
@@ -57,6 +57,19 @@ def main():
     foot = np.stack([D.height(X + np.cos(a) * .0165 * scale, Y + np.sin(a) * .0165 * scale) for a in np.arange(8) * np.pi / 4])
     print("the trunk's end above the ground anywhere round it, most: %.2f m" % (y - .03 * tall - foot.min(0)).max())
 
+    # What stands in the streets: no trunk in it, no bough before a lamp, a board or a sign.
+    kind, at, room = C.things
+    m = ~np.isin(kind, ON_RAILS + ("lamp head",))
+    d, i = cKDTree(at[m]).query(np.column_stack([X, Y]), k=8)
+    print("trunks in things in the streets:", int((d < room[m][i] + .005 * tall[:, None]).any(1).sum()))
+    at, low, high, room = C.shown
+    hidden = np.zeros(len(at), bool)
+    for j, near in enumerate(cKDTree(np.column_stack([X, Y])).query_ball_point(at, 10)):
+        for i in near:
+            h = y[i] + (np.arange(50) + .5) / 50 * tall[i]
+            k = (h > low[j] + .1) & (h < high[j] - .1) & (P[row[i]] > .14 * peak[row[i]])
+            hidden[j] |= k.any() and np.hypot(X[i] - at[j, 0], Y[i] - at[j, 1]) < (P[row[i], k] * scale[i]).max() + room[j] - .15
+    print("lamps, boards and signs of", len(at), "with a bough before them:", int(hidden.sum()))
 
 if __name__ == "__main__":
     main()

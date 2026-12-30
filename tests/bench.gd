@@ -28,18 +28,92 @@ const WATCHED := {"pipelines for the canvas": Performance.PIPELINE_COMPILATIONS_
 	"specialised": Performance.PIPELINE_COMPILATIONS_SPECIALIZATION, "nodes": Performance.OBJECT_NODE_COUNT,
 	"collision pairs": Performance.PHYSICS_3D_COLLISION_PAIRS, "active bodies": Performance.PHYSICS_3D_ACTIVE_OBJECTS}
 var _before := {}
+var _frames: Array = []     # of each frame: how long it took, and in ms what the processor spent on what in it
+var _began := 0             # microseconds when this frame's scripts began,
+var _drew := 0              # when they were done and drawing began
+var _drawn := 0             # and when that was over
+var _stepped := 0           # the last script of the last step of the physics
+var _processed := 0         # the first script of the frame itself
+var _scripted := 0          # and its last
+var _parts := PackedFloat32Array([0.0, 0.0, 0.0, 0.0])
+var _script_ms := 0.0
+var _draw_ms := 0.0
+var _hint := -1
+var _costs := {}
 
 
 func _ready() -> void:
+	var last := Last.new()
+	last.bench = self
+	add_child(last)
+	process_priority = -2000
+	process_physics_priority = -2000
+	RenderingServer.frame_pre_draw.connect(func() -> void: _drew = Time.get_ticks_usec())
+	RenderingServer.frame_post_draw.connect(func() -> void:
+		_drawn = Time.get_ticks_usec()
+		_script_ms = (_drew - _began) / 1000.0
+		_parts = PackedFloat32Array([_stepped - _began, _processed - _stepped, _scripted - _processed, _drew - _scripted])
+		_draw_ms = (_drawn - _drew) / 1000.0
+		_costs = Perf.frame
+		Perf.frame = {})
 	RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(), true)
 	if Mirror.view_rid.is_valid():
 		RenderingServer.viewport_set_measure_render_time(Mirror.view_rid, true)
 
 
+## How far along the road the car is.
+func _metre() -> float:
+	var main: Node = get_tree().current_scene
+	if main == null or main.get("track_world") == null or main.track_world.track == null:
+		return 0.0
+	_hint = main.track_world.track.nearest_index(main.car.global_position, _hint)
+	return _hint * main.track_world.track.spacing
+
+
+## --bench-hide=<class or node name>,...: how much time goes without them.
+func _hide() -> void:
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--bench-hide="):
+			var names := a.get_slice("=", 1).split(",")
+			for n in get_tree().root.find_children("*", "Node3D", true, false):
+				var s: Script = n.get_script()
+				if String(n.name) in names or (s != null and String(s.get_global_name()) in names):
+					print("BENCH hidden: %s" % n.get_path())
+					(n as Node3D).hide()
+
+
+## The first thing a frame does is a step of the physics, if it has one.
+func _physics_process(_dt: float) -> void:
+	_begin()
+
+
+func _begin() -> void:
+	if _began <= _drawn:
+		_began = Time.get_ticks_usec()
+		_stepped = _began
+
+
+## The last node of all in a frame: what comes after its steps is the engine's own physics.
+class Last:
+	extends Node
+	var bench: Node
+
+	func _ready() -> void:
+		process_priority = 4000
+		process_physics_priority = 4000
+
+	func _physics_process(_dt: float) -> void:
+		bench._stepped = Time.get_ticks_usec()
+
+	func _process(_dt: float) -> void:
+		bench._scripted = Time.get_ticks_usec()
+
+
 func _process(dt: float) -> void:
+	_begin()
+	_processed = Time.get_ticks_usec()
 	Perf.on = true
-	var costs := Perf.frame
-	Perf.frame = {}
+	var costs := _costs             # like _parts of the frame before, whose length `dt` is
 	_elapsed += dt
 	# What may have held a frame up: drawing methods made in it, things added to the world, physics steps.
 	var now := {}
@@ -52,7 +126,15 @@ func _process(dt: float) -> void:
 	_before = now
 	if _elapsed < 4.0:   # let loading settle
 		return
+	if _times.is_empty():
+		_hide()
 	_times.append(dt)
+	var own := {"physics and scripts": _script_ms, "drawing, waiting for the card included": _draw_ms, "steps of the physics": Engine.get_physics_frames() - _last_tick}
+	for k in 4:
+		own[["= scripts of the physics", "= the engine's physics", "= scripts of the frame", "= until drawing begins"][k]] = _parts[k] / 1000.0
+	for label: String in costs:
+		own[label] = int(costs[label]) / 1000.0
+	_frames.append([dt, own, RenderingServer.viewport_get_measured_render_time_gpu(get_viewport().get_viewport_rid()), _metre()])
 	if dt > 0.02:
 		var main: Node = get_tree().current_scene
 		var at: float = main.track_world.track.nearest_index(main.car.global_position) * main.track_world.track.spacing if main != null and main.get("car") != null else -1.0
@@ -121,6 +203,37 @@ func _process(dt: float) -> void:
 				print("BENCH plants  %d batches, longest queue %d" % [node.scatter.total_batches, node.scatter.longest_queue])
 		if CrashFx.instance != null:
 			print("BENCH knocks  %d crashes shown, %d signs and posts down" % [CrashFx.instance.hits, Breakables.instance.broken if Breakables.instance != null else 0])
+		# What the slowest hundredth of the frames did more than an ordinary one.
+		_frames.sort_custom(func(a: Array, b: Array) -> bool: return a[0] > b[0])
+		var means := func(from: int, to: int) -> Dictionary:
+			var sum := {}
+			for f: Array in _frames.slice(from, to):
+				for label: String in f[1]:
+					sum[label] = float(sum.get(label, 0.0)) + float(f[1][label]) / maxi(to - from, 1)
+			return sum
+		var few := maxi(_frames.size() / 100, 1)
+		var bad: Dictionary = means.call(0, few)
+		var usual: Dictionary = means.call(_frames.size() / 4, _frames.size() * 3 / 4)
+		for f: Array in _frames.slice(0, few):
+			var most := PackedStringArray()
+			for label: String in f[1]:
+				if float(f[1][label]) > 0.35:
+					most.append("%s %.1f" % [label, f[1][label]])
+			print("BENCH slowest  %.1f ms at %.0f m, graphics card %.1f: %s" % [f[0] * 1000.0, f[3], f[2], ", ".join(most)])
+		var along := {}
+		for f: Array in _frames:
+			var a: Array = along.get_or_add(int(f[3] / 100.0) * 100, [0, 0.0, 0.0])
+			a[0] += 1
+			a[1] += f[0] * 1000.0
+			a[2] += f[2]
+		var stretch := PackedStringArray()
+		for at: int in along:
+			stretch.append("%d: %.1f (%.1f)" % [at, along[at][1] / along[at][0], along[at][2] / along[at][0]])
+		print("BENCH along the road, ms a frame (of the graphics card): %s" % "  ".join(stretch))
+		var told := PackedStringArray()
+		for label: String in bad:
+			told.append("%s %.2f (usually %.2f)" % [label, bad[label], usual.get(label, 0.0)])
+		print("BENCH slowest hundredth, ms:  %s" % "  ".join(told))
 		var s := maxf(float(_slow), 1.0)
 		print("BENCH slow  %d frames over 8.3 ms (%.1f%%):%s  within 3 frames of new terrain %d  in them: gpu %.2f ms  render cpu %.2f ms  physics steps %.2f" % [_slow, 100.0 * _slow / n, why, _slow_after_piece, _slow_gpu / s, _slow_cpu / s, _slow_steps / s])
 		get_tree().quit()
