@@ -44,6 +44,9 @@ varying flat float is_sett;
 #else
 #include "res://shaders/snow.gdshaderinc"
 #endif
+#ifdef STREET
+#include "res://shaders/street_light.gdshaderinc"
+#endif
 
 void vertex() {
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
@@ -391,6 +394,7 @@ void fragment() {
 #ifdef STREET
 	// Far down a tunnel, beyond the reach of its lamps' real lights.
 	EMISSION += c * vec3(1.0, 0.92, 0.79) * 0.55 * roofed * tunnel_lit * smoothstep(100.0, 160.0, length(VERTEX));
+	EMISSION += ALBEDO * street_light(wpos, vec3(0.0, 1.0, 0.0), 0.0) * (1.0 - roofed);
 #endif
 	METALLIC = metal * on_road * 0.8 * (1.0 - lying);
 	AO = mix(1.0, mix(0.42, 1.0, cavity), on_road * (1.0 - lying));

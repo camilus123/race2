@@ -17,6 +17,7 @@ var forest: Forest
 var blocks: GroundBlocks      # the ground beside the road in detail, on tracks that ship it
 var places: Places           # the real buildings, car parks and streams beside the road, on tracks that list them
 var city: City               # the houses of a city, on tracks that have one
+var things: StreetThings     # lamps, signs, parked cars and the rest in its streets
 var synchronous := false
 
 var _far_data: Dictionary = {}
@@ -63,6 +64,7 @@ func setup(track_id: String, sync := false) -> bool:
 	CarVisual.european = String(track.info.get("plates", "")) == "european"
 	places = Places.open(track)
 	city = City.open(track)
+	things = StreetThings.open(track)
 	sky = SkyEnv.new(0.00026, 650.0)
 	sky.ground_level = float(track.info.get("ground_level", 0.0))
 	sky.latitude = float(track.info.get("latitude", sky.latitude))
@@ -112,6 +114,8 @@ func setup(track_id: String, sync := false) -> bool:
 		places.begin()
 	if city != null:
 		city.begin()
+	if things != null:
+		things.begin(track.folder)
 	var walls_shaped: Array = [[]]
 	var walls_kept: Array = []
 	var walls_known: Array = [false]
@@ -252,6 +256,11 @@ func setup(track_id: String, sync := false) -> bool:
 		Mirror.tag(furniture)
 		add_child(furniture)
 	lap("road furniture")
+	if things != null:
+		add_child(things)
+		things.build(track.folder)
+		RoadFurniture.breakable.append_array(things.items)
+		lap("things in the streets")
 	streamer = TerrainStreamer.new()
 	streamer.scatter = scatter
 	streamer.blocks = blocks
@@ -485,6 +494,8 @@ func _process(_dt: float) -> void:
 		places.set_night(1.0 - smoothstep(0.15, 0.55, sky.daylight()))
 	if city != null:
 		city.set_night(1.0 - smoothstep(0.15, 0.55, sky.daylight()))
+	if things != null:
+		things.set_night(1.0 - smoothstep(0.15, 0.55, sky.daylight()))
 	if focus == null:
 		return
 	var p := focus.global_position

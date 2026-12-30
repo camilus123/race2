@@ -35,6 +35,7 @@ Track "Ljubljana" (`data/tracks/ljubljana/`) is derived from:
 - Road geometry, streets, paths, car parks, crossings, railways and what the ground is made of: © OpenStreetMap contributors, Open Database License (ODbL) 1.0. <https://www.openstreetmap.org/copyright>
 - Terrain near the road, and the heights of bridges: Slovenian Environment Agency (ARSO), laser scan of Slovenia, flown here in March 2015. <https://gis.arso.gov.si>
 - Buildings (`city.bin`): outlines, heights, floors, age and use from the building register of the Surveying and Mapping Authority of the Republic of Slovenia, CC BY 4.0; shapes of the roofs from the ARSO laser scan; colours of the roofs from the aerial photo DOF025. Façades, shop names and signs are made up.
+- Lamps, traffic lights, stops, benches, fences, parking spaces, power lines, the railway's masts (`things.bin`): where they stand from OpenStreetMap, as above; their shapes, the signs and the posters are drawn by `tools/trackbuilder/ljubljana/thing_models.py` and `thing_faces.py`. The letters are DejaVu Sans Bold, as above. Lamps missing on the map were added.
 - Hills further away: Copernicus DEM GLO-30, credited as above.
 - The painted lines, the wear of the asphalt, where grass grows (`paint.bin`, `wear.png`, `kinds.png`, `streets.bin`) and the ground's colour (`photo_tint.jpg`): worked out from the aerial photo DOF025 of the Surveying and Mapping Authority of the Republic of Slovenia, CC BY 4.0. The photo itself is not in the game.
 

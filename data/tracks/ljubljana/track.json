@@ -3109,5 +3109,19 @@
   "trees": "green_trees.bin",
   "low": "green_low.bin",
   "grass": "green_grass.bin"
+ },
+ "things": {
+  "file": "things.bin",
+  "faces": "things.png",
+  "light": {
+   "file": "street_light.bin",
+   "x": -7552.0,
+   "z": -8712.0,
+   "res": 2.0,
+   "cols": 4516,
+   "rows": 4580,
+   "most": 1.6,
+   "bytes": 27594864
+  }
  }
 }

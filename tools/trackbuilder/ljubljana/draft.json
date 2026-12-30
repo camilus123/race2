@@ -47,7 +47,7 @@
     "city": {"file": "city.bin"},
     "scenery": {"sea": false, "houses": false, "rails": false, "traffic": {"lanes": "lanes.json", "amounts": [[5, 4], [8, 7], [13, 10]], "bend_grip": 2.6}, "plants": [], "furniture": []}
   },
-  "added_by_others": ["lanes", "cover", "places", "green"],
+  "added_by_others": ["lanes", "cover", "places", "green", "things"],
   "attribution": [
     "Road geometry (c) OpenStreetMap contributors, ODbL 1.0",
     "Terrain near the road, road and building heights: Slovenian Environment Agency (ARSO), laser scan of Slovenia, flown March 2015 here",

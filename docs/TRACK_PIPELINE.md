@@ -145,6 +145,8 @@ On the roads beside it, lane lines, arrows and stop lines follow the map's lanes
 | `kinds.png` | The surface of every 2 m of the ground further away, numbered as `KINDS` in `build_streets.py` |
 | `grown.png` | What grows, softly, for every 4 m: red how much rough grass, green how much wood, the rest is lawn |
 | `photo_tint.jpg` | How the photo's light and colour differ from what is usual for that surface, 128 = not at all. The photo itself is not shipped |
+| `things.bin`, `things.png` | What stands in the streets: the shapes, where each stands, in squares of the map, walls and fences, wires, parked cars, lamps and traffic lights, and the pictures on signs and posters. Written by `build_things.py`, which says how the file is laid out; `things.json` holds what is set by hand: direction boards, speed limits, where the lamps are white, how many parking spaces are taken |
+| `street_light.bin` | The light of all street lamps on the ground, seen from above, 2 m to a dot: warm lamps in the first channel, white ones in the second (BC5, packed). Houses throw shadows in it. Any shader that includes `shaders/street_light.gdshaderinc` can be lit by it |
 
 #### What grows in the town
 
@@ -173,6 +175,7 @@ Everything in the config's `game` block is copied into `track.json`. All of it i
 | `race` | `rejoin_ahead_m` how far past the furthest point reached progress may go on, `off_course_m` and `off_course_height_m` how far from the road it stops |
 | `race.off_course_beyond_edge_m` | In place of `off_course_m` where the road's width changes a lot: progress stops this far beyond its edge |
 | `streets` | The files of a town's ground, see "A town" above. With them the road has no painted lines of its own making and no verge |
+| `things` | The files of what stands in a town's streets, see "A town" above. Vehicles can ask `StreetThings.signal_ahead(place, way, within)` what the next traffic light shows |
 | `tunnels` | Closed tubes. For our own road `from`, `to` in metres, `height`, `shape` (`arch`, or `box` with a `wall` between two carriageways); for the other carriageway's a `line`, and a `floor` of points where it goes on unseen between its two ends, solid only. `mouths` and `front` (`collar`, `beams`, plain) say how they open. Inside there is no rain, snow, fog or puddle, the lamps burn and cars have their lights on. `Tunnels.depth_at(place)` tells how deep inside a place is, from 0 to 1 |
 | `paint` | `centre` line, and `edges` lines: true, false or a list of `[from, to]` in metres |
 | `ground_level` | Metres above the sea the clouds are measured from |

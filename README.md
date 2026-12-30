@@ -118,6 +118,8 @@ This one walks the whole of either track: every piece of ground shows one of its
 .\.tools\concept-engine\editor\godot.windows.editor.x86_64.console.exe --headless --path . --fixed-fps 120 -- --terrain-test --track=vrsic
 ```
 
+On Ljubljana two more look after what stands in the streets: `--things-test` drives the car into one of every kind, `--things-check` looks whether everything near the road stands on the ground, off the road and outside the houses. `--no-things` leaves it all out.
+
 All of these run with `--track=ljubljana` too. `--street-shots=<list.json>` takes many pictures along a road from one start, see `tests/street_shots.gd`.
 
 The upscaler setting, what takes FSR 4's place where it cannot run, and MSAA being off exactly while FSR 4 runs. Without a window FSR 4 cannot start, so leave out `--headless` to check FSR 4 itself, or put `--offscreen` in its place to do that without a visible window:

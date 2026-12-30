@@ -2,6 +2,7 @@ shader_type spatial;
 // The ground beside the driven road, cut into its real surfaces (streets.bin).
 // UV.x: which surface (see street.gdshaderinc), UV.y: 1 where a roof or bridge keeps rain and snow off.
 #include "res://shaders/street.gdshaderinc"
+#include "res://shaders/street_light.gdshaderinc"
 
 varying vec3 wpos;
 varying vec3 wnrm;
@@ -55,4 +56,5 @@ void fragment() {
 	ROUGHNESS = s.rough;
 	METALLIC = kind == STEEL ? 0.6 : 0.0;
 	SPECULAR = mix(mix(0.32, 0.05, s.soft), 0.6, puddle);     // blades hide the glare of a low sun from each other
+	EMISSION = s.colour * street_light(wpos, normalize(wnrm), upright ? 1.0 : 0.0) * (1.0 - dry);
 }

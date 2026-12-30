@@ -2,6 +2,7 @@ shader_type spatial;
 // What stands out of a building or on its roof: balconies, sills, cornices, chimneys, signs. All of it boxes.
 // COLOR: its colour. INSTANCE_CUSTOM: what it is (see build_city.py), a number of its own, light at night, picture.
 #include "res://shaders/city.gdshaderinc"
+#include "res://shaders/street_light.gdshaderinc"
 
 uniform sampler2D signs : filter_linear_mipmap, repeat_disable;         // words, four across and six down
 
@@ -101,5 +102,5 @@ void fragment() {
 	ROUGHNESS = clamp(rough, 0.05, 1.0);
 	SPECULAR = shine;
 	METALLIC = metal;
-	EMISSION = glow;
+	EMISSION = glow + c * street_light((INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz, (INV_VIEW_MATRIX * vec4(n_v, 0.0)).xyz, 9.5);
 }

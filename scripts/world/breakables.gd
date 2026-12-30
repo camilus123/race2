@@ -11,6 +11,8 @@ extends Node3D
 ##   {"node": Node3D, "h": height}                       a sign on its post
 ##   {"mm": MultiMesh, "index": int, "local": Transform3D, "xf": Transform3D, "mesh": Mesh, "h": height}
 ##                                                       one post of an instanced row
+## An instanced one may also have "make", which gives a node that shows it by itself, "size", its box, and "fold": true
+## for a sign.
 
 const CELL := 16.0
 const GROUND := 8             # collision layer of terrain and road
@@ -66,6 +68,11 @@ func restore() -> void:
 		var loose: RigidBody3D = it.get("loose")
 		if it.has("mm"):
 			(it["mm"] as MultiMesh).set_instance_transform(it["index"], it["local"])
+			if it.has("node"):              # a sign that got a node of its own when it was hit
+				if not is_instance_valid(loose):
+					(it["node"] as Node).queue_free()
+				it.erase("node")
+				it.erase("home")
 		else:
 			var node: Node3D = it["node"]
 			if it.has("home"):
@@ -184,6 +191,13 @@ func _knock_down(i: int) -> void:
 	var flat := Vector3(car.linear_velocity.x, 0.0, car.linear_velocity.z)
 	if CrashFx.instance != null:
 		CrashFx.instance.clatter(xf.origin + Vector3.UP * 0.5, flat.length())
+	if it.has("mm"):
+		(it["mm"] as MultiMesh).set_instance_transform(it["index"], Transform3D(Basis.IDENTITY.scaled(Vector3.ZERO), (it["local"] as Transform3D).origin))
+		if it.get("fold", false):
+			var stands: Node3D = (it["make"] as Callable).call()
+			add_child(stands)
+			stands.global_transform = xf
+			it["node"] = stands
 	if it.has("node"):
 		it["fold_dir"] = flat.normalized()
 		it["fold_speed"] = flat.length()
@@ -196,7 +210,6 @@ func _knock_down(i: int) -> void:
 		_folding.append(i)
 		return
 	# A marker post is light plastic: it snaps off at once and the car strikes it as a loose thing.
-	(it["mm"] as MultiMesh).set_instance_transform(it["index"], Transform3D(Basis.IDENTITY.scaled(Vector3.ZERO), (it["local"] as Transform3D).origin))
 	var post := _make_loose(it, Transform3D(xf.basis.orthonormalized(), xf.origin), false)
 	post.linear_damp = 0.35
 	post.gravity_scale = 1.6      # it is pushed down by the bumper as much as it falls
@@ -228,6 +241,8 @@ func _make_loose(it: Dictionary, at: Transform3D, sign: bool) -> RigidBody3D:
 	loose.physics_material_override = pm
 	var post := BoxShape3D.new()
 	post.size = Vector3(0.12, h - 0.06, 0.10)
+	if it.has("size") and not sign:
+		post.size = (it["size"] as Vector3).max(Vector3(0.1, 0.1, 0.1)) - Vector3(0.02, 0.06, 0.02)
 	var pc := CollisionShape3D.new()
 	pc.shape = post
 	pc.position = Vector3(0, h * 0.5 + 0.03, 0)
@@ -249,8 +264,12 @@ func _make_loose(it: Dictionary, at: Transform3D, sign: bool) -> RigidBody3D:
 		loose.add_child(node)
 		node.transform = Transform3D.IDENTITY
 	else:
-		var piece := MeshInstance3D.new()
-		piece.mesh = it["mesh"]
+		var piece: Node3D
+		if it.has("make"):
+			piece = (it["make"] as Callable).call()
+		else:
+			piece = MeshInstance3D.new()
+			(piece as MeshInstance3D).mesh = it["mesh"]
 		loose.add_child(piece)
 		Mirror.tag(piece)
 	it["loose"] = loose

@@ -99,4 +99,15 @@ wind_gust={
 "type": "float",
 "value": 0.45
 }
-
+street_light_map={
+"type": "sampler2D",
+"value": ""
+}
+street_light_rect={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+street_light_on={
+"type": "float",
+"value": 0.0
+}

@@ -16,12 +16,14 @@ Without names all steps run, in this order. All settings are in draft.json, the 
   package       copies it all into the game and writes track.json
   buildings     outlines, heights and kinds of the buildings
   build_city    the buildings as meshes, on the ground that package has put into the game (needs pip install mapbox_earcut)
+  build_things  what stands in the streets: lamps and their light, traffic lights, signs, fences, parked cars, the railway;
+                things.json holds what is set by hand
   build_green   trees, hedges, bushes and grass on that ground, clear of the buildings (needs pip install numba)
 The pictures of plaster, brick and tiles come from build_facades.py, which only has to run when they change."""
 from common import *
 import subprocess
 
-STEPS = ("near_points", "road", "terrain", "build_lanes", "map_shapes", "build_paint", "build_tubes", "build_kinds", "build_streets", "package", "buildings", "build_city", "build_green")
+STEPS = ("near_points", "road", "terrain", "build_lanes", "map_shapes", "build_paint", "build_tubes", "build_kinds", "build_streets", "package", "buildings", "build_city", "build_things", "build_green")
 for step in sys.argv[1:] or STEPS:
     if step not in STEPS:
         raise SystemExit(f"no step {step}; there are {', '.join(STEPS)}")

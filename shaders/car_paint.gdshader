@@ -5,6 +5,7 @@ render_mode cull_disabled;
 // the sky. Only part: with more metal the bumpers and lower sides, which mirror the road, looked like another paint.
 
 #include "res://shaders/car.gdshaderinc"
+#include "res://shaders/street_light.gdshaderinc"
 
 uniform vec3 paint : source_color = vec3(0.6, 0.02, 0.03);
 uniform float flakes : hint_range(0.0, 1.0) = 0.0;
@@ -19,4 +20,5 @@ void fragment() {
 	float flat_on = 1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0);
 	CLEARCOAT = 0.9 * open_sky(NORMAL, VIEW, INV_VIEW_MATRIX) * (1.0 - 0.62 * pow(flat_on, 3.0));
 	CLEARCOAT_ROUGHNESS = 0.03;
+	EMISSION = ALBEDO * street_light((INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz, normalize(mat3(INV_VIEW_MATRIX) * NORMAL), 0.0);
 }

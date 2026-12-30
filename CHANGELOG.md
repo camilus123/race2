@@ -865,6 +865,18 @@ Ljubljana, the buildings:
 - For tests: `--city-test`, and `--bench-from=<metres>` to measure the frame rate from any point of the drive (`--at` does nothing in the drive test).
 - Not done: shop names and façades are made up, and the shopping city BTC has only ordinary halls. The Emonika blocks by the station, a building pit in the aerial photo, stand as finished with guessed heights.
 
+Ljubljana, what stands in the streets:
+
+- 3,200 street lamps stand along the drive and in the side streets, two thirds where the map has them. At night they light the road, the pavements, the fronts of the houses and the cars, white on the motorway and in Masarykova, Trg OF and Tivolska, warm elsewhere. The two darker stretches of the motorway are between its junctions.
+- 65 junctions have traffic lights that take turns, with lights for walkers. The race takes no notice of them.
+- Green and blue direction boards name the real destinations, on 21 boards. There are speed limits, give way and stop signs, crossings, no entry and street names.
+- Fences, walls, noise barriers, shelters, benches, bins, bicycle stands, barriers, flagpoles, advertising columns, parcel lockers, power lines and the railway with its masts, wires, platforms and standing trains.
+- 4,317 parked cars, in the painted bays where there are any. Hit, they are pushed away and dented.
+- Signs, bins, bollards and benches fall over and stand again at the next start. Lamp posts, shelters, walls and trains stop the car.
+- At 3440x1440 on Ultra with FSR 4, in heavy rain at 23:00, with trees and busy traffic: about 130 frames a second at 11,300 m and 140 without these things, 128 at 13,000 m and 140 without. The slowest hundredth is 74 to 81 at 11,300 m (85 to 91 without) and 72 to 76 at 13,000 m (103 without). Loading takes 0.3 s longer. The package grows by 13 MB.
+- For tests: `--things-test`, `--things-check` and `--no-things`.
+- Not done: parked cars carry no snow, as no car does. 205 lamps, 14 traffic lights and a shelter found no room clear of the lanes. Trains stand still. Judged from pictures and scripted drives, not by driving.
+
 Ljubljana, the ground, second round:
 
 - Streets, car parks, pavements and yards can be told apart. Streets and car parks are dark, pavements pale and fine, yards in between, and a strip of slabs runs round the houses. Cycle tracks are red-brown, with a white line towards the walkers and a bicycle every 85 m.

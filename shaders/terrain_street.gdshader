@@ -2,6 +2,7 @@ shader_type spatial;
 // The ground of a town track beyond the finely cut pieces: a map names the surface of every 2 m, the photo's
 // tint colours it. Towards swap_radius the near ground bends over to the shape of the coarse far one.
 #include "res://shaders/street.gdshaderinc"
+#include "res://shaders/street_light.gdshaderinc"
 #include "res://shaders/far_height.gdshaderinc"
 
 uniform float swap_radius = 980.0;
@@ -120,4 +121,5 @@ void fragment() {
 	NORMAL = normalize((VIEW_MATRIX * vec4(N, 0.0)).xyz);
 	ROUGHNESS = s.rough;
 	SPECULAR = mix(mix(0.3, 0.05, s.soft), 0.55, puddle);
+	EMISSION = s.colour * street_light(wpos, normalize(wnrm), 0.0);
 }

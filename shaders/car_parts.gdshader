@@ -3,6 +3,7 @@ shader_type spatial;
 // how metallic from a small table. Also the bowls of the headlights, which glow when lit.
 
 #include "res://shaders/car.gdshaderinc"
+#include "res://shaders/street_light.gdshaderinc"
 
 uniform sampler2D table : filter_nearest, hint_default_white;
 uniform vec3 tint : source_color = vec3(1.0);
@@ -18,5 +19,5 @@ void fragment() {
 	ROUGHNESS = t.g;
 	// Rubber and grained plastic hardly shine: with a full gloss the sun turned black trim beige.
 	SPECULAR = 0.5 * sky * (1.0 - 0.75 * smoothstep(0.42, 0.6, t.g));
-	EMISSION = glow * energy * COLOR.r;
+	EMISSION = glow * energy * COLOR.r + ALBEDO * street_light((INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz, normalize(mat3(INV_VIEW_MATRIX) * NORMAL), 0.0);
 }

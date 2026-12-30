@@ -2,6 +2,7 @@ shader_type spatial;
 // Walls and roofs of a city, one material for all. A wall knows its bays and storeys; the openings in it are worked out
 // here, set back into the wall as one looks at it from the side, with frames, blinds, curtains and a room behind.
 #include "res://shaders/city.gdshaderinc"
+#include "res://shaders/street_light.gdshaderinc"
 
 uniform sampler2D looks : filter_nearest, repeat_disable;       // eight dots for each part of a building, see LOOK below
 const int ACROSS = 128;
@@ -397,7 +398,7 @@ void fragment() {
 	ROUGHNESS = clamp(rough, 0.04, 1.0);
 	SPECULAR = shine;
 	METALLIC = metal;
-	EMISSION = glow;
+	EMISSION = glow + c * street_light((INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz, up_world, own.z < 0.0 ? 20.0 : on_wall.y);
 	AO = ao;
 	AO_LIGHT_AFFECT = 1.0;
 }

@@ -25,4 +25,7 @@ data/tracks/*/wear.png filter=lfs diff=lfs merge=lfs -text
 data/tracks/*/kinds.png filter=lfs diff=lfs merge=lfs -text
 data/tracks/*/grown.png filter=lfs diff=lfs merge=lfs -text
 data/tracks/*/photo_tint.jpg filter=lfs diff=lfs merge=lfs -text
+data/tracks/*/things.bin filter=lfs diff=lfs merge=lfs -text
+data/tracks/*/things.png filter=lfs diff=lfs merge=lfs -text
+data/tracks/*/street_light.bin filter=lfs diff=lfs merge=lfs -text
 data/tracks/*/green_*.bin filter=lfs diff=lfs merge=lfs -text
