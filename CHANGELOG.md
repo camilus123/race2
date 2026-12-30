@@ -966,4 +966,5 @@ Ljubljana after the first round of checks:
 - Street lamps no longer leave round bright spots on walls, shop signs are complete, lamp posts on Celovška are dark, and the footbridge at Štepanjsko naselje is there.
 - Fewer hitches: a parked car that becomes a real one no longer holds up the picture for 8 ms, and the ground ahead is made solid in parts of 0.25 ms on average instead of pieces of 1.8 ms and up to 11. The latter goes for Vršič too.
 - It starts in 7 s instead of 9.
+- A car thrown into the air can no longer fall into a low house through its roof. The bus station has its name.
 - Not done: the coaches do not move, and moving cars carry no snow.

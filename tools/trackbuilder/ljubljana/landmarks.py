@@ -37,7 +37,8 @@ def bar(city, o, large, p, u, w, length, thick, deep, turn, colour, what=PAINT, 
 
 # Letters made of strokes, on a field 4 wide and 6 high: (x, y, x, y) each.
 STROKES = {
-    "A": [(0, 0, 2, 6), (2, 6, 4, 0), (.8, 2, 3.2, 2)], "D": [(0, 0, 0, 6), (0, 6, 2.4, 6), (2.4, 6, 4, 4.4), (4, 4.4, 4, 1.6), (4, 1.6, 2.4, 0), (2.4, 0, 0, 0)],
+    "A": [(0, 0, 2, 6), (2, 6, 4, 0), (.8, 2, 3.2, 2)], "B": [(0, 0, 0, 6), (0, 6, 2.8, 6), (2.8, 6, 3.7, 5.2), (3.7, 5.2, 3.7, 4), (3.7, 4, 2.8, 3.2), (2.8, 3.2, 0, 3.2), (2.8, 3.2, 4, 2.3), (4, 2.3, 4, 1), (4, 1, 3, 0), (3, 0, 0, 0)],
+    "D": [(0, 0, 0, 6), (0, 6, 2.4, 6), (2.4, 6, 4, 4.4), (4, 4.4, 4, 1.6), (4, 1.6, 2.4, 0), (2.4, 0, 0, 0)],
     "E": [(0, 0, 0, 6), (0, 6, 3.6, 6), (0, 3, 3, 3), (0, 0, 3.6, 0)], "I": [(2, 0, 2, 6)], "J": [(3.4, 6, 3.4, 1), (3.4, 1, 2.4, 0), (2.4, 0, .8, 0), (.8, 0, 0, 1.2)],
     "K": [(0, 0, 0, 6), (0, 2.4, 3.8, 6), (1.2, 3.4, 4, 0)], "L": [(0, 6, 0, 0), (0, 0, 3.6, 0)], "N": [(0, 0, 0, 6), (0, 6, 4, 0), (4, 0, 4, 6)],
     "O": [(1.2, 0, 0, 1.2), (0, 1.2, 0, 4.8), (0, 4.8, 1.2, 6), (1.2, 6, 2.8, 6), (2.8, 6, 4, 4.8), (4, 4.8, 4, 1.2), (4, 1.2, 2.8, 0), (2.8, 0, 1.2, 0)],
@@ -143,10 +144,31 @@ def station(city, o, b):
     wide = 5 * pitch                                 # the roof over the doors, hung from the wall
     city.put(o, True, *at(c, 2.0), street + 3.98, (wide, 4.0, 0.16), u, dark, METAL)
     city.put(o, True, *at(c, 3.98), street + 4.0, (wide, 0.10, 0.42), u, dark, METAL)
-    for i in range(6):
-        q = at(c + (i / 5 - 0.5) * (wide - 0.3), 2.0)
+    for s in (-0.5, 0.5):                            # its ties, beside the name and not across it
+        q = at(c + s * (wide - 0.3), 2.0)
         bar(city, o, True, (q[0], street + 5.0, q[1]), w, -u, 4.4, 0.05, 0.05, -np.arctan(1.9 / 4.0), dark, METAL)
     letters(city, o, "ŽELEZNIŠKA POSTAJA", at(c, 3.96), street + 4.3, u, w, 0.80, lin(52, 58, 66), 0.10)
+
+
+def bus_station(city, o, b):
+    """The hall with tickets and waiting room: its name over the windows on the side of the road."""
+    c = np.array(b["local"].simplify(0.3).exterior.coords)
+    best = None
+    for a, d in zip(c[:-1], c[1:]):
+        L = np.hypot(*(d - a))
+        if L < 9.5:
+            continue
+        a, u, w, L = facing(b, a, d, city.line)
+        m = a + u * L / 2
+        if b["local"].contains(Point(m + w * 0.5)):
+            continue
+        far = city.line.distance(Point(m))
+        if best is None or far < best[0]:
+            best = (far, m, u, w)
+    if best is None:
+        return
+    _, m, u, w = best
+    letters(city, o, "AVTOBUSNA POSTAJA", m + w * 0.10, b["base"] + wall_height(b, m - w * 0.6) - 0.86, u, w, 0.55, lin(34, 74, 140), 0.10, 0.6)
 
 
 def brewery(city, o, b):
@@ -211,7 +233,7 @@ def silo(city, o, k, at, y):
     turned(city, o, *at, [(y + high, r + 0.12), (y + high + 2.2, 0.05)], c * 0.9, 24)
     for t in np.arange(1.2, high, 2.4):               # the stiff rings round it
         turned(city, o, *at, [(y + t, r + 0.02), (y + t + 0.02, r + 0.09), (y + t + 0.12, r + 0.09), (y + t + 0.14, r + 0.02)], c * 0.82, 24)
-    wall_of(o, *at, y - 1, y + 4, r)
+    wall_of(o, *at, y - 1, y + 8, r, 24)
 
 
 def gallery(city, o, k, at, y):

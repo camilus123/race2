@@ -38,6 +38,7 @@ CHUNK = 192.0
 DEEP = 2.2              # metres a wall goes on below the lowest ground at it
 NEAR = 95.0             # small things only on what stands this close to the road
 SOLID = 110.0           # and walls that stop the car
+SOLID_TO = 8.0          # so high over the ground: a car thrown up by another one gets there, and must not fall into a house
 STEPPED = 200.0         # so close to the road doors and shop windows follow the ground along a wall
 STEP_UP = 0.5           # metres the ground may fall along a stretch of wall before the next one begins lower
 OVERHANG = {"house": 0.55, "shed": 0.3, "garage": 0.25, "town": 0.45, "early": 0.5, "block": 0.35, "church": 0.35, "hall": 0.25}
@@ -608,7 +609,7 @@ def walls(city, o, b, p, me, row, h, g, tree, parts, street_tree, big, places, p
                     piece(v0, v1, bottom, cut_at if split else None, w, True)
                     if split:
                         piece(v0, v1, cut_at, None, {"u0": 0.0, "u1": L, "i0": 0, "n": n, "shift": 0.0, "row": row, "door": 63, "off": 0.0}, False)
-            if b["off"] < SOLID and bottom < 4.0:
+            if b["off"] < SOLID and bottom < SOLID_TO:
                 v = [(e0[0], base + bottom, -e0[1]), (e1[0], base + bottom, -e1[1]), (e1[0], base + z1, -e1[1]), (e0[0], base + z0, -e0[1])]
                 o.solid += [v[0], v[2], v[1], v[0], v[3], v[2]]
         import facade
@@ -702,6 +703,8 @@ def roof_mesh(city, o, b, p, row, tree, polys, me, solar, solar_tree):
             if np.cross(c - a, d - a) @ nn > 0:         # the engine's front faces run clockwise
                 tri = tri[:, ::-1]
             o.add(v, np.tile(nn, (len(v), 1)), uv, np.zeros((len(v), 2)), np.tile([row, 0, -1.0, num], (len(v), 1)), tri)
+            if b["off"] < SOLID and v[:, 1].min() < base + SOLID_TO:
+                o.solid += [v[j] for j in np.asarray(tri).ravel()]
             if reach:
                 whole.append((g, A, B, C))
     if whole:
