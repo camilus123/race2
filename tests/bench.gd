@@ -102,6 +102,9 @@ func _process(dt: float) -> void:
 			worst_total += t
 		print("BENCH frames %d  avg %.0f fps  1%% low %.0f fps  slowest frame %.1f ms" % [
 			_times.size(), _times.size() / total, worst.size() / worst_total, _times[-1] * 1000.0])
+		var scene: Node = get_tree().current_scene
+		if scene != null and scene.get("track_world") != null and scene.track_world.track != null:
+			print("BENCH ends at %.0f m" % (scene.track_world.track.nearest_index(scene.car.global_position) * scene.track_world.track.spacing))
 		var n := float(_times.size())
 		print("BENCH upscaler  %s  msaa %d" % [Save.upscaler_text(), get_viewport().msaa_3d])
 		print("BENCH detail  %s  gpu %.2f ms  render cpu %.2f ms  scripts %.2f ms  physics step %.2f ms  draw calls %d  triangles %.1f M" % [

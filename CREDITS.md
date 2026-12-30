@@ -34,6 +34,7 @@ Track "Ljubljana" (`data/tracks/ljubljana/`) is derived from:
 
 - Road geometry, streets, paths, car parks, crossings, railways and what the ground is made of: © OpenStreetMap contributors, Open Database License (ODbL) 1.0. <https://www.openstreetmap.org/copyright>
 - Terrain near the road, and the heights of bridges: Slovenian Environment Agency (ARSO), laser scan of Slovenia, flown here in March 2015. <https://gis.arso.gov.si>
+- Buildings (`city.bin`): outlines, heights, floors, age and use from the building register of the Surveying and Mapping Authority of the Republic of Slovenia, CC BY 4.0; shapes of the roofs from the ARSO laser scan; colours of the roofs from the aerial photo DOF025. Façades, shop names and signs are made up.
 - Hills further away: Copernicus DEM GLO-30, credited as above.
 - The painted lines, the wear of the asphalt, where grass grows (`paint.bin`, `wear.png`, `kinds.png`, `streets.bin`) and the ground's colour (`photo_tint.jpg`): worked out from the aerial photo DOF025 of the Surveying and Mapping Authority of the Republic of Slovenia, CC BY 4.0. The photo itself is not in the game.
 
@@ -56,6 +57,7 @@ Textures in `data/textures/` are from Poly Haven, <https://polyhaven.com>, all C
 - `forest_leaves_02` (Forest Leaves 02)
 - `asphalt_04` (Asphalt 04, by Jenelle van Heerden and Sergej Majboroda)
 - `concrete_pavement` (Concrete Pavement, by Charlotte Baglioni)
+- in `facade_detail` and `facade_relief`, put together by `tools/trackbuilder/ljubljana/build_facades.py`: `clay_roof_tiles_03` (Clay Roof Tiles 03), `painted_plaster_wall` (Painted Plaster Wall), `red_brick_03` (Red Brick 03)
 
 `alpine_plants`, `alpine_trees` and `noise_mix` in the same folder are not from there: they are made from nothing by the tools in `tools/plantbuilder/`. So is everything in `data/trees/`.
 

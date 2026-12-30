@@ -16,6 +16,7 @@ var cover: GroundCover       # what grows and lies on the ground, on tracks that
 var forest: Forest
 var blocks: GroundBlocks      # the ground beside the road in detail, on tracks that ship it
 var places: Places           # the real buildings, car parks and streams beside the road, on tracks that list them
+var city: City               # the houses of a city, on tracks that have one
 var synchronous := false
 
 var _far_data: Dictionary = {}
@@ -61,6 +62,7 @@ func setup(track_id: String, sync := false) -> bool:
 	KnockableCar.wide_road = not (driven is Dictionary and float((driven as Dictionary).get("lane_share", 0.0)) > 0.0)
 	CarVisual.european = String(track.info.get("plates", "")) == "european"
 	places = Places.open(track)
+	city = City.open(track)
 	sky = SkyEnv.new(0.00026, 650.0)
 	sky.ground_level = float(track.info.get("ground_level", 0.0))
 	sky.latitude = float(track.info.get("latitude", sky.latitude))
@@ -103,6 +105,8 @@ func setup(track_id: String, sync := false) -> bool:
 	lap("fit terrain to road")
 	if places != null:
 		places.begin()
+	if city != null:
+		city.begin()
 	var walls_shaped: Array = [[]]
 	var walls_kept: Array = []
 	var walls_known: Array = [false]
@@ -224,6 +228,10 @@ func setup(track_id: String, sync := false) -> bool:
 		places.build(scatter)
 		add_child(places)
 	lap("houses")
+	if city != null:
+		city.build()
+		add_child(city)
+		lap("city")
 	RoadFurniture.breakable = []
 	if not OS.get_cmdline_user_args().has("--no-furniture"):
 		var furniture := RoadFurniture.build(track, scatter, Roadside.house_spots)
@@ -461,6 +469,8 @@ func road_transform_near(pos: Vector3) -> Transform3D:
 func _process(_dt: float) -> void:
 	if places != null:
 		places.set_night(1.0 - smoothstep(0.15, 0.55, sky.daylight()))
+	if city != null:
+		city.set_night(1.0 - smoothstep(0.15, 0.55, sky.daylight()))
 	if focus == null:
 		return
 	var p := focus.global_position

@@ -844,7 +844,7 @@ Snow and new clouds:
 - At 3440x1440 on Ultra with FSR 4 snow and the new clouds cost nothing that can be measured. Against the version with the longer tree shadows, in heavy rain at night: 115 frames a second on Vršič and was 116, 113 on the coast as before (mean of three runs each); at 18:00 on Vršič 116 and was 117. Snow on Vršič runs at 129.
 - Not done: the cars carry no snow. The scripted driver slides off Vršič once in a snowstorm. Judged from pictures and scripted drives, not by driving, and the sounds not at all by ear.
 
-Ljubljana, the road and the ground (a draft: houses, traffic, trees, lamps and signs are still to come):
+Ljubljana, the road and the ground (a draft: traffic, trees, lamps and signs are still to come):
 
 - A third track right across the city, 15.7 km: motorway from the south-east through the Debeli hrib and Golovec tunnels and the Strmec gallery, then Zaloška, Kajuhova, Šmartinska, Masarykova, Tivolska and Celovška.
 - The road carries the real one's white lines, arrows, stop lines, crossings and hatched areas, lane for lane, as an aerial photo shows them, and the yellow of bus lanes. Lanes are worn where the wheels run.
@@ -855,3 +855,12 @@ Ljubljana, the road and the ground (a draft: houses, traffic, trees, lamps and s
 - At 3440x1440 on Ultra with FSR 4, still without houses and traffic: 160 frames a second in heavy rain at night (slowest hundredth 126), 170 at 11:00 under a clear sky (116). The package is 61 MB.
 - `tools/trackbuilder/ljubljana/build.py` builds the whole track with one command.
 - Not done: the map's footpaths in the woods are left out more than 60 m from the drive. Judged from pictures and scripted drives, not by driving.
+
+Ljubljana, the buildings:
+
+- The city's 8,838 buildings within reach of the drive stand where they are, each with its measured outline, height and roof. Façades suit the kind of house: family houses, old town houses, blocks of flats, towers, offices and halls, with balconies, chimneys, sills, gutters and shop fronts. The railway station with its clock tower and other well-known ones are built by hand from simple shapes.
+- After dark some of the windows and the shops are lit, and wet roads mirror them. Snow lies on roofs and ledges.
+- Walls stop the car: thrown at 71 walls at up to 252 km/h it got through none.
+- At 3440x1440 on Ultra with FSR 4, in heavy rain at night on the way through the city, the buildings cost 1 to 2 frames a second of 140, measured before the side streets were in. Loading takes 0.1 s longer. `--no-city` leaves them out.
+- For tests: `--city-test`, and `--bench-from=<metres>` to measure the frame rate from any point of the drive (`--at` does nothing in the drive test).
+- Not done: shop names and façades are made up, and the shopping city BTC has only ordinary halls. The Emonika blocks by the station, a building pit in the aerial photo, stand as finished with guessed heights.

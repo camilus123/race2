@@ -37,6 +37,8 @@ func _ready() -> void:
 	_race = main.race
 	process_physics_priority = -20
 	main.start_race()
+	if main._args.has("bench-from"):       # measure the frame rate from here on, not from the start
+		_car.reset_to(_track.frame_at(float(main._args["bench-from"]), 0.35))
 
 
 func _physics_process(dt: float) -> void:
