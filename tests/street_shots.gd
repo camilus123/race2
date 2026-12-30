@@ -72,6 +72,10 @@ func _costs(place: String) -> void:
 			show.call(w.streamer, on)
 			show.call(w.blocks, on),
 	}
+	for of: Node in [w, main]:                # and everything that hangs there by itself
+		for n: Node in of.get_children():
+			if (n is Node3D or n is CanvasLayer) and n.visible and n != w and n != w.sky and not n is Camera3D:
+				parts["%s %s" % [n.name, n.get_class()]] = func(on: bool) -> void: show.call(n, on)
 	if env.ssr_enabled:
 		parts["reflections"] = func(on: bool) -> void: env.ssr_enabled = on
 	var vp := get_viewport().get_viewport_rid()

@@ -212,29 +212,32 @@ void fragment() {
 	if (close > 0.0) {
 		// Bare earth and stones where water runs down, where the bank is steep and in worn places; the grass ends on it in clods.
 		bool upright = slope > 0.27;                      // seen from its side, or the stones would be drawn out down the slope
-		vec2 uv_s2 = (upright ? (wx > 0.5 ? vec2(wpos.z, -wpos.y) : vec2(wpos.x, -wpos.y)) : wpos.xz) / 2.6;
-		if (deep_w > 0.0 && !upright) {
-			uv_s2 = sunk(uv_s2, slide.xz * 0.030 * deep_w, vec4(0.0, 1.0, 0.0, 0.0), clamp(d * 0.12, 0.0, 4.0));
-		}
-		float stands = textureLod(heights_tex, uv_s2, clamp(d * 0.05, 0.0, 6.0)).g;
 		float patchy = fbm2(wpos.xz * 0.23 + 3.0);
 		float bare = clamp(soil * 1.0 + smoothstep(0.62, 0.78, patchy) * 0.70 + smoothstep(0.10, 0.34, slope) * 0.45 * smoothstep(0.40, 0.65, patchy), 0.0, 1.0);
-		bare = smoothstep(0.42, 0.58, bare + (grain * 0.35 + (0.5 - stands) * 0.35) * near_w);
-		vec4 grad_s = (upright ? (wx > 0.5 ? vec4(dFdx(wpos.zy), dFdy(wpos.zy)) : vec4(dFdx(wpos.xy), dFdy(wpos.xy))) : vec4(dFdx(wpos.xz), dFdy(wpos.xz))) / 2.6;
-		vec3 stony = textureGrad(stones_d, uv_s2, grad_s.xy, grad_s.zw).rgb;
-		float pebbles = smoothstep(0.35, 0.60, noise(wpos.xz * 0.55 + wpos.y * 0.4)) * (1.0 - 0.8 * smoothstep(0.25, 0.45, slope));      // stones lie together, between them is earth
-		float g = dot(stony, vec3(0.333));
-		vec3 earth = mix(vec3(0.200, 0.140, 0.088), vec3(0.275, 0.215, 0.150), mid) * mix(1.0, 0.40 + 2.2 * g, 0.35 + 0.65 * pebbles);
-		earth = mix(earth, stony * vec3(1.05, 0.96, 0.84), 0.55 * smoothstep(0.45, 0.8, stands) * pebbles);
-		earth *= mix(1.0, 0.62, smoothstep(0.35, 0.9, soil));             // damp at the bottom of a gully
-		vec3 en = unpack(textureGrad(stones_n, uv_s2, grad_s.xy, grad_s.zw)) * vec3(vec2(0.35 + 0.65 * pebbles), 1.0);
-		// The turf is thicker than the earth beside it and throws a little shade on it.
-		float rim = bare * (1.0 - bare) * 4.0;
 		grass *= 0.80 + 0.42 * noise(wpos.xz * 2.3) * near_w + 0.12;
-		grass = mix(grass, earth, bare * close);
-		grass *= 1.0 - 0.38 * rim * near_w * close;
-		vec3 n_earth = !upright ? vec3(en.x * 1.3 + N.x, abs(en.z) * N.y, -en.y * 1.3 + N.z) : wx > 0.5 ? N + vec3(0.0, en.y, en.x) : N + vec3(en.x, en.y, 0.0);
-		n_top = mix(n_top, n_earth, bare * close);
+		// Where the grass is whole, or all is rock, nobody sees the stones: they are not even looked up there.
+		if (rock_w < 1.0 && bare + (grain * 0.35 + 0.175) * near_w > 0.42) {
+			vec2 uv_s2 = (upright ? (wx > 0.5 ? vec2(wpos.z, -wpos.y) : vec2(wpos.x, -wpos.y)) : wpos.xz) / 2.6;
+			if (deep_w > 0.0 && !upright) {
+				uv_s2 = sunk(uv_s2, slide.xz * 0.030 * deep_w, vec4(0.0, 1.0, 0.0, 0.0), clamp(d * 0.12, 0.0, 4.0));
+			}
+			float stands = textureLod(heights_tex, uv_s2, clamp(d * 0.05, 0.0, 6.0)).g;
+			bare = smoothstep(0.42, 0.58, bare + (grain * 0.35 + (0.5 - stands) * 0.35) * near_w);
+			vec4 grad_s = (upright ? (wx > 0.5 ? vec4(step_x.zy, step_y.zy) : vec4(step_x.xy, step_y.xy)) : vec4(step_x.xz, step_y.xz)) / 2.6;
+			vec3 stony = textureGrad(stones_d, uv_s2, grad_s.xy, grad_s.zw).rgb;
+			float pebbles = smoothstep(0.35, 0.60, noise(wpos.xz * 0.55 + wpos.y * 0.4)) * (1.0 - 0.8 * smoothstep(0.25, 0.45, slope));      // stones lie together, between them is earth
+			float g = dot(stony, vec3(0.333));
+			vec3 earth = mix(vec3(0.200, 0.140, 0.088), vec3(0.275, 0.215, 0.150), mid) * mix(1.0, 0.40 + 2.2 * g, 0.35 + 0.65 * pebbles);
+			earth = mix(earth, stony * vec3(1.05, 0.96, 0.84), 0.55 * smoothstep(0.45, 0.8, stands) * pebbles);
+			earth *= mix(1.0, 0.62, smoothstep(0.35, 0.9, soil));             // damp at the bottom of a gully
+			vec3 en = unpack(textureGrad(stones_n, uv_s2, grad_s.xy, grad_s.zw)) * vec3(vec2(0.35 + 0.65 * pebbles), 1.0);
+			// The turf is thicker than the earth beside it and throws a little shade on it.
+			float rim = bare * (1.0 - bare) * 4.0;
+			grass = mix(grass, earth, bare * close);
+			grass *= 1.0 - 0.38 * rim * near_w * close;
+			vec3 n_earth = !upright ? vec3(en.x * 1.3 + N.x, abs(en.z) * N.y, -en.y * 1.3 + N.z) : wx > 0.5 ? N + vec3(0.0, en.y, en.x) : N + vec3(en.x, en.y, 0.0);
+			n_top = mix(n_top, n_earth, bare * close);
+		}
 	}
 #endif
 	vec3 c = mix(grass, rock, rock_w);

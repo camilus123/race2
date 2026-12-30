@@ -14,6 +14,7 @@ static func make(track: TrackData, look: CloseLook) -> RoughGround:
 		return null
 	var g := RoughGround.new()
 	g.name = "RoughGround"
+	g.full_to = 60.0
 	g._raster = track.near
 	var kept := track.kept("rough", [track.info["terrain_near"]["file"]], [RoughGround, RoadBuilder, CloseLook], look.info)
 	var known: Variant = TrackData.load_kept(kept)

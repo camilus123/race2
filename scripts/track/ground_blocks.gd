@@ -12,6 +12,7 @@ const LEVELS := [[1, 95.0, 0.7], [2, 300.0, 2.5], [8, 1250.0, 6.0]]
 var count := 0
 var block := 32                 # quads along the side of a block
 var step := 0.5                 # metres between points
+var full_to: float = LEVELS[0][1]   # metres to which every point is drawn
 var _raster: TerrainRaster
 var _looks := PackedByteArray() # slope east, slope south, how far a point goes down in the coarsest version
 var _tiles := {}                # Vector2i -> Array of [index, x, z]
@@ -102,8 +103,8 @@ func show_with(material: ShaderMaterial) -> void:
 			mi.custom_aabb = box
 			mi.position = middle
 			mi.visibility_range_begin = from
-			mi.visibility_range_end = LEVELS[v][1]
-			from = LEVELS[v][1]
+			mi.visibility_range_end = full_to if v == 0 else float(LEVELS[v][1])
+			from = mi.visibility_range_end
 			if v == LEVELS.size() - 1:
 				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			add_child(mi)
