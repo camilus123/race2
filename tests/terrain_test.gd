@@ -171,12 +171,17 @@ func _run() -> void:
 	if w.scatter.trunks.size() > 0:
 		var on := 0
 		var least := INF
+		var over := 0
+		var tubes: Array = (t.info.get("tunnels", []) as Array).filter(func(q: Dictionary) -> bool: return q.has("from") and q.get("ours", true))
 		for p in w.scatter.trunks:
 			var i := t.nearest_index(p)
+			if tubes.any(func(q: Dictionary) -> bool: return i >= int(q["from"]) and i <= int(q["to"]) and p.y > t.points[i].y + float(q["height"])):
+				over += 1           # on the hill above a tunnel
+				continue
 			var gap := Vector2(p.x - t.points[i].x, p.z - t.points[i].z).length() - t.width_at(i) * 0.5
 			least = minf(least, gap)
 			on += 1 if gap < 0.8 else 0
-		_check("trees keep off the road", on == 0, "%d trunks looked at, the nearest %.1f m from the asphalt" % [w.scatter.trunks.size(), least])
+		_check("trees keep off the road", on == 0, "%d trunks looked at, the nearest %.1f m from the asphalt, %d more above a tunnel" % [w.scatter.trunks.size() - over, least, over])
 	if w.forest != null:
 		_feet(w)
 	if t.scenery("hairpin_stones", false):

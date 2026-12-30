@@ -11,7 +11,7 @@ const COLUMNS := 4              # and rows, of the sheet of twigs
 const WIDER_FROM := 7.0         # metres from which a blade is drawn wider than it is, so that it is never thinner than a dot
 
 var corners := PackedInt32Array()       # three for each triangle, where points are shared; empty: every three points are one
-var sides := PackedFloat32Array()       # CUSTOM0: for a blade of grass half its width there, as a direction
+var sides := PackedFloat32Array()       # CUSTOM0: for a blade of grass half its width there, as a direction; for a twig its foot and when its turn comes, 1 to 2
 static var _shader: Shader
 
 
@@ -47,6 +47,8 @@ func twig(what: int, foot: Vector3, way: Vector3, long: float, roll: float, tint
 	side = (side.normalized() if side.length() > 0.05 else Vector3.RIGHT).rotated(way, roll) * long * 0.5 * wide
 	var out := (Vector3(foot.x, 0, foot.z) + way * long * 0.7 + Vector3.UP * 0.35).normalized()
 	var first := verts.size()
+	sides.resize(first * 4)
+	var turn := 1.0 + fposmod(first * 0.6180339887 * 0.25, 1.0)
 	for k in parts + 1:
 		var t := float(k) / parts
 		if k > 0:
@@ -54,6 +56,7 @@ func twig(what: int, foot: Vector3, way: Vector3, long: float, roll: float, tint
 			corners.append_array([j - 2, j - 1, j + 1, j - 2, j + 1, j])
 		for q: float in [-1.0, 1.0]:
 			verts.append(foot + way * long * t + side * q - Vector3.UP * bend * t * t)
+			sides.append_array([foot.x, foot.y, foot.z, turn])
 			normals.append(out)
 			uvs.append(cell(what, 0.5 + 0.5 * q, t))
 			var c := tint
@@ -272,6 +275,7 @@ uniform bool puffs = false;           // a dwarf pine: the ends of its twigs tur
 uniform sampler2D picture : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
 uniform sampler2D picture_plain : source_color, filter_linear_mipmap, repeat_disable;     // the same without the dear filter, for plants further off
 uniform bool plain = false;
+uniform bool by_twigs = false;        // one version gives way to the next twig by twig instead of dot by dot
 uniform sampler2D relief : filter_linear_mipmap, repeat_disable;
 uniform sampler2D bark : source_color, filter_linear_mipmap, repeat_enable;
 varying vec3 normal_v;
@@ -286,6 +290,16 @@ void vertex() {
 		VERTEX = vec3(0.0);
 	} else {
 		float tall = length(MODEL_MATRIX[1].xyz);      // the models are one unit tall
+		if (by_twigs) {
+			// The next one is nearly whole before the last one goes. What has no twigs is alike in both.
+			vec2 there = min(shown * 1.7, vec2(1.0));
+			if (grass) {
+				VERTEX *= there.x * there.y;
+			} else if (CUSTOM0.w > 0.5) {
+				vec2 left = clamp((there * 1.35 - (CUSTOM0.w - 1.0)) / 0.35, vec2(0.0), vec2(1.0));
+				VERTEX = CUSTOM0.xyz + (VERTEX - CUSTOM0.xyz) * left.x * left.y;
+			}
+		}
 		if (puffs) {
 			// The end of a twig: a picture that stands on its foot, points where the twig points and turns about
 			// that to whoever looks; seen from its tip it leans over, so one never looks along it.
@@ -319,7 +333,7 @@ void vertex() {
 void fragment() {
 	vec2 dx = dFdx(UV);
 	vec2 dy = dFdy(UV);
-	if (hidden(shown, FRAGCOORD.xy)) {
+	if (!by_twigs && hidden(shown, FRAGCOORD.xy)) {
 		discard;
 	}
 	vec3 c = COLOR.rgb;

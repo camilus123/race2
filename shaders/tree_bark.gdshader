@@ -34,7 +34,13 @@ void vertex() {
 	float keep = fixed_keep > 0.0 ? fixed_keep : keep_at(away, full_to, fewer_by);
 	model_share = 1.0 - as_picture(away, tall, picture_from, picture_band);
 	twigs_gone = as_picture(away, tall, shade_from, shade_band);
-	VERTEX = CUSTOM0.xyz + (VERTEX - CUSTOM0.xyz) * (CUSTOM0.w < 0.0 ? 1.0 : left_of(CUSTOM0.w, keep));
+	float whole = CUSTOM0.w < 0.0 ? 1.0 : left_of(CUSTOM0.w, keep);
+	if (by_leaves > 0.0 && model_share < 1.0) {
+		// The trunk stays until its picture has long been there.
+		whole *= CUSTOM0.w < 0.0 ? step(0.05, model_share) : smoothstep(0.05, 0.4, model_share);
+		model_share = 1.0;
+	}
+	VERTEX = CUSTOM0.xyz + (VERTEX - CUSTOM0.xyz) * whole;
 	VERTEX.xz *= 1.0 + bark_foot * exp(-max(VERTEX.y, 0.0) * 38.0);
 	slender = tall / length(MODEL_MATRIX[0].xyz);
 	in_crown = mat3(MODEL_MATRIX) * VERTEX * vec3(slender, 1.0, slender) / tall;

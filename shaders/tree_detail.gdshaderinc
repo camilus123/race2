@@ -34,6 +34,38 @@ float as_picture(float away, float tall, float to, float band) {
 	return smoothstep(to - half_band, to + half_band, away);
 }
 
+uniform float by_leaves = 0.0;        // 1: a tree changes from model to picture leaf by leaf instead of dot by dot
+
+// How much of either is there with `share` of the way done: the new one is nearly whole before the old one goes, so that
+// no gap opens between them.
+float part_of(float share) {
+	return clamp(share * 1.7, 0.0, 1.0);
+}
+
+// How large a twig or bough that grows at `at` still is: each shrinks in its turn.
+float twig_left(vec3 at, float part) {
+	float turn = fract(sin(dot(at, vec3(127.1, 311.7, 74.7))) * 4375.8545);
+	return clamp((part * 1.35 - turn) / 0.35, 0.0, 1.0);
+}
+
+float speck(vec2 at) {
+	at = fract(at * vec2(0.1031, 0.1137));
+	at += dot(at, at.yx + 33.33);
+	return fract((at.x + at.y) * at.x * 7.13);
+}
+
+float specks(vec2 at) {
+	vec2 i = floor(at);
+	vec2 f = at - i;
+	f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(speck(i), speck(i + vec2(1.0, 0.0)), f.x), mix(speck(i + vec2(0.0, 1.0)), speck(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+
+// Which part of a picture comes first, 0 to 1, in patches of the size of its leaves. `at` in heights of the tree.
+float leaf_turn(vec2 at) {
+	return clamp((specks(at * 34.0) * 0.6 + specks(at * 81.0 + 7.0) * 0.4 - 0.5) * 1.9 + 0.5, 0.01, 0.99);
+}
+
 float dots(vec2 pixel) {
 	return fract(52.9829189 * fract(dot(pixel, vec2(0.06711056, 0.00583715))) + dither_turn);
 }

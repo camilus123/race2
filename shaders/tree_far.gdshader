@@ -205,7 +205,8 @@ void vertex() {
 		to_light = vec3(dot(l, mat3(m) * side * even) / SIZE.x, -l.y / SIZE.y, dot(l, toward));
 #endif
 		mine = vec4(tree_tint(m[3].xz) * pales[k], n);
-		rest = vec4(1.0 / tall, min(here, still), length(mat3(m) * eye), as_picture(away, tall, shade_from, shade_band));
+		// Below 0: how much of it is there leaf by leaf, less 2.
+		rest = vec4(1.0 / tall, by_leaves > 0.0 && here < 1.0 && still >= 1.0 ? part_of(here) - 2.0 : min(here, still), length(mat3(m) * eye), as_picture(away, tall, shade_from, shade_band));
 	}
 }
 
@@ -247,12 +248,17 @@ void fragment() {
 	covered = 0.0;
 	vec2 t = between.x > 0.5 ? turns.zw : turns.xy;
 #else
-	float dot_here = dots(FRAGCOORD.xy);
-	if (dot_here < 1.0 - rest.y) {     // just the dots the model leaves
+	vec2 leaf_at = vec2((card.x - 0.5) * SIZE.x, card.y * SIZE.y) + mine.xy * 9.0;
+	if (rest.y < 0.0 ? leaf_turn(leaf_at) > rest.y + 2.0 : dots(FRAGCOORD.xy) < 1.0 - rest.y) {     // just the dots the model leaves
 		discard;
 	}
 	// Other dots for the choice of the picture, or the two would go together.
-	bvec2 second = lessThan(vec2(dots(FRAGCOORD.yx + 31.0), dots(FRAGCOORD.xy + vec2(67.0, 113.0))), between.xy);
+	bvec2 second = greaterThan(between.xy, vec2(0.5));
+	if (by_leaves == 0.0) {
+		second = lessThan(vec2(dots(FRAGCOORD.yx + 31.0), dots(FRAGCOORD.xy + vec2(67.0, 113.0))), between.xy);
+	} else if (abs(between.x - 0.5) < 0.5 || abs(between.y - 0.5) < 0.5) {
+		second = lessThan(vec2(leaf_turn(leaf_at + 3.0)), between.xy);
+	}
 	vec2 uv = vec2(card.x, second.y ? card.z : card.y);
 	if (uv.y < 0.004 || uv.y > 0.996) {
 		discard;
@@ -291,7 +297,19 @@ void fragment() {
 	thin = between.z;
 	through = 0.74 * mix(0.55, 1.0, open) * leaf;
 	if (snow > 0.0) {
-		float white = snow_on_plant(normalize(to).y, open + snow_catches);
+		float up = normalize(to).y;
+		float sky = open;
+#ifndef MIRROR
+		if (by_leaves > 0.0) {
+			// Leaf by leaf the snow on a broad crown, whose picture is drawn wider than it was taken, looked like dashes: it
+			// lies on whole boughs instead.
+			vec2 dot_size = max(abs(dx), abs(dy)) * vec2(textureSize(relief, 0));
+			vec3 bough = textureLod(relief, uv, max(log2(max(max(dot_size.x, dot_size.y), 1e-4)), 4.0)).xyz * 2.0 - 1.0;
+			sky = mix(open, clamp(length(bough), 0.05, 1.0), 0.8);
+			up = mix(up, normalize(vec3(length(bough.xz) * length(wide_m.xy), bough.y * rest.x, 0.0) + 1e-5).y, 0.8);
+		}
+#endif
+		float white = snow_on_plant(up, sky + snow_catches);
 		ALBEDO = mix(in_winter(ALBEDO), SNOW_COLOUR, white);
 		through *= (1.0 - white) * (1.0 - 0.6 * snow);
 	}

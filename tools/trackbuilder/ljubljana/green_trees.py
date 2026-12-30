@@ -100,8 +100,9 @@ class Clear:
         self.shapes = s
         a = np.zeros((G.h, G.w), np.uint8)
         for i in range(0, R.n - 1, 4):
-            if not under[i]:
-                G.draw([R.polygon(i, min(i + 5, R.n - 1))], a)
+            open_ = [k for k in range(i, min(i + 6, R.n)) if not under[k]]        # right up to a tunnel's mouth
+            if len(open_) > 1:
+                G.draw([R.polygon(open_[0], open_[-1])], a)
         self.road_mask = a
         self.road = away(a, G.res)
         self.lanes_mask = G.draw([q for q in s["all_full"]])
@@ -136,8 +137,29 @@ class Clear:
         sign = np.array([str(k).startswith(("sign_", "signal_")) and k != "sign_bars" for k in kind], bool)
         m = lamp | board | sign
         self.shown = at[m], np.where(lamp, top - room, np.where(board, .5, top - 1.2))[m] + ground[m], np.where(lamp, top + room, top + .3)[m] + ground[m], np.where(sign, .6, room)[m]
+        self.paved = away(paved(D, G), G.res)
         self.near = cKDTree(R.p[~under])
         self.near_z = R.z[~under]
+
+    def front(self, x, y):
+        """Whether a place is on the front of a tunnel or in its opening: there the ground's height drops to the road, and
+        what stands on it hangs in the air. Further in, the hill lies high over the tube."""
+        x, y = np.asarray(x, float), np.asarray(y, float)
+        out = np.zeros(x.shape, bool)
+        for t in self.D.info["tunnels"]:
+            for m in t["mouths"]:
+                at, way = np.array([m["place"][0], -m["place"][2]]), np.array([m["way"][0], -m["way"][1]])
+                dx, dy = x - at[0], y - at[1]
+                on, off = dx * way[0] + dy * way[1], np.abs(dx * way[1] - dy * way[0])
+                near = (np.abs(on) < 12) & (off < m["half"] + m["wide"] + 2)
+                if not near.any():
+                    continue
+                e = 1.0
+                h = self.D.height(x[near], y[near])
+                drop = np.max([np.abs(self.D.height(x[near] + a, y[near] + b) - h) for a, b in ((e, 0), (-e, 0), (0, e), (0, -e))], 0)
+                inside = (on[near] > -3.5) & (off[near] < m["half"] + 1)
+                out[near] |= (drop > 1.5) | (inside & (h < m["place"][1] + t["height"] + 2.2))
+        return out
 
     def at(self, what, x, y):
         r, c = self.G.cell(x, y)
