@@ -60,7 +60,7 @@ Textures in `data/textures/` are from Poly Haven, <https://polyhaven.com>, all C
 - `concrete_pavement` (Concrete Pavement, by Charlotte Baglioni)
 - in `facade_detail` and `facade_relief`, put together by `tools/trackbuilder/ljubljana/build_facades.py`: `clay_roof_tiles_03` (Clay Roof Tiles 03), `painted_plaster_wall` (Painted Plaster Wall), `red_brick_03` (Red Brick 03)
 
-`alpine_plants`, `alpine_trees` and `noise_mix` in the same folder are not from there: they are made from nothing by the tools in `tools/plantbuilder/`. So is everything in `data/trees/`.
+`alpine_plants`, `alpine_trees` and `noise_mix` in the same folder are not from there: they are made from nothing by the tools in `tools/plantbuilder/`. So is everything in `data/trees/`. `road_relief`, `road_wear`, `facade_grain` and `facade_dirt` are made from nothing by `tools/textures/build_close_look.py`; `stone_heights` is worked out by the same tool from the reliefs of `rock_face_03` and `rocks_ground_01`.
 
 Rock models in `data/props/` are from Poly Haven, <https://polyhaven.com>, CC0 1.0 (public domain):
 

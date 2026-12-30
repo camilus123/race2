@@ -423,7 +423,8 @@ func apply_graphics(s: Dictionary) -> void:
 	env.ssao_enabled = ao > 0
 	env.ssao_intensity = SkyEnv.CORNER_SHADE * float(track.info.get("corner_shade", 1.0))
 	if ao > 0:
-		RenderingServer.environment_set_ssao_quality(RenderingServer.ENV_SSAO_QUALITY_MEDIUM if ao == 1 else RenderingServer.ENV_SSAO_QUALITY_HIGH, ao == 1, 0.5, 2, 50.0, 300.0)
+		RenderingServer.environment_set_ssao_quality(RenderingServer.ENV_SSAO_QUALITY_MEDIUM if ao == 1 else RenderingServer.ENV_SSAO_QUALITY_HIGH, ao == 1 or close != null, 0.5, 2, 50.0, 300.0)
+	env.ssao_detail = 1.0 if close != null else 0.6          # sharper where small things meet the ground
 	env.ssil_enabled = bool(s["gfx_ssil"])
 	env.ssil_intensity = float(track.info.get("bounced_light", 1.0))
 	# Reflections in the puddles and on the wet road. Only worth their cost when it is wet.

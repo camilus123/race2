@@ -64,7 +64,7 @@ func _find_spots() -> void:
 					spots[kind].append(Vector3(at.x, at.y, rng.randf_range(0.42, 0.95)))
 					continue
 				var middle := Vector2(p.x, p.z) + out * (edge + rng.randf_range(2.0, 6.5))
-				var largest := lerpf(0.35, 1.25, pow(rng.randf(), 1.6))
+				var largest := lerpf(0.5, 1.7, pow(rng.randf(), 1.6))
 				for k in rng.randi_range(2, 7):
 					var s := largest if k == 0 else largest * rng.randf_range(0.18, 0.6)
 					var off := Vector2.ZERO if k == 0 else Vector2.from_angle(rng.randf() * TAU) * (largest * 0.9 + rng.randf() * 2.2)

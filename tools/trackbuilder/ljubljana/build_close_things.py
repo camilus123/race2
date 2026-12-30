@@ -460,7 +460,7 @@ class Put:
                     continue
                 roll = rnd.random()
                 wait = rnd.uniform(5, 13)
-                if columns < 2 and i > 200 * (columns + 1) and self.free(p + w * .5, .85):
+                if columns < 2 and i > 200 * (columns + 1) and self.free(p + w * .5, .85) and not {1, 20} & G.around(p, 4.5):
                     self.put("column", p + w * .5, w, tuple(np.array([1016.5, 8.5, 479, 239]) / 2048), 1.0)
                     columns += 1
                     continue

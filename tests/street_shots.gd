@@ -1,6 +1,7 @@
 extends Node
 ## Many pictures along a road from one start: --street-shots=<list.json> --track=<id>
 ## The list: {"out": folder, "size": [w, h], "shots": [[name, metres along, right, up, back, turned left, pitch, hour or -1], ...]}
+## With "cost": true it also measures at each place what the graphics card spends on parts of the picture, by leaving one out at a time.
 
 var main: Node
 
@@ -34,7 +35,80 @@ func _run() -> void:
 		cam.global_rotation = Vector3(deg_to_rad(float(s[6])), xf.basis.get_euler().y + deg_to_rad(float(s[5])), 0)
 		for i in int(list.get("wait", 14)):
 			await get_tree().process_frame
+		if list.get("cost", false):
+			await _costs(String(s[0]))
 		await RenderingServer.frame_post_draw
 		get_viewport().get_texture().get_image().save_jpg(String(list["out"]).path_join(String(s[0]) + ".jpg"), 0.9)
 	print("STREET SHOTS done: %d" % (list["shots"] as Array).size())
 	get_tree().quit()
+
+
+func _costs(place: String) -> void:
+	var w: Variant = main.track_world
+	var env: Environment = w.sky.environment
+	var rs := RenderingServer
+	var look := func(on: bool) -> void:
+		for m: ShaderMaterial in _materials(w):
+			for what: Array in [["close_place", 3], ["close_range", 3]]:
+				var v: Variant = m.get_shader_parameter(what[0])
+				if v is Vector4:
+					v.w = 1.0 if on else 0.0
+					m.set_shader_parameter(what[0], v)
+	var show := func(n: Variant, on: bool) -> void:
+		if n != null:
+			n.visible = on
+	var parts := {
+		"corner shade": func(on: bool) -> void: env.ssao_enabled = on,
+		"corner shade half size": func(on: bool) -> void: rs.environment_set_ssao_quality(rs.ENV_SSAO_QUALITY_HIGH, not on, 0.5, 2, 50.0, 300.0),
+		"bounced light": func(on: bool) -> void: env.ssil_enabled = on,
+		"sun shadow": func(on: bool) -> void: w.sky.sun.shadow_enabled = on,
+		"glow": func(on: bool) -> void: env.glow_enabled = on,
+		"clouds": func(on: bool) -> void: w.sky.clouds.enabled = on,
+		"wear and relief": look,
+		"plants": func(on: bool) -> void: show.call(w.forest, on),
+		"things": func(on: bool) -> void: show.call(w.things, on),
+		"city": func(on: bool) -> void: show.call(w.city, on),
+		"ground": func(on: bool) -> void:
+			show.call(w.streamer, on)
+			show.call(w.blocks, on),
+	}
+	if env.ssr_enabled:
+		parts["reflections"] = func(on: bool) -> void: env.ssr_enabled = on
+	var vp := get_viewport().get_viewport_rid()
+	rs.viewport_set_measure_render_time(vp, true)
+	var line := PackedStringArray()
+	for name: String in parts:
+		var with := 0.0
+		var without := 0.0
+		for turn in 3:
+			with += await _spent(vp)
+			parts[name].call(false)
+			without += await _spent(vp)
+			parts[name].call(true)
+		line.append("%s %.2f" % [name, (with - without) / 3.0])
+		if line.size() == 1:
+			line.insert(0, "all %.2f ms" % (with / 3.0))
+	print("COST %s  %s" % [place, ", ".join(line)])
+
+
+func _spent(vp: RID) -> float:
+	for i in 12:
+		await get_tree().process_frame
+	var t := 0.0
+	for i in 40:
+		await get_tree().process_frame
+		t += RenderingServer.viewport_get_measured_render_time_gpu(vp)
+	return t / 40.0
+
+
+func _materials(n: Node) -> Array:
+	var out := {}
+	for g: GeometryInstance3D in n.find_children("*", "GeometryInstance3D", true, false):
+		if g.material_override is ShaderMaterial:
+			out[g.material_override] = true
+		var mesh: Mesh = g.mesh if g is MeshInstance3D else g.multimesh.mesh if g is MultiMeshInstance3D and g.multimesh != null else null
+		if mesh != null:
+			for i in mesh.get_surface_count():
+				if mesh.surface_get_material(i) is ShaderMaterial:
+					out[mesh.surface_get_material(i)] = true
+	return out.keys()

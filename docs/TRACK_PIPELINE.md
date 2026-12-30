@@ -199,6 +199,14 @@ Everything in the config's `game` block is copied into `track.json`. All of it i
 | `trees` | The set of trees and scrub in `data/trees/` to draw, `"coast"`. The trees stand where they would without this block and are as hard to hit; scrub and dry grass come on top and are only to look at |
 | `lean_deg` | Which way the wind has bent the trees, in degrees round the compass of the map |
 
+`close_look` (beside `scenery`, not in it) draws one stretch of the road with all its wear: relief, patches, cracks, oil, covers and drains on the road, dirt, drainpipes and shop displays on houses, rough ground beside the road. It costs about what the CHANGELOG says for each track, so it is named for a stretch and not switched on by itself. `--no-close-look` leaves it out.
+
+- `from`, `to`: metres along the road.
+- `rough_ground`: `true` gives the ground up to 46 m from the road bumps, gullies and small slips, one point every half metre. It is worked out when the track is first loaded and kept after that.
+- `stones_every_m`, `trees_every_m`: groups of stones and single trees behind the verge, this far apart on average on each side.
+- `wire_fences`: posts with four wires, as `[from, to, side]`, side -1 for left and 1 for right.
+- `things`: a second file like the one of `things`, for what stands on the pavements. On Ljubljana `tools/trackbuilder/ljubljana/build_close_things.py` makes it.
+
 `scenery.traffic` for a narrow road:
 
 | Key | Meaning |

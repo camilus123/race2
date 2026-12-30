@@ -121,50 +121,6 @@ void fragment() {
 	// --- Rock on steep faces, projected from the two sides.
 	vec3 bw = abs(N);
 	float wx = bw.x / max(bw.x + bw.z, 0.001);
-	// Two fixed scales blended by distance. (Scaling the coordinates themselves by distance smears
-	// the texture into rings around the camera.)
-	vec2 uvx = vec2(wpos.z, -wpos.y) / 7.0;
-	vec2 uvz = vec2(wpos.x, -wpos.y) / 7.0;
-	vec2 uvx_f = vec2(wpos.z, -wpos.y) / 29.0 + vec2(0.31, 0.17);
-	vec2 uvz_f = vec2(wpos.x, -wpos.y) / 29.0 + vec2(0.31, 0.17);
-#ifdef BLOCKS
-	float close = close_at(wpos.xz);
-	float deep_w = close * (1.0 - smoothstep(18.0, 34.0, d));
-	vec3 to_eye = normalize(CAMERA_POSITION_WORLD - wpos);
-	vec3 slide = N - to_eye / max(dot(to_eye, N), 0.30);         // how a look moves along the ground on its way one metre down into it
-	if (deep_w > 0.0 && slope > 0.08) {
-		if (wx > 0.35) {
-			uvx = sunk(uvx, vec2(slide.z, -slide.y) * 0.045 * deep_w, vec4(1.0, 0.0, 0.0, 0.0), clamp(d * 0.12, 0.0, 4.0));
-		}
-		if (wx < 0.65) {
-			uvz = sunk(uvz, vec2(slide.x, -slide.y) * 0.045 * deep_w, vec4(1.0, 0.0, 0.0, 0.0), clamp(d * 0.12, 0.0, 4.0));
-		}
-	}
-#endif
-	vec3 rock_near = mix(texture(rock_d, uvz).rgb, texture(rock_d, uvx).rgb, wx);
-	vec3 rock_far = mix(texture(rock_d, uvz_f).rgb, texture(rock_d, uvx_f).rgb, wx);
-	vec3 rock = mix(rock_far, rock_near * (0.55 + rock_far * 1.3), near_w);
-	rock *= mix(vec3(0.62, 0.57, 0.50), vec3(0.98, 0.91, 0.82), mid);
-	// Rock faces: layers of harder and softer rock, and streaks where water runs down them.
-	if (slope > 0.12 && d < 900.0) {
-		float along = (wpos.x + wpos.z) * 0.7;
-		float strata = noise(vec2(wpos.y * 1.9 + (mid - 0.5) * 9.0, (wpos.x + wpos.z) * 0.05));
-		float streak = noise(vec2(along * 1.3, wpos.y * 0.11));
-		float wide_streak = noise(vec2(along * 0.27, wpos.y * 0.04));
-		rock *= mix(1.0, 0.55 + 0.8 * strata, 0.8 * mid_w);
-		rock *= 1.0 - 0.5 * smoothstep(0.5, 0.8, streak) * near_w - 0.42 * smoothstep(0.5, 0.75, wide_streak) * mid_w;
-		rock = mix(rock, rock * vec3(1.18, 1.02, 0.86), smoothstep(0.6, 0.9, 1.0 - wide_streak) * 0.5 * mid_w);
-	}
-	vec3 rx = mix(unpack(texture(rock_n, uvx_f)), unpack(texture(rock_n, uvx)), near_w);
-	vec3 rz = mix(unpack(texture(rock_n, uvz_f)), unpack(texture(rock_n, uvz)), near_w);
-	vec3 n_rock = mix(vec3(rz.x + N.x, rz.y + N.y, abs(rz.z) * N.z), vec3(abs(rx.z) * N.x, rx.y + N.y, rx.x + N.z), wx);
-
-	// --- Sand along the shore.
-	vec2 uv_s = wpos.xz / 9.0;
-	vec3 sand = texture(sand_d, uv_s).rgb * vec3(1.25, 1.18, 1.02);
-	vec3 sn = unpack(texture(sand_n, uv_s));
-	vec3 n_sand = vec3(sn.x + N.x, abs(sn.z) * N.y, -sn.y + N.z);
-
 	float h = wpos.y - sea_level;
 	float ragged = mid;
 	float grain = noise(wpos.xz * 1.7) - 0.5;
@@ -173,7 +129,6 @@ void fragment() {
 	// Noise at two sizes breaks the edge of the rock into ragged patches.
 	float rock_w = smoothstep(0.23 - 0.07 * coastal, 0.45 - 0.13 * coastal, slope + (mid - 0.5) * 0.14 + (ragged - 0.5) * 0.22 + grain * 0.12 * near_w);
 	rock_w = smoothstep(0.3, 0.8, rock_w);
-	rock = mix(rock, rock * vec3(0.72, 0.66, 0.60), coastal * 0.6);
 	float sand_w = 1.0 - smoothstep(2.0, 5.5, h + (mid - 0.5) * 3.0 + (ragged - 0.5) * 2.5 * near_w);
 	sand_w = smoothstep(0.30, 0.70, sand_w + grain * 0.5 * near_w);
 	sand_w *= 1.0 - smoothstep(0.30, 0.55, slope);
@@ -185,6 +140,73 @@ void fragment() {
 		beside = smoothstep(0.3, 0.7, beside + ((ragged - 0.5) * 2.4 + grain * 0.8) * beside * (1.0 - beside));
 		rock_w *= 1.0 - beside;
 		sand_w *= 1.0 - beside;
+	}
+
+	// Rock and sand are looked up only where there are some: most of the ground has neither. How fast the place changes
+	// from pixel to pixel has to be known before.
+	vec3 step_x = dFdx(wpos);
+	vec3 step_y = dFdy(wpos);
+	vec2 dxx = vec2(step_x.z, -step_x.y);
+	vec2 dxy = vec2(step_y.z, -step_y.y);
+	vec2 dzx = vec2(step_x.x, -step_x.y);
+	vec2 dzy = vec2(step_y.x, -step_y.y);
+	vec3 rock = vec3(0.0);
+	vec3 n_rock = N;
+	vec3 sand = vec3(0.0);
+	vec3 n_sand = N;
+#ifdef BLOCKS
+	float close = close_at(wpos.xz);
+	float deep_w = close * (1.0 - smoothstep(18.0, 34.0, d));
+	vec3 to_eye = normalize(CAMERA_POSITION_WORLD - wpos);
+	vec3 slide = N - to_eye / max(dot(to_eye, N), 0.30);         // how a look moves along the ground on its way one metre down into it
+#endif
+	if (rock_w > 0.0) {
+		// Two fixed scales blended by distance. (Scaling the coordinates themselves by distance smears
+		// the texture into rings around the camera.)
+		vec2 uvx = vec2(wpos.z, -wpos.y) / 7.0;
+		vec2 uvz = vec2(wpos.x, -wpos.y) / 7.0;
+		vec2 uvx_f = vec2(wpos.z, -wpos.y) / 29.0 + vec2(0.31, 0.17);
+		vec2 uvz_f = vec2(wpos.x, -wpos.y) / 29.0 + vec2(0.31, 0.17);
+#ifdef BLOCKS
+		if (deep_w > 0.0 && slope > 0.08) {
+			if (wx > 0.35) {
+				uvx = sunk(uvx, vec2(slide.z, -slide.y) * 0.045 * deep_w, vec4(1.0, 0.0, 0.0, 0.0), clamp(d * 0.12, 0.0, 4.0));
+			}
+			if (wx < 0.65) {
+				uvz = sunk(uvz, vec2(slide.x, -slide.y) * 0.045 * deep_w, vec4(1.0, 0.0, 0.0, 0.0), clamp(d * 0.12, 0.0, 4.0));
+			}
+		}
+#endif
+		vec3 rock_far = mix(textureGrad(rock_d, uvz_f, dzx / 29.0, dzy / 29.0).rgb, textureGrad(rock_d, uvx_f, dxx / 29.0, dxy / 29.0).rgb, wx);
+		vec3 rx = unpack(textureGrad(rock_n, uvx_f, dxx / 29.0, dxy / 29.0));
+		vec3 rz = unpack(textureGrad(rock_n, uvz_f, dzx / 29.0, dzy / 29.0));
+		rock = rock_far;
+		if (near_w > 0.0) {
+			vec3 rock_near = mix(textureGrad(rock_d, uvz, dzx / 7.0, dzy / 7.0).rgb, textureGrad(rock_d, uvx, dxx / 7.0, dxy / 7.0).rgb, wx);
+			rock = mix(rock_far, rock_near * (0.55 + rock_far * 1.3), near_w);
+			rx = mix(rx, unpack(textureGrad(rock_n, uvx, dxx / 7.0, dxy / 7.0)), near_w);
+			rz = mix(rz, unpack(textureGrad(rock_n, uvz, dzx / 7.0, dzy / 7.0)), near_w);
+		}
+		rock *= mix(vec3(0.62, 0.57, 0.50), vec3(0.98, 0.91, 0.82), mid);
+		// Rock faces: layers of harder and softer rock, and streaks where water runs down them.
+		if (slope > 0.12 && d < 900.0) {
+			float along = (wpos.x + wpos.z) * 0.7;
+			float strata = noise(vec2(wpos.y * 1.9 + (mid - 0.5) * 9.0, (wpos.x + wpos.z) * 0.05));
+			float streak = noise(vec2(along * 1.3, wpos.y * 0.11));
+			float wide_streak = noise(vec2(along * 0.27, wpos.y * 0.04));
+			rock *= mix(1.0, 0.55 + 0.8 * strata, 0.8 * mid_w);
+			rock *= 1.0 - 0.5 * smoothstep(0.5, 0.8, streak) * near_w - 0.42 * smoothstep(0.5, 0.75, wide_streak) * mid_w;
+			rock = mix(rock, rock * vec3(1.18, 1.02, 0.86), smoothstep(0.6, 0.9, 1.0 - wide_streak) * 0.5 * mid_w);
+		}
+		rock = mix(rock, rock * vec3(0.72, 0.66, 0.60), coastal * 0.6);
+		n_rock = mix(vec3(rz.x + N.x, rz.y + N.y, abs(rz.z) * N.z), vec3(abs(rx.z) * N.x, rx.y + N.y, rx.x + N.z), wx);
+	}
+	if (sand_w > 0.0) {
+		// --- Sand along the shore.
+		vec2 uv_s = wpos.xz / 9.0;
+		sand = textureGrad(sand_d, uv_s, step_x.xz / 9.0, step_y.xz / 9.0).rgb * vec3(1.25, 1.18, 1.02);
+		vec3 sn = unpack(textureGrad(sand_n, uv_s, step_x.xz / 9.0, step_y.xz / 9.0));
+		n_sand = vec3(sn.x + N.x, abs(sn.z) * N.y, -sn.y + N.z);
 	}
 #ifdef BLOCKS
 	if (close > 0.0) {
