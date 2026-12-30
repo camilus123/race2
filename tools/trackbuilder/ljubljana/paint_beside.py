@@ -1,7 +1,8 @@
-"""White lines on the roads beside the drive, from the map's lanes, crossings and parking spaces."""
+"""White lines on the roads beside the drive, from the map's lanes, crossings and parking spaces, and from beside.txt."""
 from common import *
 import numpy as np
 import shapely
+import shapely.affinity
 from shapely import LineString, Point
 from map_shapes import GRID
 
@@ -21,7 +22,169 @@ def dashes(l, off, width, on, gap):
     return out
 
 
-def beside(s, zone):
+SMALL = {"service"}
+
+
+def laid(shapes, at, way):
+    """Flat shapes given in metres ahead and to the left, put on the ground at a place, facing a way."""
+    way = np.asarray(way, float) / max(np.hypot(*way), 1e-9)
+    left = np.array([-way[1], way[0]])
+    return [shapely.make_valid(shapely.Polygon(np.asarray(at) + np.outer([v[0] for v in q], way) + np.outer([v[1] for v in q], left))) for q in shapes]
+
+
+def bicycle():
+    """The sign on a cycle track, 1.6 m long as one rides over it."""
+    ring = lambda y: Point(0, y).buffer(.27, quad_segs=3).difference(Point(0, y).buffer(.20, quad_segs=3))
+    bars = [[(0, -.42), (.42, -.2)], [(.42, -.2), (0, .02)], [(0, .02), (.48, .28)], [(.42, -.2), (.48, .28)], [(0, .42), (.62, .26)], [(.62, .26), (.62, .42)], [(.42, -.2), (.54, -.26)], [(.54, -.38), (.54, -.14)]]
+    g = shapely.union_all([ring(-.42), ring(.42)] + [LineString(b).buffer(.03, cap_style="square") for b in bars])
+    return shapely.affinity.scale(g, 1.5, .8, origin=(0, 0))
+
+
+def cycle_signs(s, zone):
+    """A bicycle on every cycle track, now and then."""
+    sign, out = bicycle(), []
+    for p, off in s["cycles"]:
+        l = LineString(p)
+        for d in np.arange(12.0, l.length - 4, 85.0):
+            a, b = (np.array(l.interpolate(v).coords[0]) for v in (d - .5, d + .5))
+            way = (b - a) / max(np.hypot(*(b - a)), 1e-6)
+            m = (a + b) / 2 + np.array([-way[1], way[0]]) * off
+            if zone.contains(Point(m)):
+                turned = shapely.affinity.affine_transform(sign, [way[0], -way[1], way[1], way[0], m[0], m[1]])
+                out += [g for g in shapely.get_parts(turned) if g.geom_type == "Polygon"]
+    return out
+
+
+def next_way(s):
+    out = {}
+    for w in s["ways"]:
+        for e in (0, -1):
+            out.setdefault(tuple(np.round(w["line"][e], 1)), []).append((w, e))
+    return out
+
+
+def arrows_and_stops(s, zone):
+    """Arrows by the map's turn lanes and a stop line where such a street ends at a junction."""
+    from build_paint import arrow
+    joined, out = next_way(s), []
+    cross = [LineString(c[0]) for c in s["crossings"]]
+    tree = shapely.STRtree(cross)
+    for w in s["ways"]:
+        if w["inside"] > .8 or w["kind"] in SMALL or w["bridge"] and w["kind"] in FAST:
+            continue
+        for forward, turn in ((True, w.get("turn")), (False, w.get("turn_back"))):
+            if not turn:
+                continue
+            p = w["line"] if forward else w["line"][::-1]
+            # The same lanes go on in the next piece of the street: its end is not the junction.
+            on = [v for v, e in joined[tuple(np.round(p[-1], 1))] if v is not w and turn in (v.get("turn"), v.get("turn_back"))]
+            if on or not zone.intersects(LineString(p)):
+                continue
+            l = LineString(p)
+            before = l
+            for _ in range(2):                              # some pieces before it, for the second row of arrows
+                prev = [(v, e) for v, e in joined[tuple(np.round(np.array(before.coords)[0], 1))] if v is not w and turn in (v.get("turn"), v.get("turn_back")) and before.length < 70]
+                if len(prev) != 1:
+                    break
+                q = prev[0][0]["line"] if prev[0][1] == -1 else prev[0][0]["line"][::-1]
+                before = LineString(np.vstack([q[:-1], np.array(before.coords)]))
+            l = before
+            lanes = turn.split("|")
+            n = int(w["lanes"]) or len(lanes)
+            each = 3.1
+            at = l.length - 9.0
+            hits = [l.project(q) for j in tree.query(l.buffer(1)) for q in [l.intersection(cross[j])] if q.geom_type == "Point" and l.length - l.project(q) < 40]
+            stop = min(hits) - 3.4 if hits else at
+            if stop < 8:
+                continue
+            first = -n / 2 * each if w["oneway"] else 0.0 if forward and n == 2 * len(lanes) else n / 2 * each - len(lanes) * each
+            place = lambda d, off: (np.array(l.interpolate(d).coords[0]), np.array(l.interpolate(min(d + 1, l.length)).coords[0]) - np.array(l.interpolate(max(d - 1, 0)).coords[0]), off)
+            q, way, _ = place(stop, 0)
+            out += laid([[(0, -first), (.5, -first), (.5, -first - len(lanes) * each), (0, -first - len(lanes) * each)]], q, way)
+            for k, lane in enumerate(lanes):
+                got = lane.split(";")
+                kind = "".join(c for c, names in (("L", ("left", "slight_left", "sharp_left")), ("R", ("right", "slight_right", "sharp_right")), ("S", ("through",))) if any(g in names for g in got))
+                if not kind:
+                    kind = {"merge_to_left": "ML", "merge_to_right": "MR"}.get(lane, "")
+                if not kind:
+                    continue
+                for d in (stop - 9.0, stop - 36.0):
+                    if d > 3:
+                        q, way, _ = place(d, 0)
+                        left = np.array([-way[1], way[0]]) / np.hypot(*way)
+                        out += laid(arrow(kind), q - left * (first + (k + .5) * each), way)
+    return out
+
+
+def read_off(R):
+    """beside.txt: hatched areas and arrows, bent along the drive."""
+    import os
+    from build_paint import arrow
+    at = np.arange(R.n)
+
+    def put(m, off):
+        m, off = np.asarray(m, float), np.asarray(off, float)[:, None]
+        P = np.column_stack([np.interp(m, at, R.p[:, k]) for k in (0, 1)])
+        N = np.column_stack([np.interp(m, at, R.right[:, k]) for k in (0, 1)])
+        return P - N * off
+    out = []
+    for raw in open(os.path.join(HERE, "beside.txt"), encoding="utf-8"):
+        w = raw.split("#")[0].split()
+        if not w:
+            continue
+        if w[0] == "H":
+            q = np.array(w[1:], float).reshape(-1, 3)
+            area = shapely.make_valid(shapely.Polygon(np.vstack([put(np.linspace(q[0, 0], q[-1, 0], 20), np.interp(np.linspace(q[0, 0], q[-1, 0], 20), q[:, 0], q[:, 1])),
+                                                                 put(np.linspace(q[0, 0], q[-1, 0], 20), np.interp(np.linspace(q[0, 0], q[-1, 0], 20), q[:, 0], q[:, 2]))[::-1]])))
+            sign = 1 if q[-1, 1] > 0 else -1
+            for m in np.arange(q[0, 0] - 14, q[-1, 0] + 14, 2.9):
+                hi, lo = q[:, 1].max() + 1, q[:, 2].min() - 1
+                reach = (hi - lo) * .8 * sign
+                bar = shapely.make_valid(shapely.Polygon(put([m, m + .8, m + .8 + reach, m + reach], [hi, hi, lo, lo]))).intersection(area)
+                out += [g for g in shapely.get_parts(bar) if g.geom_type == "Polygon" and g.area > .3]
+        elif w[0] == "A":
+            for v in w[2:]:
+                kind, off = v.split("@")
+                m, back = float(w[1]), kind[0] == "-"
+                p = put([m, m + 1], [float(off)] * 2)
+                out += laid(arrow(kind.lstrip("-")), p[0], (p[1] - p[0]) * (-1 if back else 1))
+    return out
+
+
+def more_bays(s, zone):
+    """Bays of car parks for which the map knows the area but not every space."""
+    free = shapely.STRtree(s["spaces"])
+    solid = shapely.union_all([q for q in s["full"] + s["building"] if zone.intersects(q)])
+    aisles = [LineString(w["line"]) for w in s["ways"] if w["kind"] == "service" and w["service"] == "parking_aisle"]
+    atree, out = shapely.STRtree(aisles), []
+    for park in s["park"]:
+        if park.area < 120 or not zone.intersects(park) or sum(s["spaces"][j].intersection(park).area for j in free.query(park)) > park.area * .08:
+            continue
+        inside = park.difference(solid.intersection(park.envelope.buffer(1))).buffer(-.2)
+        rows = []
+        for j in atree.query(park):
+            for l in shapely.get_parts(aisles[j].intersection(park)):
+                if l.geom_type == "LineString" and l.length > 8:
+                    rows += [(l, 2.75), (l, -2.75)]
+        if not rows:
+            r = np.array(park.minimum_rotated_rectangle.exterior.coords)
+            e = np.hypot(*(r[1:] - r[:-1]).T)
+            k = int(np.argmax(e[:2]))
+            for i in ((k, k + 2) if min(e[:2]) > 15 else (k,)):
+                rows.append((LineString(r[i:i + 2]), .3 if shapely.is_ccw(shapely.LinearRing(r)) else -.3))
+        for l, off in rows:
+            sign = 1 if off > 0 else -1
+            for d in np.arange(1.0, l.length - .5, 2.5):
+                p = np.array(l.interpolate(d).coords[0])
+                w = np.array(l.interpolate(min(d + .5, l.length)).coords[0]) - np.array(l.interpolate(max(d - .5, 0)).coords[0])
+                left = np.array([-w[1], w[0]]) / max(np.hypot(*w), 1e-6)
+                tick = LineString([p + left * off, p + left * (off + sign * 4.8)])
+                if tick.intersection(inside).length > 4.2:
+                    out.append(tick.buffer(.06, cap_style="flat"))
+    return out
+
+
+def beside(s, zone, R):
     """All white shapes near the drive, those on the ground and those on bridges; they still have to be cut to the paving."""
     ends = {}
     for w in s["ways"]:
@@ -65,6 +228,11 @@ def beside(s, zone):
         l = LineString(line)
         for a in np.arange(.25, l.length - .4, 1.0):
             bars.append(shapely.ops.substring(l, a, a + .5).buffer(2.0, cap_style="flat"))
+    marks = arrows_and_stops(s, zone)
+    bays = more_bays(s, zone)
+    read = read_off(R)
+    print(f"  beside the drive: {len(marks)} parts of arrows and stop lines, {len(bays)} lines of bays, {len(read)} parts read off the photo")
+    bars += marks + bays + read
     for q in s["spaces"]:
         bars.append(shapely.boundary(q).buffer(.05, cap_style="flat", join_style="mitre"))
     return [q for q in out + bars if not q.is_empty], [q for q in high if not q.is_empty]

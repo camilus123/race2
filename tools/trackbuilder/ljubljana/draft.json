@@ -23,6 +23,8 @@
   "elevation": {"source": "tiles", "folder": "dmr1", "file": "TM1_{e}_{n}.txt", "url": "", "blocks": [], "reach_m": 2500, "edge_m": 400},
   "terrain": {"near_res_m": 2.0, "near_margin_m": 600, "chunk_cells": 128, "far_res_m": 20.0, "far_margin_m": 8000, "shoulder_m": 1.0, "blend_m": 3.0, "drop_m": 0.35},
   "buildings": {"reach_m": 450},
+  "guessed_bridges_note": "[game x, game z, name]: bridges the laser scan does not show. Their heights are guessed from the ground at both ends",
+  "guessed_bridges": [[-2098, -5352, "Kajuhova ulica"], [-870, -710, "Malence D"], [-2396, -6235, "railway"]],
   "town": [6096, 15956],
   "guard_rails_note": "along both sides of the driven road up to this metre, but not where other lanes join and not in the gaps",
   "guard_rails": {"to_m": 6060, "gaps": []},
@@ -35,7 +37,7 @@
   ],
   "game_note": "copied into track.json as it is",
   "game": {
-    "checkpoints": 9,
+    "checkpoints": [1480, 3320, 4770, 6382, 7948, 9513, 11079, 12644, 14210],
     "description": "Across the city of Ljubljana: the eastern bypass, then Zaloška, Kajuhova, Šmartinska, Masarykova, Tivolska and Celovška.",
     "loading_text": "Loading the city...",
     "ground_level": 300, "latitude": 46.05, "plates": "european", "snow": true,

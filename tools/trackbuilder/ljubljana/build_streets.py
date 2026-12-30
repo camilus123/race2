@@ -19,7 +19,7 @@ import triangle
 from elevation import open_source
 from map_shapes import CARS, GRID, WORK, Ribbon, load, clean
 
-KINDS = ["road", "paint", "path", "slab", "gravel", "lawn", "rough", "field", "ballast", "water", "kerb", "concrete", "park", "forest", "court", "yellow", "red", "steel", "sleeper"]
+KINDS = ["road", "paint", "path", "slab", "gravel", "lawn", "rough", "field", "ballast", "water", "kerb", "concrete", "park", "forest", "court", "yellow", "red", "steel", "sleeper", "yard", "mark"]
 K = {k: i for i, k in enumerate(KINDS)}
 BLOCK, TILE = 16, 64
 KERB, KERB_W = 0.12, 0.16
@@ -56,7 +56,10 @@ class Ground:
             gy, gx = np.gradient(g)
             steep = smooth(.2, .6, np.hypot(gx, gy))
             np.save(f, (gaussian_filter(raw, 1.3) * (1 - steep) + gaussian_filter(raw, .5) * steep).astype(np.float32))
-        self.s = np.load(f, mmap_mode="r")
+        even = os.path.join(WORK, "scan_even.npy")
+        if not os.path.exists(even):
+            np.save(even, self.without_holes(np.load(f), o))
+        self.s = np.load(even, mmap_mode="r")
         self.tree = cKDTree(R.p)
         at = np.arange(R.n)
         self.open = np.ones(R.n)
@@ -73,6 +76,43 @@ class Ground:
         for q in self.cfg["tubes"]:
             for m in (q["from"], q["to"]):
                 self.at_mouth = np.maximum(self.at_mouth, 1 - smooth(6, 18, np.abs(at - m)))
+
+    def without_holes(self, s, o):
+        """The scan has single wrong points that make pits and spikes a few metres wide: the ground around them goes on.
+        Left alone are ditches and walls (long), the drive and tunnel mouths, and 6 m around every house."""
+        import cv2
+        keep = np.zeros(s.shape, np.uint8)
+        px = lambda q: np.round(np.column_stack([q[:, 0] - self.x0, self.y1 - q[:, 1]])).astype(np.int32)
+        cv2.polylines(keep, [px(self.R.p)], False, 1, 31)
+        for q in self.tunnels:
+            for m in q["mouths"]:
+                cv2.circle(keep, tuple(int(v) for v in px(np.array([m["mouth"]]))[0]), 30, 1, -1)
+        for b in pickle.load(open(os.path.join(OUT, "city_shapes.pkl"), "rb")):
+            for g in shapely.get_parts(b["poly"].buffer(6)):
+                cv2.fillPoly(keep, [px(np.array(g.exterior.coords) - (o["easting"], o["northing"]))], 1)
+        # Against the middle height of the 14 m around: on an even slope, however steep, that is the ground itself.
+        from scipy.ndimage import median_filter
+        coarse = median_filter(np.array(s[::2, ::2]), 7)
+        around = cv2.warpAffine(coarse, np.float32([[.5, 0, 0], [0, .5, 0]]), (s.shape[1], s.shape[0]), flags=cv2.INTER_LINEAR | cv2.WARP_INVERSE_MAP, borderMode=cv2.BORDER_REPLICATE)
+        rest = s - around
+        wrong, count = np.zeros(s.shape, np.uint8), []
+        for a in (-rest, rest):
+            n, at, box, _ = cv2.connectedComponentsWithStats((a > .25).astype(np.uint8))
+            small = (box[:, 2] <= 8) & (box[:, 3] <= 8)
+            small[0] = False
+            high = np.zeros(n, bool)
+            high[np.unique(at[a > .5])] = True
+            small &= high
+            small[np.unique(at[keep > 0])] = False
+            wrong |= small[at].astype(np.uint8)
+            count.append(int(small.sum()))
+        wrong = cv2.dilate(wrong, np.ones((3, 3), np.uint8)) & (1 - keep)
+        good = (1 - wrong).astype(np.float32)
+        weight = cv2.GaussianBlur(good, (0, 0), 3)
+        fill = around + cv2.GaussianBlur(rest * good, (0, 0), 3) / np.maximum(weight, 1e-3) * np.clip(weight * 4, 0, 1)
+        t = np.clip(cv2.GaussianBlur(wrong.astype(np.float32), (0, 0), .8) * 1.5, 0, 1) * (1 - keep)
+        print(f"  {count[0]} pits and {count[1]} spikes of the scan evened out")
+        return (s * (1 - t) + fill * t).astype(np.float32)
 
     def scan(self, p):
         r, c = self.y1 - p[:, 1], p[:, 0] - self.x0
@@ -213,7 +253,7 @@ def make(key):
         left = areas(shapely.difference(left, part, grid_size=GRID))
     if not left.is_empty:
         s, off, _ = G.on_road(np.array([[x0 + 32, y1 - 32]]))
-        regions.append(("path" if G.town_at[int(s[0])] else "rough", left))
+        regions.append(("yard" if G.town_at[int(s[0])] else "rough", left))
     # Lines: edges of the kinds, a point every 3 m on them, and every 2 m where pieces and the grid outside meet.
     lines = []
     for label, g in regions:
@@ -309,13 +349,13 @@ def make(key):
             gx = gy = np.zeros(len(p))
         n = np.column_stack([-gx, np.ones(len(p)), gy])
         n /= np.linalg.norm(n, axis=1)[:, None]
-        kind = {"cap": "rough", "under": "gravel"}.get(names[k], names[k])
+        kind = {"cap": "rough", "under": "gravel", "bay": "park", "apron": "concrete"}.get(names[k], names[k])
         verts.append(np.column_stack([p[:, 0] - x0, H[k][use], y1 - p[:, 1]]))
         normals.append(n)
         kinds = np.full(len(p), float(K[kind]))
         if names[k] == "cap":                                # what grows on the hill goes on over the tunnel
             m = KINDMAP[np.clip(((G.y1 + 1 - p[:, 1]) / 2).astype(int), 0, KINDMAP.shape[0] - 1), np.clip(((p[:, 0] - G.x0 + 1) / 2).astype(int), 0, KINDMAP.shape[1] - 1)]
-            kinds = np.where(np.isin(m, [K[v] for v in ("road", "concrete", "park", "path", "gravel", "slab", "court", "water")]), K["rough"], m).astype(float)
+            kinds = np.where(np.isin(m, [K[v] for v in ("road", "concrete", "park", "path", "yard", "gravel", "slab", "court", "water")]), K["rough"], m).astype(float)
         looks.append(np.column_stack([kinds, np.full(len(p), 1.0 if names[k] == "under" else 0.0)]))
         tris.append(ix.reshape(-1, 3)[:, ::-1] + count)      # the game's front faces turn the other way
         count += len(p)
@@ -429,10 +469,14 @@ def layers_of(key):
     kerb = clean(paved.buffer(KERB_W, join_style="mitre", mitre_limit=2).intersection(town))
     kerb = minus(kerb, paved, park, U("gravel"))
     white = both_of(U("white"), plus(cars, park))
+    # Lines on ground that stands higher than the carriageway: bays beside it, the line between walkers and cyclists.
+    bays, aprons = minus(U("space"), cars, park, whole), minus(U("apron"), cars, whole)
+    mark = minus(plus(both_of(U("white"), bays), U("cycle_line")), cars, whole, kerb, park, water, house)
+    slabs = clean(shapely.union_all([areas(house)]).buffer(1.5, join_style="mitre", mitre_limit=1.5))
     green = green_near(GREEN, G.x0 - 1, G.y1 + 1, box)
-    order = [("under", U("under")), ("ribbon", ribbon), ("cap", U("cap")), ("paint", white), ("road", cars), ("kerb", kerb), ("water", water), ("ballast", U("ballast")), ("lawn", island),
-             ("lawn", lawn), ("park", park), ("slab", U("slab")), ("path", pave), ("gravel", U("gravel")), ("court", U("court")), ("path", house), ("forest", U("forest")), ("rough", rough),
-             ("field", U("farm")), ("lawn", both_of(green, town)), ("rough", green)]
+    order = [("under", U("under")), ("ribbon", ribbon), ("cap", U("cap")), ("paint", white), ("road", cars), ("kerb", kerb), ("mark", mark), ("apron", aprons), ("water", water), ("ballast", U("ballast")), ("lawn", island),
+             ("lawn", lawn), ("park", park), ("bay", bays), ("red", U("cycle")), ("slab", U("slab")), ("path", pave), ("gravel", U("gravel")), ("court", U("court")), ("yard", house), ("forest", U("forest")), ("rough", rough),
+             ("field", U("farm")), ("lawn", both_of(green, town)), ("rough", green), ("slab", both_of(slabs, town))]
     out = []
     for name, v in order:
         out.append((name, [q for q in shapely.get_parts(both_of(v, box)) if q.area > .002]))
@@ -445,7 +489,7 @@ def layers_of(key):
 
 def layers():
     """Everything the pieces are cut from: shapes in their order, and which blocks are built."""
-    from paint_beside import beside
+    from paint_beside import beside, cycle_signs
     g = Ground()
     R = g.R
     s = pickle.load(open(os.path.join(WORK, "shapes.pkl"), "rb"))
@@ -476,7 +520,7 @@ def layers():
 
     runs = lambda m: [(a[0], a[-1]) for a in np.split(np.where(m)[0], np.where(np.diff(np.where(m)[0]) > 1)[0] + 1)] if m.any() else []
     cut = lambda a, b, w=0.0: [R.polygon(k, min(k + 50, b), w) for k in range(a, b, 50)]
-    give = {k: s[k] for k in ("core", "full", "lawn", "island", "building", "water", "rough", "pave", "park", "gravel", "slab", "court", "forest", "farm", "ballast")}
+    give = {k: s[k] for k in ("core", "full", "lawn", "island", "building", "water", "rough", "pave", "park", "gravel", "slab", "court", "forest", "farm", "ballast", "cycle", "cycle_line")}
     give["ribbon"] = [q for a, b in runs(open_) for q in cut(a, b)]
     give["whole"] = cut(0, R.n - 1)
     give["under"] = [q for a, b, *_ in g.info["bridges"] for q in cut(a, b, .6)]
@@ -485,7 +529,11 @@ def layers():
     give["town"] = [LineString(R.p[k:min(k + 60, b) + 1]).buffer(110) for a, b in runs(g.town_at > 0) for k in range(a, b, 50)]
     zone = LineString(R.p).buffer(70)
     shapely.prepare(zone)
-    give["white"], high = beside(s, zone)
+    give["white"], high = beside(s, zone, R)
+    give["space"] = s["spaces"]
+    give["cycle_line"] = s["cycle_line"] + cycle_signs(s, zone)
+    # Under a bridge nothing grows: paved slopes.
+    give["apron"] = [q for a, b, what, *_ in g.info["covered"] if what == "under" for q in shapely.get_parts(shapely.make_valid(R.polygon(a, b, 8.0))) if q.geom_type == "Polygon"]
     give["cross"] = [LineString(c[0]) for c in s["crossings"]]
     pickle.dump(give, open(os.path.join(WORK, "layer_input.pkl"), "wb"))
     from map_shapes import photo_ground

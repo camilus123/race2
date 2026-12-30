@@ -10,7 +10,7 @@ import numpy as np
 from road import config
 
 DEST = os.path.abspath(os.path.join(HERE, "..", "..", "..", "data", "tracks", "ljubljana"))
-FILES = ("centerline.json", "terrain_near.r16", "terrain_far.r16", "streets.bin", "paint.bin", "wear.png", "kinds.png", "photo_tint.jpg")
+FILES = ("centerline.json", "terrain_near.r16", "terrain_far.r16", "streets.bin", "paint.bin", "wear.png", "kinds.png", "grown.png", "photo_tint.jpg")
 
 
 def main():
@@ -20,7 +20,13 @@ def main():
     c = json.load(open(os.path.join(OUT, "centerline.json")))
     tubes = json.load(open(os.path.join(OUT, "tubes.json")))
     start, finish = info["start_dist"], info["finish_dist"]
-    n = cfg["game"]["checkpoints"] + 1
+    # Checkpoints by hand (metres of the drive), or a number of them in even steps; never in a tunnel or in its mouth.
+    gates = cfg["game"]["checkpoints"]
+    if not isinstance(gates, list):
+        gates = [round(start + (finish - start) * k / (gates + 1)) for k in range(1, gates + 1)]
+    for m in gates:
+        if any(q["ours"] and q["from"] - 60 < m < q["to"] + 60 for q in tubes) or not start < m < finish:
+            raise SystemExit(f"the checkpoint at {m} m stands in a tunnel or beside the course")
     r = lambda v, k=2: np.round(np.array(v), k).tolist()
     tunnels = []
     for q in tubes:
@@ -32,11 +38,11 @@ def main():
         tunnels.append(t)
     track = {"id": cfg["id"], "name": cfg["name"], "made_by": "tools/trackbuilder/ljubljana/build.py; do not edit by hand",
              "length_m": round(finish - start), "road_width": round(float(np.median(c["width"])), 1), "start_dist": start, "finish_dist": finish,
-             "checkpoints": [round(start + (finish - start) * k / n) for k in range(1, n)],
+             "checkpoints": gates,
              "bridges": [[a, b, ""] for a, b, *_ in info["bridges"]],
              "covered": [q for q in info["covered"] if q[2] != "tunnel"], "tunnels": tunnels,
              "origin": info["origin"], "centerline": "centerline.json", **terrain,
-             "streets": {"file": "streets.bin", "paint": "paint.bin", "wear": "wear.png", "kinds": "kinds.png", "tint": "photo_tint.jpg"},
+             "streets": {"file": "streets.bin", "paint": "paint.bin", "wear": "wear.png", "kinds": "kinds.png", "grown": "grown.png", "tint": "photo_tint.jpg"},
              "attribution": cfg["attribution"], **{k: v for k, v in cfg["game"].items() if k != "checkpoints"}}
     os.makedirs(DEST, exist_ok=True)
     for f in FILES:

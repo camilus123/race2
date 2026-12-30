@@ -61,6 +61,7 @@ void fragment() {
 		for (int j = 0; j < 4; j++) {
 			ivec2 o = ivec2(j & 1, j >> 1);
 			k[j] = int(texelFetch(kind_tex, clamp(i + o, ivec2(0), ivec2(size) - 1), 0).r * 255.0 + 0.5);
+			k[j] = grows(k[j]) ? ROUGH : k[j];       // which of them, the softer map tells
 			w[j] = (o.x == 1 ? f.x : 1.0 - f.x) * (o.y == 1 ? f.y : 1.0 - f.y);
 		}
 		float best = -1.0;
@@ -92,6 +93,11 @@ void fragment() {
 	}
 	first = on_slope(first, N, p.mid);
 	second = on_slope(second, N, p.mid);
+	p.wild = 1.0;
+	p.woods = 0.0;
+	if (mapped && (grows(first) || grows(second))) {
+		what_grows(p, wpos.xz);
+	}
 	Surface s = surface(first, p);
 	if (share > 0.01 && second != first) {
 		Surface t = surface(second, p);

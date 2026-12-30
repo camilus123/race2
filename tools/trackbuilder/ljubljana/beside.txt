@@ -1,0 +1,13 @@
+# Paint on the roads beside the drive that the map does not know, read off the aerial photo straightened along
+# the drive: metres along it, offset from its middle, + = left. paint_beside.py lays it on the ground.
+#
+# H metre upper lower metre upper lower ...   a hatched area between two edges
+# A metre kind@offset ...                     arrows: S, L, R, LS, RS; "-" = the other way
+H 4563 20.3 18.5 4612 23.2 21.6
+H 5112 24.3 22.4 5157 21.0 19.4
+H 5863 30.0 28.8 5918 39.4 36.8
+H 10943 -6.8 -14.5 10966 -6.2 -8.4
+A 4738 S@-25
+A 4765 S@-27.6
+A 4946 -S@39.8
+A 4978 -S@37.4

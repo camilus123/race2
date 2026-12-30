@@ -20,15 +20,19 @@ void fragment() {
 	Place p;
 	bool upright = N.y < 0.5;
 	vec2 side = abs(N.x) > abs(N.z) ? vec2(wpos.z, -wpos.y) : vec2(wpos.x, -wpos.y);
-	p.at = upright ? side : wpos.xz;
+	p.at = abs(N.y) < 0.5 ? side : wpos.xz;
 	p.dx = dFdx(p.at);
 	p.dy = dFdy(p.at);
 	p.d = distance(wpos, CAMERA_POSITION_WORLD);
 	p.big = fbm2(wpos.xz * 0.017);
 	p.mid = fbm(wpos.xz * 0.16);
-	int what = upright ? kind : on_slope(kind, N, p.mid);
+	// A wall stands dead upright; what is merely steep is a bank, and grows over.
+	int what = N.y < 0.05 ? kind : on_slope(kind, N, p.mid);
+	if (grows(what)) {
+		what_grows(p, wpos.xz);
+	}
 	Surface s = surface(what, p);
-	if (kind != WATER && kind != STEEL && kind != PAINT && kind != YELLOW && !upright) {
+	if (kind != WATER && kind != STEEL && kind != PAINT && kind != MARK && kind != YELLOW && !upright) {
 		s.colour = toned(s.colour, wpos.xz, 0.8);
 	}
 	float puddle = 0.0;

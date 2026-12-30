@@ -7,13 +7,13 @@
  "start_dist": 120.0,
  "finish_dist": 15775.0,
  "checkpoints": [
-  1686,
-  3251,
-  4816,
+  1480,
+  3320,
+  4770,
   6382,
   7948,
   9513,
-  11078,
+  11079,
   12644,
   14210
  ],
@@ -2322,6 +2322,7 @@
   "paint": "paint.bin",
   "wear": "wear.png",
   "kinds": "kinds.png",
+  "grown": "grown.png",
   "tint": "photo_tint.jpg"
  },
  "attribution": [
@@ -2351,6 +2352,9 @@
   "off_course_height_m": 4
  },
  "shade_light": 0.55,
+ "city": {
+  "file": "city.bin"
+ },
  "scenery": {
   "sea": false,
   "houses": false,
@@ -2358,8 +2362,5 @@
   "traffic": false,
   "plants": [],
   "furniture": []
- },
- "city": {
-  "file": "city.bin"
  }
 }

@@ -135,12 +135,15 @@ A building whose roof is not in the scan (built since, or a ruin) is left out un
 
 `python -X utf8 tools/trackbuilder/ljubljana/build.py` builds the whole track from the downloaded data in `data_raw/ljubljana` into `data/tracks/ljubljana`, `track.json` included, in about ten minutes and without the graphics card. With names of steps it runs only those, see the head of the file. It needs the pip wheel `triangle` besides what the other tools use. Settings are in `draft.json`; the painted lines, arrows and crossings of the driven road are written down in `paint.txt`, read off the aerial photo, and moved onto the photo's paint by `build_paint.py`.
 
+On the roads beside it, lane lines, arrows and stop lines follow the map's lanes, and bays its parking spaces or, where it has none, the aisles of the car park. What the map does not know, such as hatched areas, is written down in `beside.txt` in metres of the drive. In `draft.json`, `game.checkpoints` is a number of even steps or a list of metres; `package.py` refuses one within 60 m of a tunnel. `guessed_bridges` names the bridges the laser scan does not show, whose heights are guessed from the ground at both ends. The scan's single wrong points are evened out away from houses, the drive and tunnel mouths, and kept in `work/scan_even.npy`; delete that file after a change to it.
+
 | File | What is in it |
 |---|---|
 | `streets.bin` | The ground beside the drive (36 to 45 m on both sides) cut into its surfaces, with kerbs, retaining walls, bridges of other roads, the railway's bridges and tracks, and guard rails, in pieces of 64 m. After `STRT` and three numbers (version, pieces, blocks) come seven packed lists, each with its plain and packed size before it: pieces (column, row, corners, triangles), places, normals, looks (surface and shelter from rain), corners of the triangles, blocks of 16 m, and their heights every metre |
 | `paint.bin` | How far each place on the road is from the edge of white and of yellow paint, 10 cm apart along and 5 cm across, and for further away how much of it is painted |
 | `wear.png` | For each metre of road and 25 cm of its width: wheel tracks, how light the asphalt is, shelter from rain |
 | `kinds.png` | The surface of every 2 m of the ground further away, numbered as `KINDS` in `build_streets.py` |
+| `grown.png` | What grows, softly, for every 4 m: red how much rough grass, green how much wood, the rest is lawn |
 | `photo_tint.jpg` | How the photo's light and colour differ from what is usual for that surface, 128 = not at all. The photo itself is not shipped |
 
 ### How the game treats a track

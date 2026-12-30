@@ -14,6 +14,7 @@ uniform sampler2D ballast_n : hint_normal, filter_linear_mipmap_anisotropic, rep
 uniform sampler2D concrete_d : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D concrete_n : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D tint_tex : filter_linear_mipmap, repeat_disable;     // how the photo's colour differs from what is usual, 0.5 = not at all
+uniform sampler2D grown_tex : filter_linear_mipmap, repeat_disable;    // what grows: red rough grass, green wood, the rest lawn
 uniform vec4 tint_rect = vec4(0.0, 0.0, 1.0, 1.0);
 global uniform vec3 view_origin;
 global uniform float wetness;
@@ -24,7 +25,7 @@ global uniform float rain;
 #include "res://shaders/snow.gdshaderinc"
 
 const int ROAD = 0, PAINT = 1, PATH = 2, SLAB = 3, GRAVEL = 4, LAWN = 5, ROUGH = 6, FIELD = 7, BALLAST = 8, WATER = 9, KERB = 10, CONCRETE = 11,
-	PARK = 12, FOREST = 13, COURT = 14, YELLOW = 15, RED = 16, STEEL = 17, SLEEPER = 18;
+	PARK = 12, FOREST = 13, COURT = 14, YELLOW = 15, RED = 16, STEEL = 17, SLEEPER = 18, YARD = 19, MARK = 20;
 
 struct Surface {
 	vec3 colour;
@@ -40,6 +41,8 @@ struct Place {
 	float d;         // metres from the viewer
 	float big;       // slow noise, some 60 m
 	float mid;       // some 6 m
+	float wild;      // 0 lawn, 1 rough grass: only for what grows
+	float woods;     // 1 the floor of a wood
 };
 
 vec3 look(sampler2D t, Place p, float size) {
@@ -52,32 +55,50 @@ Surface surface(int kind, Place p) {
 	s.rough = 0.88;
 	s.soft = 0.0;
 	float near = 1.0 - smoothstep(25.0, 90.0, p.d);
-	if (kind == ROAD || kind == PATH || kind == PARK || kind == RED || kind == COURT || kind == PAINT || kind == YELLOW) {
-		vec3 a = look(asphalt_d, p, 3.1);
+	if (kind == ROAD || kind == PATH || kind == YARD || kind == PARK || kind == RED || kind == COURT || kind == PAINT || kind == MARK || kind == YELLOW) {
+		vec3 a = look(asphalt_d, p, kind == PATH || kind == RED ? 2.1 : 3.1);
 		vec3 b = look(asphalt_d, p, 11.7);
 		float g = dot(a, vec3(0.333)) * (0.72 + 1.1 * b.g);
-		float tone = kind == ROAD ? 0.50 : (kind == PARK ? 0.56 : 0.66);
-		s.colour = vec3(g) * vec3(1.0, 0.985, 0.955) * tone * (0.82 + 0.24 * p.big + 0.18 * p.mid);
-		// Repairs: patches of another age with a sealed edge.
-		if (near > 0.0 && kind != PAINT && kind != YELLOW) {
-			vec2 cell = floor(p.at / 23.0);
+		// Streets and car parks are dark, yards of all ages between, pavements pale: that tells them apart.
+		if (kind == PATH) {
+			s.colour = vec3(g) * vec3(1.0, 0.975, 0.93) * 0.80 * (0.90 + 0.14 * p.big + 0.10 * p.mid);
+		} else if (kind == RED) {
+			s.colour = vec3(g) * vec3(0.80, 0.52, 0.44) * (0.86 + 0.16 * p.big + 0.14 * p.mid);
+		} else if (kind == YARD) {
+			s.colour = vec3(g) * vec3(1.0, 0.98, 0.94) * 0.52 * (0.72 + 0.40 * p.big + 0.32 * p.mid);
+		} else if (kind == PARK) {
+			// Oil and tyres darken where cars stand.
+			float stain = near > 0.0 ? smoothstep(0.55, 0.85, noise(p.at * 0.62 + 5.0)) * near : 0.0;
+			s.colour = vec3(g) * vec3(1.0, 0.985, 0.96) * 0.42 * (0.84 + 0.22 * p.big + 0.18 * p.mid) * (1.0 - 0.22 * stain);
+		} else {
+			s.colour = vec3(g) * vec3(1.0, 0.985, 0.955) * 0.47 * (0.82 + 0.24 * p.big + 0.18 * p.mid);
+		}
+		if (near > 0.0 && (kind == ROAD || kind == YARD || kind == PARK)) {
+			// Repairs, here and there: asphalt of another age, lying any way round, its edge worn.
+			vec2 cell = floor(p.at / 27.0);
+			vec2 in_cell = fract(p.at / 27.0) * 27.0 - 8.0 - 11.0 * vec2(hash(cell + 2.0), hash(cell + 4.0));
 			float r = hash(cell + 31.0);
-			if (r > 0.6) {
-				vec2 q = abs(fract(p.at / 23.0) * 23.0 - 5.0 - 13.0 * vec2(hash(cell + 2.0), hash(cell + 4.0))) - vec2(0.5 + 2.0 * hash(cell + 6.0), 0.5 + 2.4 * hash(cell + 8.0));
-				float e = max(q.x, q.y);
-				s.colour *= mix(1.0, 0.74, (1.0 - smoothstep(-0.03, 0.03, e)) * near);
+			if (r > 0.7) {
+				float turn = r * 41.0;
+				vec2 q = vec2(cos(turn) * in_cell.x + sin(turn) * in_cell.y, cos(turn) * in_cell.y - sin(turn) * in_cell.x);
+				q = abs(q) - vec2(0.6 + 1.6 * hash(cell + 6.0), 0.6 + 3.2 * hash(cell + 8.0));
+				s.colour *= 1.0 - (1.0 - smoothstep(-0.10, 0.10, max(q.x, q.y) + 0.12 * (p.mid - 0.5))) * near * 0.15;
+			} else if (r < 0.22) {
+				// A manhole's lid.
+				float rad = length(in_cell);
+				float lid = (1.0 - smoothstep(0.29, 0.33, rad)) * near;
+				s.colour = mix(s.colour, vec3(0.035, 0.034, 0.032) * (0.8 + 0.6 * step(0.5, fract(in_cell.x * 8.0)) * step(0.5, fract(in_cell.y * 8.0))), lid);
+				s.colour *= 1.0 - 0.45 * near * (1.0 - smoothstep(0.02, 0.05, abs(rad - 0.36)));
 			}
 		}
-		if (kind == RED) {
-			s.colour *= vec3(1.55, 0.72, 0.60);
-		} else if (kind == COURT) {
-			s.colour *= vec3(1.35, 0.86, 0.72);
-		} else if (kind == PAINT) {
+		if (kind == COURT) {
+			s.colour *= vec3(1.75, 1.12, 0.94);
+		} else if (kind == PAINT || kind == MARK) {
 			s.colour = mix(s.colour, vec3(0.70, 0.70, 0.68), 0.62 + 0.3 * smoothstep(0.25, 0.6, p.mid + (g - 0.2)));
 		} else if (kind == YELLOW) {
 			s.colour = mix(s.colour, vec3(0.74, 0.52, 0.06), 0.8);
 		}
-		s.bump = mix(vec3(0.5, 0.5, 1.0), look(asphalt_n, p, 3.1), 0.8 * near);
+		s.bump = mix(vec3(0.5, 0.5, 1.0), look(asphalt_n, p, 3.1), (kind == PATH || kind == RED ? 0.5 : 0.8) * near);
 		s.rough = 0.86;
 	} else if (kind == SLAB) {
 		vec3 a = look(slab_d, p, 2.4);
@@ -105,29 +126,33 @@ Surface surface(int kind, Place p) {
 		s.colour = vec3(0.16, 0.13, 0.11);
 		s.rough = 0.45;
 	} else {
-		// What grows. A lawn is even and green, rough grass has dry and bare places.
-		vec3 fine;
-		vec3 wide;
-		if (kind == LAWN) {
-			fine = look(lawn_d, p, 2.3);
-			wide = look(lawn_d, p, 13.7);
-		} else {
-			fine = mix(look(rough_d, p, 2.3), look(lawn_d, p, 3.1), 0.55);
-			wide = mix(look(rough_d, p, 13.7), look(lawn_d, p, 17.3), 0.55);
+		// What grows. A lawn is even and green, rough grass has dry and bare places, a wood's floor is dark. How much
+		// there is of each comes softly from a map, frayed a little: nature draws no lines.
+		vec3 fine = look(lawn_d, p, 2.3);
+		vec3 wide = look(lawn_d, p, 13.7);
+		float wild = 1.0;
+		float woods = 0.0;
+		if (kind != FIELD) {
+			float fray = (p.mid - 0.5) * 0.7 + (p.big - 0.5) * 0.3;
+			wild = smoothstep(0.2, 0.8, p.wild + fray);
+			woods = smoothstep(0.2, 0.9, p.woods + fray);
+		}
+		if (wild + woods > 0.01) {
+			float w = max(wild, woods) * 0.45;
+			fine = mix(fine, look(rough_d, p, 2.3), w);
+			wide = mix(wide, look(rough_d, p, 13.7), w);
 		}
 		vec3 g = mix(wide, fine * (0.55 + wide * 2.2), 0.75 * near);
 		float dry = smoothstep(0.35, 0.75, p.big * 0.7 + p.mid * 0.4);
-		if (kind == LAWN) {
-			s.colour = g * mix(vec3(0.26, 0.55, 0.36), vec3(0.38, 0.58, 0.38), dry * 0.7);
-			float worn = smoothstep(0.70, 0.80, p.mid) * near;
-			s.colour = mix(s.colour, vec3(0.12, 0.095, 0.065), worn * 0.35);
-		} else if (kind == ROUGH) {
-			s.colour = g * mix(vec3(0.26, 0.52, 0.34), vec3(0.38, 0.55, 0.36), dry);
-		} else if (kind == FOREST) {
-			s.colour = g * vec3(0.19, 0.27, 0.17);
-		} else {
+		if (kind == FIELD) {
 			float furrow = 0.5 + 0.5 * sin((p.at.x * 0.8 + p.at.y * 0.6) * 9.0);
 			s.colour = mix(vec3(0.135, 0.105, 0.072), g * vec3(0.8, 1.0, 0.5), 0.35 + 0.4 * dry) * mix(1.0, 0.8 + 0.4 * furrow, near);
+		} else {
+			vec3 lawn = g * mix(vec3(0.26, 0.55, 0.36), vec3(0.38, 0.58, 0.38), dry * 0.7);
+			float worn = smoothstep(0.70, 0.80, p.mid) * near;
+			lawn = mix(lawn, vec3(0.12, 0.095, 0.065), worn * 0.35);
+			vec3 rank = g * mix(vec3(0.26, 0.52, 0.34), vec3(0.38, 0.55, 0.36), dry);
+			s.colour = mix(mix(lawn, rank, wild), g * vec3(0.24, 0.36, 0.22), woods);
 		}
 		s.rough = 0.93;
 		s.soft = 1.0;
@@ -135,9 +160,22 @@ Surface surface(int kind, Place p) {
 	return s;
 }
 
+bool grows(int kind) {
+	return kind == LAWN || kind == ROUGH || kind == FOREST;
+}
+
+void what_grows(inout Place p, vec2 xz) {
+	vec2 g = textureLod(grown_tex, (xz - tint_rect.xy) / tint_rect.zw, 0.0).rg;
+	p.wild = g.r;
+	p.woods = g.g;
+}
+
 // Nobody paves a bank: what the photo shows as bare there is dry grass.
 int on_slope(int kind, vec3 up, float mid) {
-	return kind == PATH && up.y < 0.94 + 0.06 * (mid - 0.5) ? ROUGH : kind;
+	if (kind == BALLAST) {
+		return up.y < 0.82 ? CONCRETE : BALLAST;      // the slope under a railway bridge is paved
+	}
+	return (kind == PATH || kind == YARD || kind == SLAB || kind == RED || kind == PARK || kind == COURT) && up.y < 0.94 + 0.06 * (mid - 0.5) ? ROUGH : kind;
 }
 
 // The photo's own light and dark, green and brown, laid over the surface.

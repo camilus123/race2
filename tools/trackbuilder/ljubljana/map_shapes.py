@@ -204,7 +204,7 @@ def main():
     on_tree = STRtree(on_road)
     shapely.prepare(zone)
     ways, core, full, fast, bridges, area = [], [], [], [], [], {k: [] for k in ("lawn", "rough", "farm", "forest", "park", "slab", "water", "pave", "gravel", "building", "island", "court", "ballast")}
-    rails, stripes, spaces, walls, kerb_low, crossings = [], [], [], [], [], []
+    rails, spaces, walls, kerb_low, crossings, cycles = [], [], [], [], [], []
     for kind, t, g in items:
         if kind == "n":
             p = g[0] - o
@@ -236,7 +236,7 @@ def main():
                 hit = on_tree.query(l)
                 inside = shapely.union_all([on_road[k] for k in hit]) if len(hit) else Polygon()
                 rec = dict(line=np.array(l.coords), width=w, shift=shift, kind=hw, lanes=number(t.get("lanes"), 0), oneway=t.get("oneway") in ("yes", "-1", "1"),
-                           bridge=t.get("bridge") not in (None, "no"), tunnel=t.get("tunnel") not in (None, "no"), layer=number(t.get("layer"), 0), turn=t.get("turn:lanes"),
+                           bridge=t.get("bridge") not in (None, "no"), tunnel=t.get("tunnel") not in (None, "no"), layer=number(t.get("layer"), 0), turn=t.get("turn:lanes") or t.get("turn:lanes:forward"), turn_back=t.get("turn:lanes:backward"),
                            name=t.get("name", ""), service=t.get("service", ""), surface=t.get("surface", ""), inside=l.intersection(inside).length / max(l.length, .1))
                 ways.append(rec)
                 if off_ground(t):
@@ -257,12 +257,14 @@ def main():
             if hw in WALK and not off_ground(t):
                 w = number(t.get("width"), 0)
                 if not w or w > 8:
-                    w = {"footway": 2.2, "path": 2.2, "cycleway": 2.0, "pedestrian": 4.0, "platform": 3.0, "steps": 2.0, "track": 2.8}[hw]
+                    w = 3.4 if t.get("segregated") == "yes" else {"footway": 2.2, "path": 2.2, "cycleway": 2.0, "pedestrian": 4.0, "platform": 3.0, "steps": 2.0, "track": 2.8}[hw]
                 if t.get("footway") == "crossing" or t.get("path") == "crossing" or t.get("cycleway") == "crossing":
                     crossings.append((np.array(l.coords), t.get("crossing", ""), t.get("crossing:markings", ""), hw, t.get("bicycle", ""), w))
                     continue
                 soft = t.get("surface") in ("gravel", "fine_gravel", "compacted", "unpaved", "ground", "dirt", "earth", "grass", "pebblestone")
                 stone = t.get("surface") in ("paving_stones", "sett", "concrete:plates", "unhewn_cobblestone")
+                if not soft and (t.get("segregated") == "yes" or hw == "cycleway"):
+                    cycles.append((np.array(l.coords), w, hw == "cycleway"))
                 area["gravel" if soft or (hw in ("track", "path") and t.get("surface") not in ("asphalt", "paved", "concrete")) else "slab" if stone else "pave"].append(l.buffer(w / 2, cap_style="round"))
                 continue
         ps = polygons(kind, g, o)
@@ -318,7 +320,25 @@ def main():
 
     area["gravel"] = [g for g in area["gravel"] if g.area < 30000]        # a whole building site: the photo knows better what grows there
     near = lambda gs: [q for g in gs for q in shapely.get_parts(shapely.set_precision(g, GRID)) if q.geom_type == "Polygon" and zone.intersects(q)]
-    res = dict(core=near(core), full=near(full), ways=ways, bridges=bridges, rails=rails, walls=walls, spaces=near(spaces),
+    # A path shared out between walkers and cyclists: the cyclists have the half beside the carriageway.
+    streets = [LineString(w["line"]) for w in ways if w["kind"] not in ("service",) and not w["tunnel"]]
+    stree, half, line, shared = STRtree(streets), [], [], []
+    for p, w, alone in cycles:
+        l = LineString(p)
+        if not zone.intersects(l) or l.length < 1:
+            continue
+        if alone:
+            half.append(l.buffer(w / 2, cap_style="flat"))
+            shared.append((p, 0.0))
+            continue
+        m = l.interpolate(.5, normalized=True)
+        a, b = (np.array(l.interpolate(f, normalized=True).coords[0]) for f in (.45, .55))
+        q = np.array(streets[stree.nearest(m)].interpolate(streets[stree.nearest(m)].project(m)).coords[0]) - np.array(m.coords[0])
+        left = (b - a)[0] * q[1] - (b - a)[1] * q[0] > 0
+        half.append(l.buffer((1 if left else -1) * w / 2, single_sided=True))
+        shared.append((p, (1 if left else -1) * w / 4))
+        line.append(l.buffer(.06, cap_style="flat"))
+    res = dict(cycle=near(half), cycle_line=near(line), cycles=shared, core=near(core), full=near(full), ways=ways, bridges=bridges, rails=rails, walls=walls, spaces=near(spaces),
                kerb_low=np.array([p for p in kerb_low if zone.intersects(Point(p))]), crossings=[q for q in crossings if zone.intersects(LineString(q[0]))],
                all_area=area, all_full=full, **{k: near(v) for k, v in area.items()})
     pickle.dump(res, open(os.path.join(WORK, "shapes.pkl"), "wb"))

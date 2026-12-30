@@ -176,6 +176,27 @@ def extras(G, K, white, blocks_shape):
         f, err = fit(at[good], hi[good])
         return f, err, len(i)
 
+    known = [(np.array(q[:2]) * (1, -1), q[2]) for q in G.cfg["guessed_bridges"]]
+
+    def guess(lines, poly):
+        """A deck no scan shows, if draft.json allows it: from the ground at one end to the ground at the other, as steep as the road there."""
+        if not any(poly.distance(Point(p)) < 12 for p, _ in known):
+            return None
+        line = max(lines, key=lambda q: LineString(q).length)
+        l = LineString(line)
+        a, b = line[0] - line[1], line[-1] - line[-2]
+        a, b = a / np.hypot(*a), b / np.hypot(*b)
+        at = lambda p: float(np.median(G.scan(np.asarray(p)[None] + np.array([(0, 0), (.7, 0), (-.7, 0), (0, .7), (0, -.7)]))))
+        z0, z1 = at(line[0] + a), at(line[-1] + b)
+        s0, s1 = (z0 - at(line[0] + a * 21)) / 20, (at(line[-1] + b * 21) - z1) / 20
+        s0, s1 = np.clip([s0, s1], -.05, .05)
+
+        def top(q):
+            u = np.clip(shapely.line_locate_point(l, shapely.points(np.asarray(q, float))) / l.length, 0, 1)
+            return z0 * (2 * u ** 3 - 3 * u ** 2 + 1) + z1 * (3 * u ** 2 - 2 * u ** 3) + l.length * (s0 * (u ** 3 - 2 * u ** 2 + u) + s1 * (u ** 3 - u ** 2))
+        print(f"   guessed heights of a bridge: {z0:.1f} to {z1:.1f} m over {l.length:.0f} m")
+        return top, 0.0, 0
+
     # --- bridges of other roads
     count = 0
     for w in s["bridges"]:
@@ -188,6 +209,7 @@ def extras(G, K, white, blocks_shape):
         ours = shapely.union_all([R.polygon(max(int(m) - 40, 0), min(int(m) + 40, R.n - 1), .75) for m in np.unique(G.tree.query(line)[1])[::20]])
         poly = body.buffer(half, cap_style="flat").simplify(.01)
         found = top_of(LineString(line).buffer(half - 1, cap_style="flat"), [line])
+        found = found or guess([line], poly)
         if not found:
             print("   no scan of a bridge", w["name"], np.round(line[0]))
             continue
@@ -214,6 +236,7 @@ def extras(G, K, white, blocks_shape):
         for bed in shapely.get_parts(beds):
             lines = [q for q in over if LineString(q).intersects(bed)]
             found = top_of(bed.buffer(-1.0), lines)
+            found = found or guess(lines, bed)
             if not found:
                 print("   no scan of a railway bridge", bed.centroid)
                 continue

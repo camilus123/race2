@@ -183,14 +183,25 @@ void fragment() {
 	{
 		float seg = floor(UV.y / 37.0);
 		float r1 = hash(vec2(seg, 3.0));
+#ifdef STREET
+		if (r1 > 0.82) {
+#else
 		if (r1 > 0.55) {
+#endif
 			float r2 = hash(vec2(seg, 9.0));
 			float r3 = hash(vec2(seg, 17.0));
 			vec2 centre = vec2(mix(1.3, wide - 1.3, r2), seg * 37.0 + 6.0 + r3 * 25.0);
 			vec2 half_size = vec2(0.7 + r3 * 1.2, 1.5 + r2 * 4.5);
 			vec2 q = abs(m - centre) - half_size;
+#ifdef STREET
+			// Worn in: no more than a shade darker, its edge neither straight nor sealed all round.
+			float e = max(q.x, q.y) + 0.10 * (noise(m * 1.3) - 0.5);
+			float inside = (1.0 - smoothstep(-0.12, 0.08, e)) * 0.36;
+			float rim = (1.0 - smoothstep(0.0, 0.05, abs(e))) * 0.22 * smoothstep(0.45, 0.7, noise(m * 0.9 + 7.0));
+#else
 			float inside = 1.0 - smoothstep(-0.03, 0.03, max(q.x, q.y));
 			float rim = 1.0 - smoothstep(0.0, 0.07, abs(max(q.x, q.y)));
+#endif
 			asphalt = mix(asphalt, asphalt * vec3(0.62, 0.62, 0.64) + 0.006, inside * 0.85);
 			asphalt = mix(asphalt, vec3(0.012), rim * 0.8);
 			rough = mix(rough, rough * 0.85, inside);

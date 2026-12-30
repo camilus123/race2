@@ -87,6 +87,9 @@ static func bind(m: ShaderMaterial, track: TrackData) -> void:
 	var tint := Image.load_from_file(ProjectSettings.globalize_path(Data.resolve(track.folder.path_join(String(where["tint"])))))
 	var kinds := Image.load_from_file(ProjectSettings.globalize_path(Data.resolve(track.folder.path_join(String(where["kinds"])))))
 	kinds.convert(Image.FORMAT_R8)
+	var grown := Image.load_from_file(ProjectSettings.globalize_path(Data.resolve(track.folder.path_join(String(where["grown"])))))
+	grown.convert(Image.FORMAT_RG8)
+	m.set_shader_parameter("grown_tex", ImageTexture.create_from_image(grown))
 	var r := track.near
 	m.set_shader_parameter("tint_tex", ImageTexture.create_from_image(tint))
 	m.set_shader_parameter("tint_rect", Vector4(r.x - r.res * 0.5, r.z - r.res * 0.5, tint.get_width() * 4.0, tint.get_height() * 4.0))
