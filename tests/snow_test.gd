@@ -105,7 +105,7 @@ func _bends() -> void:
 		by_turn.append([track.tangent(i).angle_to(track.tangent(i + 1)), i])
 	by_turn.sort_custom(func(a: Array, b: Array) -> bool: return a[0] > b[0])
 	var off := Vector2.ZERO          # the worst for the wheels: along and across
-	var torn := Vector2.ZERO         # and for the picture on the road
+	var torn := 0.0                  # and how far off its place a spot of the picture on the road is
 	for k in 12:
 		var i: int = by_turn[k][1]
 		for s: float in [-3.0, -1.5, 0.0, 1.5, 3.0]:
@@ -135,10 +135,13 @@ func _bends() -> void:
 				var w := (wide[idx[t]].x + wide[idx[t + 1]].x + wide[idx[t + 2]].x) / 3.0
 				if absf(u.y - mid) > 0.5 * track.spacing or u.x < 0.0 or u.x > w:
 					continue
-				var p := bed.place((at[idx[t]] + at[idx[t + 1]] + at[idx[t + 2]]) / 3.0, i)
-				torn = torn.max(Vector2(absf(p[0] - u.y), absf(p[1] - (u.x - w * 0.5))))
+				var s := u.x - w * 0.5
+				var a := track.points[i] + track.tangent(i).cross(Vector3.UP).normalized() * s
+				var b := track.points[i + 1] + track.tangent(i + 1).cross(Vector3.UP).normalized() * s
+				var off_it := a.lerp(b, u.y / track.spacing - i) - (at[idx[t]] + at[idx[t + 1]] + at[idx[t + 2]]) / 3.0
+				torn = maxf(torn, Vector2(off_it.x, off_it.z).length())
 	_check(off.x < 0.03 and off.y < 0.02, "in the tightest bends the wheels' places are right to %.1f cm along and %.1f across" % [off.x * 100.0, off.y * 100.0])
-	_check(torn.x < 0.06 and torn.y < 0.02, "and the picture on the road to %.1f cm along and %.1f across" % [torn.x * 100.0, torn.y * 100.0])
+	_check(torn > 0.0 and torn < 0.04, "and the picture on the road to %.1f cm" % (torn * 100.0))
 
 
 func _run() -> void:

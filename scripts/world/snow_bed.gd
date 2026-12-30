@@ -178,10 +178,13 @@ func place(pos: Vector3, hint: int) -> Array:
 		before = after
 		after = _past(pos, a + 1)
 	var part := clampf(before / maxf(before - after, 1e-6), 0.0, 1.0)
-	var along := track.tangent(a).lerp(track.tangent(a + 1), part)
-	var right := along.cross(Vector3.UP).normalized()
+	var right := _aside(a).lerp(_aside(a + 1), part)         # a little short of a metre in a bend, as the road's own pieces are
 	var off := pos - track.points[a].lerp(track.points[a + 1], part)
-	return [(a + part) * track.spacing, off.dot(right), off.y, i]
+	return [(a + part) * track.spacing, off.dot(right) / right.length_squared(), off.y, i]
+
+
+func _aside(i: int) -> Vector3:
+	return track.tangent(i).cross(Vector3.UP).normalized()
 
 
 ## Metres that a place lies past the road's cross-section at a point.
