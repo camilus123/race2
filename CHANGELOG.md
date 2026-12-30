@@ -843,3 +843,15 @@ Snow and new clouds:
 - On snow the headlights are weaker, most of all by day, so that they do not wash out the road, and the speedometer stands on a dark ground.
 - At 3440x1440 on Ultra with FSR 4 snow and the new clouds cost nothing that can be measured. Against the version with the longer tree shadows, in heavy rain at night: 115 frames a second on Vršič and was 116, 113 on the coast as before (mean of three runs each); at 18:00 on Vršič 116 and was 117. Snow on Vršič runs at 129.
 - Not done: the cars carry no snow. The scripted driver slides off Vršič once in a snowstorm. Judged from pictures and scripted drives, not by driving, and the sounds not at all by ear.
+
+Ljubljana, the road and the ground (a draft: houses, traffic, trees, lamps and signs are still to come):
+
+- A third track right across the city, 15.7 km: motorway from the south-east through the Debeli hrib and Golovec tunnels and the Strmec gallery, then Zaloška, Kajuhova, Šmartinska, Masarykova, Tivolska and Celovška.
+- The road carries the real one's white lines, arrows, stop lines, crossings and hatched areas, lane for lane, as an aerial photo shows them, and the yellow of bus lanes. Lanes are worn where the wheels run.
+- Beside it lie the real surfaces: the other carriageway, side streets with their crossings, pavements behind kerbs 12 cm high, cycle tracks, car parks, lawns, railway tracks, gravel and the Ljubljanica. Guard rails run along the motorway. Three railway bridges and Litijska cesta lead over the road.
+- The tunnels are closed tubes with lamps. Inside it is light at night and dim by day, there is no rain, snow, fog or puddle, tyres grip as on a dry road, cars have their lights on, and the camera stays below the ceiling.
+- Leaving the road does not pay: progress stops 2.5 m beyond its edge and goes on where the road was left.
+- The automatic driver takes 6:31.4 with the first car, at most 1.3 m from the middle, without a reset.
+- At 3440x1440 on Ultra with FSR 4, still without houses and traffic: 160 frames a second in heavy rain at night (slowest hundredth 126), 170 at 11:00 under a clear sky (116). The package is 61 MB.
+- `tools/trackbuilder/ljubljana/build.py` builds the whole track with one command.
+- Not done: the map's footpaths in the woods are left out more than 60 m from the drive. Judged from pictures and scripted drives, not by driving.

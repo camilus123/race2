@@ -433,27 +433,35 @@ func _update_wheel(w: Wheel, dt: float, xf: Transform3D, up: Vector3, com_global
 		var v_lat := vel.dot(ws)
 		var m_eff := n_force / GRAVITY
 
+		# In a tunnel the road is dry whatever the weather.
+		var grip := surface_grip
+		var sliding := surface_slide
+		if grip < 1.0:
+			var dry := Tunnels.depth_at(hit_pos)
+			grip = lerpf(grip, 1.0, dry)
+			sliding = lerpf(sliding, 1.0, dry)
+
 		# Longitudinal: drive share plus brakes that can also hold the car still.
 		var share := def.front_drive_share if w.front else 1.0 - def.front_drive_share
 		var fx := drive * share * 0.5
-		var brake_f := brake * def.brake_force * (1.0 - def.brake_wet * (1.0 - surface_grip)) * 0.5 * (def.brake_front_bias if w.front else 1.0 - def.brake_front_bias)
+		var brake_f := brake * def.brake_force * (1.0 - def.brake_wet * (1.0 - grip)) * 0.5 * (def.brake_front_bias if w.front else 1.0 - def.brake_front_bias)
 		if handbrake:
 			brake_f += def.handbrake_force * 0.5
 		brake_f += def.rolling_resistance * n_force
 		fx -= clampf(v_long * m_eff / dt, -brake_f, brake_f)
 
 		# Lateral: cancel side slip up to the grip limit, lose some grip when sliding.
-		var mu := (def.grip_front if w.front else def.grip_rear) * surface_grip
+		var mu := (def.grip_front if w.front else def.grip_rear) * grip
 		var limit := mu * n_force
 		var spinning := absf(fx) > limit * 1.3 and absf(v_long) > 2.0 and absf(v_long) < 18.0
-		var lost := maxf(1.0 - surface_grip, def.traction_damp * clampf((1.0 - surface_grip) / 0.04, 0.0, 1.0))
+		var lost := maxf(1.0 - grip, def.traction_damp * clampf((1.0 - grip) / 0.04, 0.0, 1.0))
 		var traction := def.traction * maxf(1.0 - def.traction_wet * lost, 0.0)
 		fx = clampf(fx, -limit, limit * (traction if drive > 0.0 else 1.0))
 		var takes := def.combined_slip
 		if w.front and gear != -1:
 			takes = def.combined_slip_front
 			if def.combined_slip_front_wet >= 0.0:
-				takes = lerpf(takes, def.combined_slip_front_wet, clampf((1.0 - surface_grip) / 0.16, 0.0, 1.0))
+				takes = lerpf(takes, def.combined_slip_front_wet, clampf((1.0 - grip) / 0.16, 0.0, 1.0))
 		var lat_limit := sqrt(maxf(limit * limit - pow(fx * takes, 2.0), 0.0))
 		if _overrun > 0.0 and not w.front:
 			lat_limit *= 1.0 - def.overrun_slip * _overrun * (smoothstep(2.0, 1.0, _overrun_for / def.overrun_fade) if def.overrun_fade > 0.0 else 1.0)
@@ -463,7 +471,7 @@ func _update_wheel(w: Wheel, dt: float, xf: Transform3D, up: Vector3, com_global
 		w.slip = 0.0
 		if absf(fy) > lat_limit:
 			var slide := clampf((absf(v_lat) - 0.3) / def.slide_falloff_speed, 0.0, 1.0)
-			fy = signf(fy) * lat_limit * lerpf(1.0, def.slide_grip * surface_slide, slide)
+			fy = signf(fy) * lat_limit * lerpf(1.0, def.slide_grip * sliding, slide)
 			w.slip = clampf(absf(v_lat) / 2.5, 0.0, 1.0)
 		w.contact = hit_pos
 		# Marks and smoke need a real slide: the tyre pointing well away from where it is going.

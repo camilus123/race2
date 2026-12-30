@@ -424,7 +424,7 @@ def layers_of(key):
     bow = minus(clean(both.buffer(3.5).buffer(-3.5)), both, lawn, island, house, water, rough, pave)
     gap = minus(clean(both.buffer(.7).buffer(-.7)), both, house)
     cars = minus(plus(cars, bow, gap), whole, tubes)
-    cars = clean(cars.buffer(-.15).buffer(.15))
+    cars = minus(clean(plus(cars, whole).buffer(-.15).buffer(.15)), whole, tubes)       # slivers go, but not those that close a gap beside our road
     paved = plus(cars, ribbon)
     kerb = clean(paved.buffer(KERB_W, join_style="mitre", mitre_limit=2).intersection(town))
     kerb = minus(kerb, paved, park, U("gravel"))

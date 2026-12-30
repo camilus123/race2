@@ -118,7 +118,7 @@ On a track with `"plates": "european"` all cars have white plates with a blue st
 
 ## Tracks
 
-Every folder with a `track.json` in `data/tracks/` or `mods/tracks/` is on the Track screen of the main menu. Best times and ghosts are kept by the folder's name. What the game does with a track is written in its `track.json`, see "How the game treats a track" in `docs/TRACK_PIPELINE.md`. Buildings, car parks, streams and signs are in its `places.json` and `signs.png`: to change one, copy the file to `mods/tracks/<id>/` and edit it there. What the game works out from these files is kept in `user://cache` and worked out again when a file changes.
+Every folder with a `track.json` in `data/tracks/` or `mods/tracks/` is on the Track screen of the main menu. Best times and ghosts are kept by the folder's name. What the game does with a track is written in its `track.json`, see "How the game treats a track" in `docs/TRACK_PIPELINE.md`. Buildings, car parks, streams and signs are in its `places.json` and `signs.png`: to change one, copy the file to `mods/tracks/<id>/` and edit it there. The streets, road paint and tunnels of Ljubljana are described under "A town: Ljubljana" in the same document; they are made by a tool and are not meant to be edited by hand. What the game works out from these files is kept in `user://cache` and worked out again when a file changes.
 
 ## Weather
 
