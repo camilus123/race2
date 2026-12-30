@@ -14,9 +14,11 @@ uniform bool baked = false;             // one long mesh, with the places in the
 uniform float night = 0.0;
 uniform float clock = 0.0;              // seconds, for the traffic lights
 uniform float cycle = 80.0;
+uniform vec4 held = vec4(0.0);           // x, z of the player, metres around within which the way of the drive has green, second the cycle stands at there
 
 varying flat vec4 own;
 varying flat float what;
+varying flat vec2 stands;
 varying vec3 wpos;
 varying vec3 wnrm;
 varying float high;
@@ -38,6 +40,7 @@ float lamp_lit(float lens, float t, float phase) {
 void vertex() {
 	own = baked ? vec4(0.0) : INSTANCE_CUSTOM;
 	what = UV2.x;
+	stands = MODEL_MATRIX[3].xz;
 	high = VERTEX.y;
 	VERTEX = shrunk(VERTEX, MODEL_MATRIX);
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
@@ -72,7 +75,7 @@ void fragment() {
 	} else if (k == 5.0) {                              // a traffic light
 		vec2 q = vec2(fract(UV.x), UV.y);
 		float lens = floor(UV.x);
-		float lit = lamp_lit(lens, mod(clock + own.x * cycle, cycle), own.y);
+		float lit = lamp_lit(lens, distance(stands, held.xy) < held.z ? held.w : mod(clock + own.x * cycle, cycle), own.y);
 		vec3 light = lens == 1.0 ? vec3(1.0, 0.50, 0.03) : lens == 2.0 || lens == 4.0 ? vec3(0.03, 1.0, 0.42) : vec3(1.0, 0.035, 0.02);
 		float shape = 1.0;
 		if (lens == 3.0 || lens == 4.0) {               // a figure, standing or walking

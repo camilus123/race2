@@ -868,7 +868,7 @@ Ljubljana, the buildings:
 Ljubljana, what stands in the streets:
 
 - 3,200 street lamps stand along the drive and in the side streets, two thirds where the map has them. At night they light the road, the pavements, the fronts of the houses and the cars, white on the motorway and in Masarykova, Trg OF and Tivolska, warm elsewhere. The two darker stretches of the motorway are between its junctions.
-- 65 junctions have traffic lights that take turns, with lights for walkers. The race takes no notice of them.
+- 65 junctions have traffic lights that take turns, with lights for walkers. Along the drive they are green around you, so nobody races or drives through red; the streets that cross have red.
 - Green and blue direction boards name the real destinations, on 21 boards. There are speed limits, give way and stop signs, crossings, no entry and street names.
 - Fences, walls, noise barriers, shelters, benches, bins, bicycle stands, barriers, flagpoles, advertising columns, parcel lockers, power lines and the railway with its masts, wires, platforms and standing trains.
 - 4,317 parked cars, in the painted bays where there are any. Hit, they are pushed away and dented.

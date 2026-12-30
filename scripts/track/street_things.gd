@@ -25,12 +25,14 @@ const NO_SHADOW := ["rail_arm", "bike", "bike_stand", "dock", "lamp_wall", "boll
 const GREEN := [38.0, 31.0]        # seconds of green for the way of the drive and for the one across; as in things.gdshader
 const SECOND := 43.0               # when the way across gets its green
 const AMBER := 3.0
+const HELD := Vector2(450.0, 10.0)   # within so many metres of the player the way of the drive has green: the cycle stands at this second
 
 static var instance: StreetThings
 
 var info: Dictionary
 var clock := 0.0
 var cycle := 80.0
+var _player_at := Vector3.INF
 var counts := {}                   # kind -> how many, for the tests
 var items: Array = []              # what falls over, for Breakables
 var places := {}                   # kind -> where each stands, and what a car does to it; only for the tests
@@ -407,7 +409,8 @@ func _put_signals() -> void:
 ## What the traffic light with this number shows now: "red", "red_amber", "green" or "amber".
 func colour_of(k: int) -> String:
 	var across := signals[k * 8 + 6] > 0.5
-	var u := fposmod(clock + signals[k * 8 + 5] - (SECOND if across else 0.0), cycle)
+	var held := Vector2(signals[k * 8] - _player_at.x, signals[k * 8 + 2] - _player_at.z).length() < HELD.x
+	var u := fposmod((HELD.y if held else clock + signals[k * 8 + 5]) - (SECOND if across else 0.0), cycle)
 	var green: float = GREEN[1 if across else 0]
 	return "green" if u < green else "amber" if u < green + AMBER else "red_amber" if u > cycle - 1.5 else "red"
 
@@ -755,8 +758,11 @@ func _process(dt: float) -> void:
 
 func _each_frame(dt: float) -> void:
 	clock = fposmod(clock + dt, cycle)
+	if is_instance_valid(KnockableCar.player):
+		_player_at = KnockableCar.player.global_position
 	for m in _materials:
 		m.set_shader_parameter("clock", clock)
+		m.set_shader_parameter("held", Vector4(_player_at.x, _player_at.z, HELD.x, HELD.y))
 	if _shining > 0.0 and not _lights.is_empty():
 		var cam := get_viewport().get_camera_3d()
 		if cam != null:
