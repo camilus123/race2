@@ -841,5 +841,5 @@ Snow and new clouds:
 - Clouds under a clear sky are separate heaps with flat undersides and bumpy tops, with a few thin streaks of ice cloud high above. The closed skies of rain are as they were.
 - After a start far along a track the clouds are no longer drawn out into slanted streaks. The picture of the sky was made for the place the car had been before and stretched to fit; now it is made anew when the camera jumps.
 - On snow the headlights are weaker, most of all by day, so that they do not wash out the road, and the speedometer stands on a dark ground.
-- At 3440x1440 on Ultra with FSR 4 the new clouds cost nothing that can be measured: on the coast in heavy rain at night it is 108 frames a second and was 107 (mean of three runs each), at noon about 120 as before. Snow on Vršič runs at 126 to 129.
+- At 3440x1440 on Ultra with FSR 4 snow and the new clouds cost nothing that can be measured. Against the version with the longer tree shadows, in heavy rain at night: 115 frames a second on Vršič and was 116, 113 on the coast as before (mean of three runs each); at 18:00 on Vršič 116 and was 117. Snow on Vršič runs at 129.
 - Not done: the cars carry no snow. The scripted driver slides off Vršič once in a snowstorm. Judged from pictures and scripted drives, not by driving, and the sounds not at all by ear.
