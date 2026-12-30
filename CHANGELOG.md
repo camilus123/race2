@@ -864,3 +864,18 @@ Ljubljana, the buildings:
 - At 3440x1440 on Ultra with FSR 4, in heavy rain at night on the way through the city, the buildings cost 1 to 2 frames a second of 140, measured before the side streets were in. Loading takes 0.1 s longer. `--no-city` leaves them out.
 - For tests: `--city-test`, and `--bench-from=<metres>` to measure the frame rate from any point of the drive (`--at` does nothing in the drive test).
 - Not done: shop names and façades are made up, and the shopping city BTC has only ordinary halls. The Emonika blocks by the station, a building pit in the aerial photo, stand as finished with guessed heights.
+
+Ljubljana, the ground, second round:
+
+- Streets, car parks, pavements and yards can be told apart. Streets and car parks are dark, pavements pale and fine, yards in between, and a strip of slabs runs round the houses. Cycle tracks are red-brown, with a white line towards the walkers and a bicycle every 85 m.
+- Car parks have bays: the 1,371 spaces the map knows, and lines along the aisles where it knows only the car park.
+- The other carriageways and side streets have arrows and stop lines before junctions, as the map gives their lanes, and four hatched areas read off the aerial photo.
+- Repairs in the asphalt are fewer and fainter, without the dark outline that looked drawn.
+- Lawn, rough grass and wood go over into each other softly instead of along hard edges. Steep banks no longer show patches of pavement, and the slopes under the bridges are paved instead of striped with railway gravel.
+- The hills have no more holes and spikes 2 to 8 m wide, which came from single wrong points in the laser scan and looked like dark triangles from afar. The ground is unchanged beside every house and along the drive.
+- No checkpoint stands in a tunnel or its mouth: the first three are now at 1,480, 3,320 and 4,770 m. Splits are 1.4 to 1.8 km apart. Split times saved before do not match at those three.
+- Three bridges that were missing are there: Kajuhova ulica, a motorway ramp at Malence and a railway bridge. The laser scan does not show them, so their heights are guessed from the ground at both ends.
+- Snow covers the lines on pavements, and the undersides of bridges are no longer streaked.
+- The automatic driver takes 6:31.4 as before.
+- At 3440x1440 on Ultra with FSR 4, in heavy rain at night with much traffic, this takes 0.02 to 0.06 ms on the graphics card, mean of two runs each: 154 frames a second from 700 m on and was 156, 164 as before from 11,300 m, 163 and was 164 from 13,000 m.
+- Not done: arrows on side streets come from the map, not from the photo, and bays drawn along aisles are a guess. Judged from pictures and scripted drives, not by driving.
