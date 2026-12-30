@@ -3079,6 +3079,9 @@
  "city": {
   "file": "city.bin"
  },
+ "sounds": {
+  "file": "sounds.json"
+ },
  "scenery": {
   "sea": false,
   "houses": false,

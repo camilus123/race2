@@ -19,11 +19,12 @@ Without names all steps run, in this order. All settings are in draft.json, the 
   build_things  what stands in the streets: lamps and their light, traffic lights, signs, fences, parked cars, the railway;
                 things.json holds what is set by hand
   build_green   trees, hedges, bushes and grass on that ground, clear of the buildings (needs pip install numba)
+  build_sounds  where there are churches, railways, woods and house fronts to be heard
 The pictures of plaster, brick and tiles come from build_facades.py, which only has to run when they change."""
 from common import *
 import subprocess
 
-STEPS = ("near_points", "road", "terrain", "build_lanes", "map_shapes", "build_paint", "build_tubes", "build_kinds", "build_streets", "package", "buildings", "build_city", "build_things", "build_green")
+STEPS = ("near_points", "road", "terrain", "build_lanes", "map_shapes", "build_paint", "build_tubes", "build_kinds", "build_streets", "package", "buildings", "build_city", "build_things", "build_green", "build_sounds")
 for step in sys.argv[1:] or STEPS:
     if step not in STEPS:
         raise SystemExit(f"no step {step}; there are {', '.join(STEPS)}")

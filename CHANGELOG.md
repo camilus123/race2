@@ -919,3 +919,15 @@ Ljubljana, trees and green:
 - At 3440x1440 on Ultra with FSR 4, in heavy rain at night with houses and busy traffic, one run each: 143 frames a second in the station street and 142 in Tivolska, but 113 on the wooded motorway at 700 m, where the slowest hundredth is 67.
 - `tools/trackbuilder/ljubljana/build_green.py` plants it all in two minutes; it has to run again when roads, houses or the ground change. `tools/plantbuilder/build_trees.py` grows the trees.
 - Not done: which kind a tree is, is known for a few hundred only; the others are chosen by street or shape. In snowfall the bushes turn whiter than the trees. No plants on or under bridges.
+
+Ljubljana, the sounds:
+
+- The town hums all round, louder among tall houses, 6 to 8 dB quieter at night and 5 dB quieter in snow. On the bypass the wash of the motorway takes over, with wind in the trees and woodland birds by day and crickets on dry nights where it runs through woods. In the streets there are sparrows, a pigeon or a crow now and then, and once in a while a horn or a siren streets away. Rain patters on roofs and runs in the downpipes. No sea, gulls or cows.
+- 14 real churches near the drive strike the quarters as one comes near between 6:00 and 22:00, and the hour when the clock passes it. Trains are heard on the real railway lines, 230 to 650 m away; those that stand on the tracks stay silent.
+- In both tunnels and the Strmec gallery the engine, the tyres, crashes and other cars ring and are about 4 dB louder, rain, wind and thunder stay outside (more than 50 dB down in the middle), and fans hum. It comes and goes with the depth of the tunnel. A bridge overhead throws the car's noise back for a moment, and so do house fronts closer than 32 m, on their own side.
+- Measured: standing in the street by day it is about as loud as the idling engine or a little quieter (-41 and -40 dB below full scale), on the coast road the sea is at -36 and a meadow on Vršič at -42. At 50 km/h the car drowns nearly all of it. Nothing clips, and no clicks were found at the tunnel mouths.
+- The sounds are 18 new files, 12 MB, from `tools/soundbuilder/build_sounds.py city`. Where things are heard comes from `tools/trackbuilder/ljubljana/build_sounds.py`, the last step of `build.py`. The mixer of Cormorant Coast and Vršič is as it was.
+- They take about 0.02 ms a frame, without the mixer's own work, which runs beside the game and was not measured.
+- New `--ride-record=<folder>` records any track without a sound card and checks the levels. `--sound-test` has three more checks.
+- The automatic driver takes 6:31.431, as before.
+- Not done: other roads' cars do not echo when one stands outside a tunnel, and traffic was left out of the recordings. Measured only: nobody has listened to any of it.

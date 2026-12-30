@@ -45,6 +45,7 @@
     "race": {"rejoin_ahead_m": 25, "off_course_m": 14, "off_course_beyond_edge_m": 2.5, "off_course_height_m": 4},
     "shade_light": 0.55,
     "city": {"file": "city.bin"},
+    "sounds": {"file": "sounds.json"},
     "scenery": {"sea": false, "houses": false, "rails": false, "traffic": {"lanes": "lanes.json", "amounts": [[5, 4], [8, 7], [13, 10]], "bend_grip": 2.6}, "plants": [], "furniture": []}
   },
   "added_by_others": ["lanes", "cover", "places", "green", "things"],

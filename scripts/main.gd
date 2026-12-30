@@ -11,6 +11,7 @@ extends Node3D
 ##   --fast-test        leads the car along the road at 412 km/h and into things, then exit
 ##   --sound-test       checks the sounds, the manual gearbox, rebinding and the on-screen keyboard, then exit
 ##   --sound-record=<folder>  records the limiter, top speed and the gears to .wav files, then exit
+##   --ride-record=<folder>  records what the track sounds like (see tests/ride_record.gd), then exit
 ##   --drive-test       an automatic driver completes a full time trial, then exit
 ##   --through-cars     with --drive-test: the car is changed into every other one and back first
 ##   --leg-test         checks that a place on the road is told from the leg above and below it, and that
@@ -75,6 +76,8 @@ var car_audio: CarAudio
 var traffic_audio: TrafficAudio
 var ambience: Ambience
 var mountain_sounds: MountainSounds
+var city_sounds: CitySounds
+var echoes: Echoes           # only on tracks with tunnels or streets of houses
 var _testing := false
 var _orbit := 0.6
 var _step_back := 0.0
@@ -98,7 +101,7 @@ func _ready() -> void:
 	var track_id := ""
 	if args.has("autotest") or args.has("handling-test") or args.has("car-test") or args.has("weather-test") or args.has("sound-test") or args.has("sound-record") or args.has("upscaler-test"):
 		track_id = "test"
-	_testing = _testing or args.has("fast-test") or args.has("handling-test") or args.has("place-record") or args.has("upscaler-test") or args.has("sound-record") or args.has("sound-test") or args.has("weather-test") or args.has("menu-pad-test") or args.has("traffic-test") or args.has("autotest") or args.has("drive-test") or args.has("rejoin-test") or args.has("crash-test") or args.has("knock-test") or args.has("terrain-test") or args.has("ghost-test") or args.has("car-test") or args.has("car-shots") or args.has("street-shots") or args.has("city-test") or args.has("things-test") or args.has("things-check") or args.has("screenshot")
+	_testing = _testing or args.has("fast-test") or args.has("handling-test") or args.has("place-record") or args.has("ride-record") or args.has("upscaler-test") or args.has("sound-record") or args.has("sound-test") or args.has("weather-test") or args.has("menu-pad-test") or args.has("traffic-test") or args.has("autotest") or args.has("drive-test") or args.has("rejoin-test") or args.has("crash-test") or args.has("knock-test") or args.has("terrain-test") or args.has("ghost-test") or args.has("car-test") or args.has("car-shots") or args.has("street-shots") or args.has("city-test") or args.has("things-test") or args.has("things-check") or args.has("screenshot")
 	var sync_world := (args.has("car-choice-test") or args.has("leg-test") or args.has("track-switch-test") or args.has("traffic-test") or args.has("drive-test") or args.has("rejoin-test") or args.has("crash-test") or args.has("knock-test") or args.has("terrain-test") or args.has("ghost-test") or args.has("things-test") or args.has("things-check")) and not args.has("bench") and not args.has("car-cost")
 	var switched := _next_track != ""
 	if switched:
@@ -116,7 +119,7 @@ func _ready() -> void:
 			track_id = DEFAULT_TRACK      # a mod's track that is gone
 	if args.has("windowed"):
 		Save.settings["fullscreen"] = false
-	if args.has("sound-record") or args.has("place-record"):
+	if args.has("sound-record") or args.has("place-record") or args.has("ride-record"):
 		Save.settings["master_volume"] = 0.0      # recorded before this volume, so nothing is heard
 		Sounds.apply_volumes()
 
@@ -317,7 +320,12 @@ func _ready() -> void:
 		world.add_child(traffic_audio)
 		traffic_audio.setup(car)
 		traffic.honked.connect(traffic_audio.honk)
-	if track_world != null and track_world.track.info.has("sounds"):
+	var place: Dictionary = CitySounds.read(track_world.track) if track_world != null else {}
+	if not place.is_empty():
+		city_sounds = CitySounds.new()
+		world.add_child(city_sounds)
+		city_sounds.setup(track_world, weather, car, place)
+	elif track_world != null and track_world.track.info.has("sounds"):
 		mountain_sounds = MountainSounds.new()
 		world.add_child(mountain_sounds)
 		mountain_sounds.setup(track_world, weather, car)
@@ -326,6 +334,10 @@ func _ready() -> void:
 		world.add_child(ambience)
 		ambience.setup(track_world.sky if track_world != null else null, weather, car,
 				float(track_world.track.info.get("sea_level", 0.0)) if track_world != null else 0.0, track_world != null and track_world.has_sea())
+	if track_world != null:
+		echoes = Echoes.open(track_world.track, car, place)
+		if echoes != null:
+			world.add_child(echoes)
 	TrackWorld.lap("menu and traffic")
 	KnockableCar.player = car
 	crash_fx = CrashFx.new()
@@ -397,7 +409,7 @@ func _ready() -> void:
 		dents_ahead.car = car
 		add_child(dents_ahead)
 
-	var free := track_world == null or args.has("sound-test") or args.has("place-record") or args.has("street-shots") or args.has("city-test") or args.has("things-test") or args.has("things-check") or args.has("leg-test") or args.has("mirror-test") or args.has("traffic-test") or args.has("free") or args.has("at") or args.has("fast-test") or args.has("handling-test") or args.has("autotest") or args.has("rejoin-test") or args.has("crash-test") or args.has("knock-test") or args.has("terrain-test") or args.has("car-test") or args.has("car-shots") or args.has("dent-time-test")
+	var free := track_world == null or args.has("sound-test") or args.has("place-record") or args.has("ride-record") or args.has("street-shots") or args.has("city-test") or args.has("things-test") or args.has("things-check") or args.has("leg-test") or args.has("mirror-test") or args.has("traffic-test") or args.has("free") or args.has("at") or args.has("fast-test") or args.has("handling-test") or args.has("autotest") or args.has("rejoin-test") or args.has("crash-test") or args.has("knock-test") or args.has("terrain-test") or args.has("car-test") or args.has("car-shots") or args.has("dent-time-test")
 	if args.has("drive-test"):
 		_enter_free()
 		if args.has("through-cars"):       # it must drive the same after having been every other car
@@ -432,8 +444,8 @@ func _ready() -> void:
 			rec.main = self
 			rec.folder = args["sound-record"]
 			add_child(rec)
-		elif args.has("place-record"):
-			_add_test("res://tests/place_record.gd")
+		elif args.has("place-record") or args.has("ride-record"):
+			_add_test("res://tests/ride_record.gd" if args.has("ride-record") else "res://tests/place_record.gd")
 		elif args.has("rejoin-test"):
 			_add_test("res://tests/rejoin_test.gd")
 		elif args.has("crash-test"):

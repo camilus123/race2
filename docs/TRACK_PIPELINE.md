@@ -182,7 +182,7 @@ Everything in the config's `game` block is copied into `track.json`. All of it i
 | `corners` | Which bends the sign above the map warns of: `up_to_radius_m`, `sharp_radius_m`, `hairpin_radius_m`, `within_m`; and `map_reach_m`, how far the round map shows |
 | `places` | The file with buildings, car parks, streams and signs, see above |
 | `plates` | `european`: white number plates with a blue strip |
-| `sounds` | `low_m`, `high_m`: mountain sounds in place of the sea and the coast's birds; the wind grows between these heights |
+| `sounds` | `low_m`, `high_m`: mountain sounds in place of the sea and the coast's birds; the wind grows between these heights. Or `file`: the sounds of a town, see "What is heard in a town" below. Tracks with `tunnels` or known house fronts also get echoes (`scripts/audio/echoes.gd`); the bridges in `covered` marked `under` throw the car's noise back |
 | `latitude` | Degrees north, for the sun's and the moon's path |
 | `shade_light` | 0 to 1: how much of the light in the shade is an even light of its own. 0 or left out: all of it comes from the sky |
 | `bounced_light` | Strength of the bounced light in the Graphics settings, 1 when left out. It also darkens what lies in the shade, most of all high walls beside the road and at the edges of the picture; less keeps those light |
@@ -222,6 +222,15 @@ Everything in the config's `game` block is copied into `track.json`. All of it i
 - `paint`: the lane lines themselves, for the road's surface. For `ours` and `opposite` a list of stretches, junctions left out: `from`, `to`, `toward` (names of oncoming lanes on the same surface, left of ours), `lanes` (names from left to right), `at` (metres) and `lines`: for each line from left to right, the edges included, its metres right of the road's line at each of `at`. n lanes have n + 1 lines; the number of lanes at a metre is the length of `lanes` there.
 
 ## Licences
+### What is heard in a town
+
+`"sounds": {"file": "sounds.json"}` gives a track the hum of a town, the wash of its motorway, birds, rain on roofs, bells, trains and echoes in place of the sea and the coast's birds (`scripts/audio/city_sounds.gd`). For Ljubljana `tools/trackbuilder/ljubljana/build_sounds.py` makes the file, from OpenStreetMap and the buildings. All of it may be left out:
+
+- `step`, and for every `step` metres of the road `town` (how built up, 0 to 1), `woods` (how much wood within 90 m) and `fast` (1 on a motorway).
+- `front_step`, and for every so many metres `left` and `right`: how far the nearest house front is from the middle of the road, 0 for none within 32 m.
+- `bells`: `[x, y, z, pitch, name]` of churches. One that comes within 750 m between 6:00 and 22:00 strikes the quarters, and the nearest strikes the hour when the clock passes it.
+- `rails`: lines of `[x, y, z]`, one point every 50 m. Trains are heard on them 230 to 650 m from the car.
+
 
 - OpenStreetMap data is © OpenStreetMap contributors under the ODbL 1.0. Keep the credit in `CREDITS.md` and in the package's `attribution` list.
 - Copernicus GLO-30 and the Slovenian data must be credited, see `CREDITS.md`.

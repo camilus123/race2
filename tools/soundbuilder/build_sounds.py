@@ -1059,8 +1059,242 @@ def build_mountain():
     save("tyre_sett", out)
 
 
+# ---------------------------------------------------------------- the city
+def halved(x):
+    """The same sound at half the sample rate, for what has nothing above 11 kHz. A loop stays a loop."""
+    n = len(x) - len(x) % 4
+    return np.fft.irfft(np.fft.rfft(x[:n], axis=0)[:n // 4 + 1], n // 2, axis=0) * 0.5
+
+
+def late(x, echoes, dull, tail=0.8):
+    """Heard from far off between houses: dull, with a few late copies, each duller than the one before."""
+    out = np.zeros(len(x) + int(tail * SR))
+    out[:len(x)] = lowpass(x, dull)
+    soft = out[:len(x)].copy()
+    for wait, loud in echoes:
+        soft = lowpass(soft, dull * 0.8, 1)
+        s = int(wait * SR)
+        out[s:s + len(x)] += soft * loud
+    return fade_out(out, 0.12)
+
+
+def passing(n, r, count, lo, hi, width):
+    """Cars far away, one after another: noise that swells and sinks while it moves from one side to the other.
+    Goes round after n samples."""
+    t = np.arange(n) / SR
+    whole = n / SR
+    l, right = np.zeros(n), np.zeros(n)
+    for k in range(count):
+        noise = shaped(n, r, lambda f, c=r.uniform(0.75, 1.3): band(f, lo * c, hi * c, 1.4, 2.6))
+        middle, wide, loud = (k + r.uniform(0.0, 0.8)) * whole / count, r.uniform(*width), r.uniform(0.35, 1.0)
+        d = (t - middle + whole / 2.0) % whole - whole / 2.0
+        swell = 1.0 / (1.0 + (d / wide) ** 2)
+        swell = np.maximum(swell - 1.0 / (1.0 + (whole / 2.0 / wide) ** 2), 0.0) * loud      # nothing left where it goes round
+        side = (0.5 + 0.38 * np.tanh(d / wide) * r.choice([-1.0, 1.0])) * np.pi / 2.0
+        l += noise * swell * np.cos(side)
+        right += noise * swell * np.sin(side)
+    return np.stack([l, right], axis=1)
+
+
+def build_city():
+    # The town from everywhere at once: engines and wheels of thousands of cars too far off to be told apart,
+    # with now and then one that can be. Every band breathes at its own pace, so there is no beat in it.
+    n = SR * 24
+
+    def far_town(seed):
+        r = np.random.default_rng(seed)
+        out = np.zeros(n)
+        for centre, level in [(48.0, -7.0), (90.0, -1.0), (165.0, 0.0), (310.0, -3.0), (600.0, -8.0), (1150.0, -15.0), (2300.0, -26.0)]:
+            part = shaped(n, r, lambda f, c=centre: np.exp(-0.5 * (np.log2(np.maximum(f, 1.0) / c) / 0.55) ** 2))
+            out += part * db(level) * (0.6 + 0.4 * lfo(n, r, 1, 7, 0.5))
+        return out
+    hum = stereo(far_town(301), far_town(302), 0.35)
+    hum = hum / rms(hum) + 1.1 * passing(n, np.random.default_rng(303), 9, 280.0, 1100.0, (1.2, 2.4))
+    save("city_hum", halved(hum), sr=SR // 2)
+
+    # A motorway beyond the trees: the wash of tyres on asphalt, with lorries lower down.
+    n = SR * 19
+    r = np.random.default_rng(310)
+    wash = passing(n, r, 15, 420.0, 1500.0, (0.8, 1.8)) + 0.8 * passing(n, r, 4, 70.0, 260.0, (1.6, 2.6))
+    bed = stereo(shaped(n, r, lambda f: band(f, 300.0, 1300.0, 1.3, 1.3)), shaped(n, r, lambda f: band(f, 300.0, 1300.0, 1.3, 1.3)), 0.3)
+    save("city_wash", halved(wash / rms(wash) + 0.75 * bed / rms(bed)), sr=SR // 2)
+
+    # Rain among houses: drops on tin sills and car roofs, water in the downpipes, splashes on paving.
+    n = SR * 13
+    r = np.random.default_rng(320)
+    out = np.zeros((n, 2))
+    for i in range(2600):
+        tin = r.random() < 0.4
+        f0 = np.exp(r.uniform(np.log(520.0), np.log(1900.0))) if tin else np.exp(r.uniform(np.log(1400.0), np.log(4200.0)))
+        m = int((0.05 if tin else 0.014) * SR)
+        t = np.arange(m) / SR
+        g = (np.sin(TAU * f0 * t) + 0.5 * np.sin(TAU * f0 * 1.73 * t + 1.0)) * np.exp(-t / (0.012 if tin else 0.0025)) + 0.7 * r.normal(size=m) * np.exp(-t / 0.0015)
+        g *= np.minimum(t / 0.0004, 1.0)
+        a = r.uniform(0.0, np.pi / 2.0)
+        s, loud = r.integers(n), r.uniform(0.15, 0.8) ** 1.5
+        add_wrapped(out[:, 0], g, s, loud * np.cos(a))
+        add_wrapped(out[:, 1], g, s, loud * np.sin(a))
+    pipe = np.zeros(n)
+    for i in range(1500):
+        f0 = np.exp(r.uniform(np.log(240.0), np.log(900.0)))
+        m = int(0.07 * SR)
+        t = np.arange(m) / SR
+        add_wrapped(pipe, np.sin(TAU * f0 * t * (1.0 + 2.0 * t)) * np.exp(-t / 0.014) * np.minimum(t / 0.001, 1.0), r.integers(n), r.uniform(0.1, 1.0) ** 2)
+    pipe *= 0.5 + 0.5 * lfo(n, r, 2, 9)
+    wet = stereo(shaped(n, r, lambda f: band(f, 700.0, 5200.0, 1.2, 1.2)), shaped(n, r, lambda f: band(f, 700.0, 5200.0, 1.2, 1.2)), 0.2)
+    save("rain_roofs", 0.7 * out / rms(out) + (pipe / rms(pipe))[:, None] * np.array([0.5, 0.32]) + 0.7 * wet, level_db=-22.0)
+
+    # Inside a tunnel: jet fans under the ceiling some way off, each turning a little slower than the next, and
+    # the air they push along.
+    n = SR * 16
+    r = np.random.default_rng(330)
+    t = np.arange(n) / SR
+    both = []
+    for ear in range(2):
+        x = shaped(n, r, lambda f: band(f, 90.0, 620.0, 1.4, 1.1) * bump(f, 196.0, 26.0, 7.0) * bump(f, 392.0, 40.0, 4.0))
+        for fan, turns in enumerate((97.5, 98.25, 99.4375)):          # whole numbers of turns in the loop
+            for h, loud in [(1, 0.35), (2, 0.6), (3, 0.16), (4, 0.22), (6, 0.08)]:
+                x += loud * 0.3 * np.sin(TAU * turns * h * t + r.uniform(0.0, TAU)) * (0.7 + 0.3 * lfo(n, r, 1, 5))
+        both.append(x * (0.88 + 0.12 * lfo(n, r, 1, 6)))
+    save("tunnel_air", halved(stereo(both[0], both[1], 0.4)), sr=SR // 2)
+
+    # A big church bell a few streets away. Its parts die away one after another, the lowest last, and each
+    # is two notes close together, which makes it waver.
+    r = np.random.default_rng(340)
+    m = SR * 9
+    t = np.arange(m) / SR
+    x = np.zeros(m)
+    for ratio, loud, life in [(0.5, 0.55, 4.6), (1.0, 0.6, 3.0), (1.19, 0.75, 2.4), (1.5, 0.3, 1.5), (2.0, 1.0, 1.7), (2.52, 0.3, 0.8), (2.99, 0.45, 0.75), (4.02, 0.35, 0.42), (5.3, 0.2, 0.25), (6.7, 0.12, 0.16)]:
+        f0 = 208.0 * ratio
+        x += loud * np.exp(-t / life) * (np.sin(TAU * f0 * t + r.uniform(0.0, TAU)) + 0.45 * np.sin(TAU * (f0 + r.uniform(0.25, 0.8)) * t + r.uniform(0.0, TAU)))
+    x += bandpass(r.normal(size=m), 500.0, 2200.0) * np.exp(-t / 0.012) * 1.1
+    x *= np.minimum(t / 0.004, 1.0)
+    save("church_bell", halved(late(fade_out(x, 1.5), [(0.09, 0.3), (0.23, 0.22), (0.41, 0.14), (0.66, 0.08)], 1900.0)), peak_db=-6.0, sr=SR // 2)
+
+    # Two trains some streets away: a passenger train pulling out, its motors climbing, and a long goods train
+    # rolling over the joints. Then a horn.
+    def rolling(r, seconds, bogies, gap, dark):
+        n = int(SR * seconds)
+        x = shaped(n, r, lambda f: band(f, 45.0, 420.0 * dark, 1.4, 1.2) + 0.12 * band(f, 700.0, 2100.0 * dark, 1.5, 1.4)) * (0.7 + 0.3 * lfo(n, r, 4, 18, 0.4))
+        at = r.uniform(0.2, 0.6)
+        while at < seconds - 0.6:
+            for k in range(bogies):
+                for wait in (0.0, 0.135):
+                    m = int(0.16 * SR)
+                    t = np.arange(m) / SR
+                    g = (np.sin(TAU * r.uniform(86.0, 104.0) * t) + 0.6 * np.sin(TAU * r.uniform(205.0, 260.0) * t)) * np.exp(-t / 0.028) + 0.35 * lowpass(r.normal(size=m), 1500.0) * np.exp(-t / 0.012)
+                    s = int((at + k * 0.36 + wait + r.normal() * 0.006) * SR)
+                    if s + m < n:
+                        x[s:s + m] += g * np.minimum(t / 0.002, 1.0) * r.uniform(1.0, 1.9)
+            at += gap * r.uniform(0.92, 1.08)
+        return x
+    r = np.random.default_rng(350)
+    x = rolling(r, 17.0, 1, 1.35, 0.8)
+    n = len(x)
+    t = np.arange(n) / SR
+    note = 130.0 + 260.0 * np.clip(t / 12.0, 0.0, 1.0) ** 0.8
+    ph = TAU * np.cumsum(note) / SR
+    x = x * (0.35 + 0.65 * np.clip(t / 8.0, 0.0, 1.0)) + (0.5 * np.sin(ph) + 0.35 * np.sin(2.0 * ph) + 0.12 * np.sin(5.0 * ph)) * np.clip(1.0 - t / 15.0, 0.0, 1.0) * (0.75 + 0.25 * lfo(n, r, 3, 14))
+    x *= np.sin(np.pi * np.clip(t / 17.0, 0.0, 1.0)) ** 0.8
+    save("train_1", halved(late(x, [(0.17, 0.3), (0.36, 0.18)], 1500.0)), peak_db=-6.0, sr=SR // 2)
+    r = np.random.default_rng(351)
+    x = rolling(r, 21.0, 2, 1.05, 0.65)
+    n = len(x)
+    t = np.arange(n) / SR
+    squeal = shaped(n, r, lambda f: np.exp(-0.5 * ((f - 2350.0) / 9.0) ** 2) + 0.5 * np.exp(-0.5 * ((f - 1710.0) / 7.0) ** 2))
+    x += squeal * 0.1 * np.clip(lfo(n, r, 2, 7) - 0.55, 0.0, 1.0) * 2.2
+    x *= np.sin(np.pi * np.clip(t / 21.0, 0.0, 1.0)) ** 0.7
+    save("train_2", halved(late(x, [(0.17, 0.3), (0.36, 0.18)], 2600.0)), peak_db=-6.0, sr=SR // 2)
+    r = np.random.default_rng(352)
+    x = np.zeros(int(SR * 2.0))
+    for start, length, notes_ in [(0.05, 0.55, (370.0, 466.0)), (0.75, 0.95, (370.0, 466.0))]:
+        m = int(length * SR)
+        t = np.arange(m) / SR
+        g = np.zeros(m)
+        for f0 in notes_:
+            for h in range(1, 7):
+                g += np.sin(TAU * f0 * h * t * (1.0 - 0.004 * np.exp(-t / 0.05)) + h) / h ** 1.1
+        g *= np.minimum(t / 0.05, 1.0) * np.minimum((t[-1] - t) / 0.12, 1.0)
+        s = int(start * SR)
+        x[s:s + m] += g
+    save("train_horn", halved(late(x, [(0.21, 0.4), (0.47, 0.28), (0.8, 0.18), (1.2, 0.1)], 1300.0, 1.6)), peak_db=-8.0, sr=SR // 2)
+
+    # An ambulance a long way off: two notes that swell, sink behind houses and drop a little as it turns away.
+    r = np.random.default_rng(360)
+    m = SR * 13
+    t = np.arange(m) / SR
+    high = expit(np.sin(TAU * t / 1.24) * 14.0)
+    pitch = (435.0 + 145.0 * high) * (1.012 - 0.024 * expit((t - 7.5) * 1.5))
+    ph = TAU * np.cumsum(pitch) / SR
+    x = sum(np.sin(h * ph + h) / h ** 1.3 for h in range(1, 6))
+    x *= np.sin(np.pi * t / 13.0) ** 1.3 * (0.3 + 0.7 * lfo(m, r, 1, 6, 0.6))
+    save("siren_far", halved(late(x, [(0.19, 0.4), (0.37, 0.3), (0.63, 0.2)], 1200.0)), peak_db=-9.0, sr=SR // 2)
+
+    # Somebody is in a hurry, two streets on.
+    for k, (f0, f1, taps) in enumerate([(392.0, 494.0, [(0.0, 0.16), (0.27, 0.42)]), (349.0, 440.0, [(0.0, 0.75)])]):
+        x = np.zeros(int(SR * 1.0))
+        for start, length in taps:
+            m = int(length * SR)
+            t = np.arange(m) / SR
+            g = sum(np.sin(TAU * f * h * t + h) / h ** 0.9 for f in (f0, f1) for h in range(1, 9))
+            x[int(start * SR):int(start * SR) + m] += g * np.minimum(t / 0.015, 1.0) * np.minimum((t[-1] - t) / 0.05, 1.0)
+        save("horn_far_%d" % (k + 1), halved(late(x, [(0.13, 0.45), (0.29, 0.3), (0.52, 0.2)], 1400.0)), peak_db=-9.0, sr=SR // 2)
+
+    # Sparrows in a hedge: short chirps, bent down or up, several birds talking at once.
+    for k in range(3):
+        r = np.random.default_rng(370 + k)
+        x = np.zeros(int(SR * 2.4))
+        for bird in range(2 + k):
+            base, loud, at = r.uniform(3300.0, 4700.0), r.uniform(0.4, 1.0), r.uniform(0.02, 0.4)
+            while at < 2.15:
+                m = int(r.uniform(0.05, 0.1) * SR)
+                u = np.arange(m) / m
+                f = base * r.uniform(0.92, 1.08) * (1.0 + r.choice([-1.0, 1.0]) * 0.16 * np.sin(np.pi * u * 0.9) - 0.22 * u ** 3)
+                ph = TAU * np.cumsum(f) / SR
+                g = (np.sin(ph) + 0.4 * np.sin(2.0 * ph) + 0.12 * np.sin(3.0 * ph)) * np.minimum(u / 0.12, 1.0) * (1.0 - u) ** 0.8
+                s = int(at * SR)
+                x[s:s + m] += (g * loud * r.uniform(0.6, 1.0))[:len(x) - s]
+                at += r.uniform(0.14, 0.5)
+        save("sparrow_%d" % (k + 1), late(x, [(0.045, 0.2), (0.11, 0.1)], 9000.0, 0.3), peak_db=-10.0)
+
+    # A pigeon on a ledge: a low note blown rather than sung, in threes and fours.
+    for k in range(2):
+        r = np.random.default_rng(380 + k)
+        x = np.zeros(int(SR * 3.4))
+        at = 0.05
+        for turn in range(2):
+            for length, f0, loud in [(0.16, 345.0, 0.5), (0.52, 415.0, 1.0), (0.3, 372.0, 0.8), (0.2, 350.0, 0.45)][:4 - k]:
+                m = int(length * SR)
+                u = np.arange(m) / m
+                f = f0 * (1.0 + 0.07 * np.sin(np.pi * u)) * (1.0 + 0.012 * np.sin(TAU * 21.0 * u * length))
+                ph = TAU * np.cumsum(f) / SR
+                g = (np.sin(ph) + 0.22 * np.sin(2.0 * ph) + 0.05 * np.sin(3.0 * ph)) * np.sin(np.pi * u) ** 0.7 + 0.05 * bandpass(r.normal(size=m), 300.0, 900.0) * np.sin(np.pi * u)
+                s = int(at * SR)
+                x[s:s + m] += (g * loud)[:len(x) - s]
+                at += length + 0.05
+            at += r.uniform(0.18, 0.3)
+        save("pigeon_%d" % (k + 1), halved(late(x, [(0.06, 0.25), (0.14, 0.12)], 1800.0, 0.3)), peak_db=-10.0, sr=SR // 2)
+
+    # A crow on a roof: a hoarse caw, two to four of them.
+    for k in range(2):
+        r = np.random.default_rng(390 + k)
+        x = np.zeros(int(SR * 2.6))
+        at = 0.04
+        for i in range(2 + k * 2):
+            m = int(r.uniform(0.24, 0.34) * SR)
+            u = np.arange(m) / m
+            f = 560.0 * r.uniform(0.95, 1.05) * (1.0 + 0.16 * np.sin(np.pi * u ** 0.7) - 0.15 * u) * (1.0 + 0.035 * lowpass(r.normal(size=m), 180.0) * 6.0)
+            ph = TAU * np.cumsum(f) / SR
+            g = sum(a * np.sin(h * ph + h) for h, a in [(1, 0.5), (2, 1.0), (3, 0.9), (4, 0.55), (5, 0.35), (6, 0.2)])
+            g = g * (0.7 + 0.3 * np.sin(TAU * 74.0 * u * m / SR)) + 0.5 * bandpass(r.normal(size=m), 900.0, 2600.0)
+            s = int(at * SR)
+            x[s:s + m] += (g * np.minimum(u / 0.06, 1.0) * (1.0 - u) ** 0.6 * r.uniform(0.7, 1.0))[:len(x) - s]
+            at += m / SR + r.uniform(0.14, 0.3)
+        save("crow_%d" % (k + 1), late(x, [(0.08, 0.25), (0.19, 0.14), (0.34, 0.08)], 4000.0, 0.4), peak_db=-9.0)
+
+
 GROUPS = {"car": build_car, "engines": build_engines, "rain": build_rain, "wind": build_wind, "thunder": build_thunder,
-          "splash": build_splash, "place": build_place, "mountain": build_mountain, "ui": build_ui}
+          "splash": build_splash, "place": build_place, "mountain": build_mountain, "city": build_city, "ui": build_ui}
 
 if __name__ == "__main__":
     wanted = sys.argv[1:] or list(GROUPS)

@@ -140,6 +140,12 @@ The sounds of a track that asks for its own (`sounds` in its `track.json`) are r
 .\.tools\concept-engine\editor\godot.windows.editor.x86_64.console.exe --display-driver headless --audio-driver WASAPI --path . --max-fps 120 -- --track=vrsic --place-record=C:/temp/vrsic
 ```
 
+`--ride-record` works on every track and without a sound card: the mixer runs in step with the frames of a (black) film. It records the place by day, at night, in rain and snow, the car in the street and, where there are any, each tunnel with the car and with the rain, a church bell and a train, and checks their loudness against each other:
+
+```powershell
+.\.tools\concept-engine\editor\godot.windows.editor.x86_64.console.exe --offscreen --audio-driver Dummy --write-movie C:/temp/black.avi --fixed-fps 60 --path . -- --track=ljubljana --ride-record=C:/temp/ljubljana
+```
+
 The cars' models are checked for their size against the real thing, stray points, lamps and plates in their places, wheels free in their arches, dents that go in and come out again, and nothing from inside coming through the metal after knocks in either side (`--of=saloon,city` looks at some of them only):
 
 ```powershell
@@ -209,7 +215,7 @@ See [docs/TRACK_PIPELINE.md](docs/TRACK_PIPELINE.md).
 | `mods/` | Drop-in overrides, see [MODDING.md](MODDING.md) |
 | `scripts/` | Game code (GDScript) |
 | `tests/` | Automated tests |
-| `tools/soundbuilder/` | Makes the sounds (Python with numpy and scipy): `python tools/soundbuilder/build_sounds.py [car engines rain wind thunder splash place mountain ui]` |
+| `tools/soundbuilder/` | Makes the sounds (Python with numpy and scipy): `python tools/soundbuilder/build_sounds.py [car engines rain wind thunder splash place mountain city ui]` |
 | `tools/carbuilder/` | Makes the cars' models (Python in Blender), see its [README](tools/carbuilder/README.md) |
 | `tools/signbuilder/` | Draws a track's road signs: `python tools/signbuilder/build_signs.py data/tracks/<id>` |
 | `tools/package/` | Makes the packaged Windows game |
