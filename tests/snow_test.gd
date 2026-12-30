@@ -98,6 +98,49 @@ func _roll(kmh: float, aside: float, brake: float, seconds: float) -> Vector2:
 	return Vector2(from.distance_to(car.global_position), car.speed_kmh())
 
 
+## In the tightest bends the wheels' places and what is painted on the road have to agree, or tracks break there.
+func _bends() -> void:
+	var by_turn: Array = []
+	for i in range(int(track.start_dist / track.spacing), int(track.finish_dist / track.spacing)):
+		by_turn.append([track.tangent(i).angle_to(track.tangent(i + 1)), i])
+	by_turn.sort_custom(func(a: Array, b: Array) -> bool: return a[0] > b[0])
+	var off := Vector2.ZERO          # the worst for the wheels: along and across
+	var torn := Vector2.ZERO         # and for the picture on the road
+	for k in 12:
+		var i: int = by_turn[k][1]
+		for s: float in [-3.0, -1.5, 0.0, 1.5, 3.0]:
+			for part: float in [0.1, 0.5, 0.9]:
+				var a := track.points[i] + track.tangent(i).cross(Vector3.UP).normalized() * s
+				var b := track.points[i + 1] + track.tangent(i + 1).cross(Vector3.UP).normalized() * s
+				var p := bed.place(a.lerp(b, part), i)
+				off = off.max(Vector2(absf(p[0] - (i + part) * track.spacing), absf(p[1] - s)))
+	for body: Node in main.track_world.find_child("Road", true, false).get_children():
+		var mi := body.get_child(0) as MeshInstance3D if body.get_child_count() > 0 else null
+		if mi == null or mi.mesh == null or not mi.mesh is ArrayMesh:
+			continue
+		var data := mi.mesh.surface_get_arrays(0)
+		if data[Mesh.ARRAY_TEX_UV] == null or data[Mesh.ARRAY_TEX_UV2] == null:
+			continue
+		var at: PackedVector3Array = data[Mesh.ARRAY_VERTEX]
+		var uv: PackedVector2Array = data[Mesh.ARRAY_TEX_UV]
+		var wide: PackedVector2Array = data[Mesh.ARRAY_TEX_UV2]
+		var idx: PackedInt32Array = data[Mesh.ARRAY_INDEX]
+		for k in 12:
+			var i: int = by_turn[k][1]
+			var mid := (i + 0.5) * track.spacing
+			if uv[0].y > mid or uv[uv.size() - 1].y < mid:
+				continue
+			for t in range(0, idx.size(), 3):
+				var u := (uv[idx[t]] + uv[idx[t + 1]] + uv[idx[t + 2]]) / 3.0
+				var w := (wide[idx[t]].x + wide[idx[t + 1]].x + wide[idx[t + 2]].x) / 3.0
+				if absf(u.y - mid) > 0.5 * track.spacing or u.x < 0.0 or u.x > w:
+					continue
+				var p := bed.place((at[idx[t]] + at[idx[t + 1]] + at[idx[t + 2]]) / 3.0, i)
+				torn = torn.max(Vector2(absf(p[0] - u.y), absf(p[1] - (u.x - w * 0.5))))
+	_check(off.x < 0.03 and off.y < 0.02, "in the tightest bends the wheels' places are right to %.1f cm along and %.1f across" % [off.x * 100.0, off.y * 100.0])
+	_check(torn.x < 0.06 and torn.y < 0.02, "and the picture on the road to %.1f cm along and %.1f across" % [torn.x * 100.0, torn.y * 100.0])
+
+
 func _run() -> void:
 	car = main.car
 	bed = main.snow_bed
@@ -155,6 +198,8 @@ func _run() -> void:
 	var to_right := bed.grasp(middle.origin + middle.basis.x * (half - 0.10), 0.2, 10.0).y
 	var to_left := bed.grasp(middle.origin + middle.basis.x * (half + 0.10), 0.2, 10.0).y
 	_check(to_right > 0.0 and to_left < 0.0, "the sides of a rut push the wheel back into it (%.3f, %.3f)" % [to_right, to_left])
+
+	_bends()
 
 	# ---- Standing still in it, the snow does nothing.
 	await _put(1.0)

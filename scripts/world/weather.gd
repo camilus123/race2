@@ -618,7 +618,8 @@ func _process(dt: float) -> void:
 	spray_day = maxf(day, 0.36)
 	_spray_look.albedo_color = Color(spray_day * 1.25, spray_day * 1.28, spray_day * 1.33)
 	# Leaves take the light of the day: dull under rain cloud, dark at night.
-	var leaf_light := day / 0.6 * lerpf(1.0, 0.5, overcast)
+	# Not so dark that street lamps and headlights could not show them.
+	var leaf_light := maxf(day / 0.6 * lerpf(1.0, 0.5, overcast), 0.45)
 	_leaf_look.albedo_color = Color(leaf_light, leaf_light, leaf_light)
 
 

@@ -161,17 +161,34 @@ func renew() -> void:
 ## [metres along the road, metres right of its middle, height over it, index]
 func place(pos: Vector3, hint: int) -> Array:
 	var i := _near(pos, hint)
-	var a := i
-	var t := track.points[mini(i + 1, track.count() - 1)] - track.points[i]
-	if i > 0 and (pos - track.points[i]).dot(t) < 0.0:
-		a = i - 1
-	a = mini(a, track.count() - 2)
-	var way := track.points[a + 1] - track.points[a]
-	var part := clampf((pos - track.points[a]).dot(way) / maxf(way.length_squared(), 1e-6), 0.0, 1.0)
+	# Between which two cross-sections of the road it lies. In a bend these fan out, so what counts is how far it is
+	# from each of them, not from the points in the middle of the road.
+	var a := mini(i, track.count() - 2)
+	var before := _past(pos, a)
+	for turn in 3:
+		if before >= 0.0 or a == 0:
+			break
+		a -= 1
+		before = _past(pos, a)
+	var after := _past(pos, a + 1)
+	for turn in 3:
+		if after < 0.0 or a >= track.count() - 2:
+			break
+		a += 1
+		before = after
+		after = _past(pos, a + 1)
+	var part := clampf(before / maxf(before - after, 1e-6), 0.0, 1.0)
 	var along := track.tangent(a).lerp(track.tangent(a + 1), part)
 	var right := along.cross(Vector3.UP).normalized()
 	var off := pos - track.points[a].lerp(track.points[a + 1], part)
 	return [(a + part) * track.spacing, off.dot(right), off.y, i]
+
+
+## Metres that a place lies past the road's cross-section at a point.
+func _past(pos: Vector3, i: int) -> float:
+	var t := track.tangent(i)
+	var off := pos - track.points[i]
+	return (off.x * t.x + off.z * t.z) / maxf(Vector2(t.x, t.z).length(), 1e-6)
 
 
 ## The point of the road nearest a place, walked to from the one it was at last, which is a step or two away.
@@ -362,7 +379,7 @@ func _make(first: int, last: int) -> void:
 				var now := _old_place(way, side, next)
 				# Wind and new snow have filled them here more, there less.
 				var filled := clampf(float(way[2]) + 0.22 * (Puddles._noise(next * 0.35, float(way[1]) * 7.0 + way[0]) - 0.35), 0.0, 0.8) if way[2] > 0.0 else 0.0
-				var q := _press(before, now, 0.20, 0.7 if depth > 0.0 else 1.0, way[3], filled, first, last)
+				var q := _press(before, now, 0.20, 0.7 if depth > 0.0 else 0.5, way[3], filled, first, last)
 				_quad(q[0], q[1], q[2], q[3], q[4])
 				before = now
 				d = next

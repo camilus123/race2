@@ -40,6 +40,11 @@ void snow_on_road(inout vec3 c, vec2 m, float lat, float lane, float on_road, fl
 	float seen_close = 1.0 - smoothstep(30.0, 60.0, away);
 	float high = 1.0;
 	float rolled = 0.0;
+	float crumbs = 0.0;
+	// Snow breaks off in crumbs, so no edge is quite straight.
+	if (seen_close > 0.0) {
+		lat += ((noise(m * vec2(23.0, 11.0)) - 0.5) * 0.030 + (noise(m * vec2(5.0, 2.3) + 3.1) - 0.5) * 0.035) * seen_close * (1.0 - 0.6 * buried);
+	}
 	if (known < 1.0) {
 		// Far off, where no picture of the ruts is kept: the two tracks of each lane as they are on the whole.
 		float strays = abs(lane + (noise(m * vec2(0.4, 0.045) + 2.3) - 0.5) * 0.30 - 0.72);
@@ -48,6 +53,8 @@ void snow_on_road(inout vec3 c, vec2 m, float lat, float lane, float on_road, fl
 	if (known > 0.0) {
 		vec4 rut = rut_at(lat, m.y);
 		high = mix(high, rut.r, known);
+		// Older tracks are not wiped clean: bits have dropped or blown back into them.
+		crumbs = (1.0 - smoothstep(0.45, 0.8, rut.g)) * smoothstep(0.50, 0.78, noise(m * vec2(9.0, 2.6)) * 0.55 + noise(m * vec2(31.0, 13.0)) * 0.45) * 0.75 * known;
 		if (seen_close > 0.0) {
 			const vec2 TEXEL = vec2(0.02, 0.05);
 			float deep = max(snow_depth, 0.012) * known * seen_close;
@@ -67,8 +74,9 @@ void snow_on_road(inout vec3 c, vec2 m, float lat, float lane, float on_road, fl
 	}
 	sunk = clamp(1.0 - high, 0.0, 1.0);
 	lying = smoothstep(0.0, 0.30, snow * 1.3 - rag * mix(0.72, 0.40, buried) - sunk * mix(1.05, 0.72, smoothstep(0.02, 0.12, snow_depth)));
+	lying = max(lying, crumbs * snow * (1.0 - buried));
 	bared = (1.0 - lying) * snow * on_road;
-	c = mix(c * (1.0 - 0.35 * bared), SNOW_COLOUR * 0.30, bared * 0.40 * smoothstep(0.45, 0.75, rag) * smoothstep(0.0, 0.05, snow_depth));      // slush
+	c = mix(c * (1.0 - 0.18 * bared), SNOW_COLOUR * 0.30, bared * 0.40 * smoothstep(0.45, 0.75, rag) * smoothstep(0.0, 0.05, snow_depth));      // slush
 	// Fresh snow is all small lumps; what is pressed is smooth and lets the light through less.
 	float lumps = (1.0 - smoothstep(12.0, 26.0, away)) * (1.0 - sunk);
 	if (lumps > 0.0) {
