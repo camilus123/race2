@@ -1,0 +1,145 @@
+{
+ "id": "ljubljana",
+ "name": "Ljubljana",
+ "length_m": 15655,
+ "road_width": 11.7,
+ "start_dist": 120.0,
+ "finish_dist": 15775.0,
+ "checkpoints": [
+  1686,
+  3251,
+  4816,
+  6382,
+  7948,
+  9513,
+  11078,
+  12644,
+  14210
+ ],
+ "bridges": [
+  [
+   1129,
+   1151,
+   ""
+  ],
+  [
+   2340,
+   2513,
+   ""
+  ],
+  [
+   4248,
+   4273,
+   ""
+  ],
+  [
+   5340,
+   5404,
+   ""
+  ],
+  [
+   6125,
+   6162,
+   ""
+  ]
+ ],
+ "covered": [
+  [
+   216,
+   592,
+   "tunnel",
+   "Predor Debeli hrib"
+  ],
+  [
+   1623,
+   2185,
+   "tunnel",
+   "Predor Golovec"
+  ],
+  [
+   3052,
+   3257,
+   "tunnel",
+   "Galerija Strmec"
+  ],
+  [
+   4836,
+   4870,
+   "under",
+   "Litijska cesta"
+  ],
+  [
+   9006,
+   9044,
+   "under",
+   "railway"
+  ],
+  [
+   11472,
+   11538,
+   "under",
+   "railway"
+  ],
+  [
+   13294,
+   13312,
+   "under",
+   "railway"
+  ]
+ ],
+ "origin": {
+  "epsg": 3794,
+  "easting": 466548.0,
+  "northing": 96455.0
+ },
+ "centerline": "centerline.json",
+ "terrain_near": {
+  "file": "terrain_near.r16",
+  "rows": 4609,
+  "cols": 4353,
+  "height_offset": -20.0,
+  "height_scale": 0.007354940091646635,
+  "res": 2.0,
+  "x": -7283.0,
+  "z": -8506.0,
+  "chunk_cells": 128
+ },
+ "terrain_far": {
+  "file": "terrain_far.r16",
+  "rows": 1262,
+  "cols": 1236,
+  "height_offset": -20.0,
+  "height_scale": 0.017290850360576922,
+  "res": 20.0,
+  "x": -15278.0,
+  "z": -16515.0
+ },
+ "attribution": [
+  "Road geometry (c) OpenStreetMap contributors, ODbL 1.0",
+  "Terrain near the road, road and building heights: Slovenian Environment Agency (ARSO), laser scan of Slovenia, flown March 2015 here",
+  "Building outlines and register data, road edges (aerial photo DOF025): Surveying and Mapping Authority of the Republic of Slovenia, CC BY 4.0, changed",
+  "Hills further away: Copernicus DEM GLO-30 (c) DLR e.V. 2010-2014 and (c) Airbus Defence and Space GmbH 2014-2018, provided under COPERNICUS by the European Union and ESA; all rights reserved"
+ ],
+ "description": "Across the city of Ljubljana: the eastern bypass, then Zaloška, Kajuhova, Šmartinska, Masarykova, Tivolska and Celovška.",
+ "loading_text": "Loading the city...",
+ "ground_level": 300,
+ "latitude": 46.05,
+ "plates": "european",
+ "edges": {
+  "shoulder": 1.0,
+  "shoulder_drop": 0.05,
+  "verge": 1.5,
+  "verge_drop": 0.4,
+  "skirt": 0.9,
+  "skirt_drop": 1.0
+ },
+ "scenery": {
+  "sea": false,
+  "houses": false,
+  "rails": false,
+  "traffic": false,
+  "plants": [],
+  "furniture": []
+ },
+ "snow": true
+}
