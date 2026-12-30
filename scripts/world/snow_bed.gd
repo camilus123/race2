@@ -32,7 +32,6 @@ var depth := 0.0                 # metres of loose snow; 0 = no more than a dust
 var amount := 0.0                # 0..1, how much lies
 var presses := 0                 # strokes so far, for the tests
 var here := 0.0                  # where the car is along the road
-var held := 0.0                  # m/s2 the snow holds the car back by just now, for the tests and the sound
 
 var drag := 0.055                # see "drive" in data/weather/weather.json
 var drag_fast := 0.05
@@ -150,7 +149,6 @@ func renew() -> void:
 	_idx.clear()
 	for w: Array in _wheels:
 		w[0] = false
-	held = 0.0
 	visible = amount > 0.0 and depth > 0.0
 	if amount > 0.0 and car != null and car.is_inside_tree():
 		_follow()
@@ -320,7 +318,10 @@ func _press_others() -> void:
 			for side: float in [-1.0, 1.0]:
 				var p := place(axle * Vector3(side * other.def.half_track, 0.0, z), i)
 				i = p[3]
-				spots.append(Vector2(p[1], p[0]) if absf(p[2]) < 1.5 else Vector2.INF)
+				# The picture is a ring: what is pressed beyond the stretch it holds would show up elsewhere on the road.
+				# A car on the leg above or below is near, but may be a kilometre away along the road.
+				var on_it: bool = absf(p[2]) < 1.5 and p[0] > _from * ROW + 1.0 and p[0] < _to * ROW - 1.0
+				spots.append(Vector2(p[1], p[0]) if on_it else Vector2.INF)
 		var had: Array = known[1]
 		for k in spots.size():
 			var now: Vector2 = spots[k]

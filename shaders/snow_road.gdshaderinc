@@ -73,7 +73,12 @@ void snow_on_road(inout vec3 c, vec2 m, float lat, float lane, float on_road, fl
 		}
 	}
 	sunk = clamp(1.0 - high, 0.0, 1.0);
-	lying = smoothstep(0.0, 0.30, snow * 1.3 - rag * mix(0.72, 0.40, buried) - sunk * mix(1.05, 0.72, smoothstep(0.02, 0.12, snow_depth)));
+	// Where a dusting has worn thin it breaks up into crumbs.
+	float ragged = 0.0;
+	if (seen_close > 0.0 && buried < 1.0) {
+		ragged = (noise(m * vec2(15.0, 9.0)) * 0.55 + noise(m * vec2(41.0, 25.0)) * 0.45 - 0.5) * 0.5 * seen_close * (1.0 - buried);
+	}
+	lying = smoothstep(0.0, mix(0.30, 0.10, seen_close * (1.0 - buried)), snow * 1.3 - rag * mix(0.68, 0.40, buried) + ragged - sunk * mix(1.05, 0.72, smoothstep(0.02, 0.12, snow_depth)));
 	lying = max(lying, crumbs * snow * (1.0 - buried));
 	bared = (1.0 - lying) * snow * on_road;
 	c = mix(c * (1.0 - 0.18 * bared), SNOW_COLOUR * 0.30, bared * 0.40 * smoothstep(0.45, 0.75, rag) * smoothstep(0.0, 0.05, snow_depth));      // slush

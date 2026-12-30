@@ -6,9 +6,9 @@
 		{ "id": "rain", "name": "Rain", "overcast": 1.0, "rain": 0.45, "wetness": 0.7, "grip": 0.84, "slide_grip": 0.92, "traffic_pace": 0.9, "wind": 12, "board": "wet" },
 		{ "id": "downpour", "name": "Heavy rain", "overcast": 1.0, "rain": 1.0, "wetness": 1.0, "grip": 0.74, "slide_grip": 0.86, "traffic_pace": 0.8, "wind": 21, "board": "wet" },
 		{ "id": "changing", "name": "Changing", "changing": true, "board": "changing" },
-		{ "id": "snowfall", "name": "Light snowfall", "place": 5, "overcast": 0.95, "rain": 0.0, "snow": 0.28, "wetness": 0.35, "grip": 0.92, "slide_grip": 0.96, "traffic_pace": 0.92, "wind": 3, "board": "wet" },
-		{ "id": "snowstorm", "name": "Snowstorm", "place": 7, "overcast": 1.0, "rain": 0.0, "snow": 1.0, "wetness": 0.5, "grip": 0.86, "slide_grip": 0.93, "traffic_pace": 0.7, "wind": 18, "board": "wet" },
-		{ "id": "heavy_snowfall", "name": "Heavy snowfall", "place": 6, "overcast": 1.0, "rain": 0.0, "snow": 0.6, "wetness": 0.42, "grip": 0.89, "slide_grip": 0.95, "traffic_pace": 0.82, "wind": 6, "board": "wet" }
+		{ "id": "snowfall", "name": "Light snowfall", "place": 5, "overcast": 0.95, "rain": 0.0, "snow": 0.28, "wetness": 0.35, "grip": 0.92, "slide_grip": 0.96, "traffic_pace": 0.92, "wind": 3, "board": "snowfall" },
+		{ "id": "snowstorm", "name": "Snowstorm", "place": 7, "overcast": 1.0, "rain": 0.0, "snow": 1.0, "wetness": 0.5, "grip": 0.86, "slide_grip": 0.93, "traffic_pace": 0.7, "wind": 18, "board": "snowfall" },
+		{ "id": "heavy_snowfall", "name": "Heavy snowfall", "place": 6, "overcast": 1.0, "rain": 0.0, "snow": 0.6, "wetness": 0.42, "grip": 0.89, "slide_grip": 0.95, "traffic_pace": 0.82, "wind": 6, "board": "snowfall" }
 	],
 	"ground": {
 		"_about": "The Snow on the ground setting, on tracks with snow. lies: 0..1 how white the land and the road are. depth: metres of loose snow on the road; 0 is a dusting that tyres wipe off. grip, slide_grip and traffic_pace count instead of the weather's own where they are lower. board: as above, instead of the weather's.",
@@ -53,7 +53,7 @@
 		"reach": 130,
 		"loud": 1.0
 	},
-	"boards": { "dry": "Dry road", "wet": "Wet road", "snow_thin": "Thin snow", "snow_medium": "Snowy road", "snow_deep": "Deep snow", "changing": "Changing weather" },
+	"boards": { "dry": "Dry road", "wet": "Wet road", "snowfall": "Falling snow", "snow_thin": "Thin snow", "snow_medium": "Snowy road", "snow_deep": "Deep snow", "changing": "Changing weather" },
 	"road": {
 		"_about": "How the road answers changing weather. wet_by_rain: [rain, wetness] the road ends up at in steady rain. wet_seconds / puddle_seconds: time for a dry road to soak and for puddles to fill in heavy rain (lighter rain takes longer). dry_seconds / puddle_dry_seconds: time for a soaked road to dry and for full puddles to go. grip, slide_grip, traffic_pace: [wetness, value] pairs.",
 		"wet_by_rain": [[0.0, 0.0], [0.1, 0.5], [0.45, 0.7], [1.0, 1.0]],

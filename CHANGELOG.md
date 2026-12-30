@@ -846,10 +846,11 @@ Snow and new clouds:
 
 Snow to drive through:
 
-- How hard it snows and how much snow lies are two settings now. The Weather list has Light snowfall, Heavy snowfall and Snowstorm; "Snow on the ground" has None, Thin, Medium and Deep and goes with any weather, a clear sky too. Snow on the ground has its own leaderboards and ghosts for each amount. Settings from before are carried over.
+- How hard it snows and how much snow lies are two settings now. The Weather list has Light snowfall, Heavy snowfall and Snowstorm; "Snow on the ground" has None, Thin, Medium and Deep and goes with any weather, a clear sky too. Snow on the ground has its own leaderboards and ghosts for each amount, and so has falling snow on a bare road. Settings from before are carried over; times set in the first version of the snow are no longer shown, as it drove differently.
 - Medium snow is 6 cm deep and deep snow 13 cm. It has height: tyres press ruts into it with a small ridge on each side and their tread at the bottom, and so do the other cars. Ruts stay for about 50 m behind the car; further on, and for whoever drove there before, there are ready-made ones.
 - Loose snow holds the car back and its ridges tug at the steering; a rut is easier to drive in. After 120 m from standing the car does 110 km/h in thin, 106 in medium and 100 in deep snow. From 60 km/h it rolls down to 45, 43 and 37 in 3 seconds, and to 45 on a bare road.
 - Thin snow has no height. Its tyre tracks have sharp, slightly crumbled edges in place of the blurred ones.
 - In tight hairpins tracks no longer break into jagged steps. The road was drawn in pieces too coarse for such bends, so that what is painted on it jumped by up to 7 cm across and 42 cm along the road. It is drawn finer there; what the cars drive on is as it was.
 - Snow in sunshine no longer glares, falling leaves no longer turn black at night.
+- At 3440x1440 on Ultra with FSR 4 Vršič runs at 124 to 125 frames a second with thin, medium and deep snow, by day and in a snowstorm at night. Heavy rain takes the graphics card as long as before (8.2 ms).
 - Not done: the cars carry no snow, and ruts are forgotten when one drives far on and comes back.

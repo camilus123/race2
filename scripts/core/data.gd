@@ -170,7 +170,7 @@ static func _is_number(v: Variant) -> bool:
 	return v is float or v is int
 
 
-## "_wet" and "_changing": what is put behind a car's name for its times in other weather.
+## "_wet", "_changing" and so on: what is put behind a car's name for its times in other weather.
 func _board_endings() -> PackedStringArray:
 	if _endings.is_empty():
 		var weather := load_json("weather/weather.json")
