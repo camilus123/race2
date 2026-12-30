@@ -62,6 +62,8 @@ func setup(track_id: String, sync := false) -> bool:
 	var driven: Variant = track.scenery("traffic", {})
 	KnockableCar.wide_road = not (driven is Dictionary and float((driven as Dictionary).get("lane_share", 0.0)) > 0.0)
 	CarVisual.european = String(track.info.get("plates", "")) == "european"
+	var arms: Variant = track.info.get("plate_arms", {})
+	CarVisual.plate_arms = arms if arms is Dictionary else {}
 	places = Places.open(track)
 	city = City.open(track)
 	things = StreetThings.open(track)

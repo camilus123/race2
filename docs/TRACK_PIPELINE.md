@@ -183,6 +183,7 @@ Everything in the config's `game` block is copied into `track.json`. All of it i
 | `corners` | Which bends the sign above the map warns of: `up_to_radius_m`, `sharp_radius_m`, `hairpin_radius_m`, `within_m`; and `map_reach_m`, how far the round map shows |
 | `places` | The file with buildings, car parks, streams and signs, see above |
 | `plates` | `european`: white number plates with a blue strip |
+| `plate_arms` | With it the plates are Slovenian ones, with the area and the arms of where the car is from: how often each of the names in `SHIELDS` in `car_visual.gd` comes, such as `{"ljubljana": 3, "kranj": 1}` |
 | `sounds` | `low_m`, `high_m`: mountain sounds in place of the sea and the coast's birds; the wind grows between these heights. Or `file`: the sounds of a town, see "What is heard in a town" below. Tracks with `tunnels` or known house fronts also get echoes (`scripts/audio/echoes.gd`); the bridges in `covered` marked `under` throw the car's noise back |
 | `latitude` | Degrees north, for the sun's and the moon's path |
 | `shade_light` | 0 to 1: how much of the light in the shade is an even light of its own. 0 or left out: all of it comes from the sky |

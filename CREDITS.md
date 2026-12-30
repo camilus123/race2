@@ -62,6 +62,8 @@ Textures in `data/textures/` are from Poly Haven, <https://polyhaven.com>, all C
 
 `alpine_plants`, `alpine_trees` and `noise_mix` in the same folder are not from there: they are made from nothing by the tools in `tools/plantbuilder/`. So is everything in `data/trees/`.
 
+The Slovenian number plates (`data/textures/plates_slo.png`) are drawn by `tools/signbuilder/build_plates.py`, letters included; the numbers on them are made up. The coats of arms of ten municipalities on them are from Wikimedia Commons, <https://commons.wikimedia.org>: Nova Gorica by Isidor Welti, CC0 1.0; Ljubljana, Koper, Domžale, Izola, Jesenice, Kranj, Piran, Tolmin and Kamnik, public domain.
+
 Rock models in `data/props/` are from Poly Haven, <https://polyhaven.com>, CC0 1.0 (public domain):
 
 - `rock_07` (Rock 07)

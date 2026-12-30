@@ -949,3 +949,8 @@ Second round on the trees and green of Ljubljana, for speed, snow and lamplight:
 - `--bench` names what the slowest hundredth spent its time on, and `--bench-hide` leaves out parts of the scene.
 - Checked: pictures every 6 m at about 216 km/h against the same places at rest, 240 m each from 560, 5,460 and 11,060 m: no plant came late. That run saved pictures as it went, which gave loading more time than a real drive. Pictures of the coast and Vršič by day, at night and with snowfall chosen look as before.
 - Judged from pictures and scripted drives, not by driving.
+
+Slovenian number plates:
+
+- On Vršič and in Ljubljana the cars carry plates drawn after photos of real ones: green border, blue band with the stars of the EU and SLO, tall black letters, and the coat of arms of a municipality that belongs to the letters of the area. On the player's car, in traffic and on parked cars.
+- Ten municipalities take part; which ones are common is set for each track (`plate_arms` in `track.json`). Mods can use it too, see MODDING.md. The coast keeps its plates.

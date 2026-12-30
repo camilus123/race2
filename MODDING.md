@@ -114,7 +114,7 @@ Players change these in the game (Settings, Controls, Buttons and keys); their c
 
 Such a model has the nodes `body`, `body_1` (from 22 m) and `body_2` (from 75 m, with the wheels on it and dark windows), `wheel_a` and `wheel_b`, two kinds of right-hand wheel with their simpler `_1`, and `driver`, seen only in a moving car. Its materials are `paint`, `bumper`, `glass`, `parts` and `lights`, one for all lamps: what a lamp does is in the last part of its vertex colours (see `tools/carbuilder/fleet.py`). The boats are in the same folder: `yacht`, `cruiser`, `fisher` and `freighter`, each with `body` and `body_1` in `paint` and `parts`. Copy a file or folder to the same place under `mods/` to change it.
 
-On a track with `"plates": "european"` all cars have white plates with a blue strip. How many cars there are and how fast they drive on a narrow road is in the track's `scenery.traffic`.
+On a track with `"plates": "european"` all cars have white plates with a blue strip, and with `"plate_arms": {"ljubljana": 3, "kranj": 1}` Slovenian ones with the arms of where they are from. How many cars there are and how fast they drive on a narrow road is in the track's `scenery.traffic`.
 
 ## Tracks
 

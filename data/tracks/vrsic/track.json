@@ -218,7 +218,7 @@
   },
   "pier_from_m": 40,
   "places": "places.json",
-  "plates": "european",
+  "plates": "european", "plate_arms": {"jesenice": 4, "kranj": 4, "tolmin": 3, "nova_gorica": 2, "ljubljana": 4, "domzale": 1, "kamnik": 1, "koper": 1, "piran": 1, "izola": 1},
   "sounds": {
     "low_m": 800,
     "high_m": 1600

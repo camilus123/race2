@@ -3059,7 +3059,7 @@
  "loading_text": "Loading the city...",
  "ground_level": 300,
  "latitude": 46.05,
- "plates": "european",
+ "plates": "european", "plate_arms": {"ljubljana": 14, "domzale": 2, "kamnik": 1, "kranj": 2, "jesenice": 1, "nova_gorica": 1, "koper": 1},
  "snow": true,
  "edges": {
   "shoulder": 0.2,
