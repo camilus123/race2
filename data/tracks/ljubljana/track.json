@@ -3070,7 +3070,7 @@
   "skirt_drop": 0.0
  },
  "race": {
-  "rejoin_ahead_m": 25,
+  "rejoin_ahead_m": 70,
   "off_course_m": 14,
   "off_course_beyond_edge_m": 2.5,
   "off_course_height_m": 4

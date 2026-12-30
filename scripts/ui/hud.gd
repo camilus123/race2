@@ -24,6 +24,7 @@ var ghost: GhostCar
 var corner := {}            # the next corner, as last worked out: {dist, right, radius}
 var _font: Font
 var _at := -1               # the car's place along the road
+var _was_at := Vector3.INF     # where the car was when the map was last drawn
 var _power := 0.0           # of an electric car, as shown
 var _turn := PackedFloat32Array()    # signed curvature of the road, + = to the right
 var _turn_for: TrackData
@@ -242,6 +243,11 @@ static func _sign_ground() -> StyleBoxFlat:
 func _draw_map(centre: Vector2, radius: float) -> void:
 	if _turn_for != track:
 		_prepare_turns()
+	# After a jump, such as a new start, the place is looked for on the whole road, and now and then far from it.
+	if car.global_position.distance_to(_was_at) > 30.0 or (_at >= 0 and Engine.get_process_frames() % 60 == 0
+			and car.global_position.distance_to(track.points[_at]) > 60.0):
+		_at = -1
+	_was_at = car.global_position
 	_at = track.nearest_index(car.global_position, _at)
 	var own: Dictionary = track.info.get("corners", {})
 	var reach := float(own.get("map_reach_m", 420.0))   # metres from the car to the top edge

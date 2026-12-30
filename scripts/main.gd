@@ -44,6 +44,7 @@ const DEFAULT_TRACK := "cormorant_coast"
 static var _next_track := ""      # chosen in the menu: this scene is loaded again and starts with it
 static var _next_car := ""        # and with the car there was
 const TIME_FLOWS := [0.0, 10.0, 30.0, 60.0]   # game seconds per real second
+const FALLS := -50.0         # m/s downwards: a car this fast has fallen for more than 100 m
 
 var world: Node3D
 var level: Node3D          # TestPlane or TrackWorld
@@ -893,19 +894,25 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event.is_action_pressed("camera_next"):
 		camera.next_mode()
 	elif event.is_action_pressed("reset_to_road") and track_world != null and not controls.locked:
-		var back := track_world.road_transform_near(car.global_position)
-		if mode == Mode.RACE and race.state == RaceSession.State.RACING:
-			back = track_world.transform_at(race.dist)          # the last spot reached on the road
-		if traffic != null:
-			traffic.make_room(back, car.def.collision_size)
-		car.reset_to(back)
-		car.visual.repair()
-		camera.snap()
+		_back_on_the_road()
+
+
+func _back_on_the_road() -> void:
+	var back := track_world.road_transform_near(car.global_position)
+	if mode == Mode.RACE and race.state == RaceSession.State.RACING:
+		back = track_world.transform_at(race.dist)          # the last spot reached on the road
+	if traffic != null:
+		traffic.make_room(back, car.def.collision_size)
+	car.reset_to(back)
+	car.visual.repair()
+	camera.snap()
 
 
 func _process(dt: float) -> void:
 	if mode == Mode.RACE:
 		_follow_wind_setting()
+	if mode != Mode.MENU and track_world != null and car.linear_velocity.y < FALLS:
+		_back_on_the_road()          # over the edge of the world, or down a very long drop
 	_follow_weather()
 	camera.look_back = (Input.is_action_pressed("look_back") or _args.has("look-back")) and mode != Mode.MENU and menu.current == ""
 	hud.camera_name = camera.mode_name()

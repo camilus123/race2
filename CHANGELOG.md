@@ -850,7 +850,8 @@ Ljubljana, the road and the ground (a draft: lamps and signs are still to come):
 - The road carries the real one's white lines, arrows, stop lines, crossings and hatched areas, lane for lane, as an aerial photo shows them, and the yellow of bus lanes. Lanes are worn where the wheels run.
 - Beside it lie the real surfaces: the other carriageway, side streets with their crossings, pavements behind kerbs 12 cm high, cycle tracks, car parks, lawns, railway tracks, gravel and the Ljubljanica. Guard rails run along the motorway. Three railway bridges and Litijska cesta lead over the road.
 - The tunnels are closed tubes with lamps. Inside it is light at night and dim by day, there is no rain, snow, fog or puddle, tyres grip as on a dry road, cars have their lights on, and the camera stays below the ceiling.
-- Leaving the road does not pay: progress stops 2.5 m beyond its edge and goes on where the road was left.
+- Leaving the road does not pay: progress stops 2.5 m beyond its edge and goes on where the road was left or up to 70 m further on, so a slip over the kerb costs time and not the run. The best straight cut that still counts saves 11 m.
+- On every track: a car that falls off the edge of the world is put back on the road by itself. After a new start from far along the road the small map, the corner warning and the gap to the ghost find the car at once; on Ljubljana they stayed lost from beyond about 6 km.
 - The automatic driver takes 6:31.4 with the first car, at most 1.3 m from the middle, without a reset.
 - At 3440x1440 on Ultra with FSR 4, still without houses and traffic: 160 frames a second in heavy rain at night (slowest hundredth 126), 170 at 11:00 under a clear sky (116). The package is 61 MB.
 - `tools/trackbuilder/ljubljana/build.py` builds the whole track with one command.
