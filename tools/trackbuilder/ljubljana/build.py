@@ -7,6 +7,7 @@ Without names all steps run, in this order. All settings are in draft.json, the 
   near_points   the laser scan's points near the drive
   road          the driven line, its widths, heights and bends
   terrain       the ground, 2 m near and 20 m far
+  skyline       the mountains on the horizon, 15 to 75 km away
   build_lanes   the lanes that traffic drives in, from lanes_read.json and the map; the ground follows them
   map_shapes    roads, paths, car parks, lawns, rails and water from the map; colours from the photo
   build_paint   the paint and wear of the driven road
@@ -16,6 +17,7 @@ Without names all steps run, in this order. All settings are in draft.json, the 
   package       copies it all into the game and writes track.json
   buildings     outlines, heights and kinds of the buildings
   build_city    the buildings as meshes, on the ground that package has put into the game (needs pip install mapbox_earcut)
+  scan_cars     finds the cars in yards and car parks on the photo; eight minutes, so only when it is named or has never run
   build_things  what stands in the streets: lamps and their light, traffic lights, signs, fences, parked cars, the railway;
                 things.json holds what is set by hand
   build_green   trees, hedges, bushes and grass on that ground, clear of the buildings (needs pip install numba)
@@ -24,9 +26,11 @@ The pictures of plaster, brick and tiles come from build_facades.py, which only 
 from common import *
 import subprocess
 
-STEPS = ("near_points", "road", "terrain", "build_lanes", "map_shapes", "build_paint", "build_tubes", "build_kinds", "build_streets", "package", "buildings", "build_city", "build_things", "build_green", "build_sounds")
+STEPS = ("near_points", "road", "terrain", "skyline", "build_lanes", "map_shapes", "build_paint", "build_tubes", "build_kinds", "build_streets", "package", "buildings", "build_city", "scan_cars", "build_things", "build_green", "build_sounds")
 for step in sys.argv[1:] or STEPS:
     if step not in STEPS:
         raise SystemExit(f"no step {step}; there are {', '.join(STEPS)}")
+    if step == "scan_cars" and not sys.argv[1:] and os.path.exists(os.path.join(OUT, "photo_cars.npz")):
+        continue
     print(f"[{step}]", flush=True)
     subprocess.check_call([sys.executable, "-X", "utf8", os.path.join(HERE, step + ".py")])

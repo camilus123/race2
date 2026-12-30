@@ -40,6 +40,7 @@ var _script_ms := 0.0
 var _draw_ms := 0.0
 var _hint := -1
 var _costs := {}
+var _hitches := PackedStringArray()
 
 
 func _ready() -> void:
@@ -128,6 +129,11 @@ func _process(dt: float) -> void:
 		return
 	if _times.is_empty():
 		_hide()
+		if OS.get_cmdline_user_args().has("--bench-who"):
+			for node: Node in [self, get_child(0)]:         # outside of all the marks
+				node.process_priority *= 100000
+				node.process_physics_priority *= 100000
+			add_child(BenchWho.new())
 	_times.append(dt)
 	var own := {"physics and scripts": _script_ms, "drawing, waiting for the card included": _draw_ms, "steps of the physics": Engine.get_physics_frames() - _last_tick}
 	for k in 4:
@@ -137,12 +143,13 @@ func _process(dt: float) -> void:
 	_frames.append([dt, own, RenderingServer.viewport_get_measured_render_time_gpu(get_viewport().get_viewport_rid()), _metre()])
 	if dt > 0.02:
 		var main: Node = get_tree().current_scene
-		var at: float = main.track_world.track.nearest_index(main.car.global_position) * main.track_world.track.spacing if main != null and main.get("car") != null else -1.0
-		print("BENCH hitch at %.0f m: scripts %.1f ms, physics %.1f ms, %s, %s" % [at, Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0, Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0, ", ".join(news), str(costs)])
+		# Printed at the end, and not looked for along the whole drive: that held up the next frame, so one hitch became a row of them.
+		var at := _metre()
+		_hitches.append("BENCH hitch at %.0f m: scripts %.1f ms, physics %.1f ms, %s, %s" % [at, Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0, Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0, ", ".join(news), str(costs)])
 		# Looking through the whole tree for it here would hold up the next frame as well.
 		var node: Weather = main.get("weather") if main != null else null
 		if node != null:
-			print("BENCH hitch  %.1f ms at %.1f s, weather clock %.0f s, overcast %.2f, wetness %.2f, puddles %.3f" % [dt * 1000.0, _elapsed, node.clock, node.overcast, node.wetness, node.puddles])
+			_hitches.append("BENCH hitch  %.1f ms at %.1f s, weather clock %.0f s, overcast %.2f, wetness %.2f, puddles %.3f" % [dt * 1000.0, _elapsed, node.clock, node.overcast, node.wetness, node.puddles])
 	_since_piece = 0 if costs.has("terrain piece") else _since_piece + 1
 	var tick := Engine.get_physics_frames()
 	var steps := tick - _last_tick
@@ -174,6 +181,8 @@ func _process(dt: float) -> void:
 	_draws += Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)
 	_prims += Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)
 	if _elapsed >= seconds + 4.0:
+		for line in _hitches:
+			print(line)
 		_times.sort()
 		var total := 0.0
 		for t in _times:

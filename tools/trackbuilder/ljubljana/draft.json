@@ -29,6 +29,10 @@
   "guard_rails_note": "along both sides of the driven road up to this metre, but not where other lanes join and not in the gaps",
   "guard_rails": {"to_m": 6060, "gaps": []},
   "streets": {"reach_town_m": 45, "reach_m": 36},
+  "flush_kerbs_note": "[from, to, side]: kerbs level with the road, because it gets narrower quickly there",
+  "flush_kerbs": [[11518, 11562, "l"]],
+  "even_out_note": "lumps of the scan taken away: [metre, right of the middle, radius], or the ground made even along the road: [from, to, right from, right to]",
+  "even_out": [[2898, -25.3, 6], [12712.6, 28.2, 8], [13893, -17, 7], [2780, 2980, -28, -15]],
   "tubes_note": "from, to: metres of the driven road where the front walls stand. axis: how far the tube's middle lies to the right of the road's; half: its half width, where it does not follow the road's. beside: the other carriageway's tube, found on the map by its name",
   "tubes": [
     {"name": "Predor Debeli hrib", "from": 220, "to": 589, "shape": "arch", "height": 7.0, "front": ["collar", "collar"], "beside": 7.0},

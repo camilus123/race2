@@ -3,7 +3,7 @@ extends Node
 ## traffic, a pass at 200 km/h, and the player and wrecks standing in every kind of place.
 ##   godot --headless --path . --fixed-fps 120 -- --traffic-test --track=ljubljana
 ## `--map=<file.json>` instead writes down where the cars are around some places, to be drawn onto the aerial photo.
-## `--part=long,fast,stand,wreck` runs only some of it, `--part=ground` looks whether the ground is where the wheels are, `--place=3` or `--place=3-6` only those places of the standing ones,
+## `--part=long,fast,stand,wreck,queue,ends` runs only some of it, `--part=sides` what stands close beside the lanes, `--part=ground` whether the ground is where the wheels are, `--place=3` or `--place=3-6` only those places of the standing ones,
 ## `--seed=7` throws the dice differently, `--tell` says what those did who end up in each other.
 
 var main: Node
@@ -168,7 +168,7 @@ func _fast() -> void:
 	var mask := car.collision_mask
 	car.collision_layer = 0
 	car.collision_mask = 0
-	for case: Array in [["D", 1420.0, 5700.0, 55.6], ["C", 640.0, 2500.0, 55.6], ["E", 1420.0, 5700.0, 55.6], ["H", 6000.0, 8600.0, 33.3], ["Q", 11020.0, 13100.0, 33.3], ["T", 12700.0, 15700.0, 33.3]]:
+	for case: Array in [["D", 1420.0, 5700.0, 55.6], ["C", 640.0, 2500.0, 55.6], ["E", 1420.0, 5700.0, 55.6], ["H", 6000.0, 8600.0, 33.3], ["Q", 11020.0, 13100.0, 33.3], ["T", 12700.0, 15620.0, 33.3]]:
 		var lane := traffic._lane(q, case[0], case[1])
 		_clear()
 		var speed: float = case[3]
@@ -243,6 +243,8 @@ func _stand() -> void:
 			if tick % 4 != 0:
 				continue
 			_watch()
+			if tick == 120 * 80 and OS.get_cmdline_user_args().has("--tell"):
+				_who_waits(q, p[2], tick)
 			stopped = 0
 			for d in traffic.drivers:
 				var dr := d as LaneTraffic.LaneDriver
@@ -259,6 +261,132 @@ func _stand() -> void:
 					hit[dr] = "%s %s %d m" % [dr.kind["name"], dr.road.name, dr.u]
 		_say(hit.is_empty() and _overlaps.is_empty() and _crashed.is_empty() and _wrong.is_empty(), "standing %s" % p[0], "%d went past, %d stand at the end, touched the player %s, crashed %s, %d overlaps%s%s" % [passed.size(), stopped, hit.values(), _crashed.values(), _overlaps.size(), _some(_overlaps), _some(_wrong)])
 	car.freeze = false
+
+
+## The player stands in the middle of a lane, as somebody would who has stopped to look: [what, metre, lane]
+const STOPS := [
+	["in the tunnel, inner lane", 2420.0, "D"], ["in the tunnel, middle lane", 2420.0, "E"], ["in the tunnel, outer lane", 2420.0, "C"], ["at the Zaloška junction, left", 7495.0, "H"], ["at the Zaloška junction, right", 7495.0, "G"],
+	["behind the Zaloška junction", 7540.0, "G"], ["in Kajuhova", 9300.0, "J"], ["in Šmartinska", 10800.0, "N"], ["before the station", 11440.0, "Q"], ["by the station", 11974.0, "Q"], ["in Tivolska", 12500.0, "Q"], ["in Tivolska further on", 12640.0, "Q"], ["in Celovška", 14600.0, "T"]]
+
+
+## Everybody near a metre of a road, and what stands there.
+func _who_waits(q: LaneTraffic.Road, u: float, tick: int) -> void:
+	for d in traffic.drivers:
+		var dr := d as LaneTraffic.LaneDriver
+		if dr.active and dr.d >= 0.0 and dr.road.stream == q.stream and absf(dr.s - u) < 45.0:
+			print("    %d s: %s %s %.1f m, %.2f right (%.2f to %.2f), %.1f m/s, limit %.1f, gap %.1f, stuck %.1f, waited %.1f, round %.1f at %.2f, still %s, asks %.2f, for %s, edges %s" % [tick / 120, dr.kind["name"], dr.lane.name, dr.s - u, dr.lat, dr.lo, dr.hi, dr.speed, dr.limit, dr.leader_gap, dr.stuck, dr.waited, dr.round_until - u, dr.swing, dr.leader_still, dr.asks, dr.to_lane.name if dr.to_lane != null else "-", traffic._edges(dr.road, dr.u)])
+	for thing: LaneTraffic.Thing in traffic._things[q.stream]:
+		print("    thing at %.1f, %.2f to %.2f, half %.1f, v %.1f, drives %s" % [thing.s - u, thing.lo, thing.hi, thing.half, thing.v, thing.drives])
+
+
+## Whether those behind find a way round the player where there is one, and how long the queue gets.
+func _queue() -> void:
+	var car: Car = main.car
+	var q := traffic.roads[0]
+	var only: Array = range(STOPS.size())
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--place="):
+			var ends := a.get_slice("=", 1).split("-")
+			only = range(int(ends[0]), int(ends[ends.size() - 1]) + 1)
+	for k: int in only:
+		if k >= STOPS.size():
+			continue
+		var u: float = STOPS[k][1]
+		_clear()
+		var at := traffic._place(q, u, traffic._lane(q, STOPS[k][2], u).at(u))
+		main.track_world.streamer.prime(at)
+		car.freeze = false
+		car.reset_to(Transform3D(Basis.looking_at(q.along[int(u)], Vector3.UP), at + Vector3.UP * 0.1))
+		car.freeze = true
+		traffic.reset()
+		var passed := {}
+		var before := {}
+		var since := {}
+		var longest := 0.0
+		var who := ""
+		var queue: PackedStringArray = []
+		var worst := 0
+		for tick in 120 * 160:
+			await get_tree().physics_frame
+			if tick % 4 != 0:
+				continue
+			_watch()
+			var waiting := 0
+			for d in traffic.drivers:
+				var dr := d as LaneTraffic.LaneDriver
+				if not dr.active or dr.d < 0.0 or dr.dir < 0 or not dr.car.visible:
+					before.erase(dr)
+					since.erase(dr)
+					continue
+				var on := dr.s > u + 6.0
+				if on and before.get(dr, on) == false and dr.s < u + 40.0:
+					passed[[dr, tick]] = true
+				before[dr] = on
+				if on or dr.s < u - 200.0 or dr.speed > 3.0 and not since.has(dr):
+					since.erase(dr)
+					continue
+				if not since.has(dr):
+					since[dr] = tick
+				waiting += 1
+				var time: float = (tick - since[dr]) / 120.0
+				if time > longest:
+					longest = time
+					who = "%s in %s" % [dr.kind["name"], dr.lane.name]
+			worst = maxi(worst, waiting)
+			if tick % 3600 == 3596:
+				queue.append(str(waiting))
+				if OS.get_cmdline_user_args().has("--tell"):
+					_who_waits(q, u, tick)
+		_say(_overlaps.is_empty() and _crashed.is_empty() and _wrong.is_empty() and passed.size() > 5 and longest < 90.0, "standing %s" % STOPS[k][0], "%d went past in 160 s, waiting every 30 s: %s, at most %d, the longest %.0f s (%s), crashed %s, %d overlaps%s" % [passed.size(), " ".join(queue), worst, longest, who, _crashed.values(), _overlaps.size(), _some(_overlaps)])
+	car.freeze = false
+
+
+## The player stands where a road that leaves can be looked along, and at the finish: does anybody vanish before its eyes?
+func _ends() -> void:
+	var car: Car = main.car
+	for case: Array in [["at the finish", 15770.0], ["before the finish", 15560.0], ["at the corner into Kajuhova", 8690.0], ["where Kajuhova is left", 10050.0], ["at the corner into Celovška", 13160.0], ["at the corner by the station", 11380.0], ["where the motorway parts", 5780.0]]:
+		_clear()
+		var q := traffic.roads[0]
+		var u: float = case[1]
+		main.track_world.streamer.prime(q.points[int(u)])
+		car.freeze = false
+		car.reset_to(Transform3D(Basis.looking_at(q.along[int(u)], Vector3.UP), q.points[int(u)] + q.right[int(u)] * _kerb(u) + Vector3.UP * 0.1))
+		car.freeze = true
+		traffic.reset()
+		var last := {}
+		var seen: PackedStringArray = []
+		var nearest := INF
+		var gone := 0
+		var through := 0
+		var wall := traffic._place(q, 15895.0, 0.0) if t.id == "ljubljana" else Vector3.INF
+		for tick in 120 * 120:
+			await get_tree().physics_frame
+			if tick < 360 or tick % 4 != 0:
+				continue
+			var cam := main.get_viewport().get_camera_3d() as Camera3D
+			for d in traffic.drivers:
+				var dr := d as LaneTraffic.LaneDriver
+				var here := dr.car.global_position
+				if last.has(dr) and (not dr.car.visible or here.distance_to(last[dr]) > 6.0):
+					gone += 1
+					var was: Vector3 = last[dr]
+					var away := was.distance_to(car.global_position)
+					if cam != null and cam.is_position_in_frustum(was) and away < 900.0:
+						nearest = minf(nearest, away)
+						seen.append("%.0f m" % away)
+				if last.has(dr) and dr.dir > 0 and here.distance_to(wall) < 14.0 and (here - wall).dot(q.along[15890]) > 0.0 and (last[dr] - wall).dot(q.along[15890]) <= 0.0:
+					through += 1
+				if dr.active and dr.d >= 0.0 and dr.car.visible:
+					last[dr] = here
+				else:
+					last.erase(dr)
+		_say(through == 0 and nearest > 500.0, "nobody vanishes in view %s" % case[0], "%d gone in all, %d of them in view: %s; %d drove through the wall at the end" % [gone, seen.size(), " ".join(seen), through])
+	car.freeze = false
+
+
+## Beside the lanes, so that nobody has to wait.
+func _kerb(u: float) -> float:
+	return t.width_at(t.index_at(u)) * 0.5 + 1.5
 
 
 ## Wrecks across the lanes: a queue behind them, and nobody drives into it.
@@ -380,7 +508,7 @@ func _ground() -> void:
 					ask.transform = Transform3D(Basis.looking_at(q.along[u], Vector3.UP), at + Vector3.UP * 0.85)
 					for there: Dictionary in space.intersect_shape(ask, 4):
 						var what: Node = there["collider"]
-						if what is Car or what is KnockableCar:
+						if what is Car or what is KnockableCar or what.is_in_group("tunnel_end"):
 							continue
 						blocked += 1
 						var sight := "%s %d m %s" % [lane.name, u, what.get_path().get_concatenated_names().right(50)]
@@ -401,13 +529,97 @@ func _ground() -> void:
 		_say(none == 0 and off == 0, "the ground under the lanes of %s" % q.name, "%d looks, %d without ground, %d more than 30 cm off, at most %.2f m %s" % [looks, none, off, worst, said])
 
 
+## How far to the side of the lanes' middle something solid stands at the height of a guard rail. Only when asked for (--part=sides).
+func _sides() -> void:
+	main.car.freeze = true
+	traffic.enabled = false
+	var space: PhysicsDirectSpaceState3D = main.car.get_world_3d().direct_space_state
+	# Parked cars are only drawn far from the player: those are looked up.
+	for things in main.find_children("*", "StreetThings", true, false):
+		for k in things.car_spots.size() / 11:
+			var spot := Vector3(things.car_spots[k * 11], things.car_spots[k * 11 + 1], things.car_spots[k * 11 + 2])
+			for q: LaneTraffic.Road in traffic.roads:
+				var u := traffic._metre(q, spot, -1.0)
+				if q.points[int(u)].distance_to(spot) > 12.0:
+					continue
+				for lane in q.lanes:
+					if lane.usable and u > lane.from and u < lane.to and absf(traffic._lateral(q, u, spot) - lane.at(u)) < 2.0:
+						print("  SIDE parked car in %s %s %.0f m, %.1f m from its middle" % [q.name, lane.name, u, absf(traffic._lateral(q, u, spot) - lane.at(u))])
+	for q: LaneTraffic.Road in traffic.roads:
+		var runs := {}
+		for start in range(0, int(q.last()) - 20, 80):
+			var middle: Vector3 = q.points[mini(start + 40, q.points.size() - 1)]
+			main.car.global_position = middle + Vector3.UP * 12.0
+			main.track_world.streamer.prime(middle)
+			for wait in 5:
+				await get_tree().physics_frame
+			for u in range(start, mini(start + 80, int(q.last()) - 20), 3):
+				for lane in q.lanes:
+					if u < lane.from or u > lane.to:
+						continue
+					var at := traffic._place(q, u, lane.at(u))
+					for side: float in [-1.0, 1.0]:
+						var least := INF
+						var what := ""
+						for high: float in [0.35, 0.65, 1.0]:         # where the road leans, a level ray meets the asphalt: not counted
+							var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(at + Vector3.UP * high, at + Vector3.UP * high + q.right[u] * side * 3.0))
+							if not hit.is_empty() and (hit["normal"] as Vector3).y < 0.5 and not (hit["collider"] is Car or hit["collider"] is KnockableCar) and hit["position"].distance_to(at + Vector3.UP * high) < least:
+								least = hit["position"].distance_to(at + Vector3.UP * high)
+								what = String((hit["collider"] as Node).name)
+						if least < 1.5:
+							var key := "%s %s %s" % [lane.name, "left" if side < 0.0 else "right", what]
+							var list: Array = runs.get_or_add(key, [])
+							if not list.is_empty() and u - list[-1][1] < 12:
+								list[-1][1] = u
+								list[-1][2] = minf(list[-1][2], least)
+							else:
+								list.append([u, u, least])
+		for key: String in runs:
+			for run: Array in runs[key]:
+				print("  SIDE %s: %s, %d to %d m, %.2f m" % [q.name, key, run[0], run[1], run[2]])
+
+
+## What a step of the traffic costs through the city, and which part of it. Only when asked for (--part=cost).
+func _cost() -> void:
+	var old := traffic
+	old.enabled = false
+	old.set_physics_process(false)
+	var one: LaneTraffic = load("res://tests/lane_cost.gd").new() if OS.get_cmdline_user_args().has("--tell") else LaneTraffic.new()
+	main.add_child(one)
+	one.amount = 2
+	one.setup(t, main.car, main.track_world.sky)
+	one.set_physics_process(false)
+	main.car.freeze = true
+	var all := 0
+	var steps := 0
+	var took := PackedInt32Array()
+	for part: Array in [[7300.0, 8400.0], [10600.0, 11700.0], [13400.0, 14400.0]]:
+		one.reset()
+		var u: float = part[0]
+		while u < part[1]:
+			u += 16.0 / 120.0
+			main.car.global_transform = t.frame_at(u, 1.0)
+			main.car.linear_velocity = -main.car.global_basis.z * 16.0
+			await get_tree().physics_frame
+			var from := Time.get_ticks_usec()
+			one._step(1.0 / 120.0)
+			took.append(Time.get_ticks_usec() - from)
+			all += took[-1]
+			steps += 1
+	took.sort()
+	print("LANE TRAFFIC COST: %.3f ms a step, the middle one %.3f, one in a hundred over %.3f, %.3f at most" % [all / 1000.0 / steps, took[steps / 2] / 1000.0, took[steps * 99 / 100] / 1000.0, took[-1] / 1000.0])
+	if one.get("spent") != null:
+		for what: String in one.get("spent"):
+			print("  %s: %.4f %s" % [what, one.get("spent")[what] / float(steps) / (1.0 if what in ["drives", "rolls"] else 1000.0), "a step" if what in ["drives", "rolls"] else "ms a step"])
+
+
 func _run() -> void:
 	t = main.track_world.track
 	traffic = main.traffic
 	traffic.amount = 2
 	main.controls.scripted = true
 	main.controls.handbrake = true
-	var parts := PackedStringArray(["long", "fast", "stand", "wreck"])
+	var parts := PackedStringArray(["long", "fast", "stand", "wreck", "queue", "ends"])
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--seed="):
 			traffic._rng.seed = int(a.get_slice("=", 1))
@@ -421,10 +633,18 @@ func _run() -> void:
 		await _stand()
 	if "wreck" in parts:
 		await _wreck()
+	if "queue" in parts:
+		await _queue()
 	if "fast" in parts:
 		await _fast()
 	if "long" in parts:
 		await _long()
+	if "ends" in parts:
+		await _ends()
+	if "cost" in parts:
+		await _cost()
+	if "sides" in parts:
+		await _sides()
 	if "ground" in parts:
 		await _ground()
 	print("LANE TRAFFIC TEST %s (%d failed)" % ["PASSED" if _failures == 0 else "FAILED", _failures])

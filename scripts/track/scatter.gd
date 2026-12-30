@@ -56,7 +56,8 @@ func begin(track: TrackData) -> void:
 	_groves.frequency = 0.004
 	mask.resize(raster.rows * raster.cols)
 	beside.resize(raster.rows * raster.cols)
-	_mask_job = WorkerThreadPool.add_task(_mark_road.bind(track.points, track.steps(2.0) if track.stacked else 1, track.steps(8.0) if track.stacked else 1))
+	var fewer := track.stacked or track.info.has("streets")      # one point in two metres is enough for cells of two metres
+	_mask_job = WorkerThreadPool.add_task(_mark_road.bind(track.points, track.steps(2.0) if fewer else 1, track.steps(8.0) if fewer else 1), true)
 
 
 func setup(track: TrackData) -> void:

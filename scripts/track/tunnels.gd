@@ -17,7 +17,9 @@ static var here := 0.0          # how deep the camera is just now, for shaders a
 var track: TrackData
 var _wall_mat: ShaderMaterial
 var _front_mat: Material
+var _night_lamps: Node3D
 var _faces := PackedVector3Array()
+var _ends := PackedVector3Array()      # the plates where a tube is not built any further
 
 
 ## How deep in a tunnel a place is: 0 in the open, 1 from 25 m inside.
@@ -124,6 +126,7 @@ func _make(list: Array) -> void:
 		else:
 			_end(at, right, half, height, mat)
 	_lamps(lamps)
+	_under_bridges(track.info.get("bridge_lamps", []))
 	var body := StaticBody3D.new()
 	body.collision_layer = 1 | Breakables.GROUND
 	var shape := ConcavePolygonShape3D.new()
@@ -134,6 +137,17 @@ func _make(list: Array) -> void:
 	body.add_child(cs)
 	add_child(body)
 	_faces = PackedVector3Array()
+	if not _ends.is_empty():
+		var stop := StaticBody3D.new()
+		stop.add_to_group("tunnel_end")
+		var plate := ConcavePolygonShape3D.new()
+		plate.backface_collision = true
+		plate.set_faces(_ends)
+		var ps := CollisionShape3D.new()
+		ps.shape = plate
+		stop.add_child(ps)
+		add_child(stop)
+		_ends = PackedVector3Array()
 
 
 ## A floor to drive on where a tube goes on further than it is built ("floor": points along its middle). Nobody sees it.
@@ -188,7 +202,7 @@ func _outline(half: float, height: float, cell: Array, box: bool, road: float) -
 		var l := float(cell[0])
 		var r := float(cell[1])
 		var a := l + 0.9 if cell[2] else float(cell[3])
-		var b := r - 0.9 if cell[2] else float(cell[4])
+		var b := r - 0.5 if cell[2] else float(cell[4])        # narrow beside the middle wall: the inner lane runs close to it
 		out = [Vector2(a, -0.5), Vector2(a, WALK), Vector2(l, WALK), Vector2(l, 3.0), Vector2(l, height), Vector2((l + r) * 0.5, height), Vector2(r, height), Vector2(r, 3.0), Vector2(r, WALK), Vector2(b, WALK), Vector2(b, -0.5)]
 	else:
 		out = [Vector2(-road, -0.5), Vector2(-road, WALK), Vector2(-half, WALK)]
@@ -273,7 +287,7 @@ func _piece(q: Dictionary, at: PackedVector3Array, right: PackedVector3Array, ha
 
 
 ## Real light for the road and what drives on it.
-func _light(place: Vector3) -> void:
+func _light(place: Vector3, under: Node3D = self) -> void:
 	var l := OmniLight3D.new()
 	l.position = place
 	l.omni_range = 15.0
@@ -286,10 +300,33 @@ func _light(place: Vector3) -> void:
 	l.distance_fade_begin = 110.0
 	l.distance_fade_length = 50.0
 	l.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
-	add_child(l)
+	under.add_child(l)
 
 
-func _lamps(where: Array[Transform3D]) -> void:
+## Lamps under the bridges over the road ("bridge_lamps": pairs of [x, y, z, way of the road x, z]), lit with the street lamps.
+func _under_bridges(list: Array) -> void:
+	if list.is_empty():
+		return
+	_night_lamps = Node3D.new()
+	_night_lamps.visible = false
+	add_child(_night_lamps)
+	var where: Array[Transform3D] = []
+	for k in list.size():
+		var p := Vector3(list[k][0], list[k][1], list[k][2])
+		var way := Vector3(list[k][3], 0.0, list[k][4]).normalized()
+		where.append(Transform3D(Basis(way.cross(Vector3.UP), Vector3.UP, -way), p))
+		if k % 2 == 1:
+			_light(p.lerp(Vector3(list[k - 1][0], list[k - 1][1], list[k - 1][2]), 0.5) - Vector3.UP * 0.5, _night_lamps)
+	_lamps(where, _night_lamps)
+
+
+## 0 by day, 1 at night.
+func set_night(amount: float) -> void:
+	if _night_lamps != null:
+		_night_lamps.visible = amount > 0.45
+
+
+func _lamps(where: Array[Transform3D], under: Node3D = self) -> void:
 	var box := BoxMesh.new()
 	box.size = Vector3(0.34, 0.12, 1.5)
 	var m := StandardMaterial3D.new()
@@ -309,7 +346,7 @@ func _lamps(where: Array[Transform3D]) -> void:
 	mi.layers = LAYER
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	mi.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
-	add_child(mi)
+	under.add_child(mi)
 
 
 ## Inside, the sky's light is replaced by the glow of the lit walls.
@@ -349,6 +386,8 @@ func _end(at: PackedVector3Array, right: PackedVector3Array, half: PackedFloat32
 	var mi := MeshInstance3D.new()
 	mi.mesh = quad
 	mi.transform = Transform3D(Basis(right[i], Vector3.UP, right[i].cross(Vector3.UP)), at[i] + Vector3.UP * height * 0.5)
+	for f: Vector3 in quad.get_faces():       # and closed to whoever drives in there; the traffic goes through
+		_ends.append(mi.transform * f)
 	add_child(mi)
 
 

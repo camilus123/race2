@@ -67,7 +67,7 @@ func restore() -> void:
 		it["down"] = false
 		var loose: RigidBody3D = it.get("loose")
 		if it.has("mm"):
-			(it["mm"] as MultiMesh).set_instance_transform(it["index"], it["local"])
+			_stand(it, it["local"])
 			if it.has("node"):              # a sign that got a node of its own when it was hit
 				if not is_instance_valid(loose):
 					(it["node"] as Node).queue_free()
@@ -183,6 +183,23 @@ func _check_car() -> void:
 					_knock_down(i)
 
 
+## Puts one of many there, or takes it away with a size of nothing. Where the places of all of them are known ("rows") they
+## are handed over anew: to change one alone, the engine would fetch them back from the graphics card and wait for it.
+func _stand(it: Dictionary, xf: Transform3D) -> void:
+	var many: MultiMesh = it["mm"]
+	if not it.has("rows"):
+		many.set_instance_transform(it["index"], xf)
+		return
+	var rows: PackedFloat32Array = it["rows"][0]
+	var o := int(it["index"]) * 16
+	for i in 3:
+		for c in 3:
+			rows[o + i * 4 + c] = xf.basis[c][i]
+		rows[o + i * 4 + 3] = xf.origin[i]
+	it["rows"][0] = rows
+	many.buffer = rows
+
+
 func _knock_down(i: int) -> void:
 	var it: Dictionary = _items[i]
 	it["down"] = true
@@ -192,18 +209,23 @@ func _knock_down(i: int) -> void:
 	if CrashFx.instance != null:
 		CrashFx.instance.clatter(xf.origin + Vector3.UP * 0.5, flat.length())
 	if it.has("mm"):
-		(it["mm"] as MultiMesh).set_instance_transform(it["index"], Transform3D(Basis.IDENTITY.scaled(Vector3.ZERO), (it["local"] as Transform3D).origin))
+		_stand(it, Transform3D(Basis.IDENTITY.scaled(Vector3.ZERO), (it["local"] as Transform3D).origin))
 		if it.get("fold", false):
 			var stands: Node3D = (it["make"] as Callable).call()
 			add_child(stands)
 			stands.global_transform = xf
 			it["node"] = stands
 	if it.has("node"):
-		it["fold_dir"] = flat.normalized()
+		var way := flat.normalized()
+		if way == Vector3.ZERO:             # it hardly moves, or falls straight down on it: over the way it faces
+			way = Vector3(-car.global_basis.z.x, 0.0, -car.global_basis.z.z).normalized()
+			if way == Vector3.ZERO:
+				way = Vector3.FORWARD
+		it["fold_dir"] = way
 		it["fold_speed"] = flat.length()
 		# Where the car is when its nose reaches the foot of the post.
 		var nose := car.def.collision_size.z * 0.5 + absf(car.def.collision_center.z)
-		it["fold_from"] = xf.origin - flat.normalized() * nose
+		it["fold_from"] = xf.origin - way * nose
 		it["fold_angle"] = 0.0
 		it["fold_time"] = 0.0
 		it["fly_node"] = it["node"]

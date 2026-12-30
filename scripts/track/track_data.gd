@@ -178,25 +178,28 @@ func frame_at(dist: float, lift := 0.0) -> Transform3D:
 func nearest_index(pos: Vector3, hint := -1) -> int:
 	if stacked:
 		return _nearest_stacked(pos, hint)
-	var n := points.size()
-	var lo := 0
-	var hi := n - 1
-	var step := 8
-	if hint >= 0:
-		lo = maxi(hint - 150, 0)
-		hi = mini(hint + 150, n - 1)
-		step = 1
+	# Every eighth point first, then the ones around the nearest of those: several scripts ask in every frame.
+	var x := pos.x
+	var z := pos.z
+	var last := points.size() - 1
+	var lo := maxi(hint - 150, 0) if hint >= 0 else 0
+	var hi := mini(hint + 150, last) if hint >= 0 else last
 	var best := lo
 	var best_d := INF
-	var i := lo
-	while i <= hi:
-		var d := Vector2(points[i].x - pos.x, points[i].z - pos.z).length_squared()
+	for i in range(lo, hi + 1, 8):
+		var p := points[i]
+		var d := (p.x - x) * (p.x - x) + (p.z - z) * (p.z - z)
 		if d < best_d:
 			best_d = d
 			best = i
-		i += step
-	if step > 1:
-		return nearest_index(pos, best)
+	lo = maxi(best - 8, lo)
+	hi = mini(best + 8, hi)
+	for i in range(lo, hi + 1):
+		var p := points[i]
+		var d := (p.x - x) * (p.x - x) + (p.z - z) * (p.z - z)
+		if d < best_d:
+			best_d = d
+			best = i
 	return best
 
 

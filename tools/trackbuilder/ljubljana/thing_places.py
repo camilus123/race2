@@ -30,6 +30,7 @@ class Place:
         self.read_streets()
         s = pickle.load(open(os.path.join(OUT, "city_shapes.pkl"), "rb"))
         self.houses = [shapely.affinity.translate(p["poly"], -self.o[0], -self.o[1]) for b in s for p in b["parts"]]
+        self.houses = [h if h.is_valid else shapely.make_valid(h) for h in self.houses]
         self.house_tree = STRtree(self.houses)
         self.paved = list(self.shapes["full"])
         self.paved_tree = STRtree(self.paved)

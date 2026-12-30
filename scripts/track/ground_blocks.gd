@@ -152,7 +152,7 @@ func _sheet(every: int, hem: float, material: Material) -> ArrayMesh:
 
 ## What cars drive on in a piece of near terrain: [middle, heights] for every batch in it, points without
 ## ground left out. Runs on a worker thread.
-func solids(piece: Vector2i, cells: int) -> Array:
+func solids(piece: Vector2i, cells: int, _at_once := false) -> Array:
 	var out := []
 	var across := cells / _raster.fine_cells / TILE
 	var side := block + 1
@@ -190,7 +190,16 @@ func solids(piece: Vector2i, cells: int) -> Array:
 							for k in side:
 								data[bz * block * (TILE * block + 1) + bx * block + k] = _raster.fine[(above + 1) * side * side - side + k]
 			var reach := TILE * block * step
-			out.append([Vector3(_raster.x + (tx + 0.5) * reach, 0.0, _raster.z + (tz + 0.5) * reach), data])
+			# In four parts, for a frame each.
+			var whole := TILE * block + 1
+			var half := TILE * block / 2
+			for pz in 2:
+				for px in 2:
+					var part := PackedFloat32Array()
+					for row in half + 1:
+						var a := (pz * half + row) * whole + px * half
+						part.append_array(data.slice(a, a + half + 1))
+					out.append([Vector3(_raster.x + (tx + 0.25 + 0.5 * px) * reach, 0.0, _raster.z + (tz + 0.25 + 0.5 * pz) * reach), part])
 	return out
 
 
@@ -199,8 +208,8 @@ func solid(made: Array) -> StaticBody3D:
 	body.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	body.collision_layer = 1 | Breakables.GROUND
 	var shape := HeightMapShape3D.new()
-	shape.map_width = TILE * block + 1
-	shape.map_depth = TILE * block + 1
+	shape.map_width = TILE * block / 2 + 1
+	shape.map_depth = TILE * block / 2 + 1
 	shape.map_data = made[1]
 	var cs := CollisionShape3D.new()
 	cs.shape = shape

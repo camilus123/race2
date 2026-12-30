@@ -63,7 +63,7 @@ class Ground:
         beds = os.path.join(WORK, "scan_beds.npy")
         if lay or not os.path.exists(beds):
             from beds import laid
-            np.save(beds + ".new.npy", laid(np.load(even), self.x0, self.y1, R.p))
+            np.save(beds + ".new.npy", laid(self.evened(np.load(even)), self.x0, self.y1, R.p))
             os.replace(beds + ".new.npy", beds)
         self.s = np.load(beds, mmap_mode="r")
         self.tree = cKDTree(R.p)
@@ -82,6 +82,39 @@ class Ground:
         for q in self.cfg["tubes"]:
             for m in (q["from"], q["to"]):
                 self.at_mouth = np.maximum(self.at_mouth, 1 - smooth(6, 18, np.abs(at - m)))
+
+    def evened(self, s):
+        """Lumps listed in draft.json ("even_out") go: the ground around them runs on through."""
+        R, at = self.R, lambda p: ((self.y1 - p[1]), (p[0] - self.x0))
+        self.tree = cKDTree(R.p)
+        for q in self.cfg.get("even_out", []):
+            strip = len(q) == 4
+            m = np.arange(q[0], q[1] + 1) if strip else np.array([q[0]])
+            i = np.round(m).astype(int)
+            off = np.arange(q[2], q[3] + .1, .5) if strip else np.array([q[1]])
+            P = R.p[i][:, None] + R.right[i][:, None] * off[None, :, None]
+            wide = 6 if strip else int(q[2] * 2 + 6)
+            r, c = at(P.reshape(-1, 2).T)
+            r0, r1, c0, c1 = int(r.min()) - wide, int(r.max()) + wide, int(c.min()) - wide, int(c.max()) + wide
+            part = s[r0:r1, c0:c1].astype(float)
+            yy, xx = np.mgrid[r0:r1, c0:c1]
+            p = np.column_stack([self.x0 + xx.ravel(), self.y1 - yy.ravel()])
+            if strip:
+                rel = map_coordinates(s, [r, c], order=1).reshape(len(m), -1) - R.z[i][:, None]
+                rel = gaussian_filter(rel, (9.0, .6), mode="nearest")
+                k = self.tree.query(p)[1]
+                a, b = k - m[0], ((p - R.p[k]) * R.right[k]).sum(1)
+                new = map_coordinates(rel, [np.clip(a, 0, len(m) - 1), np.clip((b - off[0]) / .5, 0, len(off) - 1)], order=1) + R.z[k]
+                t = np.minimum(smooth(0, 15, np.minimum(a, m[-1] - m[0] - a)), smooth(0, 2.5, np.minimum(b - off[0], off[-1] - b)))
+            else:
+                d = np.hypot(*(p - P[0, 0]).T)
+                ring = (d > q[2]) & (d < q[2] + 2.5)
+                u = (p - P[0, 0]) / q[2]
+                w = 1 / ((u[:, None, 0] - u[None, ring, 0]) ** 2 + (u[:, None, 1] - u[None, ring, 1]) ** 2 + .02) ** 1.5
+                new = (w * part.ravel()[ring]).sum(1) / w.sum(1)
+                t = 1 - smooth(q[2] - 2, q[2] + 1, d)
+            s[r0:r1, c0:c1] = (part.ravel() * (1 - t) + new * t).reshape(part.shape)
+        return s
 
     def without_holes(self, s, o):
         """The scan has single wrong points that make pits and spikes a few metres wide: the ground around them goes on.
@@ -290,7 +323,10 @@ def make(key):
             mid = G.base(q)[0]
             corners = np.stack([G.base(q + np.array(d) * h)[0] for d in ((-1, -1), (1, -1), (-1, 1), (1, 1))])
             bend = np.abs(mid - corners.mean(0)) + .6 * np.abs(mid - (corners[0] + corners[3]) / 2) + .6 * np.abs(mid - (corners[1] + corners[2]) / 2)
-            q = q[bend > {4: .05, 2: .10, 1: .22}[step]]
+            # Where a bank begins and ends the points lie close: snow and grass go by how steep the triangles are.
+            slope = np.hypot(corners[1] - corners[0], corners[2] - corners[0]) / (2 * h)
+            bank = (slope > .22)
+            q = q[(bend > {4: .05, 2: .10, 1: .22}[step]) | bank & (bend > {4: .0, 2: .045, 1: .04}[step])]
         if len(q):
             q = q[shapely.contains_xy(zone, q[:, 0], q[:, 1])]
         if len(q):
@@ -353,6 +389,14 @@ def make(key):
         gy = (height(names[k], p + (0, e)) - height(names[k], p - (0, e))) / (2 * e)
         if names[k] == "water":
             gx = gy = np.zeros(len(p))
+        if names[k] in ("rough", "lawn", "grass", "forest", "field", "sand", "cap"):
+            # A steep bank takes the slope of the few metres around: snow and grass go by it, and their edge would
+            # follow the steps of the triangles.
+            far = np.array([(0, 0)] + [(r * np.cos(v), r * np.sin(v)) for r in (1.5, 3.2) for v in np.arange(8) * np.pi / 4])
+            sx = np.mean([height(names[k], p + q + (1, 0)) - height(names[k], p + q - (1, 0)) for q in far], 0) / 2
+            sy = np.mean([height(names[k], p + q + (0, 1)) - height(names[k], p + q - (0, 1)) for q in far], 0) / 2
+            t = np.clip((np.hypot(sx, sy) - .2) / .2, 0, 1)
+            gx, gy = gx + (sx - gx) * t, gy + (sy - gy) * t
         n = np.column_stack([-gx, np.ones(len(p)), gy])
         n /= np.linalg.norm(n, axis=1)[:, None]
         kind = {"cap": "rough", "under": "gravel", "bay": "park", "apron": "concrete"}.get(names[k], names[k])
@@ -362,7 +406,7 @@ def make(key):
         if names[k] == "cap":                                # what grows on the hill goes on over the tunnel
             m = KINDMAP[np.clip(((G.y1 + 1 - p[:, 1]) / 2).astype(int), 0, KINDMAP.shape[0] - 1), np.clip(((p[:, 0] - G.x0 + 1) / 2).astype(int), 0, KINDMAP.shape[1] - 1)]
             kinds = np.where(np.isin(m, [K[v] for v in ("road", "concrete", "park", "path", "yard", "gravel", "slab", "court", "water")]), K["rough"], m).astype(float)
-        looks.append(np.column_stack([kinds, np.full(len(p), 1.0 if names[k] == "under" else 0.0)]))
+        looks.append(np.column_stack([kinds, np.full(len(p), 1.0 if names[k] in ("under", "apron") else 0.0)]))
         tris.append(ix.reshape(-1, 3)[:, ::-1] + count)      # the game's front faces turn the other way
         count += len(p)
     # Upright faces where two kinds stand at different heights.
@@ -571,6 +615,9 @@ def layers():
             for m in range(int(p[0, 0]), int(p[-1, 0]), 1):
                 if abs(np.interp(m, p[:, 0], p[:, 1])) < R.w[m] / 2 - .25:
                     low.append((R.p[m] + R.right[m] * side * R.w[m] / 2)[None])
+    for a, b, side in g.cfg.get("flush_kerbs", []):          # where the road gets narrower quickly a kerb would stand across a wheel's way
+        for m in range(a, b):
+            low.append((R.p[m] + R.right[m] * (1 if side == "r" else -1) * R.w[m] / 2)[None])
     low = np.concatenate([v for v in low if len(v)])
     pickle.dump(dict(blocks=blocks, edge=grid, layers=got, caps=caps, low=low, high=high), open(os.path.join(WORK, "layers.pkl"), "wb"))
     # The 2 m grid: the ground as the pieces have it, so that both meet.
@@ -633,6 +680,27 @@ def main():
             x0, y1 = G.x0 + key[0] * TILE, G.y1 - key[1] * TILE
             more.setdefault(key, []).append((np.column_stack([v[:, 0] - x0, v[:, 2], y1 - v[:, 1]]), np.column_stack([n[:, 0], n[:, 2], -n[:, 1]]), k, t[:, ::-1]))
         have = {m[0]: j for j, m in enumerate(made)}
+        shapely.prepare(G.roof)
+        for strip, _, side in G.behind:
+            shapely.prepare(strip)
+            for (kx, ky), v, *_ in made:
+                x, y = v[:, 0] + G.x0 + kx * TILE, G.y1 - ky * TILE - v[:, 2]
+                m = np.flatnonzero(shapely.contains_xy(strip, x, y))
+                if len(m):
+                    s = G.on_road(np.column_stack([x[m], y[m]]))[0]
+                    at = np.clip(s.round().astype(int), 0, G.R.n - 1)
+                    v[m, 1] = np.minimum(v[m, 1], G.R.z[at] + side * G.R.tilt[at] * G.R.w[at] / 2 - .1)
+        around = G.roof.buffer(1.5)
+        shapely.prepare(around)
+        for (kx, ky), v, n, look, *_ in made:                 # the paving goes on beyond a bridge's edge, the shelter does not
+            # The map's road runs on over the bank under its own bridge: what is steep there is paved with concrete.
+            steep = np.flatnonzero((n[:, 1] < .93) & np.isin(look[:, 0], [K[q] for q in ("road", "paint", "yellow", "mark", "path", "red", "slab", "yard")]))
+            if len(steep):
+                steep = steep[shapely.contains_xy(around, v[steep, 0] + G.x0 + kx * TILE, G.y1 - ky * TILE - v[steep, 2])]
+                look[steep] = K["concrete"], 1.0
+            m = np.flatnonzero((look[:, 0] == K["concrete"]) & (look[:, 1] > 0))
+            if len(m):
+                look[m, 1] = shapely.contains_xy(G.roof, v[m, 0] + G.x0 + kx * TILE, G.y1 - ky * TILE - v[m, 2])
         for key, parts in more.items():
             m = made[have[key]] if key in have else (key, np.zeros((0, 3)), np.zeros((0, 3)), np.zeros((0, 2)), np.zeros((0, 3), int), {})
             at = np.cumsum([len(m[1])] + [len(p[0]) for p in parts])

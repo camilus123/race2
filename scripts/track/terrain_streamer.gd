@@ -321,7 +321,7 @@ func _shape(key: Vector2i) -> Dictionary:
 	var out := {"key": key, "verts": verts, "normals": normals, "heights": heights}
 	if blocks != null:
 		_cut(out, r0, c0)
-		out["solids"] = blocks.solids(key, cells)
+		out["solids"] = blocks.solids(key, cells, synchronous)
 	if not _coarse.is_empty():
 		out["coarse"] = _build_coarse(r0, c0, normals)
 	return out

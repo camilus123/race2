@@ -8,6 +8,7 @@ extends Node3D
 const LARGE_TO := 900.0         # metres to which balconies and chimneys are drawn; further off they are finer than a dot
 const SMALL_TO := 120.0         # and sills, gutters and the like
 const MIRRORED := 170.0         # metres from the road to which the puddles show buildings
+const LAYER := 1 << 4           # as in tunnels.gd: the lamps' real lights leave these out, their light is in the walls already
 const TEXTURES := ["facade_detail", "facade_relief", "facade_signs"]
 
 var info: Dictionary
@@ -194,6 +195,7 @@ func _show(mesh: Mesh, many: MultiMesh, at: Vector3, mirrored: bool) -> Geometry
 		(it as MeshInstance3D).mesh = mesh
 	it.position = at
 	it.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	it.layers = LAYER
 	add_child(it)
 	if mirrored:
 		Mirror.tag(it)

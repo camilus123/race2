@@ -16,6 +16,7 @@ from common import *
 import json, time, zlib
 import numpy as np
 import shapely
+from scipy.spatial import cKDTree
 from shapely import LineString, Point, Polygon
 import thing_faces as faces
 import thing_light
@@ -24,6 +25,9 @@ from thing_models import *
 from thing_places import *
 
 CHUNK = 176.0
+PHOTO_PAINTS = np.array([(.04, .04, .045), (.09, .09, .10), (.15, .155, .16), (.22, .23, .24), (.38, .39, .40), (.52, .53, .54), (.66, .67, .67), (.76, .77, .77), (.86, .86, .84),
+                         (.07, .12, .26), (.10, .22, .45), (.20, .36, .58), (.36, .46, .56), (.30, .05, .06), (.48, .06, .06), (.62, .10, .08), (.62, .25, .06), (.72, .58, .12), (.16, .22, .17),
+                         (.12, .32, .22), (.55, .50, .42), (.30, .24, .20)])      # few, as every colour is a material of its own in the game
 CAR_SQUARE = 96.0
 CYCLE = 80.0
 MAIN = {"drive", "trunk", "primary", "secondary", "trunk_link", "primary_link", "secondary_link"}
@@ -103,6 +107,8 @@ class Things:
         if not white and abs(off[0]) >= 60:                      # whole streets have new lamps, others not
             w = P.nearest_way(q, CARS, 25)
             white = float(w is not None and w[0]["name"] != "" and zlib.crc32(w[0]["name"].encode()) % 100 < 22)
+        if name + "k" in self.kinds and abs(off[0]) < 40 and any(a <= s[0] <= b for a, b in self.cfg["dark_lamps"]):
+            name += "k"
         self.put(name, q, face, (white, self.dice.random(), 0, 0), keep=.5)
         high, out = self.kinds[name][0].head
         z = self.put_list[-1][3]
@@ -549,6 +555,76 @@ class Things:
         self.F.need("posters", self.column_poster)
         print("  small things:", n)
 
+    # ------------------------------------------------------------ the bus station
+    def bus_station(self):
+        """The bays of the bus station as the map has them: raised islands with a yellow edge, a blue number at the head of
+        each, and coaches in most of the bays. And what things.json adds where city buses wait."""
+        P, dice = self.P, self.dice
+        paints = [(.90, .90, .89)] * 4 + [(.10, .30, .58)] * 3 + [(.18, .52, .62)] * 2 + [(.12, .42, .22), (.70, .72, .74), (.55, .08, .08)]
+        n = {"islands": 0, "bays": 0, "coaches": 0, "bollards": 0}
+
+        def coach(p, along):
+            c = [p + along * a + right_of(along) * b for a in (-6, -3, 0, 3, 6) for b in (-1.27, 1.27)]
+            if any(P.in_lane(q, .3) or P.house_near(q, .4) or not P.alone(q, .15) for q in c) or np.ptp(P.ground(np.array(c))[0]) > .6:
+                return False
+            self.put("coach_bus", p, along, (*paints[dice.integers(len(paints))], 0), high=float(P.ground(np.array(c))[0].mean()) + .01, keep=1.2)
+            for a in (-4.6, -2.3, 2.3, 4.6):
+                P.take(p + along * a, 1.3)
+            n["coaches"] += 1
+            return True
+        for k, t, g in P.items:
+            if t.get("amenity") != "bus_station" or k == "n" or P.tree.query(g if k == "w" else g[0][1])[0].min() > 200:
+                continue
+            for area in polygons(k, g if k == "w" else [(r, q) for r, q in g], np.zeros(2)):
+                heads = []
+                for k2, t2, g2 in P.items:                       # islands
+                    if k2 == "w" and t2.get("highway") == "platform" and len(g2) > 4 and area.contains(Point(g2.mean(0))):
+                        q = Polygon(g2)
+                        if q.area < 60:
+                            self.lines.island(P, q)
+                            heads.append(q)
+                            n["islands"] += 1
+                stops = [(np.asarray(g2[0]), t2.get("local_ref", "")) for k2, t2, g2 in P.items if k2 == "n" and t2.get("highway") == "bus_stop" and area.contains(Point(g2[0]))]
+                for q in heads:
+                    d = [np.hypot(*(s - np.array(q.centroid.coords[0]))) for s, _ in stops]
+                    if not d or min(d) > 9:
+                        continue
+                    number_ = stops[int(np.argmin(d))][1]
+                    c = np.array(q.exterior.coords)
+                    axis = np.linalg.svd(c - c.mean(0))[2][0]
+                    end = c.mean(0) + axis * ((c - c.mean(0)) @ axis)[np.argmin(P.by_drive(c)[1])]        # the end towards the street
+                    at = end + unit(c.mean(0) - end) * .75
+                    if number_ and len(number_) < 3:
+                        self.F.need("bay " + number_, lambda number_=number_: faces.bay(number_))
+                        self.put("sign_bay", at, unit(end - c.mean(0)), "bay " + number_, high=float(P.ground(at)[0][0]) + .12, keep=.3)
+                    at = end + unit(c.mean(0) - end) * 1.6
+                    self.put("bollard", at, (0, 1), high=float(P.ground(at)[0][0]) + .12, keep=.1)
+                    n["bollards"] += 1
+                for w, l in zip(P.ways, P.lines):
+                    if w["kind"] == "service" and w["oneway"] and 20 < l.length < 32 and area.contains(l.centroid) and min((l.distance(q) for q in heads), default=9) < 3.0:
+                        a, b = np.array(l.coords[0]), np.array(l.coords[-1])
+                        n["bays"] += 1
+                        if dice.random() < self.cfg["coach_share"]:
+                            coach(np.array(l.interpolate(.485, True).coords[0]), unit(b - a))
+        R = P.R
+        for s, off, full in self.cfg["bus_stands"]:                  # where city buses wait: a bay in yellow lines, with a bus or without
+            p, t = R.p[s] + R.right[s] * off, R.t[s]
+            r = right_of(t)
+            for a, b in ((-1, -1), (1, -1), (-1, 1), (1, 1)):
+                self.lines.stripe(P, p + r * a * 1.65 + t * b * 7.0, p + r * a * 1.65 + t * b * .15, .12)
+            for b in (-1, 1):
+                self.lines.stripe(P, p - r * 1.71 + t * b * 7.0, p + r * 1.71 + t * b * 7.0, .12)
+            if full:
+                coach(p, t)
+        for a, b, side, gap in self.cfg["bollards"]:
+            for s in np.arange(a, b, gap):
+                i = int(s)
+                p = R.p[i] + R.t[i] * (s - i) + R.right[i] * side * (R.w[i] / 2 + .75)
+                if P.free(p, .06, False) and P.alone(p, .25):
+                    self.put("bollard", p, (0, 1), keep=.1)
+                    n["bollards"] += 1
+        print("  bus station:", n)
+
     def column_poster(self):
         """Six posters side by side for the round columns."""
         S = faces.S
@@ -570,7 +646,7 @@ class Things:
         boxes = {}
         n = {"spaces": 0, "aisles": 0, "kerbs": 0}
 
-        def car(p, along, what, long=5.2, road=False, chance=1.0):
+        def car(p, along, what, long=5.2, road=False, chance=1.0, seen=None):
             if dice.random() > chance:
                 return
             m = names[dice.choice(len(names), p=share)]
@@ -592,7 +668,7 @@ class Things:
                 return
             z, kind = P.ground(c)
             bad = {WATER, STEEL, SLEEPER, BALLAST, DRIVEN, FOREST} | (set() if road else {PAINT})
-            if any(int(k) in bad for k in kind) or np.ptp(z) > .7:
+            if any(int(k) in bad for k in kind) or np.ptp(z) > .7 or abs(float(P.ground(p)[0][0]) - z.mean()) > .15:
                 return
             key = (int(p[0] // 6), int(p[1] // 6))
             for a in (-1, 0, 1):
@@ -606,6 +682,10 @@ class Things:
             r, l = z[[1, 3, 5]].mean(), z[[0, 2, 4]].mean()
             up = np.array([-(f - b) / (2 * half) * along[0] - (r - l) / 1.8 * side[0], -(f - b) / (2 * half) * along[1] - (r - l) / 1.8 * side[1]])
             colour = np.array(paints[dice.integers(len(paints))] if m not in ("van",) or dice.random() < .3 else (.86, .86, .84))
+            if seen is not None:                                   # the nearest to what it has on the photo, that a little stronger
+                grey = seen.mean()
+                like = np.clip(grey + (seen - grey) * 1.5, .04, .88) * (.5 if grey < .45 else 1)
+                colour = PHOTO_PAINTS[np.argmin(np.square(PHOTO_PAINTS - like).sum(1))]
             self.cars.append([p[0], p[1], z.mean(), along[0], along[1], up[0], up[1], names.index(m), *colour])
             n[what] += 1
             for q in (p, p + along * half * .7, p - along * half * .7):
@@ -619,6 +699,8 @@ class Things:
                 if a.is_empty or P.tree.query(np.array(a.centroid.coords[0]))[0] > cfg["reach"] + (100 if t["amenity"] == "parking" else 0):
                     continue
                 (spaces if t["amenity"] == "parking_space" else areas).append((a, t))
+        near = self.photo_cars(car, boxes, n, [a for a, _ in spaces + areas])      # there the rest only fills what trees hide on the photo
+        less = lambda p: .3 if P.tree.query(np.asarray(p, float))[0] < near and not self.photo_old(np.asarray(p, float)[None])[0] else 1.0
         for a, t in spaces:
             c = np.array(a.minimum_rotated_rectangle.exterior.coords)
             e = [c[1] - c[0], c[2] - c[1]]
@@ -631,10 +713,10 @@ class Things:
             if wide > 6.5 or many > 1 and long > 7:                # several in one: side by side across the short side
                 if 4.2 < wide < 6.6:
                     for x in (np.arange(max(int(long // 2.5), 1)) + .5) / max(int(long // 2.5), 1) - .5:
-                        car(mid + e[i] * x, e[1 - i], "spaces", wide, chance=chance)
+                        car(mid + e[i] * x, e[1 - i], "spaces", wide, chance=chance * less(mid))
                 continue
             if long > 3.4 and wide > 1.7:
-                car(mid, e[i], "spaces", long, chance=chance)
+                car(mid, e[i], "spaces", long, chance=chance * less(mid))
         tree = shapely.STRtree([a for a, _ in spaces]) if spaces else None
         # Car parks without mapped spaces: into the bays that paint_beside.py draws there, by the same rule.
         S = P.shapes
@@ -662,7 +744,7 @@ class Things:
                             for side in (1, -1):
                                 z = p + right_of(d) * side * 5.5
                                 if park.contains(Point(z)) and min((service[m].distance(Point(z)) for m in others.query(Point(z).buffer(5)) if m != k), default=9) > 4.6:
-                                    car(z, right_of(d), "aisles", 5.0, chance=cfg["aisle_share"])
+                                    car(z, right_of(d), "aisles", 5.0, chance=cfg["aisle_share"] * less(z))
                 continue
             here = [shut[j] for j in solid.query(park.buffer(1))]
             inside = (park.difference(shapely.union_all(here)) if here else park).buffer(-.2)
@@ -689,7 +771,7 @@ class Things:
                 ticks = [tick(d) for d in np.arange(1.0, l.length - .5, 2.5)]
                 for (a, b, ok), (c, d, too) in zip(ticks, ticks[1:]):
                     if ok and too and np.hypot(*(b - d)) > 2.1:
-                        car((a + b + c + d) / 4, (b + d) - (a + c), "aisles", 5.0, chance=cfg["aisle_share"])
+                        car((a + b + c + d) / 4, (b + d) - (a + c), "aisles", 5.0, chance=cfg["aisle_share"] * less(a))
         for a, t in areas:                                         # one row along a street, too narrow for painted bays
             c = np.array(a.minimum_rotated_rectangle.exterior.coords)
             e = [c[1] - c[0], c[2] - c[1]]
@@ -717,6 +799,62 @@ class Things:
                     car(p + right_of(d) * s * out, d, "kerbs", 5.4, True, cfg["share"])
         self.models = names
         print(f"  parked cars: {len(self.cars)}, {n}")
+
+    def photo_old(self, p):
+        s, off, _ = self.P.by_drive(p)
+        return np.any([(s >= a) & (s <= b) & (off >= c) & (off <= d) for a, b, c, d in self.cfg["photo_old"]], axis=0)
+
+    def photo_cars(self, car, boxes, n, parks):
+        """Yards and car parks as full as on the aerial photo: cars and lorries where scan_cars.py found them. Gives back how far from
+        the drive that goes."""
+        P, dice, cfg = self.P, self.dice, self.cfg["cars"]
+        f = os.path.join(OUT, "photo_cars.npz")
+        if not os.path.exists(f):
+            print("  no photo_cars.npz: run scan_cars.py first for the yards")
+            return 0
+        rows = np.load(f)["rows"]
+        far = P.tree.query(rows[:, :2])[0]
+        far[self.photo_old(rows[:, :2])] = 1e9
+        rows = rows[(far < cfg["photo_reach"]) & (rows[:, 6] >= cfg["photo_sure"] + np.clip((far - 60) / 400, 0, .2))]
+        n["lorries"], n["on the photo"] = 0, 0
+        # A bin, a shadow or a joint in the paving can look like a car. Cars stand in car parks and beside each other.
+        parks = shapely.STRtree(parks)
+        at = shapely.points(rows[:, :2])
+        sure = np.zeros(len(rows), bool)
+        sure[parks.query(at, predicate="within")[0]] = True
+        close = cKDTree(rows[:, :2])
+        for k, l in enumerate(close.query_ball_point(rows[:, :2], 8.0)):
+            beside_ = sum(abs(rows[k, 2] * rows[j, 2] + rows[k, 3] * rows[j, 3]) > .96 for j in l) - 1
+            sure[k] |= beside_ >= 2
+        wet = [a.buffer(2) for a in P.shapes["water"] if not a.is_empty]       # a footbridge over the river looks like a row of cars
+        if wet:
+            rows[shapely.STRtree(wet).query(at, predicate="within")[0], 6] = 0
+        ground = P.ground(rows[:, :2])[1]
+        walked = np.isin(ground, (PATH, SLAB, LAWN, ROUGH, PARK, FIELD, COURT))
+        rows = rows[(rows[:, 6] > 0) & (sure & (~walked | (rows[:, 6] > .75)) | ~walked & ((rows[:, 6] > .80) | (rows[:, 4] > 5)))]
+        for x, y, c, s, long, wide, sure, *colour in rows[np.argsort(-rows[:, 4], kind="stable")]:
+            p, along = np.array([x, y]), np.array([c, s])
+            colour = np.array(colour)
+            if long < 5:
+                car(p, along, "on the photo", 5.2, seen=colour)
+                continue
+            along = along * (1 if dice.random() < .5 else -1)
+            kind = "lorry_box" if long < 9 else "trailer" if long < 14 else "semi"
+            half = {"lorry_box": 3.75, "trailer": 6.35, "semi": 8.1}[kind]
+            q = np.array([p + along * a * half + right_of(along) * b * 1.28 for a in (-1, -.5, 0, .5, 1) for b in (-1, 1)])
+            box = Polygon(q[[0, 1, 9, 8]])
+            z, on = P.ground(q)
+            key = (int(p[0] // 6), int(p[1] // 6))
+            if (P.by_drive(q)[2].min() < 1.0 or np.ptp(z) > .5 or any(P.in_lane(v, .2) for v in q) or any(int(k) in (WATER, STEEL, SLEEPER, BALLAST, DRIVEN, FOREST, LAWN) for k in on) or
+                    any(P.houses[k].intersects(box.buffer(.4)) for k in P.house_tree.query(box.buffer(.4))) or not all(P.alone(v, .2) for v in q) or
+                    any(box.buffer(.15).intersects(o) for a in range(-3, 4) for b in range(-3, 4) for o in boxes.get((key[0] + a, key[1] + b), ()))):
+                continue
+            boxes.setdefault(key, []).append(box)
+            self.put(kind, p, along, (*np.clip(colour * 1.05, .1, .9), 0), high=float(z.mean()), keep=1.2)
+            for a in np.arange(-half + 1, half, 2.0):
+                P.take(p + along * a, 1.3)
+            n["lorries"] += 1
+        return cfg["photo_reach"]
 
     # ------------------------------------------------------------ out
     def write(self):
@@ -888,8 +1026,11 @@ def main():
     T.all_lamps()
     step("small things")
     T.furniture()
+    step("bus station")
+    T.bus_station()
     step("fences and walls")
     T.lines.barriers(T)
+    T.lines.footbridges(T)
     step("parked cars")
     T.parked()
     n = T.write()

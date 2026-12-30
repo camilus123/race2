@@ -954,3 +954,16 @@ Slovenian number plates:
 
 - On Vršič and in Ljubljana the cars carry plates drawn after photos of real ones: green border, blue band with the stars of the EU and SLO, tall black letters, and the coat of arms of a municipality that belongs to the letters of the area. On the player's car, in traffic and on parked cars.
 - Ten municipalities take part; which ones are common is set for each track (`plate_arms` in `track.json`). Mods can use it too, see MODDING.md. The coast keeps its plates.
+
+Ljubljana after the first round of checks:
+
+- The Kamnik Alps, the Karavanke and the hills around Ljubljana stand on the horizon.
+- The asphalt is darker, on car parks and in yards too, and its lines are straight and sharp. Bridges over the road have proper walls, and lamps at night. Snow lies smoothly on most steep banks; the steepest, at 3,950 m, still shows dark streaks.
+- Tile roofs are as red as in the aerial photo, and broken half roofs are whole again. Ground floors, doors and shop windows follow the slope of the street.
+- The railway station has its arches, pilasters, canopy, lettering and clock. New are the bus station with its raised bays and coaches, the Union brewery hall, the silos and the power station's chimneys. Nobody published photos of the new bus station that could be used, so its look is assumed.
+- Yards and car parks are as full as on the aerial photo: 12,400 parked cars instead of 4,300, and 550 lorries and trailers. Snow stays on parked cars when one comes close.
+- Cars wait until an oncoming car is really past before they go round something, and take turns. They find a way round a player who stands in the lane, and queues no longer grow without end. Traffic turns off before the wall behind the finish, and no car vanishes in view nearer than 670 m.
+- Street lamps no longer leave round bright spots on walls, shop signs are complete, lamp posts on Celovška are dark, and the footbridge at Štepanjsko naselje is there.
+- Fewer hitches: a parked car that becomes a real one no longer holds up the picture for 8 ms, and the ground ahead is made solid in parts of 0.25 ms on average instead of pieces of 1.8 ms and up to 11. The latter goes for Vršič too.
+- It starts in 7 s instead of 9.
+- Not done: the coaches do not move, and moving cars carry no snow.
