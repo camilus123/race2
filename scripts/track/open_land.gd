@@ -12,7 +12,7 @@ enum CoastTwig { CYPRESS, CYPRESS_2, ICE_PLANT, DEAD, PINE, PINE_2, PINE_YOUNG, 
 const TREES := [["cypress", "cypress_b", "cypress_c"], ["cypress_old", "cypress_old_b"], ["pine", "pine_b", "pine_c"], ["oak", "oak_b", "oak_c"], ["gum", "gum_b", "gum_c"], ["pine_young"]]
 const BY_WIND := ["cypress", "cypress_old"]        # kinds the wind has shaped: they all lean away from it
 const TREES_SEEN := 1100.0         # metres
-const SHADES_TO: Array[float] = [120.0, 200.0, 300.0, 400.0]      # metres to which trees throw shadows, by the plants setting
+const SHADES_TO: Array[float] = [120.0, 200.0, 300.0, 400.0]      # metres to which trees throw shadows under a closed sky, by the plants setting
 const LOW_TO: Array[float] = [260.0, 340.0, 440.0, 520.0]         # metres to which there is scrub
 const LOW_SHARE: Array[float] = [0.45, 0.70, 1.0, 1.0]            # and how much of it
 const LOW_STEP := 2.0              # metres between the places a bush may stand
@@ -233,7 +233,17 @@ func tree_range() -> float:
 
 
 func shade_reach() -> float:
-	return SHADES_TO[plants]
+	return lerpf(SHADES_TO[plants], maxf(_sun_reach, SHADES_TO[plants]), _open_sky)
+
+
+## Trees are few here: all of them throw their shadow as far as the sun's shadows reach.
+func _reach_road() -> void:
+	if not _ready_to_draw or absf(shade_reach() - _road_reach) < 1.0:
+		return
+	_road_reach = shade_reach()
+	_grown.far_shade_material.set_shader_parameter("shown_to", _road_reach - GROWN_SHADE_FADE)
+	for c in _grown_shades:
+		c.visibility_range_end = _road_reach + PIECE * 0.75
 
 
 ## Everything that may grow here is shown once, too small to see, while the start is still being loaded: what the graphics

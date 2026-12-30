@@ -42,6 +42,7 @@ uniform bool has_far = false;
 uniform float swap_radius = 980.0;
 uniform float shade_from = 1.4;       // heights away where the shadow of the picture takes over from that of the twigs
 uniform float shade_band = 12.0;      // metres
+uniform bool knows_length = false;    // the red of its colour is how many metres long the tree's shadow can get
 
 const float SIDES = 8.0;
 const vec3 RISE = vec3(-0.2094, 0.3840, 0.9774);       // how high the camera stood: -12, 22 and 56 degrees
@@ -103,6 +104,13 @@ void vertex() {
 	int k = int(n);
 	float here = IN_SHADOW_PASS ? as_picture(away, tall, shade_from, picture_band) : as_picture(away, tall, picture_from[k], picture_band);
 	float still = 1.0 - smoothstep(shown_to - band_to, shown_to + band_to, d);
+#ifdef SHADE
+	// Of the parts of the shadow map the nearer ones reach far towards the sun, and a tree up there fills a good deal
+	// of them for nothing: leave it out where its shadow ends before the ground this part is for.
+	if (knows_length && d - COLOR.r > 1.6 / abs(PROJECTION_MATRIX[0][0])) {
+		still = 0.0;
+	}
+#endif
 	vec3 eye_at = view_origin;
 #ifdef MIRROR
 	here = 1.0;

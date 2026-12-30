@@ -75,6 +75,11 @@
     "open_land": {
       "trees": "coast",
       "lean_deg": -20.0
+    },
+    "poles_beyond": {
+      "start_deg": 6.0,
+      "finish_deg": -9.0,
+      "metres": 900.0
     }
   },
   "attribution": [

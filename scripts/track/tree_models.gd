@@ -47,6 +47,7 @@ var starts: Array[PackedFloat32Array] = []     # and how many heights away each 
 var shade: Array[Mesh] = []
 var far_material: ShaderMaterial
 var far_shade_material: ShaderMaterial
+var road_shade_material: ShaderMaterial      # the same for the trees whose shadow falls on the road, which is seen from farther off
 var mirror_material: ShaderMaterial     # what puddles show of the trees, see Mirror
 var card: ArrayMesh
 var card_shade: ArrayMesh
@@ -139,6 +140,8 @@ func _load() -> void:
 		shade.append(_mesh(parts[-1], dark))
 	far_material = _far("far.dds", "far_relief.dds", "")
 	far_shade_material = _far("far.dds", "far_relief.dds", "#define SHADE")
+	road_shade_material = far_shade_material.duplicate()
+	road_shade_material.set_shader_parameter("knows_length", true)
 	mirror_material = _far("far.dds", "far_relief.dds", "#define MIRROR")
 	mirror_material.set_shader_parameter("shown_to", Mirror.TREES_TO)
 	mirror_material.set_shader_parameter("band_to", Mirror.TREES_END)
@@ -151,7 +154,7 @@ func _load() -> void:
 ## crown shades itself. Cells that are there already have to begin() again after this.
 func set_twig_shadows(on: bool) -> void:
 	shade_to = twigs_to if on else 0.01
-	for m: ShaderMaterial in materials + [far_material, far_shade_material]:
+	for m: ShaderMaterial in materials + [far_material, far_shade_material, road_shade_material]:
 		m.set_shader_parameter("shade_from", shade_to)
 		if m.get_shader_parameter("fixed_keep") != null:
 			m.set_shader_parameter("picture_from", shade_to)
