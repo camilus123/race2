@@ -310,7 +310,7 @@ func _ready() -> void:
 	menu.set_car(car.def)
 	_name_board()
 	if track_world != null and track_world.track.scenery("traffic", true) and (args.has("with-traffic") or not (args.has("autotest") or args.has("drive-test") or args.has("rejoin-test") or args.has("crash-test") or args.has("knock-test") or args.has("terrain-test") or args.has("ghost-test"))):
-		traffic = Traffic.new()
+		traffic = LaneTraffic.suited(track_world.track)
 		world.add_child(traffic)
 		traffic.setup(track_world.track, car, track_world.sky)
 		traffic_audio = TrafficAudio.new()

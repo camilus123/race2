@@ -417,6 +417,27 @@ func _after_a_knock(t: TrackData, traffic: Traffic) -> void:
 			seen.size(), KnockableCar.variants(traffic.lane_share <= 0.0).reduce(func(a: Dictionary, k: Dictionary) -> Dictionary: a[k["name"]] = 1; return a, {}).size(), rested, over, -deepest, deepest_at, highest, highest_at, jump, jump_at])
 
 
+## What busy traffic takes of the processor in one step, with the player going along the road at 30 m/s.
+func _cost(t: TrackData, traffic: Traffic) -> void:
+	traffic.amount = 2
+	traffic.reset()
+	traffic.set_physics_process(false)
+	main.car.freeze = true
+	var all := 0
+	var most := 0
+	var steps := 120 * 200
+	for tick in steps:
+		main.car.global_transform = t.frame_at(700.0 + tick * 0.25, 1.0)
+		await get_tree().physics_frame
+		var from := Time.get_ticks_usec()
+		traffic._physics_process(1.0 / 120.0)
+		var took := Time.get_ticks_usec() - from
+		all += took
+		if tick > 10:
+			most = maxi(most, took)
+	print("TRAFFIC COST: %.3f ms a step on average, %.2f ms at most, %d cars" % [all / 1000.0 / steps, most / 1000.0, traffic.drivers.size()])
+
+
 func _say(ok: bool, what: String, detail: String) -> void:
 	if not ok:
 		_failures += 1
@@ -435,6 +456,15 @@ func _run() -> void:
 	if traffic == null:
 		print("TRAFFIC TEST NOT RUN: this track has no traffic")
 		get_tree().quit(2)
+		return
+	if OS.get_cmdline_user_args().has("--cost"):
+		await _cost(t, traffic)
+		get_tree().quit()
+		return
+	if traffic is LaneTraffic:        # a track with its own lanes has checks of its own
+		var own: Node = load("res://tests/lane_traffic_test.gd").new()
+		own.main = main
+		main.add_child(own)
 		return
 	var def: CarDefinition = KnockableCar.named("saloon")["def"]
 	c.scripted = true

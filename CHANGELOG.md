@@ -844,7 +844,7 @@ Snow and new clouds:
 - At 3440x1440 on Ultra with FSR 4 snow and the new clouds cost nothing that can be measured. Against the version with the longer tree shadows, in heavy rain at night: 115 frames a second on Vršič and was 116, 113 on the coast as before (mean of three runs each); at 18:00 on Vršič 116 and was 117. Snow on Vršič runs at 129.
 - Not done: the cars carry no snow. The scripted driver slides off Vršič once in a snowstorm. Judged from pictures and scripted drives, not by driving, and the sounds not at all by ear.
 
-Ljubljana, the road and the ground (a draft: traffic, trees, lamps and signs are still to come):
+Ljubljana, the road and the ground (a draft: trees, lamps and signs are still to come):
 
 - A third track right across the city, 15.7 km: motorway from the south-east through the Debeli hrib and Golovec tunnels and the Strmec gallery, then Zaloška, Kajuhova, Šmartinska, Masarykova, Tivolska and Celovška.
 - The road carries the real one's white lines, arrows, stop lines, crossings and hatched areas, lane for lane, as an aerial photo shows them, and the yellow of bus lanes. Lanes are worn where the wheels run.
@@ -879,3 +879,12 @@ Ljubljana, the ground, second round:
 - The automatic driver takes 6:31.4 as before.
 - At 3440x1440 on Ultra with FSR 4, in heavy rain at night with much traffic, this takes 0.02 to 0.06 ms on the graphics card, mean of two runs each: 154 frames a second from 700 m on and was 156, 164 as before from 11,300 m, 163 and was 164 from 13,000 m.
 - Not done: arrows on side streets come from the map, not from the photo, and bays drawn along aisles are a guess. Judged from pictures and scripted drives, not by driving.
+
+Traffic in Ljubljana:
+
+- Cars drive in the real lanes. On the bypass they keep to two or three lanes our way and the other way has a carriageway of its own; in the city there are one to three lanes, and oncoming cars on our side of the road only where the road is shared, as in Šmartinska. Lanes and speed limits come from OpenStreetMap, the lines from the aerial photo.
+- Drivers slow down for bends and corners, change lanes with the indicator on, move over before their lane ends, turn off and join at the side roads, let one another go where two lanes cross, queue behind a wreck or the player and drive round where there is room. Lamps are on at night, in rain and in tunnels. They drive through red lights.
+- Which lanes a track has is a file of its own (`lanes.json`, see `docs/TRACK_PIPELINE.md`). Cormorant Coast and Vršič have none, and their traffic is the same as before, line for line in a scripted run.
+- At 3440x1440 on Ultra with FSR 4 in heavy rain at night, busy traffic takes about 0.1 ms a frame, which is no more than on the coast: 127 frames a second instead of 128 on the bypass, 140 instead of 142 in the station street, 135 instead of 137 in Tivolska; on the coast 112 instead of 114. There are no houses in these figures yet.
+- `--traffic-test --track=ljubljana` drives the whole way among busy traffic at 108 and 50 km/h, passes cars at 200 km/h and stands in 20 kinds of place, with two throws of the dice.
+- Not done: traffic does not stop for lights, and nobody uses the bus lanes or the lanes for turning. Judged from pictures and scripted drives, not by driving.

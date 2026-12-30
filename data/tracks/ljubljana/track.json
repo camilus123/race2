@@ -2359,7 +2359,24 @@
   "sea": false,
   "houses": false,
   "rails": false,
-  "traffic": false,
+  "traffic": {
+   "lanes": "lanes.json",
+   "amounts": [
+    [
+     5,
+     4
+    ],
+    [
+     8,
+     7
+    ],
+    [
+     13,
+     10
+    ]
+   ],
+   "bend_grip": 2.6
+  },
   "plants": [],
   "furniture": []
  }

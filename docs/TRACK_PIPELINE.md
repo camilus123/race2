@@ -194,6 +194,19 @@ Everything in the config's `game` block is copied into `track.json`. All of it i
 | `oncoming_speed`, `same_way_speed` | `[slowest, fastest]` in metres a second |
 | `bend_grip` | Sideways acceleration taken in bends, in m/s²; they brake for them in time |
 
+### Traffic that drives in lanes
+
+`scenery.traffic` with a `lanes` file (`"traffic": {"lanes": "lanes.json", "amounts": [[5, 4], [8, 7], [13, 10]], "bend_grip": 2.6}`) gives the track lane by lane traffic instead of one lane each way (`scripts/world/lane_traffic.gd`). `amounts` are cars [the other way, our way] for light, normal and busy, within 950 m ahead of the player and 400 m behind; `bend_grip` the sideways pull in m/s2 drivers accept in bends. A track without `lanes` keeps the traffic it had. For Ljubljana the file is made by `tools/trackbuilder/ljubljana/build_lanes.py` from OpenStreetMap, the laser heights and `lanes_read.json`, the lane lines as read off the aerial photo.
+
+`lanes.json`, all in metres of the game's world:
+
+- `step`: how far apart the samples are.
+- `roads`: the first is the drive itself (its line is the centreline), the second the opposite way, then the roads that leave and join. Each is described in the direction it is driven in and has `name`, `limit` ([[from metre, km/h], ...]), `covered` (stretches where lamps are on, [[from, to], ...]), except the first `x`, `y`, `z` every `step` metres (the surface, taken as level from side to side), and `lanes`.
+- a lane: `name` (letters, unique at any one place), `kind` (`on` goes on, `left` and `right` are pockets for turning, `bus`; traffic only uses `on`), `from`, `to`, `wide`, `lat`: metres right of the road's line at `from` and every `step` after it. `next`: [road number, lane name, metre] where it goes on as a lane of another road; a lane without it ends, and whoever drives there moves over in time.
+- `crossings`: [road, lane, metre, road, lane, metre] where only one of the two may go at a time; a seventh number says for how many metres they are too close to each other.
+- `beside`: the metre of the opposite way beside every `every` metres of the drive.
+- `paint`: the lane lines themselves, for the road's surface. For `ours` and `opposite` a list of stretches, junctions left out: `from`, `to`, `toward` (names of oncoming lanes on the same surface, left of ours), `lanes` (names from left to right), `at` (metres) and `lines`: for each line from left to right, the edges included, its metres right of the road's line at each of `at`. n lanes have n + 1 lines; the number of lanes at a metre is the length of `lanes` there.
+
 ## Licences
 
 - OpenStreetMap data is © OpenStreetMap contributors under the ODbL 1.0. Keep the credit in `CREDITS.md` and in the package's `attribution` list.

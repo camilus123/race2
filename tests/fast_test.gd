@@ -127,7 +127,7 @@ func _run() -> void:
 func _with_traffic(car: Car, t: TrackData) -> void:
 	var tr: Traffic = main.traffic
 	if tr == null:
-		tr = Traffic.new()
+		tr = LaneTraffic.suited(t)
 		main.add_child(tr)
 		tr.setup(t, car, main.sky)
 	tr.amount = 2
@@ -149,7 +149,7 @@ func _with_traffic(car: Car, t: TrackData) -> void:
 		for dr in tr.drivers:
 			if not dr.active:
 				continue
-			fine = fine and dr.car.global_position.is_finite() and (dr.d < 0.0 or absf(dr.car.global_position.distance_to(t.points[t.index_at(dr.d)])) < 12.0)
+			fine = fine and dr.car.global_position.is_finite() and (dr.d < 0.0 or tr is LaneTraffic or absf(dr.car.global_position.distance_to(t.points[t.index_at(dr.d)])) < 12.0)
 			if absf(dr.d - d) < 10.0:
 				met[dr] = int(met.get(dr, 0)) + 1
 			if was.has(dr) and absf(dr.d - float(was[dr])) > 40.0:
