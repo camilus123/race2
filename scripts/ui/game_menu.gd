@@ -42,6 +42,7 @@ var _upscaler: OptionButton
 var _upscaler_note: Label       # says which upscaler really runs
 var _settings_back := "main"
 var _boards: Array[GridContainer] = []
+var ground_names: Array = []            # how much snow can lie on this track; empty where there is none
 var _board_titles: Array[Label] = []     # they say which leaderboard is shown: dry, wet or changing weather
 var _subtitle: Label
 var _track_button: Button
@@ -678,6 +679,9 @@ func _build_settings() -> void:
 	game.add_child(_spacer(6))
 	_options(game, "Weather", weather_names, maxi(weather_choices.find(int(Save.settings["weather"])), 0),
 		func(i: int) -> void: Save.set_setting("weather", weather_choices[i]))
+	if not ground_names.is_empty():
+		_options(game, "Snow on the ground", ground_names, int(Save.settings["snow_ground"]),
+			func(i: int) -> void: Save.set_setting("snow_ground", i))
 	_slider(game, "Wind", "wind", 0.0, 3.0, 0.1, true)
 	_slider(game, "Start time", "start_time", 0.0, 23.5, 0.5, false,
 		func(v: float) -> String: return "%02d:%02d" % [int(v), int(fposmod(v, 1.0) * 60.0)])

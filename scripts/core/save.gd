@@ -39,6 +39,7 @@ const DEFAULTS := {
 	"start_time": 17.5,
 	"time_flow": 1,
 	"weather": 0,
+	"snow_ground": 0,            # how much snow lies, on tracks that have any: none, thin, medium, deep
 	"wind": 1.0,                 # 0 = none, 1 = as the weather has it, 3 = a lot
 	"quality": 2,
 	"motion_blur": true,
@@ -100,6 +101,8 @@ func load_all() -> void:
 			elif s.has(k) and typeof(DEFAULTS[k]) in [TYPE_FLOAT, TYPE_INT] and typeof(s[k]) in [TYPE_FLOAT, TYPE_INT]:
 				settings[k] = s[k]
 		_sort_paints(s)
+		if not s.has("snow_ground") and int(settings["weather"]) in [5, 6]:
+			settings["snow_ground"] = 2 if int(settings["weather"]) == 5 else 3        # a file from when snow lay only while it fell
 		if s.has("gfx_shadows") and not s.has("gfx_car_lights"):
 			settings["gfx_car_lights"] = int(settings["quality"]) != 0   # a file from before this option
 		if s.has("gfx_shadows") and not s.has("gfx_reflect"):

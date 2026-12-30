@@ -36,10 +36,13 @@ varying flat float is_sett;
 #else
 #include "res://shaders/snow.gdshaderinc"
 #endif
+#include "res://shaders/snow_road.gdshaderinc"
 
 void vertex() {
-	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	is_sett = own_widths ? COLOR.r : 0.0;
+	// Under the snow's own mesh the road gives way a little, so that it never shows through.
+	VERTEX.y -= 0.05 * smoothstep(0.0, 0.4, bed_risen(UV.y));
+	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 }
 
 // Cobbles: rows of small square setts across the road, every other row shifted by half a stone, the
@@ -225,21 +228,13 @@ void fragment() {
 	float rim = smoothstep(0.68 - 0.24 * pool, 0.86 - 0.24 * pool, hollow) * pool * on_road;
 	c *= 1.0 - 0.22 * rim * (1.0 - puddle);
 	c = mix(c, c * 0.55 + vec3(0.004, 0.005, 0.006), puddle);
-	// --- Snow. The wheels keep two tracks in each lane down to dark, wet asphalt, or in a snowstorm to thin grey snow;
-	// between them and along the edges it lies thick. On the lanes it is trodden and a little grey, beside them clean,
-	// so that the road still shows.
+	// --- Snow.
 	float lying = 0.0;
 	float bared = 0.0;
+	float sunk = 0.0;
+	vec2 slope = vec2(0.0);
 	if (snow > 0.0) {
-		float rag = clamp(fbm(m * vec2(0.55, 0.12) + 5.7) * 0.7 + noise(m * vec2(3.1, 0.9)) * 0.3, 0.0, 1.0);
-		// No two cars take quite the same line, so the tracks wander, and their edges are soft and patchy.
-		float strays = abs(lane + (noise(m * vec2(0.9, 0.045) + 2.3) - 0.5) * 0.55 - 0.75);
-		float worn = (1.0 - smoothstep(0.05, 0.80, strays)) * on_road;
-		lying = smoothstep(0.0, 0.55, snow * 1.3 - rag * 0.75 - worn * 0.62);
-		bared = (1.0 - lying) * snow * on_road;
-		c = mix(c * (1.0 - 0.35 * bared), SNOW_COLOUR * 0.30, bared * 0.45 * smoothstep(0.35, 0.75, rag));      // slush
-		vec3 trodden = SNOW_COLOUR * mix(0.78, 0.58, worn) * (0.90 + 0.2 * rag);
-		c = mix(c, mix(SNOW_COLOUR, trodden, on_road), lying);
+		snow_on_road(c, m, across - wide * 0.5, lane, on_road, length(VERTEX), max(fwidth(across), fwidth(UV.y) * 0.6), lying, bared, sunk, slope);
 	}
 	ALBEDO = c;
 	vec3 nm = mix(texture(gravel_n, m / 2.2).rgb, mix(texture(asphalt_n, uv).rgb, texture(asphalt_n, uv2).rgb, pick), on_road);
@@ -277,13 +272,19 @@ void fragment() {
 		face = normalize(mix(road_tilts[int(place)], road_tilts[int(place) + 1], fract(place)));
 		NORMAL = normalize(mix(NORMAL, (VIEW_MATRIX * vec4(face, 0.0)).xyz, puddle * (1.0 - smoothstep(90.0, 115.0, length(VERTEX)))));
 	}
+	if (lying > 0.0) {
+		// The snow's own shape, laid onto the way the road faces.
+		vec3 to_right = normalize(TANGENT);
+		vec3 onward = normalize(cross(NORMAL, to_right));
+		NORMAL = normalize(NORMAL - (to_right * slope.x + onward * slope.y) * lying);
+	}
 	float road_rough = mix(mix(0.6, 0.9, rough), 0.45, metal);
 	road_rough = mix(road_rough, 0.24 + 0.32 * rough, damp);   // wet asphalt shines but is no mirror
 	road_rough = mix(road_rough, 0.03, puddle);
 	ROUGHNESS = mix(mix(0.95, 0.92, verge) - 0.3 * damp, road_rough, on_road);
 	ROUGHNESS = mix(mix(ROUGHNESS, 0.40, bared * 0.7), 0.82, lying);
 	METALLIC = metal * on_road * 0.8 * (1.0 - lying);
-	AO = mix(1.0, mix(0.42, 1.0, cavity), on_road * (1.0 - lying));
+	AO = mix(1.0, mix(0.42, 1.0, cavity), on_road * (1.0 - lying)) * (1.0 - 0.45 * sunk * smoothstep(0.02, 0.12, snow_depth));
 	AO_LIGHT_AFFECT = 0.7;
 	SPECULAR = mix(mix(0.35, 0.3, verge), mix(0.35, 0.6, max(damp * 0.6, puddle)), on_road);
 	// --- True mirror images of cars and roadside things, laid into the standing water.

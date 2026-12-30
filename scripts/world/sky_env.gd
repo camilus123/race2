@@ -238,6 +238,8 @@ func _apply() -> void:
 			environment.ambient_light_energy = shade_light * smoothstep(-4.0, 25.0, e) * lerpf(1.0, 0.45, overcast) / 0.3
 	environment.fog_light_energy = 1.0 + flash * 1.6
 	environment.background_energy_multiplier = 1.0
+	# White land in the sun is far brighter than any summer's day: the eye, or the camera, closes down.
+	environment.tonemap_exposure = 1.0 - 0.45 * snow_lies * (1.0 - overcast) * smoothstep(0.0, 14.0, e)
 
 
 ## Piecewise-linear lookup in a list of [key, value] pairs sorted by key.
