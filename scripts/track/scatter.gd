@@ -154,6 +154,7 @@ func build_chunk(key: Vector2i, origin: Vector3, size: float) -> Dictionary:
 			continue
 		var close_by := CloseLook.spots_in(kind, origin, size)      # what the close stretch of the track has besides, from a dice of its own
 		var usual := rng
+		var stand_at := PackedVector2Array()                        # the trees so far: the extra ones keep away from them
 		for i in n + close_by.size():
 			if i == n:
 				rng = RandomNumberGenerator.new()
@@ -169,6 +170,12 @@ func build_chunk(key: Vector2i, origin: Vector3, size: float) -> Dictionary:
 				x = spot.x
 				z = spot.y
 				set_size = spot.z
+				if kind == "tree":
+					var crowded := false
+					for other in stand_at:
+						crowded = crowded or other.distance_squared_to(Vector2(x, z)) < 49.0
+					if crowded:
+						continue
 			if blocked(x, z) and set_size == 0.0:
 				continue
 			var y := raster.height_at(x, z)
@@ -262,6 +269,8 @@ func build_chunk(key: Vector2i, origin: Vector3, size: float) -> Dictionary:
 					pick = (absi(hash(key)) + [0, 1, 3][int(vary * 977.0) % 3]) % nvar
 				key_s = "%s:%d:%d:%d" % [kind, pick, mini(int(o.x / cell), cells - 1), mini(int(o.z / cell), cells - 1)]
 			if kind == "tree":
+				if not close_by.is_empty():
+					stand_at.append(Vector2(x, z))
 				# The trunk where a car would meet it, half a metre up (trunks lean).
 				var r0 := 0.3
 				var lean := Vector3.ZERO

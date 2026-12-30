@@ -374,7 +374,7 @@ void fragment() {
 		nm = mix(nm, normalize(vec3(stone.z, -stone.w, 0.55)) * 0.5 + 0.5, on_road);
 	}
 	nm = mix(nm, vec3(0.5, 0.5, 1.0), verge * (1.0 - on_road));
-	nm.xy += push * 0.5 * on_road;
+	nm.xy += push * 0.5 * on_road * (1.0 - 0.80 * damp);      // water lies in the hollows and evens them out
 #if !defined(ALPINE) && !defined(STREET)
 	if (close > 0.0 && verge > 0.0 && length(VERTEX) < 160.0) {
 		// The verge is no table either: tufts, hollows and clods under the grass.
