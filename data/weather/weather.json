@@ -19,7 +19,7 @@
 			{ "id": "deep", "name": "Deep", "lies": 1.0, "depth": 0.13, "grip": 0.56, "slide_grip": 0.84, "traffic_pace": 0.62, "board": "snow_deep" }
 		],
 		"_drive": "How loose snow feels. drag: share of a wheel's load that a full 10 cm of loose snow holds it back with at walking pace, drag_fast: how much is added at 100 km/h. sideways: how much harder it is to slide through it sideways than to roll. wall: the push off the side of a rut, as a share of the load. packed: grip in a rut, loose: on untouched deep snow, both on top of grip above.",
-		"drive": { "drag": 0.055, "drag_fast": 0.05, "sideways": 2.0, "wall": 0.10, "packed": 1.05, "loose": 0.96 }
+		"drive": { "drag": 0.11, "drag_fast": 0.08, "sideways": 2.0, "wall": 0.10, "packed": 1.05, "loose": 0.96 }
 	},
 	"wind": {
 		"_about": "Each kind of weather and each stage of changing weather has 'wind': its steady speed in metres a second (3 is a light breeze, 12 a strong wind, 19 a gale). strongest: what the Wind setting brings any weather to at 300 %; at 100 % each blows as it says itself. from_deg: compass bearing it blows from (250 = off the sea from the west-south-west). gust: gusts reach this fraction above the steady speed and lulls fall as far below it. Cars feel nothing below push_from metres a second and the whole force from push_full; push scales that force (1 = a flat plate the size of the car's side) and push_limit is the hardest sideways shove allowed, in metres a second squared. The push acts push_ahead metres in front of the car's middle, which turns the nose downwind.",

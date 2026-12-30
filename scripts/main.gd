@@ -29,6 +29,7 @@ extends Node3D
 ##   --no-flash         lightning without the flashes (the setting under Settings)
 ##   --strike=<s>       a close stroke of lightning this many seconds in, held lit, for pictures
 ##   --weather=<0-7>    clear, overcast, rain, heavy rain, changing, light snowfall, snowstorm, heavy snowfall (or the id from weather.json)
+##   --snow-test        ruts in the snow, and what deep snow does to the car (on a track with snow)
 ##   --snow=<0-3>       snow on the ground: none, thin, medium, deep (on tracks with snow)
 ##   --weather-speed=<x> changing weather runs x times as fast, --weather-at=<seconds> holds it at
 ##                      that moment of its sequence, --weather-seed=<n> gives another sequence
@@ -100,8 +101,8 @@ func _ready() -> void:
 	var track_id := ""
 	if args.has("autotest") or args.has("handling-test") or args.has("car-test") or args.has("weather-test") or args.has("sound-test") or args.has("sound-record") or args.has("upscaler-test"):
 		track_id = "test"
-	_testing = _testing or args.has("fast-test") or args.has("handling-test") or args.has("place-record") or args.has("upscaler-test") or args.has("sound-record") or args.has("sound-test") or args.has("weather-test") or args.has("menu-pad-test") or args.has("traffic-test") or args.has("autotest") or args.has("drive-test") or args.has("rejoin-test") or args.has("crash-test") or args.has("knock-test") or args.has("terrain-test") or args.has("ghost-test") or args.has("car-test") or args.has("car-shots") or args.has("screenshot")
-	var sync_world := (args.has("car-choice-test") or args.has("leg-test") or args.has("track-switch-test") or args.has("traffic-test") or args.has("drive-test") or args.has("rejoin-test") or args.has("crash-test") or args.has("knock-test") or args.has("terrain-test") or args.has("ghost-test")) and not args.has("bench") and not args.has("car-cost")
+	_testing = _testing or args.has("fast-test") or args.has("handling-test") or args.has("place-record") or args.has("upscaler-test") or args.has("sound-record") or args.has("sound-test") or args.has("weather-test") or args.has("menu-pad-test") or args.has("traffic-test") or args.has("autotest") or args.has("drive-test") or args.has("rejoin-test") or args.has("crash-test") or args.has("knock-test") or args.has("terrain-test") or args.has("snow-test") or args.has("ghost-test") or args.has("car-test") or args.has("car-shots") or args.has("screenshot")
+	var sync_world := (args.has("car-choice-test") or args.has("leg-test") or args.has("track-switch-test") or args.has("traffic-test") or args.has("drive-test") or args.has("rejoin-test") or args.has("crash-test") or args.has("knock-test") or args.has("terrain-test") or args.has("snow-test") or args.has("ghost-test")) and not args.has("bench") and not args.has("car-cost")
 	var switched := _next_track != ""
 	if switched:
 		# Back in the menu on another track: what the command line asked for has been done.
@@ -319,7 +320,7 @@ func _ready() -> void:
 	menu.car_picked.connect(change_car)
 	menu.set_car(car.def)
 	_name_board()
-	if track_world != null and track_world.track.scenery("traffic", true) and (args.has("with-traffic") or not (args.has("autotest") or args.has("drive-test") or args.has("rejoin-test") or args.has("crash-test") or args.has("knock-test") or args.has("terrain-test") or args.has("ghost-test"))):
+	if track_world != null and track_world.track.scenery("traffic", true) and (args.has("with-traffic") or not (args.has("autotest") or args.has("drive-test") or args.has("rejoin-test") or args.has("crash-test") or args.has("knock-test") or args.has("terrain-test") or args.has("snow-test") or args.has("ghost-test"))):
 		traffic = Traffic.new()
 		world.add_child(traffic)
 		traffic.setup(track_world.track, car, track_world.sky)
@@ -413,7 +414,7 @@ func _ready() -> void:
 		dents_ahead.car = car
 		add_child(dents_ahead)
 
-	var free := track_world == null or args.has("sound-test") or args.has("place-record") or args.has("leg-test") or args.has("mirror-test") or args.has("traffic-test") or args.has("free") or args.has("at") or args.has("fast-test") or args.has("handling-test") or args.has("autotest") or args.has("rejoin-test") or args.has("crash-test") or args.has("knock-test") or args.has("terrain-test") or args.has("car-test") or args.has("car-shots") or args.has("dent-time-test")
+	var free := track_world == null or args.has("sound-test") or args.has("place-record") or args.has("leg-test") or args.has("mirror-test") or args.has("traffic-test") or args.has("free") or args.has("at") or args.has("fast-test") or args.has("handling-test") or args.has("autotest") or args.has("rejoin-test") or args.has("crash-test") or args.has("knock-test") or args.has("terrain-test") or args.has("snow-test") or args.has("car-test") or args.has("car-shots") or args.has("dent-time-test")
 	if args.has("drive-test"):
 		_enter_free()
 		if args.has("through-cars"):       # it must drive the same after having been every other car
@@ -458,6 +459,8 @@ func _ready() -> void:
 			_add_test("res://tests/knock_test.gd")
 		elif args.has("terrain-test"):
 			_add_test("res://tests/terrain_test.gd")
+		elif args.has("snow-test"):
+			_add_test("res://tests/snow_test.gd")
 		elif args.has("car-test"):
 			_add_test("res://tests/car_test.gd")
 		elif args.has("car-shots"):

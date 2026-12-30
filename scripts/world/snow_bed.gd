@@ -239,7 +239,7 @@ func _physics_process(_dt: float) -> void:
 	_follow()
 	# What the player's wheels did in the step before is seen now, as the car is.
 	for q: Array in _late:
-		_draw(q[0], q[1], q[2], q[3], q[4])
+		_quad(q[0], q[1], q[2], q[3], q[4])
 	_late.clear()
 	var i := _hint
 	for k in mini(car.wheels.size(), 4):
@@ -310,7 +310,7 @@ func _press_others() -> void:
 			if had.size() == spots.size() and (had[k] as Vector2).is_finite() and (had[k] as Vector2).distance_to(now) < 4.0:
 				before = had[k]
 			var q := _press(before, now, 0.19, 1.0, 0.02)
-			_draw(q[0], q[1], q[2], q[3], q[4])
+			_quad(q[0], q[1], q[2], q[3], q[4])
 		_others[other] = [i, spots]
 	if _tick % 600 == 0:
 		for key: Variant in _others.keys():
@@ -363,7 +363,7 @@ func _make(first: int, last: int) -> void:
 				# Wind and new snow have filled them here more, there less.
 				var filled := clampf(float(way[2]) + 0.22 * (Puddles._noise(next * 0.35, float(way[1]) * 7.0 + way[0]) - 0.35), 0.0, 0.8) if way[2] > 0.0 else 0.0
 				var q := _press(before, now, 0.20, 0.7 if depth > 0.0 else 1.0, way[3], filled, first, last)
-				_draw(q[0], q[1], q[2], q[3], q[4], q[5])
+				_quad(q[0], q[1], q[2], q[3], q[4])
 				before = now
 				d = next
 
@@ -372,7 +372,7 @@ func _old_place(way: Array, side: float, d: float) -> Vector2:
 	var wide := track.width_at(track.index_at(d))
 	var n := float(way[1])
 	# They all wander together, and each a little from the others, so that the tracks lie over each other.
-	var strays := 0.13 * sin(d * 0.031 + way[0]) + 0.07 * sin(d * 0.083 + 2.0) + 0.07 * sin(d * 0.057 + n * 2.1) + 0.05 * sin(d * 0.17 + n * 4.7)
+	var strays := 0.13 * sin(d * 0.031 + way[0]) + 0.07 * sin(d * 0.083 + 2.0) + 0.045 * sin(d * 0.057 + n * 2.1) + 0.03 * sin(d * 0.17 + n * 4.7)
 	return Vector2(float(way[0]) * wide * 0.25 + strays + side * 0.71, d)
 
 
@@ -403,19 +403,10 @@ func _press(before: Vector2, now: Vector2, wide: float, clean: float, soft: floa
 				_h[i] = minf(_h[i], down)
 			elif off < spread + LIP and _h[i] >= 0.6:
 				_h[i] = maxf(_h[i], RIDGE - 0.15)
-	return [before - dir * 0.03, now + dir * 0.05, reach, half, Color(down, clean, soft, 1.0), 0.0]
+	return [before - dir * 0.03, now + dir * 0.05, reach, half, Color(down, clean, soft, 1.0)]
 
 
 # ---------------------------------------------------------------- the picture
-func _draw_ready() -> bool:
-	return _view != null
-
-
-func _draw(before: Vector2, now: Vector2, reach: float, half: float, what: Color, _spare := 0.0) -> void:
-	if _view != null:
-		_quad(before, now, reach, half, what)
-
-
 ## One stroke. The picture is a ring along the road, so what runs over its end is drawn at its beginning too.
 func _quad(before: Vector2, now: Vector2, reach: float, half: float, what: Color) -> void:
 	if _view == null:

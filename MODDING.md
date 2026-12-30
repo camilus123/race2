@@ -55,7 +55,7 @@ Every folder with a `car.json` in `data/cars/` or `mods/cars/` is on the Car scr
 | `colours` | The paints offered under Car colour, as `"#rrggbb"`, best ten of them. Without it the usual ones |
 | `paint` | The paint it comes in. Put it among `colours` too |
 
-Power, weight and driven wheels are worked out from the rest of the file. The name of the folder is what times, ghosts, colour and choice are kept under, so do not change it later. It cannot end in `_wet`, `_snow` or `_changing`, which stand for the weather there. A car whose file is broken is left out, and a line in the log says which entry is wrong; for one of the game's own cars its own file is used then. If the chosen car is gone the game takes the Corsaire T4 until it is back.
+Power, weight and driven wheels are worked out from the rest of the file. The name of the folder is what times, ghosts, colour and choice are kept under, so do not change it later. It cannot end in `_wet`, `_snow_thin`, `_snow_medium`, `_snow_deep` or `_changing`, which stand for the weather there. A car whose file is broken is left out, and a line in the log says which entry is wrong; for one of the game's own cars its own file is used then. If the chosen car is gone the game takes the Corsaire T4 until it is back.
 
 ### How a car behaves at its limit
 
@@ -129,14 +129,16 @@ Every folder with a `track.json` in `data/tracks/` or `mods/tracks/` is on the T
 | `name` | shown in the settings |
 | `overcast` | 0 broken cloud to 1 a closed grey sky |
 | `rain` | 0 to 1, how hard it falls (streaks, thicker air, sound) |
-| `snow` | 0 to 1, how hard it snows (flakes, white air); from about 0.4 on, with a strong `wind`, loose snow sweeps across the road |
-| `snow_lies` | 0 to 1, how much snow lies on the road, the land, plants and walls. It only changes how things look and sound: set `grip` and `slide_grip` to go with it. Changing weather has no snow. Kinds with `snow` or `snow_lies` are only offered on tracks with `snow` in their `track.json` |
+| `snow` | 0 to 1, how hard it snows (flakes, white air); from about 0.4 on, with a strong `wind`, loose snow sweeps across the road. How much lies is a setting of its own, see `ground`. Kinds with `snow` are only offered on tracks with `snow` in their `track.json` |
+| `place` | where the kind stands in the menu, instead of its place in this list. Add new kinds at the end: the player's choice is kept by the place in the list |
 | `wetness` | 0 dry, 0.5 damp and shiny, 1 standing water |
 | `grip` | multiplies the car's tyre grip |
 | `slide_grip` | multiplies the grip kept while sliding |
 | `traffic_pace` | multiplies the speed of other drivers |
 | `board` | runs are ranked on a separate leaderboard, with its own ghost, for each different name |
 | `changing` | true: this kind moves through the stages below during a run instead of using the numbers above |
+
+`ground` is the Snow on the ground setting, offered on tracks with `snow`. In its `kinds`, `lies` (0 to 1) is how white the land, plants, walls and road are, `depth` how many metres of loose snow lie on the road (up to 0.15; with 0 it is a dusting that tyres wipe off), and `grip`, `slide_grip` and `traffic_pace` count instead of the weather's own where they are lower. `board` goes before the weather's. `drive` says how loose snow feels: `drag` is the share of a wheel's load with which 10 cm of untouched snow hold it back at walking pace and `drag_fast` what is added at 100 km/h, `sideways` how many times harder it is to push through it sideways, `wall` the push off the side of a rut, `packed` and `loose` the grip in a rut and on untouched snow, on top of `grip`.
 
 `boards` gives each leaderboard the name the menus show.
 

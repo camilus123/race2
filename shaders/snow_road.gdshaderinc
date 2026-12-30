@@ -66,7 +66,7 @@ void snow_on_road(inout vec3 c, vec2 m, float lat, float lane, float on_road, fl
 		}
 	}
 	sunk = clamp(1.0 - high, 0.0, 1.0);
-	lying = smoothstep(0.0, 0.30, snow * 1.3 - rag * 0.40 - sunk * mix(1.05, 0.72, smoothstep(0.02, 0.12, snow_depth)));
+	lying = smoothstep(0.0, 0.30, snow * 1.3 - rag * mix(0.72, 0.40, buried) - sunk * mix(1.05, 0.72, smoothstep(0.02, 0.12, snow_depth)));
 	bared = (1.0 - lying) * snow * on_road;
 	c = mix(c * (1.0 - 0.35 * bared), SNOW_COLOUR * 0.30, bared * 0.40 * smoothstep(0.45, 0.75, rag) * smoothstep(0.0, 0.05, snow_depth));      // slush
 	// Fresh snow is all small lumps; what is pressed is smooth and lets the light through less.
