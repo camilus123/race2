@@ -2350,6 +2350,7 @@
   "off_course_beyond_edge_m": 2.5,
   "off_course_height_m": 4
  },
+ "shade_light": 0.55,
  "scenery": {
   "sea": false,
   "houses": false,
