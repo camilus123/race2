@@ -10,6 +10,8 @@ extends GroundBlocks
 ##   the triangles; the blocks of 16 m; and the height at every whole metre of each block.
 
 const SIDE := 64.0
+const RIM := 16.0                # the ground is cut finely in blocks of this size
+const LAP := 0.03                # metres that the solid ground of a piece reaches over its rim
 const TEXTURES := ["asphalt_04_diff", "asphalt_04_nor", "concrete_pavement_diff", "concrete_pavement_nor"]    # no other kind of track needs them
 const NOT_NEEDED := ["asphalt_02_diff", "asphalt_02_nor", "asphalt_02_rough", "aerial_grass_rock_diff", "aerial_grass_rock_nor", "coast_sand_01_diff", "coast_sand_01_nor",
 	"rock_face_03_diff", "rock_face_03_nor", "marble_cliff_05_diff", "marble_cliff_05_nor", "broken_wall_diff", "broken_wall_nor", "forest_leaves_02_diff", "noise_mix"]
@@ -172,8 +174,43 @@ func solids(piece: Vector2i, cells: int) -> Array:
 			faces.resize(s[3])
 			for k in int(s[3]):
 				faces[k] = _places[a + _corners[from + k]]
+			_lap(faces)
 			out.append([_corner(Vector2i(x, z)), faces])
 	return out
+
+
+## Makes the ground of a piece reach a little beyond its rim, or a wheel's ray could fall between two pieces that only touch.
+func _lap(faces: PackedVector3Array) -> void:
+	var rim := {}                   # edges along the lines of the 16 m blocks that only one triangle has: ends, the third corner
+	for k in range(0, faces.size(), 3):
+		for e in 3:
+			var a := faces[k + e]
+			var b := faces[k + (e + 1) % 3]
+			var line := -1
+			if absf(a.x - b.x) < 0.001 and absf(a.x - roundf(a.x / RIM) * RIM) < 0.001:
+				line = 0
+			elif absf(a.z - b.z) < 0.001 and absf(a.z - roundf(a.z / RIM) * RIM) < 0.001:
+				line = 2
+			if line < 0:
+				continue
+			var key := [a, b] if (a.x + a.z < b.x + b.z) else [b, a]
+			if rim.has(key):
+				rim[key] = null
+			else:
+				rim[key] = [a, b, faces[k + (e + 2) % 3], line]
+	for made: Variant in rim.values():
+		if made == null:
+			continue
+		var a: Vector3 = made[0]
+		var b: Vector3 = made[1]
+		var c: Vector3 = made[2]
+		var n := (b - a).cross(c - a).normalized()
+		if absf(n.y) < 0.3:
+			continue
+		var out := Vector3.ZERO
+		out[made[3]] = signf(a[made[3]] - c[made[3]]) * LAP
+		out.y = -(n.x * out.x + n.z * out.z) / n.y       # on in the triangle's own plane
+		faces.append_array([a, a + out, b + out, a, b + out, b])
 
 
 func solid(made: Array) -> StaticBody3D:

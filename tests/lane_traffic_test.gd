@@ -358,13 +358,14 @@ func _ground() -> void:
 		var said: Array = []
 		var blocked := 0
 		var solid: Array = []
-		for start in range(0, int(q.last()), 80):
+		var end := int(q.last()) - (20 if q == traffic.roads[0] else 0)      # the drive's last metres hold the wall that ends it
+		for start in range(0, end, 80):
 			var middle: Vector3 = q.points[mini(start + 40, q.points.size() - 1)]
 			main.car.global_position = middle + Vector3.UP * 12.0         # the ground is there where the car is
 			main.track_world.streamer.prime(middle)
 			for wait in 5:
 				await get_tree().physics_frame
-			for u in range(start, mini(start + 80, int(q.last())), 10):
+			for u in range(start, mini(start + 80, end), 10):
 				for lane in q.lanes:
 					if not lane.usable or u < lane.from or u > lane.to:
 						continue

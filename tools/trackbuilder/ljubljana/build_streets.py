@@ -1,6 +1,6 @@
 """The ground beside the drive as real surfaces: carriageways, kerbs, pavements, lawns, car parks, tracks, water.
 
-    python -X utf8 tools/trackbuilder/ljubljana/build_streets.py        (after map_shapes.py)
+    python -X utf8 tools/trackbuilder/ljubljana/build_streets.py        (after map_shapes.py and build_lanes.py)
 
 Near the driven road the map's shapes are cut into triangles that follow the laser scan, meet the road's edge
 exactly and stand a kerb's height above it in town. Writes
@@ -35,7 +35,7 @@ def smooth(a, b, x):
 class Ground:
     """Heights of the ground, in metres from the track's origin."""
 
-    def __init__(self, tubes=True):
+    def __init__(self, tubes=True, lay=False):
         cfg, self.info, c = load()
         self.cfg = cfg
         self.R = R = Ribbon(c)
@@ -59,7 +59,13 @@ class Ground:
         even = os.path.join(WORK, "scan_even.npy")
         if not os.path.exists(even):
             np.save(even, self.without_holes(np.load(f), o))
-        self.s = np.load(even, mmap_mode="r")
+        # With the beds of the traffic's lanes and level water; made anew by every run of layers().
+        beds = os.path.join(WORK, "scan_beds.npy")
+        if lay or not os.path.exists(beds):
+            from beds import laid
+            np.save(beds + ".new.npy", laid(np.load(even), self.x0, self.y1, R.p))
+            os.replace(beds + ".new.npy", beds)
+        self.s = np.load(beds, mmap_mode="r")
         self.tree = cKDTree(R.p)
         at = np.arange(R.n)
         self.open = np.ones(R.n)
@@ -459,6 +465,11 @@ def layers_of(key):
     ribbon, whole, tubes, town = U("ribbon"), U("whole"), U("tubes"), U("town")
     core, full, lawn, island, house, water, rough, pave, park = (U(k) for k in ("core", "full", "lawn", "island", "building", "water", "rough", "pave", "park"))
     cars = plus(core, minus(full, minus(plus(lawn, island), core)))
+    # Of an island that the drive cuts through, what is left beside it is carriageway: no green crescent at the wheel.
+    cut = [q for q in shapely.get_parts(plus(lawn, island)) if q.area < 250 and q.intersection(whole).area > 2 and q.intersects(town)]
+    if cut:
+        holes = [Polygon(r) for q in flat_parts(plus(cars, whole), ("Polygon",)) for r in q.interiors]
+        cars = plus(cars, *[h for h in holes if h.area < 100 and h.distance(whole) < .1 and any(h.intersection(q).area > .5 for q in cut)])
     both = plus(cars, whole)
     # Kerbs run round corners in a bow; slivers between two carriageways are road.
     bow = minus(clean(both.buffer(3.5).buffer(-3.5)), both, lawn, island, house, water, rough, pave)
@@ -490,7 +501,7 @@ def layers_of(key):
 def layers():
     """Everything the pieces are cut from: shapes in their order, and which blocks are built."""
     from paint_beside import beside, cycle_signs
-    g = Ground()
+    g = Ground(lay=True)
     R = g.R
     s = pickle.load(open(os.path.join(WORK, "shapes.pkl"), "rb"))
     at = np.arange(R.n)

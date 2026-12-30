@@ -36,6 +36,13 @@ def main():
             t["line"] = r([(x, z, -y) for (x, y), z in zip(q["line"][::3], q["z"][::3])])
         t["mouths"] = [{"place": r((m["mouth"][0], m["z"][0], -m["mouth"][1])), "way": r((m["way"][0], -m["way"][1]), 4), "half": round(m["half"], 2), "wide": m["wide"], "top": r(m["wall_top"])} for m in q["mouths"]]
         tunnels.append(t)
+    # The other carriageway's tubes are only as long as one sees into them. Between their ends runs a floor nobody sees, for the traffic.
+    way = next(q for q in json.load(open(os.path.join(DEST, "lanes.json"), encoding="utf-8"))["roads"] if q["name"] == "opposite")
+    way = np.column_stack([way["x"], way["y"], way["z"]])
+    for name in {t["name"] for t in tunnels if not t["ours"]}:
+        a, b = [t for t in tunnels if not t["ours"] and t["name"] == name]
+        i, j = sorted(int(np.hypot(way[:, 0] - t["line"][-1][0], way[:, 2] - t["line"][-1][2]).argmin()) for t in (a, b))
+        a["floor"] = r(way[i:j + 1])
     track = {"id": cfg["id"], "name": cfg["name"], "made_by": "tools/trackbuilder/ljubljana/build.py; do not edit by hand",
              "length_m": round(finish - start), "road_width": round(float(np.median(c["width"])), 1), "start_dist": start, "finish_dist": finish,
              "checkpoints": gates,

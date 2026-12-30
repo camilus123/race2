@@ -299,6 +299,7 @@ def main():
 
     # The river has only a middle line on the map: its water is where the ground is as low as the water.
     source = open_source({"elevation": cfg["elevation"], "epsg": EPSG}, RAW)
+    river = []
     for kind, t, g in items:
         if kind == "w" and t.get("waterway") in ("river", "canal"):
             l = LineString(g - o)
@@ -316,7 +317,12 @@ def main():
                     continue
                 level = np.nanpercentile(m[close], 30)
                 wet = near & (m < level + .45)
-                area["water"].append(clean(outline(wet[::-1], xx[0, 0] - .5, yy[-1, 0] + .5, 1.0, .8)).intersection(q.buffer(26)))
+                river.append(clean(outline(wet[::-1], xx[0, 0] - .5, yy[-1, 0] + .5, 1.0, .8)).intersection(q.buffer(26)))
+    # Humps in it are what the scan made of bushes and of light on the water: the map has no islands there.
+    river = shapely.union_all([q.buffer(1.0) for q in river]).buffer(4.0).buffer(-5.0)
+    for q in shapely.get_parts(river):
+        if q.geom_type == "Polygon" and not q.is_empty:
+            area["water"].append(clean(Polygon(q.exterior, [h for h in q.interiors if Polygon(h).area > 900])))
 
     area["gravel"] = [g for g in area["gravel"] if g.area < 30000]        # a whole building site: the photo knows better what grows there
     near = lambda gs: [q for g in gs for q in shapely.get_parts(shapely.set_precision(g, GRID)) if q.geom_type == "Polygon" and zone.intersects(q)]

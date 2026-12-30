@@ -7,6 +7,7 @@ import shapely
 import triangle
 from shapely import LineString, Point, Polygon
 from scipy.spatial import cKDTree
+from beds import carries, lanes, ways_of
 from map_shapes import GRID, WORK, Ribbon
 
 
@@ -89,8 +90,20 @@ def stretched(line, by):
     return np.vstack([p[0] + a / np.hypot(*a) * by, p, p[-1] + b / np.hypot(*b) * by])
 
 
-def deck(S, poly, lines, top, kind, white, wall, thick, dry=0.0):
-    """A bridge deck: its surface, its underside, walls along its sides."""
+class Free:
+    """Where cars drive: nothing may stand there. Room to each side of a lane's middle: half a car and a bit."""
+
+    def __init__(self, every):
+        self.p, self.z = np.concatenate([q["p"] for q in every]), np.concatenate([q["z"] for q in every])
+        self.tree = cKDTree(self.p)
+
+    def near(self, p, z, room=1.55):
+        d, i = self.tree.query(np.asarray(p, float), k=12)
+        return ((d < room) & (np.abs(self.z[i] - np.asarray(z)[..., None]) < 2.0)).any(-1)
+
+
+def deck(S, poly, lines, top, kind, white, wall, thick, dry=0.0, free=None):
+    """A bridge deck: its surface, its underside, walls along its sides, open where a lane goes through them."""
     cuts = [(k, g) for k, g in (("paint", white), (kind, poly.difference(white))) if not g.is_empty]
     rings = []
     for _, g in cuts:
@@ -115,7 +128,7 @@ def deck(S, poly, lines, top, kind, white, wall, thick, dry=0.0):
         S.add(np.column_stack([P, z - thick]), -up, t[:, ::-1], "concrete", 1.0)
     line = shapely.union_all([LineString(l) for l in lines])
     for ring in (poly.exterior, *poly.interiors):
-        r = np.array(shapely.segmentize(shapely.simplify(ring, .02), 6.0).coords)
+        r = np.array(shapely.segmentize(shapely.simplify(ring, .02), 2.0 if free else 6.0).coords)
         if not shapely.is_ccw(shapely.LinearRing(r)):
             r = r[::-1]
         zr = top(r)
@@ -129,6 +142,8 @@ def deck(S, poly, lines, top, kind, white, wall, thick, dry=0.0):
             w = np.array(l.interpolate(min(s + 1, l.length)).coords[0]) - np.array(l.interpolate(max(min(s + 1, l.length) - 2, 0)).coords[0])
             along = abs(d @ w) / max(np.hypot(*d) * np.hypot(*w), 1e-9) > .75
             h = wall if along else 0.0
+            if h and free and free.near([a, (a + b) / 2, b], [za, za, zb]).any():
+                h = 0.0
             S.face([(*a, za - thick), (*b, zb - thick), (*b, zb + h), (*a, za + h)], "concrete")
             if h:
                 n = np.array([-d[1], d[0]]) / np.hypot(*d) * .3        # inwards
@@ -176,6 +191,10 @@ def extras(G, K, white, blocks_shape):
         f, err = fit(at[good], hi[good])
         return f, err, len(i)
 
+    every = lanes()
+    free, ways = Free(every), ways_of(every)
+    far = np.load(os.path.join(OUT, "lane_points.npz"))["p"] - (o[0], o[1], 0)
+
     known = [(np.array(q[:2]) * (1, -1), q[2]) for q in G.cfg["guessed_bridges"]]
 
     def guess(lines, poly):
@@ -201,14 +220,22 @@ def extras(G, K, white, blocks_shape):
     count = 0
     for w in s["bridges"]:
         l = LineString(w["line"])
-        if w["inside"] > .8 or not zone.intersects(l) or w["shift"] and w["kind"] != "motorway":
+        if not carries(w, zone, ways):
             continue
         half = w["width"] / 2 + .5
         line = np.array(l.offset_curve(-w["shift"]).coords) if w["shift"] else np.array(l.coords)
         body = LineString(stretched(line, 1.5))
         ours = shapely.union_all([R.polygon(max(int(m) - 40, 0), min(int(m) + 40, R.n - 1), .75) for m in np.unique(G.tree.query(line)[1])[::20]])
         poly = body.buffer(half, cap_style="flat").simplify(.01)
-        found = top_of(LineString(line).buffer(half - 1, cap_style="flat"), [line])
+        inner = LineString(line).buffer(half - 1, cap_style="flat")
+        found = top_of(inner, [line]) if zone.intersects(l) else None
+        if not found:                                      # further away only the points on the lanes were kept
+            m = shapely.contains_xy(inner, far[:, 0], far[:, 1])
+            at = np.concatenate([q["p"] for q in every if not q["ours"]])
+            on = np.concatenate([q["z"] for q in every if not q["ours"]])[cKDTree(at).query(far[m, :2])[1]]
+            m[m] = np.abs(far[m, 2] - on) < 1.0            # not what crosses over it
+            if m.sum() > 30:
+                found = (*fit(far[m, :2], far[m, 2]), int(m.sum()))
         found = found or guess([line], poly)
         if not found:
             print("   no scan of a bridge", w["name"], np.round(line[0]))
@@ -221,7 +248,7 @@ def extras(G, K, white, blocks_shape):
         near = [q for q in white if q.intersects(poly)]
         paint = shapely.intersection(shapely.union_all(near), poly.buffer(-.5)) if near else Polygon()
         S = Solid(K)
-        deck(S, poly, [np.array(body.coords)], found[0], "road", paint, .9, 1.2)
+        deck(S, poly, [np.array(body.coords)], found[0], "road", paint, .9, 1.2, free=free)
         if l.length > 45:
             piers(S, body.coords, w["width"], found[0], G.scan, 1.2)
         S_all.append(S.arrays())
@@ -296,9 +323,10 @@ def extras(G, K, white, blocks_shape):
     for right in (False, True):
         sign = 1 if right else -1
         line = R.side(sign * (R.w / 2 + .55))
+        shut = closed | free.near(line, R.z + R.tilt * sign * R.w / 2)
         there = np.zeros(R.n, bool)
         for m in range(0, last):
-            if closed[m]:
+            if shut[m]:
                 continue
             q = Point(line[m])
             there[m] = True
@@ -316,7 +344,7 @@ def extras(G, K, white, blocks_shape):
             e = np.flatnonzero(np.diff(np.r_[not want, there[:last] == want, not want].astype(int)))
             run = np.flatnonzero(np.r_[True, there[1:last] != there[:last - 1], True])
             for a, b in zip(run[:-1], run[1:]):
-                if there[a] == want and b - a < least and not closed[a:b].any():
+                if there[a] == want and b - a < least and not shut[a:b].any():
                     there[a:b] = not want
         run = np.flatnonzero(np.r_[True, there[1:] != there[:-1], True])
         for a, b in zip(run[:-1], run[1:]):

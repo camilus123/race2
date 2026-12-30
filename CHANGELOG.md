@@ -888,3 +888,13 @@ Traffic in Ljubljana:
 - At 3440x1440 on Ultra with FSR 4 in heavy rain at night, busy traffic takes about 0.1 ms a frame, which is no more than on the coast: 127 frames a second instead of 128 on the bypass, 140 instead of 142 in the station street, 135 instead of 137 in Tivolska; on the coast 112 instead of 114. There are no houses in these figures yet.
 - `--traffic-test --track=ljubljana` drives the whole way among busy traffic at 108 and 50 km/h, passes cars at 200 km/h and stands in 20 kinds of place, with two throws of the dice.
 - Not done: traffic does not stop for lights, and nobody uses the bus lanes or the lanes for turning. Judged from pictures and scripted drives, not by driving.
+
+Third round on the ground of Ljubljana, for the traffic:
+
+- Guard rails open where a lane leaves or joins, and so does the wall of the Zaloška bridge at its end. Until now they stood across the lanes at 1,430 and 5,775 m and on four of the roads beside the drive.
+- The traffic's lanes have ground under them everywhere, within 26 cm of their height. Under bridges the ground was up to 3 m too high, at small bridges it fell up to 6 m into the ditch, and on Zaloška the laser scan had caught a building site. The second ramp bridge at Malence, 148 m long, was missing altogether.
+- The solid road, 100 m at a time, and the ground beside it, 64 m at a time, overlap by a few centimetres, so a wheel exactly on a seam always finds ground. The other carriageway's tunnels have a floor all the way through.
+- The Ljubljanica lies level. Humps up to 5 m high, made by the scan out of bushes and out of the ground under bridges, are gone, and its water no longer stops at them.
+- What the drive left over of the planted island at the corner of Tivolska, at 13,180 m, is carriageway now, and so are such leftovers elsewhere.
+- The automatic driver takes 6:31.431 in Ljubljana, 8:44.727 on the coast and 16:25.391 on Vršič, as before.
+- Not done: small bridges on the side roads, 5 to 20 m long, are filled in below instead of being built. Judged from pictures and scripted drives, not by driving.

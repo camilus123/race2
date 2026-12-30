@@ -118,6 +118,7 @@ func _make(list: Array) -> void:
 			_front_of_wall(at, right, float(q["wall"]) + float(q["axis"]), height)
 		for k in (q["mouths"] as Array).size():
 			_front(q, q["mouths"][k], String((q["front"] as Array)[k]), height, box)
+		_floor(q)
 		if q["ours"]:
 			_probes(at, right, widest, height)
 		else:
@@ -133,6 +134,22 @@ func _make(list: Array) -> void:
 	body.add_child(cs)
 	add_child(body)
 	_faces = PackedVector3Array()
+
+
+## A floor to drive on where a tube goes on further than it is built ("floor": points along its middle). Nobody sees it.
+func _floor(q: Dictionary) -> void:
+	var line: Array = q.get("floor", [])
+	var half := float(q["half"]) if q.has("half") else 0.0
+	var before := []
+	for k in line.size():
+		var p := Vector3(line[k][0], line[k][1], line[k][2])
+		var a: Array = line[maxi(k - 1, 0)]
+		var b: Array = line[mini(k + 1, line.size() - 1)]
+		var side := Vector3(float(b[0]) - float(a[0]), 0.0, float(b[2]) - float(a[2])).cross(Vector3.UP).normalized() * half
+		var row := [p - side, p + side]
+		if k > 0:
+			_faces.append_array([before[0], row[0], row[1], before[0], row[1], before[1]])
+		before = row
 
 
 ## The middle of a tube's floor every metre, which way is right there, and half its width.

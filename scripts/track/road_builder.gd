@@ -2,6 +2,7 @@ class_name RoadBuilder
 extends RefCounted
 ## Turns the centreline into road meshes with collision, in sections so they cull well.
 
+const LAP := 0.05                # metres that the solid road of a section reaches into the next one
 const SECTION_POINTS := 100
 const FIT_CLEARANCE := 0.3    # the ground is kept at least this far below the road's edges
 # Concrete barrier on bridges, as (metres out from the deck edge, metres up).
@@ -170,7 +171,7 @@ static func build(track: TrackData, cover: GroundCover = null) -> Node3D:
 	made.resize(starts.size())
 	var lock := Mutex.new()
 	var job := WorkerThreadPool.add_group_task(func(k: int) -> void:
-		var section := _section(track, starts[k], mini(starts[k] + SECTION_POINTS, n - 1), own_widths, paint, centre_line)
+		var section := _section(track, starts[k], mini(starts[k] + SECTION_POINTS, n - 1), own_widths, paint, centre_line, street)
 		lock.lock()
 		made[k] = section
 		lock.unlock(), starts.size(), 6, true)
@@ -202,7 +203,7 @@ static func build(track: TrackData, cover: GroundCover = null) -> Node3D:
 
 
 ## One section of the road: arrays of its surface, of the walls of bridges in it, and what cars drive on.
-static func _section(track: TrackData, start: int, end: int, own_widths: bool, paint: Dictionary, centre_line: float) -> Array:
+static func _section(track: TrackData, start: int, end: int, own_widths: bool, paint: Dictionary, centre_line: float, street := false) -> Array:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var walls := SurfaceTool.new()
@@ -268,6 +269,13 @@ static func _section(track: TrackData, start: int, end: int, own_widths: bool, p
 				st.add_index(a); st.add_index(b); st.add_index(b + 1)
 				st.add_index(a); st.add_index(b + 1); st.add_index(a + 1)
 				faces.append_array([prev[k], row[k], row[k + 1], prev[k], row[k + 1], prev[k + 1]])
+				# Sections that only touch leave a gap just there that a wheel's ray can fall through.
+				for lap: Array in ([[prev, row]] if street and i == start + 1 else []) + ([[row, prev]] if street and i == end else []):
+					var a0: Vector3 = lap[0][k]
+					var a1: Vector3 = lap[0][k + 1]
+					var o0 := a0 + (a0 - (lap[1][k] as Vector3)).normalized() * LAP
+					var o1 := a1 + (a1 - (lap[1][k + 1] as Vector3)).normalized() * LAP
+					faces.append_array([a0, o0, o1, a0, o1, a1])
 			if bridge:
 				for side: int in [2, 5]:
 					var a0: Vector3 = prev[side]
