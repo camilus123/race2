@@ -267,7 +267,7 @@ def extras(G, K, white, blocks_shape):
         if q.get("ours"):
             closed[q["from"] - 1:q["to"] + 2] = True
     for a, b, *_ in G.info["bridges"]:
-        closed[a:b + 1] = True
+        closed[a + 2:b - 1] = True                          # the rail reaches a little past the end of the bridge's wall
     for a, b in G.cfg["guard_rails"]["gaps"]:
         closed[a:b] = True
     for right in (False, True):
@@ -289,7 +289,7 @@ def extras(G, K, white, blocks_shape):
                     if d_ @ R.t[m] < 0:
                         there[m] = True
         # Short pieces and short gaps look torn.
-        for want, least in ((False, 8), (True, 20)):
+        for want, least in ((False, 8 if right else 120), (True, 20)):
             e = np.flatnonzero(np.diff(np.r_[not want, there[:last] == want, not want].astype(int)))
             run = np.flatnonzero(np.r_[True, there[1:last] != there[:last - 1], True])
             for a, b in zip(run[:-1], run[1:]):

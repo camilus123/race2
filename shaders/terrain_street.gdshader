@@ -90,6 +90,8 @@ void fragment() {
 		// Out in the hills: woods on the slopes, fields and villages on the plain.
 		woods = smoothstep(0.10, 0.28, (1.0 - N.y) * 2.5 + smoothstep(330.0, 420.0, wpos.y) * 0.4 + (fbm2(wpos.xz * 0.0031) - 0.5) * 0.45);
 	}
+	first = on_slope(first, N, p.mid);
+	second = on_slope(second, N, p.mid);
 	Surface s = surface(first, p);
 	if (share > 0.01 && second != first) {
 		Surface t = surface(second, p);

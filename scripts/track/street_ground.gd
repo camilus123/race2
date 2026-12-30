@@ -113,14 +113,15 @@ static func bind_road(m: ShaderMaterial, track: TrackData) -> void:
 	var half := f.get_float()
 	var row := f.get_float()
 	var margin := f.get_float()
-	f.get_float()
+	var across := f.get_float()
 	for name: String in ["paint_near", "paint_far"]:
 		var plain := f.get_32()
 		var bytes := f.get_buffer(f.get_32()).decompress(plain, FileAccess.COMPRESSION_DEFLATE)
 		var img := Image.create_from_data(w, h, name == "paint_far", Image.FORMAT_RGTC_RG, bytes)
 		m.set_shader_parameter(name, ImageTexture.create_from_image(img))
 		w /= 2
-		h /= 2
+		h = roundi(h * across / (texel * 2.0))
+	m.set_shader_parameter("paint_across", across)
 	m.set_shader_parameter("paint_rows", Vector4(row, margin, half, texel))
 	var wear := Image.load_from_file(ProjectSettings.globalize_path(Data.resolve(track.folder.path_join(String(where["wear"])))))
 	m.set_shader_parameter("wear_tex", ImageTexture.create_from_image(wear))

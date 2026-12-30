@@ -228,6 +228,24 @@ func _piece(q: Dictionary, at: PackedVector3Array, right: PackedVector3Array, ha
 				_faces.append(at[i] + right[i] * o.x + Vector3.UP * o.y)
 			n += 4
 			s += len
+	# The walks end in a face at both mouths, or one would look into them.
+	for i: int in ([0] if from == 0 else []) + ([count] if to == count else []):
+		var o := _outline(half[i], height, cell, box, half[i] - 0.9)
+		var r := o.size() - (4 if cell[2] else 3)
+		for w: Array in [[o[2], o[1]], [o[r + 1], o[r]]]:
+			var l := minf((w[0] as Vector2).x, (w[1] as Vector2).x)
+			var e := maxf((w[0] as Vector2).x, (w[1] as Vector2).x)
+			var p := [Vector2(l, -0.5), Vector2(l, WALK), Vector2(e, WALK), Vector2(e, -0.5)]
+			for v: Vector2 in p:
+				st.set_normal((right[i].cross(Vector3.UP) * (1.0 if i == 0 else -1.0)).normalized())
+				st.set_tangent(Plane(right[i], 1.0))
+				st.set_uv(Vector2(v.x, float(i)))
+				st.set_uv2(v)
+				st.set_color(Color(0.0, 1.0, 0.35))
+				st.add_vertex(at[i] + right[i] * v.x + Vector3.UP * v.y)
+			for v: int in [0, 1, 2, 0, 2, 3]:
+				st.add_index(n + v)
+			n += 4
 	var mi := MeshInstance3D.new()
 	mi.mesh = st.commit()
 	mi.material_override = mat

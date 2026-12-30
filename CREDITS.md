@@ -30,6 +30,15 @@ Track "Vršič Pass" (`data/tracks/vrsic/`) is derived from:
 
 The road has been smoothed for play and hollows under bridges filled. The buildings stand where the real ones do, with walls, windows and doors made up. The road signs are drawn by `tools/signbuilder/build_signs.py`; their letters are DejaVu Sans Bold (Bitstream Vera and DejaVu licence, free to use), which comes with matplotlib.
 
+Track "Ljubljana" (`data/tracks/ljubljana/`) is derived from:
+
+- Road geometry, streets, paths, car parks, crossings, railways and what the ground is made of: © OpenStreetMap contributors, Open Database License (ODbL) 1.0. <https://www.openstreetmap.org/copyright>
+- Terrain near the road, and the heights of bridges: Slovenian Environment Agency (ARSO), laser scan of Slovenia, flown here in March 2015. <https://gis.arso.gov.si>
+- Hills further away: Copernicus DEM GLO-30, credited as above.
+- The painted lines, the wear of the asphalt, where grass grows (`paint.bin`, `wear.png`, `kinds.png`, `streets.bin`) and the ground's colour (`photo_tint.jpg`): worked out from the aerial photo DOF025 of the Surveying and Mapping Authority of the Republic of Slovenia, CC BY 4.0. The photo itself is not in the game.
+
+The road has been smoothed for play.
+
 Textures in `data/textures/` are from Poly Haven, <https://polyhaven.com>, all CC0 1.0 (public domain):
 
 - `sparse_grass` (Sparse Grass)
@@ -45,6 +54,8 @@ Textures in `data/textures/` are from Poly Haven, <https://polyhaven.com>, all C
 - `broken_wall` (Broken Wall)
 - `leafy_grass` (Leafy Grass)
 - `forest_leaves_02` (Forest Leaves 02)
+- `asphalt_04` (Asphalt 04, by Jenelle van Heerden and Sergej Majboroda)
+- `concrete_pavement` (Concrete Pavement, by Charlotte Baglioni)
 
 `alpine_plants`, `alpine_trees` and `noise_mix` in the same folder are not from there: they are made from nothing by the tools in `tools/plantbuilder/`. So is everything in `data/trees/`.
 

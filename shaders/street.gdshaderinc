@@ -56,7 +56,7 @@ Surface surface(int kind, Place p) {
 		vec3 a = look(asphalt_d, p, 3.1);
 		vec3 b = look(asphalt_d, p, 11.7);
 		float g = dot(a, vec3(0.333)) * (0.72 + 1.1 * b.g);
-		float tone = kind == ROAD ? 0.50 : (kind == PARK ? 0.60 : 0.74);
+		float tone = kind == ROAD ? 0.50 : (kind == PARK ? 0.56 : 0.66);
 		s.colour = vec3(g) * vec3(1.0, 0.985, 0.955) * tone * (0.82 + 0.24 * p.big + 0.18 * p.mid);
 		// Repairs: patches of another age with a sealed edge.
 		if (near > 0.0 && kind != PAINT && kind != YELLOW) {
@@ -118,13 +118,13 @@ Surface surface(int kind, Place p) {
 		vec3 g = mix(wide, fine * (0.55 + wide * 2.2), 0.75 * near);
 		float dry = smoothstep(0.35, 0.75, p.big * 0.7 + p.mid * 0.4);
 		if (kind == LAWN) {
-			s.colour = g * mix(vec3(0.34, 0.62, 0.36), vec3(0.62, 0.74, 0.46), dry * 0.7);
+			s.colour = g * mix(vec3(0.26, 0.55, 0.36), vec3(0.38, 0.58, 0.38), dry * 0.7);
 			float worn = smoothstep(0.70, 0.80, p.mid) * near;
 			s.colour = mix(s.colour, vec3(0.12, 0.095, 0.065), worn * 0.35);
 		} else if (kind == ROUGH) {
-			s.colour = g * mix(vec3(0.33, 0.60, 0.36), vec3(0.54, 0.68, 0.44), dry);
+			s.colour = g * mix(vec3(0.26, 0.52, 0.34), vec3(0.38, 0.55, 0.36), dry);
 		} else if (kind == FOREST) {
-			s.colour = g * vec3(0.42, 0.40, 0.24);
+			s.colour = g * vec3(0.19, 0.27, 0.17);
 		} else {
 			float furrow = 0.5 + 0.5 * sin((p.at.x * 0.8 + p.at.y * 0.6) * 9.0);
 			s.colour = mix(vec3(0.135, 0.105, 0.072), g * vec3(0.8, 1.0, 0.5), 0.35 + 0.4 * dry) * mix(1.0, 0.8 + 0.4 * furrow, near);
@@ -133,6 +133,11 @@ Surface surface(int kind, Place p) {
 		s.soft = 1.0;
 	}
 	return s;
+}
+
+// Nobody paves a bank: what the photo shows as bare there is dry grass.
+int on_slope(int kind, vec3 up, float mid) {
+	return kind == PATH && up.y < 0.94 + 0.06 * (mid - 0.5) ? ROUGH : kind;
 }
 
 // The photo's own light and dark, green and brown, laid over the surface.

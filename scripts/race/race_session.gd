@@ -18,6 +18,7 @@ const REJOIN_AHEAD_M := 150.0   # how far past the furthest point reached the ca
 var off_course_m := OFF_COURSE_M
 var off_course_height_m := OFF_COURSE_HEIGHT_M
 var rejoin_ahead_m := REJOIN_AHEAD_M
+var beyond_edge_m := -1.0         # where a road changes its width a lot: so far beyond its edge instead of off_course_m
 var _seek_tick := 0
 
 var state := State.IDLE
@@ -47,6 +48,7 @@ func begin(t: TrackData, c: Car, reference: Dictionary) -> void:
 	off_course_m = rules.get("off_course_m", OFF_COURSE_M)
 	off_course_height_m = rules.get("off_course_height_m", OFF_COURSE_HEIGHT_M)
 	rejoin_ahead_m = rules.get("rejoin_ahead_m", REJOIN_AHEAD_M)
+	beyond_edge_m = rules.get("off_course_beyond_edge_m", -1.0)
 	reference_splits = reference.get("splits", [])
 	reference_time = reference.get("time", 0.0)
 	splits = []
@@ -126,7 +128,7 @@ func _track_progress() -> void:
 		if d < best_d:
 			best_d = d
 			best = i
-	off_course = best_d > off_course_m * off_course_m or absf(track.points[best].y - pos.y) > off_course_height_m
+	off_course = best_d > _limit(best) * _limit(best) or absf(track.points[best].y - pos.y) > off_course_height_m
 	if not off_course:
 		cut = false
 	else:
@@ -146,7 +148,7 @@ func _track_progress() -> void:
 			if d < best_d and absf(p.y - pos.y) <= off_course_height_m:
 				best_d = d
 				best = i
-		if best_d > off_course_m * off_course_m:
+		if best_d > _limit(best) * _limit(best):
 			var there := track.nearest_index(pos)
 			var p := track.points[there]
 			cut = there > ahead and Vector2(p.x - pos.x, p.z - pos.z).length() < 6.0 and absf(p.y - pos.y) < 2.0
@@ -154,6 +156,11 @@ func _track_progress() -> void:
 		off_course = false
 	_idx = best
 	dist = maxf(dist, track.distance_at(pos, _idx))
+
+
+## How far from the middle of the road still counts as on course.
+func _limit(i: int) -> float:
+	return off_course_m if beyond_edge_m < 0.0 else track.width_at(i) * 0.5 + beyond_edge_m
 
 
 ## The clock value at the moment a line was crossed, finer than one physics tick.

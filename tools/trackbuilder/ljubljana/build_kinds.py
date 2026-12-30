@@ -46,6 +46,14 @@ def main():
     lum = cv2.blur(rgb.mean(2), (9, 9))
     kind[(kind == K["path"]) & far & seen] = K["rough"]
     kind[(kind == K["rough"]) & far & (lum < 78) & seen] = K["forest"]
+    # Woodland tracks are narrower than the map's 2 m can show: they would climb the hills in steps, and lie under trees.
+    narrow = np.isin(kind, [K["path"], K["gravel"]]).astype(np.uint8)
+    narrow &= 1 - cv2.dilate(cv2.erode(narrow, np.ones((6, 6), np.uint8)), np.ones((8, 8), np.uint8))
+    paved = cv2.blur(np.isin(kind0, [K["road"], K["concrete"], K["park"]]).astype(np.float32), (121, 121))
+    away = cv2.distanceTransform((1 - cv2.polylines(np.zeros(kind.shape, np.uint8), [np.round(np.column_stack([c["x"], -np.array(c["z"])]) * (1, -1) - (x0, -y1)).astype(np.int32)], False, 1)), cv2.DIST_L2, 5) > 60
+    grass = cv2.medianBlur(np.where(kind == K["forest"], K["forest"], K["rough"]).astype(np.uint8), 15)
+    lost = (narrow > 0) & (paved < .04) & away
+    kind[lost] = grass[lost]
     # Colour of the photo against the middle colour of its kind, over some metres of the same kind only.
     lin = (rgb.astype(np.float32) / 255) ** 2.2
     grey = lin.mean(2)
@@ -67,7 +75,9 @@ def main():
             total[..., ch] += v * own
         weight += own
     out = np.where(weight[..., None] > .01, total / np.maximum(weight, .01)[..., None], 1.0)
-    out = 1 + (out - 1) * .85
+    # Mostly its light and dark: the photo's late summer brown would make rust of whole hills.
+    light = out.mean(2, keepdims=True)
+    out = 1 + (light * (out / light) ** .45 - 1) * .85
     cv2.imwrite(os.path.join(OUT, "photo_tint.jpg"), np.clip(out[..., ::-1] * 128, 0, 255).astype(np.uint8), [cv2.IMWRITE_JPEG_QUALITY, 88])
     cv2.imwrite(os.path.join(OUT, "kinds.png"), kind[::2, ::2], [cv2.IMWRITE_PNG_COMPRESSION, 9])
     for f in ("photo_tint.jpg", "kinds.png"):

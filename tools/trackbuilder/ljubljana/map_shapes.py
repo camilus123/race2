@@ -316,6 +316,7 @@ def main():
                 wet = near & (m < level + .45)
                 area["water"].append(clean(outline(wet[::-1], xx[0, 0] - .5, yy[-1, 0] + .5, 1.0, .8)).intersection(q.buffer(26)))
 
+    area["gravel"] = [g for g in area["gravel"] if g.area < 30000]        # a whole building site: the photo knows better what grows there
     near = lambda gs: [q for g in gs for q in shapely.get_parts(shapely.set_precision(g, GRID)) if q.geom_type == "Polygon" and zone.intersects(q)]
     res = dict(core=near(core), full=near(full), ways=ways, bridges=bridges, rails=rails, walls=walls, spaces=near(spaces),
                kerb_low=np.array([p for p in kerb_low if zone.intersects(Point(p))]), crossings=[q for q in crossings if zone.intersects(LineString(q[0]))],

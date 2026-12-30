@@ -131,6 +131,18 @@ A building whose roof is not in the scan (built since, or a ruin) is left out un
 | `meadows` | `[metres along the road, x, z]` of meadows, where cowbells are heard |
 | `signs` | `[face, metres along the road, text, arrow]` |
 
+### A town: Ljubljana
+
+`python -X utf8 tools/trackbuilder/ljubljana/build.py` builds the whole track from the downloaded data in `data_raw/ljubljana` into `data/tracks/ljubljana`, `track.json` included, in about ten minutes and without the graphics card. With names of steps it runs only those, see the head of the file. It needs the pip wheel `triangle` besides what the other tools use. Settings are in `draft.json`; the painted lines, arrows and crossings of the driven road are written down in `paint.txt`, read off the aerial photo, and moved onto the photo's paint by `build_paint.py`.
+
+| File | What is in it |
+|---|---|
+| `streets.bin` | The ground beside the drive (36 to 45 m on both sides) cut into its surfaces, with kerbs, retaining walls, bridges of other roads, the railway's bridges and tracks, and guard rails, in pieces of 64 m. After `STRT` and three numbers (version, pieces, blocks) come seven packed lists, each with its plain and packed size before it: pieces (column, row, corners, triangles), places, normals, looks (surface and shelter from rain), corners of the triangles, blocks of 16 m, and their heights every metre |
+| `paint.bin` | How far each place on the road is from the edge of white and of yellow paint, 10 cm apart along and 5 cm across, and for further away how much of it is painted |
+| `wear.png` | For each metre of road and 25 cm of its width: wheel tracks, how light the asphalt is, shelter from rain |
+| `kinds.png` | The surface of every 2 m of the ground further away, numbered as `KINDS` in `build_streets.py` |
+| `photo_tint.jpg` | How the photo's light and colour differ from what is usual for that surface, 128 = not at all. The photo itself is not shipped |
+
 ### How the game treats a track
 
 Everything in the config's `game` block is copied into `track.json`. All of it is optional; what is left out is as on the coast.
@@ -145,6 +157,9 @@ Everything in the config's `game` block is copied into `track.json`. All of it i
 | `snow` | true: Snowfall and Snowstorm can be chosen here. Left out, they are not among the kinds of weather, and a player who comes from a track with snow drives under a clear sky |
 | `pier_from_m` | Shorter bridges have no piers |
 | `race` | `rejoin_ahead_m` how far past the furthest point reached progress may go on, `off_course_m` and `off_course_height_m` how far from the road it stops |
+| `race.off_course_beyond_edge_m` | In place of `off_course_m` where the road's width changes a lot: progress stops this far beyond its edge |
+| `streets` | The files of a town's ground, see "A town" above. With them the road has no painted lines of its own making and no verge |
+| `tunnels` | Closed tubes. For our own road `from`, `to` in metres, `height`, `shape` (`arch`, or `box` with a `wall` between two carriageways); for the other carriageway's a `line`. `mouths` and `front` (`collar`, `beams`, plain) say how they open. Inside there is no rain, snow, fog or puddle, the lamps burn and cars have their lights on. `Tunnels.depth_at(place)` tells how deep inside a place is, from 0 to 1 |
 | `paint` | `centre` line, and `edges` lines: true, false or a list of `[from, to]` in metres |
 | `ground_level` | Metres above the sea the clouds are measured from |
 | `corners` | Which bends the sign above the map warns of: `up_to_radius_m`, `sharp_radius_m`, `hairpin_radius_m`, `within_m`; and `map_reach_m`, how far the round map shows |

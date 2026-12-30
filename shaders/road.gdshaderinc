@@ -12,7 +12,8 @@ uniform sampler2D gravel_n : hint_normal, filter_linear_mipmap_anisotropic, repe
 uniform sampler2D paint_near : filter_linear, repeat_disable;               // red: how near white paint is, green: yellow; above 0.5 is paint
 uniform sampler2D paint_far : filter_linear_mipmap_anisotropic, repeat_disable;  // the share of a place that is painted
 uniform sampler2D wear_tex : filter_linear, repeat_disable;                 // wheel tracks, lightness / 3, under a roof, pavement
-uniform vec4 paint_rows = vec4(1600.0, 5.0, 11.2, 0.1);                     // metres in a row, spare metres before it, half a row's width, metres of a texel
+uniform vec4 paint_rows = vec4(1600.0, 5.0, 11.2, 0.1);                     // metres in a row, spare metres before it, half a row's width, metres of a texel along
+uniform float paint_across = 0.05;               // metres of a texel across
 uniform sampler2D slab_d : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform float tunnel_lit = 1.0;
 #elif !defined(ALPINE)
@@ -66,7 +67,7 @@ vec4 setts(vec2 m) {
 // The paint maps hold the road in rows of 1600 m below each other.
 vec2 paint_uv(float along, float left, vec2 size) {
 	float row = floor(along / paint_rows.x);
-	return vec2(along - row * paint_rows.x + paint_rows.y, row * paint_rows.z * 2.0 + paint_rows.z - left) / (size * paint_rows.w);
+	return vec2(along - row * paint_rows.x + paint_rows.y, row * paint_rows.z * 2.0 + paint_rows.z - left) / (size * vec2(paint_rows.w, paint_across));
 }
 #endif
 
@@ -104,7 +105,12 @@ void fragment() {
 #endif
 	asphalt *= 1.0 - 0.14 * tracks;
 	// Dirt gathers along the edges of the asphalt.
-	asphalt *= 1.0 - 0.2 * (1.0 - smoothstep(0.0, 0.8, min(across, wide - across) + (noise(m * vec2(1.3, 0.3)) - 0.5) * 0.5));
+#ifdef STREET
+	const float DIRT = 0.07;         // often the next lane's asphalt goes on there
+#else
+	const float DIRT = 0.2;
+#endif
+	asphalt *= 1.0 - DIRT * (1.0 - smoothstep(0.0, 0.8, min(across, wide - across) + (noise(m * vec2(1.3, 0.3)) - 0.5) * 0.5));
 	float rough = mix(texture(asphalt_r, uv).g, texture(asphalt_r, uv2).g, pick);
 
 	// A narrow strip of gravel and dirt beside the lanes, then the grass of the terrain next to it.
@@ -153,8 +159,8 @@ void fragment() {
 	{
 		vec2 size = vec2(textureSize(paint_near, 0));
 		vec2 at = paint_uv(UV.y, off_left, size);
-		vec2 dx = vec2(dFdx(UV.y), -dFdx(off_left)) / (size * paint_rows.w);
-		vec2 dy = vec2(dFdy(UV.y), -dFdy(off_left)) / (size * paint_rows.w);
+		vec2 dx = vec2(dFdx(UV.y), -dFdx(off_left)) / (size * vec2(paint_rows.w, paint_across));
+		vec2 dy = vec2(dFdy(UV.y), -dFdy(off_left)) / (size * vec2(paint_rows.w, paint_across));
 		float far_off = max(smoothstep(0.05, 0.12, fwidth(across)), smoothstep(0.8, 2.0, fwidth(UV.y)));
 		vec2 lines = vec2(0.0);
 		if (far_off < 1.0) {
@@ -207,6 +213,9 @@ void fragment() {
 			float x = x0 + (noise(vec2(UV.y * 0.22, seg)) - 0.5) * 1.6;
 #endif
 			float seam = (1.0 - smoothstep(0.02, 0.05, abs(across - x))) * smoothstep(0.0, 0.06, along) * (1.0 - smoothstep(0.55 + r1 * 0.4, 0.6 + r1 * 0.4, along));
+#ifdef STREET
+			seam *= 0.6;
+#endif
 			asphalt = mix(asphalt, vec3(0.010), seam * 0.9);
 			rough = mix(rough, 0.35, seam);
 		}

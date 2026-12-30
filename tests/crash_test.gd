@@ -44,7 +44,7 @@ func _run() -> void:
 		if arg.begins_with("--other="):
 			def = KnockableCar.named(arg.get_slice("=", 1))["def"]
 	c.scripted = true
-	if t.stacked:
+	if t.stacked or t.info.has("streets"):
 		_spot = _straightest(t, 300.0, -1.0)
 		_spot2 = _straightest(t, 200.0, _spot)
 		print("  straight enough at %.0f m and %.0f m" % [_spot, _spot2])

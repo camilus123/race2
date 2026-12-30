@@ -4,7 +4,7 @@
 
 Reads paint.txt, moves its lines onto the paint in the aerial photo, and writes two files the road shader looks up
 by metres along and across the road:
-  paint.bin   how far every place is from the edge of the paint, 10 cm apart (white and yellow), and the same as an
+  paint.bin   how far every place is from the edge of the paint, 10 cm apart along and 5 across (white and yellow), and the same as an
               average for the distance, both ready packed for the graphics card
   wear.png    one pixel for each metre along and 25 cm across: wheel tracks, how light the asphalt is, how far
               something above keeps rain and snow off, and where the ribbon is pavement
@@ -18,6 +18,7 @@ from PIL import Image
 from refine import normals
 
 RES, HALF, ROW_M, MARGIN = 0.1, 11.2, 1600, 5          # metres: texel, half width, length of a row, overlap
+ACROSS = 0.05                                           # metres of a texel across: painted lines are 12 cm wide
 REACH = 0.4                                             # metres of distance the 8 bits cover, each way
 DASH = {"c": (5, 5, .12), "m": (6, 12, .15), "k": (3, 3, .3), "j": (1, 1, .12), "yk": (1, 1, .12)}
 SOLID = {"s": .12, "e": .2, "t": .3, "y": .12}
@@ -113,7 +114,7 @@ def snap(p, style, R, covered):
     j[-1] = best.argmin()
     for i in range(len(m) - 1, 0, -1):
         j[i - 1] = back[i, j[i]]
-    return m, o + gaussian_filter1d(k[j], 4.0, mode="nearest")
+    return m, o + gaussian_filter1d(k[j], 12.0, mode="nearest")
 
 
 # --- drawing into a field of distances; field[along, across], across from the left
@@ -121,7 +122,7 @@ def snap(p, style, R, covered):
 class Field:
     def __init__(self, metres):
         self.n = int(round(metres / RES)) + 1
-        self.o = HALF - (np.arange(int(round(2 * HALF / RES))) + .5) * RES
+        self.o = HALF - (np.arange(int(round(2 * HALF / ACROSS))) + .5) * ACROSS
         self.d = [np.full((self.n, len(self.o)), 9.0, np.float32) for _ in range(2)]        # white, yellow
 
     def put(self, a, d, yellow=False, o0=None, o1=None):
@@ -133,7 +134,7 @@ class Field:
         a, b = int(np.ceil(m[0] / RES)), min(int(m[-1] / RES), self.n - 1)
         s = np.arange(a, b + 1) * RES
         c = np.interp(s, m, o)
-        lo, hi = max(int((HALF - c.max() - 1) / RES), 0), min(int((HALF - c.min() + 1) / RES) + 1, len(self.o))
+        lo, hi = max(int((HALF - c.max() - 1) / ACROSS), 0), min(int((HALF - c.min() + 1) / ACROSS) + 1, len(self.o))
         slope = np.gradient(c, RES) if len(c) > 1 else np.zeros(1)
         d = np.abs(self.o[None, lo:hi] - c[:, None]) / np.sqrt(1 + slope ** 2)[:, None] - width / 2
         end = np.maximum(m[0] - s, s - m[-1])
@@ -146,7 +147,7 @@ class Field:
     def poly(self, p, yellow=False):
         p = np.asarray(p, float)
         a, b = max(int((p[:, 0].min() - .5) / RES), 0), min(int((p[:, 0].max() + .5) / RES) + 1, self.n)
-        lo, hi = max(int((HALF - p[:, 1].max() - .5) / RES), 0), min(int((HALF - p[:, 1].min() + .5) / RES) + 1, len(self.o))
+        lo, hi = max(int((HALF - p[:, 1].max() - .5) / ACROSS), 0), min(int((HALF - p[:, 1].min() + .5) / ACROSS) + 1, len(self.o))
         if b <= a or hi <= lo:
             return
         x, y = np.arange(a, b)[:, None] * RES, self.o[None, lo:hi]
@@ -274,7 +275,7 @@ def main():
                 u, l = np.interp(c, q[:, 0], q[:, 1]), np.interp(c, q[:, 0], q[:, 2])
                 lean = (u - l) * (.7 if q[0, 0] > 6100 else 1.0)
                 wide = .55 if q[0, 0] > 6100 else .8
-                if u - l < .12:
+                if u - l < .8:                          # between two lines this close nobody paints bars
                     continue
                 a0, a1 = (c - lean / 2, c + lean / 2)
                 if a1 + wide > q[-1, 0] + 1:
@@ -292,9 +293,9 @@ def main():
     near = [np.clip(np.round(127.5 - fold(f, .1) / REACH * 127.5), 0, 255).astype(np.uint8) for f in F.d]
     share = []
     for f in F.d:
-        c = np.clip(.5 - f / RES, 0, 1)
+        c = np.clip(.5 - f / ACROSS, 0, 1)
         c = np.vstack([c, np.zeros((c.shape[0] % 2, c.shape[1]), np.float32)])
-        c = c.reshape(c.shape[0] // 2, 2, c.shape[1] // 2, 2).mean((1, 3))
+        c = c.reshape(c.shape[0] // 2, 2, c.shape[1] // 4, 4).mean((1, 3))
         g = fold(c, .2)
         g[g > 1] = 0
         share.append(g)
@@ -314,7 +315,7 @@ def main():
     packed = [zlib.compress(b, 9) for b in body]
     with open(os.path.join(OUT, "paint.bin"), "wb") as f:
         f.write(b"PNT1" + struct.pack("<IIIIffff", near[0].shape[1], near[0].shape[0], levels, n - 1, RES, HALF, ROW_M, MARGIN))
-        f.write(struct.pack("<f", REACH))
+        f.write(struct.pack("<f", ACROSS))
         for b, z in zip(body, packed):
             f.write(struct.pack("<II", len(b), len(z)) + z)
     print(f"  paint.bin {sum(map(len, packed)) / 1e6:.1f} MB, {sum(map(len, body)) / 1e6:.0f} MB on the card, {levels} levels")
@@ -393,7 +394,7 @@ def main():
                 g = photo(P[:, 0][None] + N[:, 0][None] * off[:, None], P[:, 1][None] + N[:, 1][None] * off[:, None])
                 rgb = np.repeat(g[..., None], 3, 2)
                 for c, f in enumerate(F.d):
-                    v = map_coordinates(f, [np.broadcast_to(q / RES, g.shape), np.broadcast_to((HALF - off[:, None]) / RES - .5, g.shape)], order=1)
+                    v = map_coordinates(f, [np.broadcast_to(q / RES, g.shape), np.broadcast_to((HALF - off[:, None]) / ACROSS - .5, g.shape)], order=1)
                     hit = np.abs(v) < .05
                     rgb[hit] = (255, 40, 0) if c == 0 else (0, 200, 255)
                 rows += [rgb.astype(np.uint8), np.zeros((4, rgb.shape[1], 3), np.uint8)]

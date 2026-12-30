@@ -26,7 +26,8 @@ void fragment() {
 	p.d = distance(wpos, CAMERA_POSITION_WORLD);
 	p.big = fbm2(wpos.xz * 0.017);
 	p.mid = fbm(wpos.xz * 0.16);
-	Surface s = surface(kind, p);
+	int what = upright ? kind : on_slope(kind, N, p.mid);
+	Surface s = surface(what, p);
 	if (kind != WATER && kind != STEEL && kind != PAINT && kind != YELLOW && !upright) {
 		s.colour = toned(s.colour, wpos.xz, 0.8);
 	}

@@ -274,7 +274,11 @@ def make(key):
         which[m] = np.where(shapely.contains_xy(g, mid[m, 0], mid[m, 1]), k, -1)
     a, b, c = P[T[:, 0]], P[T[:, 1]], P[T[:, 2]]
     area = (b[:, 0] - a[:, 0]) * (c[:, 1] - a[:, 1]) - (b[:, 1] - a[:, 1]) * (c[:, 0] - a[:, 0])
-    ok = (which >= 0) & (np.abs(area) > 1e-5)
+    # Slivers on a border belong to someone too: where one is missing, the kerb's face beside it would be missing.
+    for i in np.where((which < 0) & shapely.contains_xy(zone.buffer(.01), mid[:, 0], mid[:, 1]))[0]:
+        near = [g.distance(shapely.Point(mid[i])) for _, g in regions]
+        which[i] = int(np.argmin(near)) if min(near) < .05 else -1
+    ok = which >= 0
     T, which, area = T[ok], which[ok], area[ok]
     T[area < 0] = T[area < 0][:, ::-1]                      # counterclockwise from above
     # Heights of every corner in every kind it touches.
@@ -424,7 +428,7 @@ def layers_of(key):
     paved = plus(cars, ribbon)
     kerb = clean(paved.buffer(KERB_W, join_style="mitre", mitre_limit=2).intersection(town))
     kerb = minus(kerb, paved, park, U("gravel"))
-    white = both_of(U("white"), plus(cars, park, pave))
+    white = both_of(U("white"), plus(cars, park))
     green = green_near(GREEN, G.x0 - 1, G.y1 + 1, box)
     order = [("under", U("under")), ("ribbon", ribbon), ("cap", U("cap")), ("paint", white), ("road", cars), ("kerb", kerb), ("water", water), ("ballast", U("ballast")), ("lawn", island),
              ("lawn", lawn), ("park", park), ("slab", U("slab")), ("path", pave), ("gravel", U("gravel")), ("court", U("court")), ("path", house), ("forest", U("forest")), ("rough", rough),

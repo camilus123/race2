@@ -40,7 +40,7 @@
     "loading_text": "Loading the city...",
     "ground_level": 300, "latitude": 46.05, "plates": "european", "snow": true,
     "edges": {"shoulder": 0.2, "shoulder_drop": 0.012, "verge": 0.0, "verge_drop": 0.0, "skirt": 0.0, "skirt_drop": 0.0},
-    "race": {"rejoin_ahead_m": 25, "off_course_m": 14, "off_course_height_m": 4},
+    "race": {"rejoin_ahead_m": 25, "off_course_m": 14, "off_course_beyond_edge_m": 2.5, "off_course_height_m": 4},
     "scenery": {"sea": false, "houses": false, "rails": false, "traffic": false, "plants": [], "furniture": []}
   },
   "added_by_others": ["city", "lanes", "cover", "places"],
