@@ -844,7 +844,7 @@ Snow and new clouds:
 - At 3440x1440 on Ultra with FSR 4 snow and the new clouds cost nothing that can be measured. Against the version with the longer tree shadows, in heavy rain at night: 115 frames a second on Vršič and was 116, 113 on the coast as before (mean of three runs each); at 18:00 on Vršič 116 and was 117. Snow on Vršič runs at 129.
 - Not done: the cars carry no snow. The scripted driver slides off Vršič once in a snowstorm. Judged from pictures and scripted drives, not by driving, and the sounds not at all by ear.
 
-Ljubljana, the road and the ground (a draft: trees, lamps and signs are still to come):
+Ljubljana, the road and the ground (a draft: lamps and signs are still to come):
 
 - A third track right across the city, 15.7 km: motorway from the south-east through the Debeli hrib and Golovec tunnels and the Strmec gallery, then Zaloška, Kajuhova, Šmartinska, Masarykova, Tivolska and Celovška.
 - The road carries the real one's white lines, arrows, stop lines, crossings and hatched areas, lane for lane, as an aerial photo shows them, and the yellow of bus lanes. Lanes are worn where the wheels run.
@@ -898,3 +898,12 @@ Third round on the ground of Ljubljana, for the traffic:
 - What the drive left over of the planted island at the corner of Tivolska, at 13,180 m, is carriageway now, and so are such leftovers elsewhere.
 - The automatic driver takes 6:31.431 in Ljubljana, 8:44.727 on the coast and 16:25.391 on Vršič, as before.
 - Not done: small bridges on the side roads, 5 to 20 m long, are filled in below instead of being built. Judged from pictures and scripted drives, not by driving.
+
+Ljubljana, trees and green:
+
+- 189,328 trees stand where the map and the laser scan have them, with the measured heights and crown widths; those the newer aerial photo shows gone are left out. New kinds are grown for the city: two limes, plane, horse chestnut, maple, birch, a column-shaped tree, young street trees and shrubs. A street has one kind in a row where it does in truth. Woods cover Golovec and the slopes along the motorway.
+- 161,019 bushes, ferns and pieces of hedge, mown lawns in town, longer grass on the banks.
+- No bough hangs lower than 4.7 m over the driven road, none reaches into houses, railways or other roads, and trunks stop the car.
+- At 3440x1440 on Ultra with FSR 4, in heavy rain at night with houses and busy traffic, one run each: 143 frames a second in the station street and 142 in Tivolska, but 113 on the wooded motorway at 700 m, where the slowest hundredth is 67.
+- `tools/trackbuilder/ljubljana/build_green.py` plants it all in two minutes; it has to run again when roads, houses or the ground change. `tools/plantbuilder/build_trees.py` grows the trees.
+- Not done: which kind a tree is, is known for a few hundred only; the others are chosen by street or shape. In snowfall the bushes turn whiter than the trees. No plants on or under bridges.

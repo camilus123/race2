@@ -1,6 +1,6 @@
-"""Builds the trees in data/trees/ from nothing (and with --set=coast those in data/trees/coast/): grows them, draws their twigs, works out how open every spot is to
+"""Builds the trees in data/trees/ from nothing (and with --set=coast those in data/trees/coast/, with --set=city those in data/trees/city/): grows them, draws their twigs, works out how open every spot is to
 the sky, takes the pictures that stand for them far off and compares every level of detail with the full tree.
-  python tools/plantbuilder/build_trees.py [--set=coast] [--only=twigs,models,far,compare,follow,before] [--engine="<command>"] [--work=<folder>]
+  python tools/plantbuilder/build_trees.py [--set=coast|city] [--only=twigs,models,far,compare,follow,before] [--engine="<command>"] [--work=<folder>]
 `--engine`: how to start the engine, up to and without its arguments; the default is the one get_engine.py fetches.
 It must be able to draw (--offscreen is added). Ends with code 1 if a level strays further from the full tree than
 LIMITS allows. Needs numpy, scipy and Pillow. See README.md in this folder."""
@@ -63,6 +63,20 @@ COAST = {
     "pine_young": dict(PINE, bend=0.60, boughs=0.08, lets=[0.363, 0.4, -0.219, -0.412, 0.302, 0.159], thin_far=0.77, deep_far=1.13),
 }
 
+# A Central European city's, see city_grow.py. Street trees stay models a little longer than those of a forest.
+LEAFY = dict(SPRUCE, kind="lime", leaf=[1.45, 1.32, 1.10], sky_deep=0.8, deep_far=0.87, pale=1.0, lets=[-0.036, -0.186, 0.136, 0.144, -0.055, -0.07], thin=1.05, thin_far=2.0, grow=0.47, full_to=0.8, picture_from=2.3, starts=[0, 1.0, 1.6], bend=0.10, boughs=0.60,
+             bark=dict(tint=[0.86, 0.84, 0.80], rough=0.9, patches=0.35, moss=0.35, foot=0.35))
+CITY = {
+    "lime": dict(LEAFY), "lime_b": dict(LEAFY),
+    "plane": dict(LEAFY, kind="plane", leaf=[1.35, 1.22, 1.05], bark=dict(tint=[1.45, 1.38, 1.16], rough=0.25, patches=1.0, peel=0.35, foot=0.3)),
+    "chestnut": dict(LEAFY, kind="chestnut", leaf=[1.35, 1.25, 1.05], thin=0.85, thin_far=1.6),
+    "maple": dict(LEAFY, kind="maple", leaf=[1.45, 1.30, 1.05]),
+    "birch": dict(LEAFY, kind="birch", leaf=[1.10, 1.02, 0.85], bend=0.17, boughs=0.9, shade=0.34, edge=0.45, bark=dict(tint=[2.1, 2.1, 2.05], rough=0.2, patches=0.9, streaks=0.4, foot=0.3)),
+    "column": dict(LEAFY, kind="column", bend=0.13, boughs=0.4), "young": dict(LEAFY, kind="young", bend=0.13, picture_from=2.6, starts=[0, 1.1, 1.8]),
+    "shrub": dict(LEAFY, kind="shrub", leaf=[1.05, 0.98, 0.80], bend=0.12, picture_from=2.4),
+    "wood": dict(TREES["beech"], kind="wood"), "spruce_full": dict(TREES["spruce_full"]), "spruce_old": dict(TREES["spruce_old"]),
+}
+
 PLAIN = ("kind", "full_to", "pace", "grow", "picture_from", "thin", "thin_far", "pale", "edge", "leaf", "sky_deep", "deep_far", "lets", "bend", "boughs", "bark", "dense")
 
 
@@ -85,6 +99,12 @@ if SET == "coast":
     HEAD = dict(
         shade_to=3.2,             # heights away to which twigs throw the shadow; without it as in tree_models.gd
         sway=dict(haste=3.2, rock=0.64, needles=9.0, metres=1))       # as the trees moved that stood there before, large or small
+if SET == "city":
+    import city_grow
+    import city_twigs
+    TREES, GROWN, CELLS = CITY, city_grow.all_trees, city_twigs.CELLS
+    OUT = os.path.join(OUT, "city")
+    CELL, LARGER = (192, 384), 4          # even, for the pictures of broad trees
 ENGINE = flag("engine", '"' + os.path.join(ROOT, ".tools", "concept-engine", "editor", "godot.windows.editor.x86_64.console.exe") + '"')
 
 
@@ -133,7 +153,7 @@ def smaller(img, cells, coverage=True, facing=False):
                 edge = a[np.arange(len(a)), k]
                 last = np.where(want > 0.001, 0.5 / np.clip(edge, 0.08, 1.0), 1.0)
             if h >= cells[1] and w >= cells[0]:
-                grid = np.kron(last.reshape(cells[1], cells[0]), np.ones((h // cells[1], w // cells[0])))
+                grid = last.reshape(cells[1], cells[0])[np.arange(h) * cells[1] // h][:, np.arange(w) * cells[0] // w]
             else:
                 grid = np.full((h, w), last.mean())
             c = trees_twigs.srgb(v[..., :3])

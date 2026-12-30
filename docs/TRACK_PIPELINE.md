@@ -146,6 +146,17 @@ On the roads beside it, lane lines, arrows and stop lines follow the map's lanes
 | `grown.png` | What grows, softly, for every 4 m: red how much rough grass, green how much wood, the rest is lawn |
 | `photo_tint.jpg` | How the photo's light and colour differ from what is usual for that surface, 128 = not at all. The photo itself is not shipped |
 
+#### What grows in the town
+
+`build_green.py` writes three files and the block `green` in `track.json`: `set` (the folder in `data/trees/`), `trees`, `low` and `grass`. A track without the block is as it was. The layout of each file stands at the function that writes it.
+
+- `green_scan.py` boils each square kilometre of the laser scan down to how high plants stand in every half metre.
+- `green_trees.py` takes every tree of the map and every further top the scan shows, measures height and crown there, and drops what the newer photo shows as paved. Trees the map has and the scan has not are drawn as planted since. The kind comes from the map where it says one (a few hundred), else one for each street (`green.json` names some), else by how slender the tree is; needles from how much of the laser reached the ground, for the scan was flown in March. Then it keeps every bough clear of the driven road (4.75 m up), other roads, houses and wires, by the outline of the very model, and sets every foot into the ground.
+- `green_low.py` does hedges, bushes and a map of what grows on every quarter of a metre near the road, with the ground's colour worked out by the sums of `surface()` in `street.gdshaderinc`: whoever changes one has to change the other.
+- `green_check.py` measures in the finished file that nothing is in the way.
+
+The game moves none of these plants: after a change to roads, houses or terrain `build_green.py` has to run again.
+
 ### How the game treats a track
 
 Everything in the config's `game` block is copied into `track.json`. All of it is optional; what is left out is as on the coast.

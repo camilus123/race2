@@ -1,0 +1,8 @@
+{
+  "note": "what green_trees.py cannot measure and somebody chose: which kind of tree stands along a street (the map names the kind of only a few hundred of 39 thousand trees)",
+  "streets": {
+    "Tivolska cesta": "plane", "Celovška cesta": "chestnut", "Zaloška cesta": "lime", "Kajuhova ulica": "maple", "Šmartinska cesta": "lime_b",
+    "Masarykova cesta": "column", "Bleiweisova cesta": "chestnut", "Trg Osvobodilne fronte": "lime", "Dunajska cesta": "lime_b", "Slovenska cesta": "maple"
+  },
+  "genus": {"Tilia": "lime", "Platanus": "plane", "Aesculus": "chestnut", "Betula": "birch", "Acer": "maple", "Quercus": "wood", "Fagus": "wood", "Populus": "column", "Carpinus": "column", "Picea": "spruce_full", "Pinus": "spruce_old", "Abies": "spruce_full"}
+}

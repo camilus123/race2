@@ -308,7 +308,7 @@ func _follow(job: Dictionary) -> void:
 		var forest: Dictionary = (load("res://scripts/track/forest.gd") as Script).get_script_constant_map()
 		var fade := float(forest.get("GROWN_SHADE_FADE", 40.0))
 		var detail := 1.0 / float(forest["GROWN_FINE"][int(setting["plants"])])
-		var shaded := float(forest["GROWN_SHADE_TO"][int(setting["plants"])] if _which == "" else load("res://scripts/track/open_land.gd").SHADES_TO[int(setting["plants"])])
+		var shaded := float(forest["GROWN_SHADE_TO"][int(setting["plants"])] if _which != "coast" else load("res://scripts/track/open_land.gd").SHADES_TO[int(setting["plants"])])
 		models.far_shade_material.set_shader_parameter("shown_to", shaded - fade)
 		models.far_shade_material.set_shader_parameter("band_to", fade)
 		RenderingServer.global_shader_parameter_set("tree_detail", detail)

@@ -1,0 +1,486 @@
+class_name CityGreen
+extends Forest
+## The plants of a town: every street tree, park and wood where the map and the laser scan have it, with hedges, bushes, mown
+## lawns and rough grass. The track names their files in its "green" block (see docs/TRACK_PIPELINE.md); the tools
+## tools/trackbuilder/ljubljana/green_*.py write them and have already kept every bough clear of roads, houses and wires.
+## Drawn just as the plants of a track with a cover map are: this only says what stands where.
+
+const TREE_BYTES := 12
+const LOW_BYTES := 8
+const LOW_TO := 260.0             # metres to which hedges and bushes are drawn
+const LOW_FULL := 17.0
+const LOW_HALF := 62.0
+const DOTS := 256                 # of a cell's map of what grows there, along each side
+const COLOURS := 33
+enum Low { BUSH, BUSH_2, HEDGE, FERN }
+enum Grows { NOTHING, LAWN, ROUGH, FIELD, WOOD }
+const LAWN_WIDE := 0.34           # half the width of a tuft of lawn, metres
+
+var _info: Dictionary
+var _base := 0
+var _rows: Array = []              # for each kind of tree: how wide its model is for a crown of one metre, and whether it has a trunk to run into
+var _low := PackedByteArray()
+var _grass_file := PackedByteArray()
+var _grass_at := {}               # cell -> [where in the file, how long]
+var _set := ""
+var _reaches := {}
+var _shown_once := false
+
+
+static func used(track: TrackData) -> bool:
+	return track.info.get("green") is Dictionary and not OS.get_cmdline_user_args().has("--grown-trees=off") and TreeModels.exists(String(track.info["green"]["set"]))
+
+
+static func make(track: TrackData) -> CityGreen:
+	if not used(track):
+		return null
+	var f := CityGreen.new()
+	f.name = "CityGreen"
+	f._track = track
+	f._raster = track.near
+	f._origin = Vector2(track.near.x, track.near.z)
+	f._info = track.info["green"]
+	f._set = String(f._info["set"])
+	f._bytes = f._file("trees", "GREE")
+	if f._bytes.is_empty():
+		return null
+	f._nx = f._bytes.decode_u32(8)
+	f._nz = f._bytes.decode_u32(12)
+	f._base = 16 + (f._nx * f._nz + 1) * 4
+	for t: Dictionary in Data.load_json(TreeModels.at(f._set) + "/trees.json")["trees"]:
+		var most := 0.0
+		for w: float in t["widest"]:
+			most = maxf(most, w)
+		f._rows.append([0.5 / most, t["kind"] != "shrub", t["name"]])
+	f._note_beside()
+	if DisplayServer.get_name() == "headless":
+		return f
+	f._low = f._file("low", "GREL")
+	f._grass_file = f._file("grass", "GREG")
+	for k in (0 if f._grass_file.is_empty() else f._grass_file.decode_u32(8)):
+		var at := 12 + k * 16
+		f._grass_at[Vector2i(f._grass_file.decode_s32(at), f._grass_file.decode_s32(at + 4))] = [f._grass_file.decode_u32(at + 8), f._grass_file.decode_u32(at + 12)]
+	f._grown = TreeModels.load_all(f._set)
+	f.grown_name = "_green"
+	f._fov = 90.0
+	for m: Dictionary in Data.load_json("cameras/default.json").get("modes", []):
+		f._fov = minf(f._fov, float(m.get("fov", 62.0)))
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--grown-without="):
+			GrownCell.without = a.get_slice("=", 1).split(",")
+	for layer: String in f._layers():
+		f._cells[layer] = {}
+	return f
+
+
+func _file(what: String, mark: String) -> PackedByteArray:
+	if not _info.has(what):
+		return PackedByteArray()
+	var b := FileAccess.get_file_as_bytes(Data.resolve(_track.folder.path_join(String(_info[what]))))
+	if b.size() < 12 or b.slice(0, 4).get_string_from_ascii() != mark or b.decode_u32(4) != 1:
+		push_error("CityGreen: %s of %s cannot be read" % [_info[what], _track.id])
+		return PackedByteArray()
+	return b
+
+
+func _note_beside() -> void:
+	for i in range(0, _track.count(), _track.steps(8.0)):
+		var c := Vector2i((Vector2(_track.points[i].x, _track.points[i].z) / 16.0).floor())
+		var n := int(SOLID_WITHIN / 16.0)
+		for x in range(-n, n + 1):
+			for y in range(-n, n + 1):
+				_beside[c + Vector2i(x, y)] = true
+
+
+func _layers() -> Dictionary:
+	return {"grown": _grown.reach(_detail), "scrub": LOW_TO, "grass": GRASS_TO}
+
+
+## What is kept of it from one start to the next is of no use once one of its files is another.
+func made_from() -> Variant:
+	var files := {}
+	for what: String in ["trees", "low", "grass"]:
+		var path: String = Data.resolve(_track.folder.path_join(String(_info.get(what, "track.json"))))
+		files[what] = [FileAccess.get_modified_time(path), FileAccess.get_size(path)]
+	return [_grown.info if _grown != null else null, files]
+
+
+# ---------------------------------------------------------------- trees
+func begin() -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	_was_kept = true                    # nothing has to be worked out that would be worth keeping
+	_shades_kept = true
+	_far.resize(_nx * _nz)
+	_grown_far.resize(_nx * _nz)
+	_grown_road.resize(_nx * _nz)
+	_job = WorkerThreadPool.add_group_task(func(i: int) -> void:
+		var piece := Vector2i(i % _nx, i / _nx)
+		var t := trees_of(piece)
+		if t.is_empty():
+			return
+		var road := PackedFloat32Array()
+		var rest := PackedFloat32Array()
+		var at := _base + _nx * _nz * 4 + _bytes.decode_u32(16 + i * 4) * TREE_BYTES
+		for k in t.size() / 16:
+			var far := _bytes[at + k * TREE_BYTES + 10] * 2.0
+			if far > 0.0:
+				road.append_array(t.slice(k * 16, k * 16 + 16))
+				road[road.size() - 4] = far            # for tree_far.gdshader in the place of the tint
+			else:
+				rest.append_array(t.slice(k * 16, k * 16 + 16))
+		var all := _centred(t, _middle(piece))
+		var dark: Array = [null if rest.is_empty() else _centred(rest, _middle(piece)), null if road.is_empty() else _centred(road, _middle(piece))]
+		_lock.lock()
+		_grown_far[i] = all
+		_grown_road[i] = dark
+		_lock.unlock(), _nx * _nz, 6)
+
+
+func _grown_row(t: PackedFloat32Array, i: int) -> int:
+	return int(t[i + 15] * 16.0 + 0.5)
+
+
+func trees_of(piece: Vector2i) -> PackedFloat32Array:
+	_lock.lock()
+	var known: Variant = _trees.get(piece)
+	_lock.unlock()
+	if known != null:
+		return known
+	var out := PackedFloat32Array()
+	if piece.x >= 0 and piece.y >= 0 and piece.x < _nx and piece.y < _nz:
+		var i := piece.y * _nx + piece.x
+		var a := _bytes.decode_u32(16 + i * 4)
+		var b := _bytes.decode_u32(20 + i * 4)
+		var low := _bytes.decode_float(_base + i * 4)
+		var p := _base + _nx * _nz * 4 + a * TREE_BYTES
+		out.resize((b - a) * 16)
+		var x0 := _origin.x + piece.x * PIECE
+		var z0 := _origin.y + piece.y * PIECE
+		for k in range(0, out.size(), 16):
+			var row := _bytes[p + 8]
+			var own := _bytes[p + 9]
+			var wide: float = _bytes[p + 7] * 0.1 * float(_rows[row][0])
+			var c := cos(own * 0.77) * wide
+			var s := sin(own * 0.77) * wide
+			out[k] = c; out[k + 2] = s; out[k + 3] = x0 + _bytes.decode_u16(p) / 256.0
+			out[k + 5] = _bytes[p + 6] * 0.2; out[k + 7] = low + _bytes.decode_u16(p + 4) * 0.01
+			out[k + 8] = -s; out[k + 10] = c; out[k + 11] = z0 + _bytes.decode_u16(p + 2) / 256.0
+			var light := 0.86 + 0.28 * own / 255.0
+			var warm := (own * 37 % 256) / 255.0
+			out[k + 12] = light * (0.93 + 0.17 * warm); out[k + 13] = light; out[k + 14] = light * (1.05 - 0.14 * warm)
+			out[k + 15] = row / 16.0
+			p += TREE_BYTES
+	_lock.lock()
+	if not _trees.has(piece):
+		tree_count += out.size() / 16
+	_trees[piece] = out
+	_lock.unlock()
+	return out
+
+
+func solids(piece: Vector2i, origin: Vector3) -> PackedFloat32Array:
+	var t := trees_of(piece)
+	var out := PackedFloat32Array()
+	for i in range(0, t.size(), 16):
+		if _rows[_grown_row(t, i)][1] and _beside.has(Vector2i((Vector2(t[i + 3], t[i + 11]) / 16.0).floor())):
+			out.append_array([t[i + 3] - origin.x, t[i + 7] + 1.1, t[i + 11] - origin.z, clampf(0.0115 * t[i + 5], 0.10, 0.38), 3.0])
+	return out
+
+
+# ---------------------------------------------------------------- hedges, bushes and grass
+func _grow(layer: String, cell: Vector2i) -> Dictionary:
+	if layer == "grown":
+		return super(layer, cell)
+	return _bush_row(cell) if layer == "scrub" else _turf(cell)
+
+
+func _bush_row(cell: Vector2i) -> Dictionary:
+	var out := {}
+	if _low.is_empty() or cell.x < 0 or cell.y < 0 or cell.x >= _nx * 4 or cell.y >= _nz * 4:
+		return out
+	var i := cell.y * _nx * 4 + cell.x
+	var base := 12 + (_nx * _nz * 16 + 1) * 4
+	for k in range(_low.decode_u32(12 + i * 4), _low.decode_u32(16 + i * 4)):
+		var p := base + k * LOW_BYTES
+		var x := _origin.x + cell.x * CELL + _low.decode_u16(p) / 1024.0
+		var z := _origin.y + cell.y * CELL + _low.decode_u16(p + 2) / 1024.0
+		var tall := _low[p + 4] * 0.02
+		var wide := _low[p + 5] * 0.02
+		var own := _low[p + 7]
+		var light := 0.86 + 0.28 * ((own * 57 + k * 13) % 256) / 255.0
+		var name: String = ["bush0", "bush1", "hedge", "fern"][_low[p + 6]]
+		var buf: PackedFloat32Array = out.get(name, PackedFloat32Array())
+		if _low[p + 6] == Low.HEDGE:
+			# A metre of hedge: along its line it follows the ground, across it stands upright.
+			var a := own * PI / 256.0
+			var way := Vector2(cos(a), sin(a))
+			var rise := _raster.height_at(x + way.x * 0.5, z + way.y * 0.5) - _raster.height_at(x - way.x * 0.5, z - way.y * 0.5)
+			buf.append_array([way.x, 0.0, -way.y * wide, x, clampf(rise, -1.0, 1.0), tall, 0.0, _raster.height_at(x, z) - 0.05, way.y, 0.0, way.x * wide, z, light, light, light, 1.0])
+		elif name == "fern":
+			_add(buf, x, z, own * 0.31, wide, tall, 0.03, Color(light, light, light))
+		else:
+			_lay(buf, x, z, own * 0.31, wide * 0.5, tall, Color(light * 0.70, light * 0.64, light * 0.62))
+		out[name] = buf
+	return out
+
+
+## Lawns are short and even, banks and meadows have longer grass in clumps with flowers. The map says what grows on every
+## quarter of a metre, and the colour is that of the ground there, so that the grass ends without a line.
+func _turf(cell: Vector2i) -> Dictionary:
+	var out := {}
+	var place: Variant = _grass_at.get(cell)
+	if place == null:
+		return out
+	var raw := _grass_file.slice(place[0], int(place[0]) + int(place[1])).decompress(DOTS * DOTS + COLOURS * COLOURS * 3, FileAccess.COMPRESSION_DEFLATE)
+	if raw.size() < DOTS * DOTS:
+		return out
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(cell) + 4713
+	var odd := {}
+	var x0 := _origin.x + cell.x * CELL
+	var z0 := _origin.y + cell.y * CELL
+	var share := GRASS_SHARE[plants]
+	var many := int(CELL * CELL * 6.6 * share)
+	var spot := Vector2.ZERO
+	var thick := 1.0
+	for i in many:
+		var u := rng.randf() * CELL
+		var v := rng.randf() * CELL
+		if i % 7 == 0:
+			spot = Vector2(u, v)
+			thick = rng.randf_range(0.35, 1.3)
+		var roll := rng.randf()
+		var own := rng.randf()
+		var kind := raw[int(v * 4.0) * DOTS + int(u * 4.0)]
+		if kind == 0:
+			continue
+		if kind != Grows.LAWN:          # in clumps: a few tufts share a place
+			u = clampf(spot.x + (u / CELL - 0.5) * thick * 2.4, 0.0, CELL - 0.01)
+			v = clampf(spot.y + (v / CELL - 0.5) * thick * 2.4, 0.0, CELL - 0.01)
+			kind = raw[int(v * 4.0) * DOTS + int(u * 4.0)]
+			if kind == 0:
+				continue
+		var x := x0 + u
+		var z := z0 + v
+		var q := DOTS * DOTS + (int(v * 0.5 + 0.5) * COLOURS + int(u * 0.5 + 0.5)) * 3
+		var col := Color(pow(raw[q] / 400.0, 2.0), pow(raw[q + 1] / 400.0, 2.0), pow(raw[q + 2] / 400.0, 2.0))
+		var light := 0.92 + 0.16 * own
+		var what := "lawn"
+		var wide := LAWN_WIDE * (0.85 + 0.3 * roll)
+		var tall := 0.050 + 0.022 * own
+		if kind == Grows.LAWN:
+			if roll < 0.010 and own < 0.6:
+				what = "flowers"
+				wide = 0.11
+				tall = 0.10 + 0.04 * own
+				col = Color.WHITE
+		else:
+			what = "grass"
+			tall = lerpf(0.16, 0.46, own * own) if kind == Grows.ROUGH else lerpf(0.10, 0.24, own)
+			var stand := sin(x * 0.11 + sin(z * 0.07) * 2.0) * sin(z * 0.13 + sin(x * 0.05) * 2.0)
+			if kind == Grows.WOOD and roll > 0.16:
+				continue
+			if kind == Grows.FIELD and roll > 0.5:
+				continue
+			if kind == Grows.ROUGH and stand > 0.35 and roll < 0.22:
+				what = "tall"
+				tall *= 1.5
+			elif kind == Grows.ROUGH and stand < 0.1 and roll < 0.045:
+				what = "flowers"
+				tall = 0.22 + 0.14 * own
+				col = Color.WHITE
+			wide = tall
+		if what != "flowers":
+			col = Color(col.r * light * (0.88 + 0.10 * roll), col.g * light * 1.03, col.b * light)
+		var blades := what != "flowers"
+		if what == "grass" or what == "lawn":
+			what += "/%d" % ((2 if u > CELL * 0.5 else 1) + (2 if v > CELL * 0.5 else 0))
+		var list: Dictionary = odd if blades and i % 2 == 1 else out          # every other one first: see _place()
+		if not list.has(what):
+			list[what] = PackedFloat32Array()
+		var buf: PackedFloat32Array = list[what]
+		_add(buf, x, z, own * 40.0 + roll * 7.0, wide, tall, 0.0, col)
+		var k := buf.size() - 16
+		buf[k + 7] -= 0.012
+		# It stands on the slope and has its light.
+		var east := clampf(_raster.height_at(x + 0.6, z) - _raster.height_at(x - 0.6, z), -1.4, 1.4) / 1.2
+		var south := clampf(_raster.height_at(x, z + 0.6) - _raster.height_at(x, z - 0.6), -1.4, 1.4) / 1.2
+		buf[k + 4] = east * buf[k] + south * buf[k + 8]
+		buf[k + 6] = east * buf[k + 2] + south * buf[k + 10]
+		list[what] = buf
+	for what: String in odd:
+		var all: PackedFloat32Array = out.get(what, PackedFloat32Array())
+		all.append_array(odd[what])
+		out[what] = all
+	return out
+
+
+# ---------------------------------------------------------------- what they are drawn with
+func _put(name: String, mesh: Mesh, from: float, to: float) -> void:
+	_models[name] = mesh
+	_reaches[name] = Vector2(from, to)
+
+
+## A name's versions follow each other with distance: "", "-", "~"; "#" is what throws its shadow.
+func _low_models() -> void:
+	var made := func(kind: String, bend: float, flutter: float, from: float, to: float, band_from: float, band_to: float) -> ShaderMaterial:
+		return _set_range(LowPlants.material(kind, _sway_code(), _grown.twigs, _grown.twigs_relief), false, bend, flutter, from, to, band_from, band_to)
+	for stiff: bool in [false, true]:
+		var bend := 0.10 if stiff else 0.30
+		var near: ShaderMaterial = made.call("", bend, 0.4, 0.0, LOW_FULL, 0.0, 6.0)
+		var mid: ShaderMaterial = made.call("", bend, 0.4, LOW_FULL, LOW_HALF, 6.0, 13.0)
+		var far: ShaderMaterial = made.call("", bend, 0.4, LOW_HALF, LOW_TO - 60.0, 13.0, 55.0)
+		var dark := _shade_material(bend)
+		if stiff:
+			_put("hedge", _hedge(2, near), 0.0, LOW_FULL + 6.0)
+			_put("hedge-", _hedge(1, mid), LOW_FULL - 6.0, LOW_HALF + 13.0)
+			_put("hedge~", _hedge(0, far), LOW_HALF - 13.0, LOW_TO)
+			_put("hedge#", _hedge(-1, dark), 0.0, 110.0)
+			continue
+		for b: Array in [["bush0", [LowPlants.Twig.BUSH], 11], ["bush1", [LowPlants.Twig.BILBERRY, LowPlants.Twig.BEECH_3], 23]]:       # the city's sheet has a hedge's twig in the place of the bilberry's
+			_put(b[0], LowPlants.heaps(b[2], b[1], 2, near), 0.0, LOW_FULL + 6.0)
+			_put(b[0] + "-", LowPlants.heaps(b[2], b[1], 1, mid), LOW_FULL - 6.0, LOW_HALF + 13.0)
+			_put(b[0] + "~", LowPlants.heaps(b[2], b[1], 0, far), LOW_HALF - 13.0, LOW_TO)
+			_put(b[0] + "#", LowPlants.heaps(b[2], b[1], 0, dark, true), 0.0, 90.0)
+	var leafy: ShaderMaterial = made.call("", 1.0, 0.3, 0.0, GRASS_TO - 16.0, 0.0, 15.0)
+	_put("flowers", LowPlants.stalks(LowPlants.Twig.HERB, 3, leafy), 0.0, GRASS_TO)
+	_put("fern", LowPlants.fern(5, leafy), 0.0, GRASS_TO)
+	var blades: Array = []
+	for r: Array in [[0.0, GRASS_FULL, 0.0, 5.0], [GRASS_FULL, GRASS_TO - 16.0, 5.0, 15.0]]:
+		var m: ShaderMaterial = made.call("GRASS", 1.4, 0.3, r[0], r[1], r[2], r[3])
+		m.set_shader_parameter("tip", Vector3(1.0, 1.06, 0.90))
+		m.set_shader_parameter("airy", 0.7)
+		blades.append(m)
+	_put("grass", LowPlants.grass(3, 24, 2, 0.0065, 0.42, blades[0]), 0.0, GRASS_FULL + 6.0)
+	_put("grass-", LowPlants.grass(3, 10, 2, 0.0170, 0.46, blades[1]), 0.0, GRASS_TO)
+	_put("tall", LowPlants.grass(9, 18, 3, 0.0050, 0.24, blades[0]), 0.0, GRASS_FULL + 6.0)
+	_put("tall-", LowPlants.grass(9, 7, 2, 0.0090, 0.24, blades[1]), 0.0, GRASS_TO)
+	_put("lawn", _lawn(5, 46, 0.0034, blades[0]), 0.0, GRASS_FULL + 6.0)
+	_put("lawn-", _lawn(5, 14, 0.0125, blades[1]), 0.0, GRASS_TO)
+
+
+## Mown grass: many short blades cut at one height. One unit is half its width and its height.
+func _lawn(seed_value: int, blades: int, wide: float, mat: Material) -> ArrayMesh:
+	var m := LowPlants.new()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_value
+	for b in blades:
+		var a := b * 2.399963 + rng.randf_range(-0.5, 0.5)
+		var r := sqrt((b + 0.5) / blades)
+		var foot := Vector3(cos(a) * r, -0.1, sin(a) * r)
+		var way := rng.randf() * TAU
+		var over := Vector3(cos(way), 0, sin(way)) * rng.randf_range(0.02, 0.13)
+		var side := Vector3(cos(way + PI * 0.5 + rng.randf_range(-0.6, 0.6)), 0, sin(way + PI * 0.5))
+		var tall := rng.randf_range(0.8, 1.1)
+		var light := rng.randf_range(0.84, 1.14)
+		var warm := rng.randf_range(0.92, 1.08)
+		var n := side.normalized().cross(Vector3.UP + over).normalized()
+		for j in 3:
+			var t := j / 2.0
+			for q: float in ([-1.0, 1.0] if j < 2 else [0.0]):
+				m.verts.append(foot + Vector3.UP * tall * t + over * t * t)
+				m.normals.append(n)
+				m.uvs.append(Vector2(0.0, t))
+				m.colours.append(Color(light * warm * 0.8, light * 0.8, light * 0.8, lerpf(0.45, 1.0, t)))
+				var s := side * q * wide * (1.0 - 0.45 * t)
+				m.sides.append_array([s.x, s.y, s.z, 0.0])
+		var k := b * 5
+		m.corners.append_array([k, k + 1, k + 3, k, k + 3, k + 2, k + 2, k + 3, k + 4])
+	return m.done(mat)
+
+
+## A metre of clipped hedge along X, one unit wide and tall: twigs that stand out of a dark core. `detail`: 2 near by, 0 far
+## off, -1 for its shadow.
+func _hedge(detail: int, mat: Material) -> ArrayMesh:
+	var m := LowPlants.new()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 77
+	var core := 0.36 if detail >= 0 else 0.42
+	var top := 0.86 if detail >= 0 else 0.92
+	for f: Array in [[Vector3(0, 0, core), Vector3.RIGHT, Vector3.UP], [Vector3(0, 0, -core), Vector3.LEFT, Vector3.UP], [Vector3(0, top, 0), Vector3.RIGHT, Vector3.FORWARD],
+			[Vector3(0.5, 0, 0), Vector3.FORWARD, Vector3.UP], [Vector3(-0.5, 0, 0), Vector3.BACK, Vector3.UP]]:
+		var out: Vector3 = (f[0] as Vector3).normalized() if (f[0] as Vector3).y == 0.0 else Vector3.UP
+		var a: Vector3 = f[1] * (0.52 if absf((f[1] as Vector3).x) > 0.5 else core)
+		var up: Vector3 = f[2]
+		var lo: Vector3 = f[0] - (Vector3.UP * 0.1 if up == Vector3.UP else up * core)
+		var hi: Vector3 = f[0] + (up * top if up == Vector3.UP else up * core)
+		for p: Array in [[lo - a, 0.0], [lo + a, 0.0], [hi + a, 0.3], [lo - a, 0.0], [hi + a, 0.3], [hi - a, 0.3]]:
+			m.corners.append(m.verts.size())
+			m.verts.append(p[0])
+			m.normals.append(out)
+			m.uvs.append(Vector2(2.0 + (p[0] as Vector3).x * 0.5, p[1]))
+			m.colours.append(Color(0.030, 0.046, 0.018, 0.35))
+	if detail < 0:
+		return m.done(mat)
+	var many: int = [16, 58, 150][detail]
+	var long: float = [0.62, 0.36, 0.235][detail]
+	for k in many:
+		# Both sides and the top, each spot as likely as the next.
+		var u := (fposmod(k * 0.6180339887, 1.0) - 0.5) * 1.06
+		var w := (k + 0.5) / many * 2.7
+		var at: Vector3
+		var out: Vector3
+		if w < 2.0:
+			var side := 1.0 if w < 1.0 else -1.0
+			at = Vector3(u, fposmod(w, 1.0) * 0.92 + 0.02, side * 0.46)
+			out = Vector3(rng.randf_range(-0.6, 0.6), rng.randf_range(0.2, 1.0), side * 0.75)
+		else:
+			at = Vector3(u, 0.97, ((w - 2.0) / 0.7 - 0.5) * 0.92)
+			out = Vector3(rng.randf_range(-0.7, 0.7), 0.9, rng.randf_range(-0.7, 0.7))
+		out = out.normalized()
+		var size := long * rng.randf_range(0.8, 1.2)
+		var light := rng.randf_range(0.80, 1.14)
+		var open := clampf(0.42 + 0.6 * at.y, 0.4, 1.0)
+		m.twig(LowPlants.Twig.BILBERRY if k % 3 else LowPlants.Twig.BUSH, at - out * size * 0.72, out, size, rng.randf() * TAU, Color(light * 0.92, light * 0.90, light * 0.86), open * 0.5, open, 1, 0.0, 1.2)
+	return m.done(mat)
+
+
+func _place(layer: String, cell: Vector2i, grown: Dictionary) -> void:
+	if layer == "grown":
+		super(layer, cell, grown)
+		return
+	if (_cells[layer] as Dictionary).has(cell):
+		return
+	var nodes: Array = []
+	for key: String in grown:
+		var name := key.get_slice("/", 0)
+		var side := CELL if name == key else CELL * 0.5
+		if (grown[key][0] as PackedFloat32Array).is_empty():
+			continue
+		for model: String in [name, name + "-", name + "~", name + "#"]:
+			if not _models.has(model) or GrownCell.without.has(model):
+				continue
+			var n := _batch(_models[model], grown[key], _part_middle(cell, key), side, 5.0, model.ends_with("#"))
+			var r: Vector2 = _reaches[model]
+			n.visibility_range_begin = maxf(r.x - side * 0.75, 0.0)
+			n.visibility_range_end = r.y + side * 0.75
+			if model in ["grass-", "tall-", "lawn-"]:        # half as many, with wider blades
+				n.multimesh.visible_instance_count = (n.multimesh.instance_count + 1) / 2
+			nodes.append(n)
+	_cells[layer][cell] = nodes
+
+
+## Everything that grows anywhere here is shown once, too small to see, while the start is still being loaded: a street's kind of
+## tree may be seen for the first time kilometres on, and that would hold up the picture.
+func prime(pos: Vector3) -> void:
+	super(pos)
+	if _shown_once or not _ready_to_draw or DisplayServer.get_name() == "headless":
+		return
+	_shown_once = true
+	var holder := Node3D.new()
+	add_child(holder)
+	holder.global_position = pos + Vector3(0, 0.4, 0)
+	var one := PackedFloat32Array([0.002, 0, 0, 0, 0, 0.002, 0, 0, 0, 0, 0.002, 0, 1, 1, 1, 1])
+	for m: Mesh in _models.values():
+		_batch(m, [one, 0.0, 0.0], Vector2.ZERO, 4.0, 4.0, false).reparent(holder, false)
+	for row in _grown.near.size():
+		for m: Mesh in (_grown.near[row] as Array) + [_grown.shade[row]]:
+			var mi := MeshInstance3D.new()
+			mi.mesh = m
+			mi.scale = Vector3.ONE * 0.002
+			mi.extra_cull_margin = 4.0
+			holder.add_child(mi)
+	for k in 8:
+		await get_tree().process_frame
+	holder.queue_free()

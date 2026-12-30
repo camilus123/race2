@@ -7,6 +7,7 @@ All plants are made by the scripts in this folder, from fixed numbers and seeds.
 | `build_plants.py`, `bake_trees.gd` | `data/textures/noise_mix`, and the plants there were before, `alpine_plants*` and `alpine_trees*`: only drawn with `--grown-trees=off` |
 | `build_trees.py` | The grown trees in `data/trees/`, and the twigs that the low plants are put together from. Used where `cover.trees.grown` in a `track.json` is `true`: all of Vršič |
 | `build_trees.py --set=coast` | The trees and scrub of Cormorant Coast in `data/trees/coast/`. Used where `scenery.open_land.trees` in a `track.json` is `"coast"` |
+| `build_trees.py --set=city` | The trees of Ljubljana in `data/trees/city/`. Used where `green.set` in a `track.json` is `"city"` |
 
 ## Grown trees
 
@@ -40,6 +41,12 @@ The puddles' mirror (`scripts/world/mirror.gd`) shows the far pictures only, at 
 Many are two to almost four times as wide as they are tall. `wide` in `trees.json` says how much wider than tall one unit of the model is drawn. Those with `broad` have pictures twice as wide as they are high, four in a row instead of eight; all pictures are half as fine as on Vršič, as these trees stay models for longer: 5 heights away, pines 4.6. `sway` and `shade_to` at the head of `trees.json` hold for the whole set: how fast these trees move, and how far away twigs throw shadows. With `metres` in `sway`, `bend` is how many metres the top leans in a gale and not an angle, so a large tree moves as far as a small one of its kind, as before.
 
 `scripts/track/open_land.gd` draws them, and the scrub and grass. Which tree stands where, how tall and how thick, still comes from `Scatter`, with the same random numbers as ever, so what a car can hit has not changed; a model is put so that its trunk stands on the solid one. `lean_deg` in `open_land` is where the wind bends them to.
+
+### The trees of the city
+
+`city_grow.py` grows them and `city_twigs.py` draws their twigs: two limes, a plane, a horse chestnut, a maple, a birch, one that grows as a column, a young street tree, one with many stems for scrub, a tall broad-leaved tree for the woods and two spruces. Their values are in `CITY` in `build_trees.py`. The sheet of twigs keeps the order of `LowPlants.Twig`, so bushes, ferns and flowers find theirs in it; in the place of the bilberry is a hedge's twig, in that of the meadow herbs are daisies, dandelions and clover.
+
+`scripts/track/city_green.gd` draws them. Which tree stands where, how tall and how wide, all comes from the track's files, see "What grows in the town" in `docs/TRACK_PIPELINE.md`.
 
 ## Low plants
 

@@ -76,11 +76,16 @@ func setup(track_id: String, sync := false) -> bool:
 	var plants: Variant = track.scenery("open_land", null)
 	if cover == null and plants is Dictionary and DisplayServer.get_name() != "headless" and not OS.get_cmdline_user_args().has("--grown-trees=off"):
 		TreeModels.begin(String((plants as Dictionary)["trees"]))
+	var green := CityGreen.used(track)
+	if green:
+		TreeModels.begin(String(track.info["green"]["set"]))
 	var street := StreetGround.used(track)
 	var spare: Array = GroundCover.TEXTURES if cover == null else GroundCover.NOT_NEEDED + (GroundCover.OLD_TREES if grown else [])
 	if street:
 		var needed := ["leafy_grass_diff", "rocks_ground_01_diff", "rocks_ground_01_nor", "sparse_grass_diff"]
 		spare = spare.filter(func(t: String) -> bool: return not needed.has(t)) + (StreetGround.NOT_NEEDED if cover == null else [])
+		if green:                   # the bark and the ground under the trees are drawn with it
+			spare = spare.filter(func(t: String) -> bool: return t != "noise_mix")
 	else:
 		spare = spare + StreetGround.TEXTURES
 	Tex.preload_all(spare)
@@ -131,6 +136,13 @@ func setup(track_id: String, sync := false) -> bool:
 			add_child(forest)
 			forest.begin()
 		lap("forest opened")
+	elif green:
+		forest = CityGreen.make(track)
+		scatter.forest = forest
+		if forest != null:
+			add_child(forest)
+			forest.begin()
+		lap("green opened")
 	else:
 		scatter.land = OpenLand.make(track, scatter)
 		if scatter.land != null:
@@ -158,7 +170,9 @@ func setup(track_id: String, sync := false) -> bool:
 		var files: Array = [track.info["terrain_near"]["file"]]
 		if cover != null:
 			files.append_array([track.info["ground"]["file"], track.info["cover"]["near"]["file"], track.info["cover"]["trees"]["file"], track.info["places"]])
-		first_kept = track.kept("start%d%s" % [forest.plants, forest.grown_name], files, [TerrainStreamer, TerrainRaster, GroundBlocks, GroundCover, Forest, OpenLand, Scatter, Places, Walls, RoadBuilder, Roadside], forest.made_from())
+		if green:
+			files.append(track.info.get("streets", {}).get("file", "track.json"))
+		first_kept = track.kept("start%d%s" % [forest.plants, forest.grown_name], files, [TerrainStreamer, TerrainRaster, GroundBlocks, GroundCover, Forest, OpenLand, CityGreen, Scatter, Places, Walls, RoadBuilder, Roadside], forest.made_from())
 		first_job = WorkerThreadPool.add_task(func() -> void: first_known[0] = TrackData.load_kept(first_kept), true)
 	add_child(RoadBuilder.build(track, cover))
 	tunnels = Tunnels.open(track)

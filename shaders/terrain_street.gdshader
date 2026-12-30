@@ -119,5 +119,5 @@ void fragment() {
 	ALBEDO = s.colour;
 	NORMAL = normalize((VIEW_MATRIX * vec4(N, 0.0)).xyz);
 	ROUGHNESS = s.rough;
-	SPECULAR = mix(0.3, 0.55, puddle);
+	SPECULAR = mix(mix(0.3, 0.05, s.soft), 0.55, puddle);
 }

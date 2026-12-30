@@ -54,5 +54,5 @@ void fragment() {
 	NORMAL = normalize((VIEW_MATRIX * vec4(N, 0.0)).xyz);
 	ROUGHNESS = s.rough;
 	METALLIC = kind == STEEL ? 0.6 : 0.0;
-	SPECULAR = mix(0.32, 0.6, puddle);
+	SPECULAR = mix(mix(0.32, 0.05, s.soft), 0.6, puddle);     // blades hide the glare of a low sun from each other
 }
