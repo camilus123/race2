@@ -131,7 +131,7 @@ def deck(S, poly, lines, top, kind, white, wall, thick, dry=0.0, free=None):
         r = np.array(shapely.segmentize(shapely.simplify(ring, .02), 2.0 if free else 6.0).coords)
         if not shapely.is_ccw(shapely.LinearRing(r)):
             r = r[::-1]
-        zr = top(r)
+        zr, stand = top(r), []
         for a, b, za, zb in zip(r[:-1], r[1:], zr[:-1], zr[1:]):
             d = b - a
             if np.hypot(*d) < .02:
@@ -145,10 +145,95 @@ def deck(S, poly, lines, top, kind, white, wall, thick, dry=0.0, free=None):
             if h and free and free.near([a, (a + b) / 2, b], [za, za, zb]).any():
                 h = 0.0
             S.face([(*a, za - thick), (*b, zb - thick), (*b, zb + h), (*a, za + h)], "concrete")
+            stand.append((a, b, za, zb, h))
             if h:
                 n = np.array([-d[1], d[0]]) / np.hypot(*d) * .3        # inwards
                 S.face([(*a, za + h), (*b, zb + h), (*(b + n), zb + h), (*(a + n), za + h)], "concrete")
                 S.face([(*(b + n), zb - .05), (*(a + n), za - .05), (*(a + n), za + h), (*(b + n), zb + h)], "concrete")
+        for k, (a, b, za, zb, h) in enumerate(stand):          # the wall's ends
+            if not h:
+                continue
+            d = b - a
+            n = np.array([-d[1], d[0]]) / np.hypot(*d) * .3
+            if not stand[k - 1][4]:
+                S.face([(*(a + n), za - .3), (*a, za - .3), (*a, za + h), (*(a + n), za + h)], "concrete")
+            if not stand[(k + 1) % len(stand)][4]:
+                S.face([(*b, zb - .3), (*(b + n), zb - .3), (*(b + n), zb + h), (*b, zb + h)], "concrete")
+
+
+def abutments(S, G, decks, free):
+    """Under a bridge over the drive: a block of concrete on each side, from where nobody could stand upright any
+    more to where the bank meets the deck. Gives places for lamps under the deck: east, north, up, way of the road."""
+    R, lamps = G.R, []
+    G.roof = shapely.union_all([poly for poly, *_ in decks])
+    G.behind = []                                            # strips behind the walls where the ground is taken down
+    for a, b, what, *_ in G.info["covered"]:
+        if what != "under":
+            continue
+        road = shapely.union_all([R.polygon(k, min(k + 10, b + 8), .0) for k in range(max(a - 8, 0), b + 8, 10)])
+        here = []
+        for poly, top, thick in decks:
+            if poly.intersection(road).area > 20:
+                ms = np.array([m for m in range(a - 25, b + 26) if poly.contains(Point(R.p[m]))])
+                if len(ms) > 2:
+                    here.append((poly, top, thick, ms))
+        for side in (-1, 1):
+            at, foot = [], []
+            for poly, top, thick, ms in here:
+                out = np.arange(R.w[ms[0]] / 2 + .3, 34.0, .25)
+                for m in ms:
+                    p = R.p[m] + np.outer(out * side, R.right[m])
+                    m_in = shapely.contains_xy(poly, p[:, 0], p[:, 1])
+                    z, low = G.base(p)[0], top(p) - thick
+                    hit = np.flatnonzero(m_in & (z > low - 2.1))
+                    if not len(hit):
+                        continue
+                    i = hit[0]
+                    while i > 0 and z[i] - z[i - 1] > .15:            # down to the foot of the steep part
+                        i -= 1
+                    at.append(m)
+                    foot.append(out[i])
+            if len(at) < 3:
+                continue
+            at, foot = np.array(at), np.array(foot)
+            line = np.polyfit(at, foot, 1)
+            line[1] += np.percentile(foot - np.polyval(line, at), 10) - .3         # the bank stays behind the wall
+            for poly, top, thick, ms in here:
+                far = np.arange(ms[0] - 30, ms[-1] + 31)
+                far = far[(far >= 0) & (far < R.n)]
+                w = np.maximum(np.polyval(line, far), R.w[far] / 2 + .6)
+                near = R.p[far] + R.right[far] * (w * side)[:, None]
+                back = R.p[far] + R.right[far] * ((w + 40.0) * side)[:, None]
+                block = shapely.make_valid(Polygon(np.vstack([near, back[::-1]]))).intersection(poly.buffer(-.35, join_style="mitre"))
+                for q in shapely.get_parts(block):
+                    if q.geom_type != "Polygon" or q.area < 2:
+                        continue
+                    r = np.array(shapely.segmentize(q.simplify(.03), 6.0).exterior.coords)
+                    if not shapely.is_ccw(shapely.LinearRing(r)):
+                        r = r[::-1]
+                    # Not where cars drive on another road under or beside the bridge.
+                    if free.near(r, G.base(r)[0], 1.2).any():
+                        print(f"   no wall under the bridge at {a} m, side {side}: a lane is there")
+                        continue
+                    hi, lo = top(r) - thick + .06, G.base(r)[0] - 1.2
+                    lo = np.minimum(lo, hi - .3)
+                    for i in range(len(r) - 1):
+                        way = r[i + 1] - r[i]                        # a side that looks out from under the deck gets rain, snow and the street's lamps
+                        out = (r[i] + r[i + 1]) / 2 + np.array([way[1], -way[0]]) / max(np.hypot(*way), .01) * .7
+                        S.face([(*r[i], lo[i]), (*r[i + 1], lo[i + 1]), (*r[i + 1], hi[i + 1]), (*r[i], hi[i])], "concrete", float(G.roof.contains(Point(out))))
+                    # A car that hits the wall must not touch the bank behind it, which would throw it up.
+                    strip = shapely.make_valid(Polygon(np.vstack([near, (R.p[far] + R.right[far] * ((w + 2.6) * side)[:, None])[::-1]]))).intersection(q.buffer(-.02))
+                    strip = strip.difference(shapely.boundary(q).difference(LineString(near).buffer(.3)).buffer(1.2))
+                    G.behind.append((strip, far, side))
+                    print(f"   wall under the bridge at {a} m, {'right' if side > 0 else 'left'}, {np.polyval(line, at.mean()):.1f} m from the middle, {hi.mean() - lo.mean() - 1.2:.1f} m high")
+        for poly, top, thick, ms in here:
+            n = max(int(round((ms[-1] - ms[0]) / 13.0)), 1)
+            for k in range(n):
+                m = int(round(ms[0] + (k + .5) * (ms[-1] - ms[0]) / n))
+                for side in (-1, 1):
+                    p = R.p[m] + R.right[m] * side * R.w[m] / 4
+                    lamps.append([*p, float(top(p[None])[0]) - thick - .07, *R.t[m]])
+    return lamps
 
 
 def piers(S, line, width, top, ground, thick, every=34.0):
@@ -217,7 +302,7 @@ def extras(G, K, white, blocks_shape):
         return top, 0.0, 0
 
     # --- bridges of other roads
-    count = 0
+    count, decks = 0, []
     for w in s["bridges"]:
         l = LineString(w["line"])
         if not carries(w, zone, ways):
@@ -249,6 +334,7 @@ def extras(G, K, white, blocks_shape):
         paint = shapely.intersection(shapely.union_all(near), poly.buffer(-.5)) if near else Polygon()
         S = Solid(K)
         deck(S, poly, [np.array(body.coords)], found[0], "road", paint, .9, 1.2, free=free)
+        decks.append((poly, found[0], 1.2))
         if l.length > 45:
             piers(S, body.coords, w["width"], found[0], G.scan, 1.2)
         S_all.append(S.arrays())
@@ -267,12 +353,32 @@ def extras(G, K, white, blocks_shape):
             if not found:
                 print("   no scan of a railway bridge", bed.centroid)
                 continue
+            # As long as it takes until the ground beside the cut carries the rails.
+            longer = []
+            for q in lines:
+                q = np.asarray(q, float)
+                ends = [0.0, 0.0]
+                for e, (p, v) in enumerate(((q[0], q[0] - q[1]), (q[-1], q[-1] - q[-2]))):
+                    at = p + np.outer(np.arange(2.0, 13.0), v / np.hypot(*v))
+                    ok = np.flatnonzero(G.base(at)[0] > found[0](at) - .5)
+                    ends[e] = float(ok[0] + 2.8) if len(ok) else 2.0
+                a, b = q[0] - q[1], q[-1] - q[-2]
+                longer.append(np.vstack([q[0] + a / np.hypot(*a) * ends[0], q, q[-1] + b / np.hypot(*b) * ends[1]]))
+            bed = shapely.union_all([bed] + [LineString(q).buffer(2.9, cap_style="flat") for q in longer]).buffer(1.3, join_style="mitre").buffer(-1.3, join_style="mitre")
+            bed = max(shapely.get_parts(bed), key=lambda q: q.area)
             bed = Polygon(bed.exterior).simplify(.05)
             S = Solid(K)
             deck(S, bed, lines, found[0], "ballast", Polygon(), .55, 1.15)
             S_all.append(S.arrays())
             tops.append((bed, found[0]))
+            decks.append((bed, found[0], 1.15))
             print(f"   railway bridge at {np.round(np.array(bed.centroid.coords[0]))}: {len(lines)} tracks, {bed.area:.0f} m2, off by {found[1] * 100:.0f} cm")
+
+    S = Solid(K)
+    lamps = abutments(S, G, decks, free)
+    if S.count:
+        S_all.append(S.arrays())
+    json.dump(np.round([[x, z, -y, u, -v] for x, y, z, u, v in lamps], 3).tolist(), open(os.path.join(OUT, "bridge_lamps.json"), "w"))
 
     # --- rails and sleepers, where the ground is cut finely and on the bridges
     grounds = shapely.union_all([blocks_shape] + [b for b, _ in tops])

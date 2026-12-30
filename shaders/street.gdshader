@@ -34,7 +34,7 @@ void fragment() {
 		what_grows(p, wpos.xz);
 	}
 	Surface s = surface(what, p);
-	if (kind != WATER && kind != STEEL && kind != PAINT && kind != MARK && kind != YELLOW && !upright) {
+	if (kind != WATER && kind != STEEL && kind != PAINT && kind != MARK && kind != YELLOW && kind != CONCRETE && !upright) {
 		s.colour = toned(s.colour, wpos.xz, 0.8);
 	}
 	float puddle = 0.0;

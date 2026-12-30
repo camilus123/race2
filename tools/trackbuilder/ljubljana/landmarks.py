@@ -1,5 +1,6 @@
 """What makes a known building known: a clock tower, a spire, cowls on a malt house, round dormers. Named by "extra" in
-city.json; each one is made of boxes and turned shapes on top of the building's own walls and roofs."""
+city.json; each one is made of boxes and turned shapes on top of the building's own walls and roofs. "shapes" in
+city.json are things that are no buildings: chimneys, silos, the roofs of a bus station."""
 from facade import *
 import numpy as np
 from shapely.geometry import Point
@@ -22,6 +23,252 @@ def turned(city, o, e, n, rings, colour, sides=20, turn=0.0, cover=SEAMED):
             nn = np.array([(w[0] * (y1 - y0) / lean, (r0 - r1) / lean, -w[1] * (y1 - y0) / lean) for w in (m[0], m[1], m[1], m[0])])
             uv = np.array([(a[i] * r0, y0), (a[i + 1] * r0, y0), (a[i + 1] * r0, y1), (a[i] * r0, y1)])
             o.add(np.array(v, float), nn, uv, np.zeros((4, 2)), np.tile([row, 0, -1.0 if cover != SEAMED else -2.0, 0], (4, 1)), [[0, 2, 1], [0, 3, 2]])
+
+
+def bar(city, o, large, p, u, w, length, thick, deep, turn, colour, what=PAINT, light=0.0, picture=0.0):
+    """A box lying in a wall and turned in it. p: its middle (e, height, n); u: along the wall, w: out of it, on the ground."""
+    x = np.array([u[0], 0.0, -u[1]])
+    up = np.array([0.0, 1.0, 0.0])
+    a, b, c = (x * np.cos(turn) + up * np.sin(turn)) * length, (up * np.cos(turn) - x * np.sin(turn)) * thick, np.array([w[0], 0.0, -w[1]]) * deep
+    row = [a[0], b[0], c[0], p[0], a[1], b[1], c[1], p[1], a[2], b[2], c[2], -p[2], *colour[:3], 1.0, what, 0.3, light, picture]
+    (o.large if large else o.small).append(row)
+    city.boxes += 1
+
+
+# Letters made of strokes, on a field 4 wide and 6 high: (x, y, x, y) each.
+STROKES = {
+    "A": [(0, 0, 2, 6), (2, 6, 4, 0), (.8, 2, 3.2, 2)], "D": [(0, 0, 0, 6), (0, 6, 2.4, 6), (2.4, 6, 4, 4.4), (4, 4.4, 4, 1.6), (4, 1.6, 2.4, 0), (2.4, 0, 0, 0)],
+    "E": [(0, 0, 0, 6), (0, 6, 3.6, 6), (0, 3, 3, 3), (0, 0, 3.6, 0)], "I": [(2, 0, 2, 6)], "J": [(3.4, 6, 3.4, 1), (3.4, 1, 2.4, 0), (2.4, 0, .8, 0), (.8, 0, 0, 1.2)],
+    "K": [(0, 0, 0, 6), (0, 2.4, 3.8, 6), (1.2, 3.4, 4, 0)], "L": [(0, 6, 0, 0), (0, 0, 3.6, 0)], "N": [(0, 0, 0, 6), (0, 6, 4, 0), (4, 0, 4, 6)],
+    "O": [(1.2, 0, 0, 1.2), (0, 1.2, 0, 4.8), (0, 4.8, 1.2, 6), (1.2, 6, 2.8, 6), (2.8, 6, 4, 4.8), (4, 4.8, 4, 1.2), (4, 1.2, 2.8, 0), (2.8, 0, 1.2, 0)],
+    "P": [(0, 0, 0, 6), (0, 6, 3, 6), (3, 6, 4, 5), (4, 5, 4, 3.8), (4, 3.8, 3, 2.8), (3, 2.8, 0, 2.8)], "R": [(0, 0, 0, 6), (0, 6, 3, 6), (3, 6, 4, 5), (4, 5, 4, 3.8), (4, 3.8, 3, 2.8), (3, 2.8, 0, 2.8), (2, 2.8, 4, 0)],
+    "S": [(0, 1, 1, 0), (1, 0, 3, 0), (3, 0, 4, 1.2), (4, 1.2, 3.4, 2.7), (3.4, 2.7, .6, 3.4), (.6, 3.4, 0, 4.8), (0, 4.8, 1, 6), (1, 6, 3, 6), (3, 6, 4, 5)],
+    "T": [(2, 0, 2, 6), (0, 6, 4, 6)], "U": [(0, 6, 0, 1.2), (0, 1.2, 1.2, 0), (1.2, 0, 2.8, 0), (2.8, 0, 4, 1.2), (4, 1.2, 4, 6)], "V": [(0, 6, 2, 0), (2, 0, 4, 6)],
+    "Z": [(0, 6, 4, 6), (4, 6, 0, 0), (0, 0, 4, 0)]}
+CARON = [(1, 7.9, 2, 7), (2, 7, 3, 7.9)]
+STROKES.update({"Ž": STROKES["Z"] + CARON, "Š": STROKES["S"] + CARON})
+
+
+def letters(city, o, text, at, y, u, w, high, colour, deep=0.12, light=0.0):
+    """Upright letters on a wall. at: the middle of the word on the ground; y: the height of its foot."""
+    s = high / 6.0
+    step = 5.5 * s
+    left = np.asarray(at, float) - u * (len(text) * step - 1.5 * s) / 2
+    for i, c in enumerate(text):
+        for x0, y0, x1, y1 in STROKES.get(c, []):
+            q = left + u * (i * step + (x0 + x1) / 2 * s)
+            bar(city, o, True, (q[0], y + (y0 + y1) / 2 * s, q[1]), u, w, np.hypot(x1 - x0, y1 - y0) * s + 0.75 * s, 0.85 * s, deep, np.arctan2(y1 - y0, x1 - x0), colour, PAINT, light)
+
+
+def facing(b, a, d, line):
+    """A wall from a to d (map metres) as seen from the road: its left end, the way to the right, out of it, its length."""
+    from shapely.geometry import LineString
+    a, d = np.array(a, float), np.array(d, float)
+    u = (d - a) / np.hypot(*(d - a))
+    w = np.array([u[1], -u[0]])
+    m = (a + d) / 2
+    if line.distance(Point(m + w * 5)) > line.distance(Point(m - w * 5)):
+        a, d, u, w = d, a, -u, -w
+    return a, u, w, float(np.hypot(*(d - a)))
+
+
+def wall_height(b, at):
+    """How high the roof is above a place, over the building's base."""
+    best = min((f for p in b["parts"] for f in p["faces"]), key=lambda f: f[0].distance(Point(at)))
+    return best[1] * at[0] + best[2] * at[1] + best[3]
+
+
+def dial(city, o, p, u, w, r):
+    """A round clock: a dark rim, a white face, twelve marks, ten past ten."""
+    dark, white = lin(40, 38, 34), lin(236, 234, 222)
+    at = lambda s, t, d: (p[0] + u[0] * s + w[0] * d, p[1] + t, p[2] + u[1] * s + w[1] * d)
+    for i in range(6):
+        c, t = np.cos(np.pi / 12), np.sin(np.pi / 12)
+        bar(city, o, True, at(0, 0, 0), u, w, 2.24 * r * c, 2.24 * r * t, 0.10, i * np.pi / 6, dark)
+        bar(city, o, True, at(0, 0, 0.05), u, w, 2 * r * c, 2 * r * t, 0.10, i * np.pi / 6, white, SIGN, 0.8, -1.0)
+    for i in range(12):
+        a = i * np.pi / 6
+        bar(city, o, True, at(np.cos(a) * r * 0.84, np.sin(a) * r * 0.84, 0.11), u, w, r * (0.24 if i % 3 == 0 else 0.16), r * 0.06, 0.03, a, dark)
+    for long, thick, a in ((0.52, 0.11, np.radians(145)), (0.78, 0.07, np.radians(30))):
+        bar(city, o, True, at(np.cos(a) * r * (long / 2 - 0.05), np.sin(a) * r * (long / 2 - 0.05), 0.13), u, w, r * long, r * thick, 0.03, a, dark)
+
+
+def arch(city, o, large, q, y0, spring, r, u, w, frame, pane, light):
+    """A round-headed opening: a pane with a frame of cut stone. q: its middle on the ground, at the wall."""
+    at = lambda s, y, d: (q[0] + u[0] * s + w[0] * d, y, q[1] + u[1] * s + w[1] * d)
+    bar(city, o, large, at(0, (y0 + spring) / 2, 0.0), u, w, 2 * r, spring - y0, 0.10, 0.0, pane, DARK_GLASS, light)
+    for i in range(6):                              # the round head: slabs through the middle, half of each behind the pane
+        bar(city, o, large, at(0, spring, -0.01), u, w, 2 * r * np.cos(np.pi / 12), 2 * r * np.sin(np.pi / 12), 0.10, i * np.pi / 6, lin(46, 48, 50), PAINT)
+    for s in (-1, 1):
+        bar(city, o, large, at(s * (r + 0.12), (y0 + spring) / 2, 0.05), u, w, 0.26, spring - y0, 0.16, 0.0, frame)
+    for i in range(7):
+        a = (i + 0.5) * np.pi / 7
+        bar(city, o, large, at(np.cos(a) * (r + 0.12), spring + np.sin(a) * (r + 0.12), 0.05), u, w, 0.26, (r + 0.25) * np.pi / 7 + 0.04, 0.16, a, frame)
+    bar(city, o, large, at(0, spring, 0.06), u, w, 2 * r, 0.09, 0.05, 0.0, frame)
+    bar(city, o, large, at(0, (y0 + spring + r) / 2, 0.055), u, w, 0.08, spring + r - y0 - 0.1, 0.05, 0.0, frame)
+
+
+def station(city, o, b):
+    """The front of the railway station: arches all along the ground floor, a middle with ochre pilasters and a raised
+    top, a roof over the doors with the name on it, and the clock tower."""
+    clock_tower(city, o, b)
+    k = b["own"]["front"]
+    here = np.array([city.ox, city.oy])
+    a, u, w, L = facing(b, np.array(k["from"]) - here, np.array(k["to"]) - here, city.line)
+    base = b["base"]
+    n = k["bays"]
+    m, mid = b["look"]["margin"], n // 2
+    pitch = (L - 2 * m) / n
+    at = lambda s, d=0.0: a + u * s + w * d
+    centre = lambda i: m + (i + 0.5) * pitch
+    top = base + wall_height(b, at(L / 2, -0.3))
+    street = base + min(float(city.ground.at(*[np.array([v]) for v in at(L / 2, 1.0)])[0]) - base, 0.6)
+    white, cream, ochre, dark = lin(232, 226, 206) * BRIGHT, lin(236, 226, 184) * BRIGHT, lin(212, 166, 84) * BRIGHT, lin(58, 60, 62)
+    for i in range(n):
+        door = abs(i - mid) <= 2
+        arch(city, o, True, at(centre(i), 0.12), street + (0.05 if door else 0.95), street + 2.45, 0.25 * pitch, u, w, white, dark, 0.9 if door else 0.5)
+    c, half = centre(mid), 3.5 * pitch + 0.35
+    low, eave = street + 4.35, top
+    for i in range(mid - 3, mid + 5):                # pilasters between the windows of the middle
+        for s in (-0.30, 0.30) if i not in (mid - 3, mid + 4) else (0.0,):
+            q = at(m + i * pitch + s, 0.09)
+            city.put(o, True, q[0], q[1], (low + eave) / 2, (0.38, 0.20, eave - low - 0.4), u, ochre)
+            city.put(o, True, q[0], q[1], eave - 0.42, (0.50, 0.30, 0.34), u, white)
+    city.put(o, True, *at(c, 0.10), low - 0.05, (2 * half, 0.34, 0.34), u, white, CONCRETE)
+    city.put(o, True, *at(c, -0.35), eave + 0.65, (2 * half, 1.1, 1.5), u, cream)
+    city.put(o, True, *at(c, -0.25), eave + 0.02, (2 * half + 0.5, 1.5, 0.28), u, white, CONCRETE)
+    city.put(o, True, *at(c, -0.25), eave + 1.48, (2 * half + 0.6, 1.6, 0.24), u, white, CONCRETE)
+    for i in range(mid - 3, mid + 4):
+        city.put(o, True, *at(centre(i), 0.21), eave + 0.76, (pitch - 1.2, 0.08, 0.62), u, ochre)
+    wide = 5 * pitch                                 # the roof over the doors, hung from the wall
+    city.put(o, True, *at(c, 2.0), street + 3.98, (wide, 4.0, 0.16), u, dark, METAL)
+    city.put(o, True, *at(c, 3.98), street + 4.0, (wide, 0.10, 0.42), u, dark, METAL)
+    for i in range(6):
+        q = at(c + (i / 5 - 0.5) * (wide - 0.3), 2.0)
+        bar(city, o, True, (q[0], street + 5.0, q[1]), w, -u, 4.4, 0.05, 0.05, -np.arctan(1.9 / 4.0), dark, METAL)
+    letters(city, o, "ŽELEZNIŠKA POSTAJA", at(c, 3.96), street + 4.3, u, w, 0.80, lin(52, 58, 66), 0.10)
+
+
+def brewery(city, o, b):
+    """The long filling hall: greenish glass in narrow bands along the road, then a silver end with the name."""
+    k = b["own"]["front"]
+    here = np.array([city.ox, city.oy])
+    a, u, w, L = facing(b, np.array(k["glass"][0]) - here, np.array(k["glass"][1]) - here, city.line)
+    top = b["base"] + wall_height(b, (np.array(k["silver"][0]) + np.array(k["silver"][1])) / 2 - here)     # the screen stands higher than the halls behind
+    foot = min(float(v) for v in city.ground.at(*(a + u * np.linspace(0, L, 12)[:, None] + w * 0.6).T)) + 0.4
+    tint = [lin(188, 208, 198), lin(198, 216, 206), lin(180, 200, 192)]
+    r = dice(b["id"], "glass")
+    bands, cells = int(round((top - foot) / 1.02)), int(round(L / 8.0))
+    for i in range(bands):
+        y = foot + (i + 0.5) * (top - foot) / bands
+        for j in range(cells):
+            q = a + u * (j + 0.5) * L / cells + w * 0.16
+            city.put(o, True, q[0], q[1], y, (L / cells - 0.06, 0.12, (top - foot) / bands - 0.10), u, tint[int(r.integers(3))] * BRIGHT * r.uniform(0.94, 1.04), METAL)
+    q = a + u * L / 2 + w * 0.06
+    city.put(o, True, q[0], q[1], (foot + top) / 2, (L, 0.10, top - foot), u, lin(74, 98, 94) * BRIGHT, METAL)
+    city.put(o, True, q[0], q[1], top + 0.05, (L + 0.3, 0.5, 0.2), u, lin(150, 160, 160), METAL)
+    a, u, w, L = facing(b, np.array(k["silver"][0]) - here, np.array(k["silver"][1]) - here, city.line)
+    top = b["base"] + wall_height(b, a + u * L / 2 - w * 1.0)
+    grey = lin(62, 66, 68)
+    for text, down in (("PIVOVARNA", 3.6), ("UNION", 6.3)):
+        high = 1.9
+        long = (len(text) * 5.5 - 1.5) * high / 6
+        letters(city, o, text, a + u * (L - 1.6 - long / 2) + w * 0.14, top - down, u, w, high, grey, 0.22, 0.5)
+
+
+def wall_of(o, e, n, y0, y1, r, sides=8):
+    """What stops a car at a round thing."""
+    a = np.arange(sides + 1) * 2 * np.pi / sides
+    q = np.column_stack([e + np.cos(a) * r, n + np.sin(a) * r])
+    for s, t in zip(q[:-1], q[1:]):
+        v = [(s[0], y0, -s[1]), (t[0], y0, -t[1]), (t[0], y1, -t[1]), (s[0], y1, -s[1])]
+        o.solid += [v[0], v[2], v[1], v[0], v[3], v[2]]
+
+
+def chimney(city, o, k, at, y):
+    """A tall chimney, thinner towards the top; "bands": the uppermost metres are painted red and white."""
+    high, r0 = k["high"], k["across"] / 2
+    r1 = r0 * k.get("taper", 0.6)
+    colour = lin(*k.get("colour", (176, 174, 168))) * BRIGHT
+    radius = lambda t: r1 + (r0 - r1) * (1 - t / high) ** 1.4
+    n = k.get("bands", 0)
+    paint = 0.36 * high if n else 0.0
+    marks = [-2.0] + list(np.linspace(0, high - paint, 6))
+    turned(city, o, *at, [(y + t, radius(max(t, 0))) for t in marks], colour, 20)
+    for i in range(n):
+        t0, t1 = high - paint + paint * i / n, high - paint + paint * (i + 1) / n
+        turned(city, o, *at, [(y + t0, radius(t0) + 0.03), (y + t1, radius(t1) + 0.03)], (lin(182, 52, 42) if (n - i) % 2 else lin(228, 226, 220)) * BRIGHT, 20)
+    turned(city, o, *at, [(y + high, r1 + 0.18), (y + high + 0.5, r1 + 0.18), (y + high + 0.5, r1 * 0.72), (y + high - 1.0, r1 * 0.70), (y + high - 1.0, 0.02)], lin(70, 68, 66), 20)
+    for t in np.arange(20, high - 4, 24):
+        turned(city, o, *at, [(y + t, radius(t) + 0.05), (y + t, radius(t) + 0.9), (y + t + 0.15, radius(t) + 0.9), (y + t + 0.15, radius(t) + 0.05)], lin(96, 98, 98), 16)
+
+
+def silo(city, o, k, at, y):
+    """A round silo of sheet with a flat cone on it."""
+    r, high = k["across"] / 2, k["high"]
+    c = lin(*k.get("colour", (190, 187, 172))) * BRIGHT
+    turned(city, o, *at, [(y - 1.5, r), (y + high, r)], c, 24)
+    turned(city, o, *at, [(y + high, r + 0.12), (y + high + 2.2, 0.05)], c * 0.9, 24)
+    for t in np.arange(1.2, high, 2.4):               # the stiff rings round it
+        turned(city, o, *at, [(y + t, r + 0.02), (y + t + 0.02, r + 0.09), (y + t + 0.12, r + 0.09), (y + t + 0.14, r + 0.02)], c * 0.82, 24)
+    wall_of(o, *at, y - 1, y + 4, r)
+
+
+def gallery(city, o, k, at, y):
+    """A covered band on stilts over the silos, from one place to another."""
+    here = np.array([city.ox, city.oy])
+    a, d = np.array(k["from"]) - here, np.array(k["to"]) - here
+    L = np.hypot(*(d - a))
+    u, m = (d - a) / L, (a + d) / 2
+    c = lin(*k.get("colour", (200, 202, 200))) * BRIGHT
+    city.put(o, True, m[0], m[1], y + k["foot"] + k["high"] / 2, (L, k["wide"], k["high"]), u, c, METAL)
+    city.put(o, True, m[0], m[1], y + k["foot"] + k["high"] + 0.06, (L + 0.3, k["wide"] + 0.3, 0.12), u, c * 0.7, METAL)
+    city.put(o, True, m[0], m[1], y + k["foot"] + k["high"] * 0.6, (L - 0.5, k["wide"] + 0.06, 0.5), u, lin(70, 80, 86), GLASS)
+    for i in range(int(L / 7.3) + 1):
+        for s in (-1, 1):
+            q = a + u * min(i * 7.3 + 0.4, L - 0.3) + np.array([-u[1], u[0]]) * s * (k["wide"] / 2 - 0.2)
+            city.put(o, True, q[0], q[1], y + k["foot"] - 1.6, (0.22, 0.22, 3.4), u, lin(120, 124, 124), METAL)
+
+
+def shelter(city, o, k, at, y):
+    """A long roof on posts over a platform where buses stop."""
+    here = np.array([city.ox, city.oy])
+    a, d = np.array(k["from"]) - here, np.array(k["to"]) - here
+    L = np.hypot(*(d - a))
+    u = (d - a) / L
+    w = np.array([u[1], -u[0]])
+    white, dark = lin(214, 216, 214) * BRIGHT, lin(66, 70, 74)
+    n = max(int(round(L / k.get("each", 12.0))), 1)
+    for i in range(n):
+        m = a + u * (i + 0.5) * L / n
+        y = float(city.ground.at(*[np.array([v]) for v in m])[0])
+        long, wide, high = L / n - k.get("gap", 1.5), k["wide"], k["high"]
+        city.put(o, True, m[0], m[1], y + high, (long, wide, 0.16), u, white, METAL)
+        for s in (-1, 1):
+            city.put(o, True, *(m + w * s * wide / 2), y + high - 0.02, (long + 0.1, 0.10, 0.26), u, dark, METAL)
+        for j in range(3):
+            q = m + u * (j - 1) * (long / 2 - 0.8)
+            city.put(o, True, q[0], q[1], y + high / 2 - 0.2, (0.16, 0.16, high + 0.4), u, dark, METAL)
+            city.put(o, True, q[0], q[1], y + high - 0.16, (0.12, wide - 0.2, 0.16), u, dark, METAL)
+            wall_of(o, q[0], q[1], y - 0.5, y + high, 0.12, 4)
+        for j in (-0.5, 0.5):
+            q = m + u * j * (long / 2 - 0.8)
+            city.put(o, True, q[0], q[1], y + high - 0.13, (1.2, 0.18, 0.06), u, lin(255, 244, 224), LAMP, light=1.0)
+        q = m + u * 0.25 * long
+        city.put(o, True, q[0], q[1], y + 0.46, (2.2, 0.42, 0.08), u, lin(120, 90, 62), PAINT)
+        for s in (-1, 1):
+            city.put(o, True, *(q + u * s * 0.9), y + 0.2, (0.08, 0.36, 0.45), u, dark, METAL)
+
+
+def shapes(city, listed):
+    """All that is no building."""
+    here = np.array([city.ox, city.oy])
+    for k in listed:
+        at = np.array(k["at"], float) - here if "at" in k else (np.array(k["from"]) + np.array(k["to"])) / 2 - here
+        o = city.chunk(*at)
+        o.road = min(o.road, city.line.distance(Point(at)))
+        y = k["base"] if "base" in k else float(city.ground.at(*[np.array([v]) for v in at])[0])
+        globals()[k["kind"]](city, o, k, at, y)
 
 
 def o_look():
@@ -59,10 +306,7 @@ def clock_tower(city, o, b):
         q = np.array([e, n]) + out * 2.02
         city.put(o, True, q[0], q[1], y + 5.2, (1.5, 0.10, 3.0), side, dark * 0.6)
         q = np.array([e, n]) + out * 2.30
-        city.put(o, True, q[0], q[1], y + 10.3, (2.0, 0.12, 2.0), side, lin(236, 234, 222), SIGN, light=0.8, picture=-1.0)
-        for tall, turn in ((0.8, 0.0), (0.6, 1.0)):
-            q2 = q + out * 0.08 + side * 0.3 * turn
-            city.put(o, True, q2[0], q2[1], y + 10.3 + (tall / 2 if not turn else 0), (0.09 if not turn else tall, 0.04, tall if not turn else 0.09), side, dark * 0.3)
+        dial(city, o, (q[0], y + 10.3, q[1]), side, out, 0.95)
     put(y + 9.1, (4.7, 4.7, 0.3), cream * 1.05)
     put(y + 10.3, (4.5, 4.5, 2.3), cream)
     put(y + 11.6, (5.0, 5.0, 0.3), cream * 1.05)

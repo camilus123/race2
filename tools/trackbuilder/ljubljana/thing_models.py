@@ -600,6 +600,126 @@ def car_body(m, long, colours, nose0=0.0, nose1=0.0, windows=True, doors=(), hig
     return m.stop(-1.43, 1.43, 0, H - .3, a, b)
 
 
+def wheel(m, x, z, r, wide=.27):
+    """x: the outer side of the tyre."""
+    s = np.sign(x)
+    m.tube((x - s * wide, r, z), (x, r, z), r, r, (.05, .05, .052), RUBBER, 14)
+    m.disc((x, r, z), (s, 0, 0), r, (.05, .05, .052), RUBBER, 14)
+    m.disc((x + s * .012, r, z), (s, 0, 0), r * .58, (.62, .63, .63), STEEL, 12)
+    m.disc((x + s * .02, r, z), (s, 0, 0), r * .22, (.35, .36, .36), STEEL, 8)
+
+
+def lamps_of(m, z, wide, y=.62, tail_y=.9):
+    """Lamps of a large vehicle, front at z[1], back at z[0]."""
+    for s in (-1, 1):
+        x0, x1 = sorted((s * wide * .55, s * wide * .9))
+        m.quad((x0, y - .11, z[1]), (x1, y - .11, z[1]), (x1, y + .11, z[1]), (x0, y + .11, z[1]), (.82, .83, .80))
+        x0, x1 = sorted((s * wide * .74, s * wide * .95))
+        m.quad((x1, tail_y - .2, z[0]), (x0, tail_y - .2, z[0]), (x0, tail_y + .2, z[0]), (x1, tail_y + .2, z[0]), (.45, .03, .03))
+
+
+BLACK_GLASS = ((-9, 0),) * 4
+
+
+def coach_bus(long=12.0, high=3.45):
+    """A coach as it stands in a bay, its nose towards +z: painted all round, one dark band of windows."""
+    m = Model()
+    w, a, b = 1.27, -long / 2, long / 2
+    side = lambda k, lift=0.0: [(-w * k, .32), (-w * k, 1.45), (-w * k * .985, 2.85), (-w * k * .93, high - .22 - lift), (-w * k * .72, high - lift), (w * k * .72, high - lift), (w * k * .93, high - .22 - lift), (w * k * .985, 2.85), (w * k, 1.45), (w * k, .32)]
+    full, nose, tail = side(1.0), side(.93, .10), side(.97, .05)
+    skin = [WHITE] * 9
+    section(m, a + .25, b - .55, full, skin, GRIP)
+    section(m, b - .55, b, (full, nose), skin, GRIP)
+    section(m, a, a + .25, (tail, full), skin, GRIP)
+    for o, z, s in ((tail, a, -1), (nose, b, 1)):
+        for k in range(len(o)):
+            p, q = o[k], o[(k + 1) % len(o)]
+            m.tri([(0, 1.7, z), (*q, z), (*p, z)] if s > 0 else [(0, 1.7, z), (*p, z), (*q, z)], (0, 0, s), WHITE, (0, 0), GRIP)
+    e = b + .012
+    m.quad((-1.10, 1.25, e), (1.10, 1.25, e), (1.04, 3.02, e), (-1.04, 3.02, e), (.02, .025, .03), TRAIN_GLASS, BLACK_GLASS)
+    e = a - .012
+    m.quad((1.0, 2.0, e), (-1.0, 2.0, e), (-.96, 2.95, e), (.96, 2.95, e), (.02, .025, .03), TRAIN_GLASS, BLACK_GLASS)
+    for s in (-1, 1):
+        x, up = s * (w + .008), s * (w * .985 + .012)
+        q = [(x, 1.62, b - .6), (x, 1.62, a + .5), (up, 2.84, a + .5), (up, 2.84, b - .6)]
+        m.quad(*(q if s > 0 else [q[1], q[0], q[3], q[2]]), (.02, .025, .03), TRAIN_GLASS, BLACK_GLASS)
+        for z in np.arange(a + 1.9, b - 1.2, 1.55):                # the joints between the panes
+            m.box(*sorted((x, s * (w + .013))), 1.62, 2.80, z - .02, z + .02, (.006, .006, .007), RUBBER, skip="udbf")
+        for z, d in ((b - .95, .45), (a + long * .42, .42)) if s < 0 else ():      # doors, on the right as it drives
+            m.quad((x - .01, .40, z - d), (x - .01, .40, z + d), (x - .01, 2.7, z + d), (x - .01, 2.7, z - d), (.03, .035, .04), TRAIN_GLASS, BLACK_GLASS)
+        for z in (b - 2.75, a + 3.35):
+            m.disc((s * (w + .006), .50, z), (s, 0, 0), .60, (.02, .02, .02), RUBBER, 14)
+            wheel(m, s * (w + .02), z, .50)
+        m.box(*sorted((s * (w - .06), s * (w + .30))), 2.35, 2.72, b + .02, b + .16, DARK, RUBBER)      # mirrors
+        m.quad(*[(s * (w + .010), y, z) for y, z in (((.36, b - .7), (.36, a + .3), (.62, a + .3), (.62, b - .7)) if s > 0 else ((.36, a + .3), (.36, b - .7), (.62, b - .7), (.62, a + .3)))], (.16, .165, .17), PAINT)
+    m.box(-.8, .8, high - .02, high + .16, -1.6, .9, (.80, .81, .80))
+    m.quad((-w, .33, a), (w, .33, a), (w, .33, b), (-w, .33, b), DARK, RUBBER)
+    lamps_of(m, (a - .014, b + .014), 1.22, .78, 1.15)
+    return m.stop(-w, w, .1, high, a, b)
+
+
+def cab(m, z, high=2.75, w=1.2, long=1.9):
+    """The cab of a lorry, its nose at z."""
+    a = z - long
+    side = [(a, .55), (a, high), (z - .55, high), (z - .12, high - .85), (z, 1.45), (z, .45)]
+    for s in (-1, 1):
+        for k in range(1, len(side) - 1):
+            p = [(s * w, y, zz) for zz, y in (side[0], side[k], side[k + 1])]
+            m.tri(p if s > 0 else p[::-1], (s, 0, 0), WHITE, (0, 0), PAINT)
+        q = [(s * (w + .008), 1.55, a + .75), (s * (w + .008), 1.55, z - .14), (s * (w + .008), high - .75, z - .22), (s * (w + .008), high - .3, z - .62), (s * (w + .008), high - .3, a + .75)]
+        for k in range(1, 4):
+            t = [q[0], q[k], q[k + 1]]
+            m.tri(t if s < 0 else t[::-1], (s, 0, 0), (.02, .025, .03), (-9, 0), TRAIN_GLASS)
+        m.box(*sorted((s * (w + .03), s * (w + .25))), 1.75, 2.25, z - .2, z - .1, DARK, RUBBER)
+    for (z0, y0), (z1, y1) in zip(side[:-1], side[1:]):
+        m.quad((w, y0, z0), (-w, y0, z0), (-w, y1, z1), (w, y1, z1), WHITE)
+    e = .015
+    m.quad((-1.08, 1.50, z + e - .01), (1.08, 1.50, z + e - .01), (1.04, high - .85, z - .12 + e), (-1.04, high - .85, z - .12 + e), (.02, .025, .03), TRAIN_GLASS, BLACK_GLASS)
+    m.quad((-1.04, high - .85, z - .12 + e), (1.04, high - .85, z - .12 + e), (1.0, high - .15, z - .47 + e), (-1.0, high - .15, z - .47 + e), (.02, .025, .03), TRAIN_GLASS, BLACK_GLASS)
+    m.box(-w, w, .38, .72, z - .1, z + .05, DARK, RUBBER)
+
+
+def lorry_box(long=7.4):
+    """A lorry with a box behind the cab, as it stands in a yard."""
+    m = Model()
+    a, b = -long / 2, long / 2
+    cab(m, b, 2.65, 1.12, 1.75)
+    m.box(-1.22, 1.22, .95, 3.35, a, b - 1.85, WHITE, GRIP)
+    m.box(-.45, .45, .55, .95, a + .1, b - 1.0, DARK, RUBBER)
+    m.box(-1.2, 1.2, .45, .60, a, a + .08, DARK, RUBBER)
+    for s in (-1, 1):
+        for z in (b - 1.2, a + 1.7):
+            wheel(m, s * 1.16, z, .44)
+    lamps_of(m, (a - .012, b + .06), 1.15, .56, .75)
+    return m.stop(-1.22, 1.22, .1, 3.3, a, b)
+
+
+def trailer(long=12.6, tractor=False):
+    """A trailer with canvas sides on its legs, or behind its lorry."""
+    m = Model()
+    whole = long + (2.9 if tractor else 0)
+    a = -whole / 2
+    b = a + long
+    m.box(-1.25, 1.25, 1.12, 3.95, a, b, WHITE, GRIP)
+    m.box(-1.26, 1.26, .98, 1.14, a - .02, b + .02, (.30, .31, .32), PAINT)
+    for s in (-1, 1):
+        for z in np.arange(a + .6, b - .3, 1.2):
+            m.box(*sorted((s * 1.25, s * 1.262)), 1.15, 3.9, z - .012, z + .012, (.70, .70, .70), GRIP, skip="ud")
+        for z in (a + 2.0, a + 3.3, a + 4.6):
+            wheel(m, s * 1.22, z, .48, .34)
+        if not tractor:
+            m.box(*sorted((s * .75, s * .9)), .0, 1.0, b - 2.7, b - 2.55, (.35, .36, .36), STEEL)
+    m.box(-.4, .4, .7, .98, a + 1.2, b - 1.0, DARK, RUBBER)
+    if tractor:
+        cab(m, whole / 2, 3.15, 1.22, 2.2)
+        m.box(-.45, .45, .55, .95, whole / 2 - 5.6, whole / 2 - 1, DARK, RUBBER)
+        for s in (-1, 1):
+            for z in (whole / 2 - 1.45, whole / 2 - 5.1):
+                wheel(m, s * 1.2, z, .50)
+    lamps_of(m, (a - .03, whole / 2 + .06 if tractor else b + .03), 1.2, .60 if tractor else 1.05, 1.05)
+    return m.stop(-1.25, 1.25, .1, 3.9, a, whole / 2)
+
+
 RAILCAR = ((.86, .87, .88), (.86, .87, .88), (.10, .22, .42), (.42, .44, .46), (.13, .36, .62))
 COACH = ((.72, .10, .09), (.80, .79, .75), (.80, .79, .75), (.40, .41, .42), (.72, .10, .09))
 ENGINE = ((.70, .09, .08), (.70, .09, .08), (.70, .09, .08), (.30, .31, .32), (.9, .9, .88))
@@ -675,5 +795,9 @@ def kinds():
         "locker": (locker(), "stop", 400), "recycling": (recycling(), "knock", 260), "picnic": (picnic(), "knock", 220),
         "rail_mast": (rail_mast(), "stop", 650), "rail_arm": (rail_arm(), "", 420), "pylon": (pylon(), "stop", 3000), "power_pole": (power_pole(), "stop", 700),
         "rail_signal": (rail_signal(), "stop", 600), "buffer_stop": (buffer_stop(), "stop", 400)}
+    k.update({n + "k": (lamp(*a, colour=(.17, .18, .19)), "stop", see) for n, a, see in
+              (("lamp12", (12.0, 2.2, False), 900), ("lamp10", (9.6, 1.6, False), 800), ("lamp10d", (9.8, 1.6, True), 800), ("lamp8", (7.4, .9, False), 650))})
+    k.update({"coach_bus": (coach_bus(), "stop", 700), "lorry_box": (lorry_box(), "stop", 620), "trailer": (trailer(), "stop", 700), "semi": (trailer(13.2, True), "stop", 700),
+              "sign_bay": (sign("rect", .56, .56, 2.75), "fold", 260)})
     k.update({n: (m, "stop", 1400) for n, m in train_parts().items()})
     return k

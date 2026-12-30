@@ -850,7 +850,10 @@ Ljubljana, the road and the ground (a draft: lamps and signs are still to come):
 - The road carries the real one's white lines, arrows, stop lines, crossings and hatched areas, lane for lane, as an aerial photo shows them, and the yellow of bus lanes. Lanes are worn where the wheels run.
 - Beside it lie the real surfaces: the other carriageway, side streets with their crossings, pavements behind kerbs 12 cm high, cycle tracks, car parks, lawns, railway tracks, gravel and the Ljubljanica. Guard rails run along the motorway. Three railway bridges and Litijska cesta lead over the road.
 - The tunnels are closed tubes with lamps. Inside it is light at night and dim by day, there is no rain, snow, fog or puddle, tyres grip as on a dry road, cars have their lights on, and the camera stays below the ceiling.
-- Leaving the road does not pay: progress stops 2.5 m beyond its edge and goes on where the road was left.
+- Leaving the road does not pay: progress stops 2.5 m beyond its edge and goes on where the road was left or up to 70 m further on, so a slip over the kerb costs time and not the run. The best straight cut that still counts saves 11 m.
+- Trees and bushes near the road change their level of detail leaf by leaf, without a pattern of dots. No grass hangs in the air at the tunnel exits, bushes keep off pavements and out of walls, snow lies on whole boughs, and trees away from the lamps are less dark at night.
+- The terrain test no longer counts trees on the hill above a tunnel as trees on the road.
+- On every track: a car that falls off the edge of the world is put back on the road by itself. After a new start from far along the road the small map, the corner warning and the gap to the ghost find the car at once; on Ljubljana they stayed lost from beyond about 6 km.
 - The automatic driver takes 6:31.4 with the first car, at most 1.3 m from the middle, without a reset.
 - At 3440x1440 on Ultra with FSR 4, still without houses and traffic: 160 frames a second in heavy rain at night (slowest hundredth 126), 170 at 11:00 under a clear sky (116). The package is 61 MB.
 - `tools/trackbuilder/ljubljana/build.py` builds the whole track with one command.
@@ -868,7 +871,7 @@ Ljubljana, the buildings:
 Ljubljana, what stands in the streets:
 
 - 3,200 street lamps stand along the drive and in the side streets, two thirds where the map has them. At night they light the road, the pavements, the fronts of the houses and the cars, white on the motorway and in Masarykova, Trg OF and Tivolska, warm elsewhere. The two darker stretches of the motorway are between its junctions.
-- 65 junctions have traffic lights that take turns, with lights for walkers. The race takes no notice of them.
+- 65 junctions have traffic lights that take turns, with lights for walkers. Along the drive they are green around you, so nobody races or drives through red; the streets that cross have red.
 - Green and blue direction boards name the real destinations, on 21 boards. There are speed limits, give way and stop signs, crossings, no entry and street names.
 - Fences, walls, noise barriers, shelters, benches, bins, bicycle stands, barriers, flagpoles, advertising columns, parcel lockers, power lines and the railway with its masts, wires, platforms and standing trains.
 - 4,317 parked cars, in the painted bays where there are any. Hit, they are pushed away and dented.
@@ -946,6 +949,24 @@ Second round on the trees and green of Ljubljana, for speed, snow and lamplight:
 - `--bench` names what the slowest hundredth spent its time on, and `--bench-hide` leaves out parts of the scene.
 - Checked: pictures every 6 m at about 216 km/h against the same places at rest, 240 m each from 560, 5,460 and 11,060 m: no plant came late. That run saved pictures as it went, which gave loading more time than a real drive. Pictures of the coast and Vršič by day, at night and with snowfall chosen look as before.
 - Judged from pictures and scripted drives, not by driving.
+
+Slovenian number plates:
+
+- On Vršič and in Ljubljana the cars carry plates drawn after photos of real ones: green border, blue band with the stars of the EU and SLO, tall black letters, and the coat of arms of a municipality that belongs to the letters of the area. On the player's car, in traffic and on parked cars.
+- Ten municipalities take part; which ones are common is set for each track (`plate_arms` in `track.json`). Mods can use it too, see MODDING.md. The coast keeps its plates.
+
+Ljubljana after the first round of checks:
+
+- The Kamnik Alps, the Karavanke and the hills around Ljubljana stand on the horizon.
+- The asphalt is darker, on car parks and in yards too, and its lines are straight and sharp. Bridges over the road have proper walls, and lamps at night. Snow lies smoothly on most steep banks; the steepest, at 3,950 m, still shows dark streaks.
+- Tile roofs are as red as in the aerial photo, and broken half roofs are whole again. Ground floors, doors and shop windows follow the slope of the street.
+- The railway station has its arches, pilasters, canopy, lettering and clock. New are the bus station with its raised bays and coaches, the Union brewery hall, the silos and the power station's chimneys. Nobody published photos of the new bus station that could be used, so its look is assumed.
+- Yards and car parks are as full as on the aerial photo: 12,400 parked cars instead of 4,300, and 550 lorries and trailers. Snow stays on parked cars when one comes close.
+- Cars wait until an oncoming car is really past before they go round something, and take turns. They find a way round a player who stands in the lane, and queues no longer grow without end. Traffic turns off before the wall behind the finish, and no car vanishes in view nearer than 670 m.
+- Street lamps no longer leave round bright spots on walls, shop signs are complete, lamp posts on Celovška are dark, and the footbridge at Štepanjsko naselje is there.
+- Fewer hitches: a parked car that becomes a real one no longer holds up the picture for 8 ms, and the ground ahead is made solid in parts of 0.25 ms on average instead of pieces of 1.8 ms and up to 11. The latter goes for Vršič too.
+- It starts in 7 s instead of 9.
+- Not done: the coaches do not move, and moving cars carry no snow.
 
 Trial against flat looks, on one street in Ljubljana (9,950 to 10,500 m) and one stretch of Cormorant Coast (5,950 to 6,600 m):
 

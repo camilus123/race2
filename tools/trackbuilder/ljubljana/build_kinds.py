@@ -58,6 +58,7 @@ def main():
     grass = cv2.medianBlur(np.where(kind == K["forest"], K["forest"], K["rough"]).astype(np.uint8), 15)
     lost = (narrow > 0) & (paved < .04) & away
     kind[lost] = grass[lost]
+    draw(A["heap"], "road")                                 # coal: the darkest surface there is, and the photo makes it darker still
     # Colour of the photo against the middle colour of its kind, over some metres of the same kind only.
     lin = (rgb.astype(np.float32) / 255) ** 2.2
     grey = lin.mean(2)

@@ -97,6 +97,13 @@ def bus():
     return im
 
 
+def bay(number):
+    im, d = ground(128, 128, BLUE)
+    d.rectangle([v * S for v in (3, 3, 125, 125)], outline=WHITE, width=2 * S)
+    text(d, (22, 30, 106, 98), str(number), WHITE)
+    return im
+
+
 def parking():
     im, d = ground(128, 128, BLUE)
     d.rectangle([v * S for v in (3, 3, 125, 125)], outline=WHITE, width=2 * S)

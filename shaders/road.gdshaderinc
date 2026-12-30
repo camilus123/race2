@@ -109,7 +109,7 @@ void fragment() {
 	tracks = use.r;
 	cavity = 1.0;
 	asphalt = vec3(dot(asphalt_raw, vec3(0.333)) * (0.72 + 1.1 * texture(asphalt_d, uv_big).g)) * vec3(1.0, 0.985, 0.955);
-	asphalt *= 0.50 * clamp(use.g * 3.0, 0.6, 1.5) * (0.86 + 0.28 * noise(m * vec2(0.5, 0.04)));
+	asphalt *= 0.20 * clamp(0.5 + use.g * 1.5, 0.85, 1.12) * (0.86 + 0.28 * noise(m * vec2(0.5, 0.04)));
 #endif
 	asphalt *= 1.0 - 0.14 * tracks;
 	// Dirt gathers along the edges of the asphalt.

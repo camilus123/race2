@@ -215,7 +215,7 @@ func _move_dots() -> void:
 	var melts: bool = how != Viewport.SCALING_3D_MODE_BILINEAR and how != Viewport.SCALING_3D_MODE_FSR and (how != Viewport.SCALING_3D_MODE_FSR2 or get_viewport().scaling_3d_scale < 1.0)
 	RenderingServer.global_shader_parameter_set("dither_turn", fposmod((Engine.get_process_frames() % 1024) * 0.6180339887, 1.0) if melts else 0.0)
 	if _grown != null:
-		_grown.set_band(TreeModels.BAND if melts else TreeModels.BAND_DOTS)
+		_grown.set_band(TreeModels.BAND if melts or _grown.by_leaves else TreeModels.BAND_DOTS)
 
 
 ## Notes the room over the road with its rails and posts, the gates, the barrier at the end and the second

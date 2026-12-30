@@ -69,6 +69,7 @@ static func make(track: TrackData) -> CityGreen:
 	f._grown = TreeModels.load_all(f._set)
 	for m: ShaderMaterial in f._grown.materials + [f._grown.far_material, f._grown.mirror_material]:
 		m.set_shader_parameter("snow_catches", SNOW_CATCHES)
+	f._grown.change_by_leaves()
 	f.grown_name = "_green"
 	f._fov = 90.0
 	for m: Dictionary in Data.load_json("cameras/default.json").get("modes", []):
@@ -335,6 +336,7 @@ func _low_models() -> void:
 	var made := func(kind: String, bend: float, flutter: float, from: float, to: float, band_from: float, band_to: float) -> ShaderMaterial:
 		var m := LowPlants.material(kind, _sway_code(), _grown.twigs, _grown.twigs_relief)
 		m.set_shader_parameter("snow_lies", SNOW_LIES)
+		m.set_shader_parameter("by_twigs", true)
 		return _set_range(m, false, bend, flutter, from, to, band_from, band_to)
 	for stiff: bool in [false, true]:
 		var bend := 0.10 if stiff else 0.30

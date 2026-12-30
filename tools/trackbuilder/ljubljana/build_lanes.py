@@ -20,17 +20,21 @@ PACKAGE = os.path.join(HERE, "..", "..", "..", "data", "tracks", "ljubljana")
 ROADS = ("motorway", "trunk", "primary", "secondary", "tertiary", "motorway_link", "trunk_link", "primary_link", "secondary_link", "tertiary_link")
 # Roads that leave the drive or join it, so that not everybody goes our way. Each: the road and lanes it belongs to, the
 # metre, how far it is followed, and how far right of the map's line its lane lies, where that is the middle of the street.
+# "through": places it leads through before it follows the map, as metre and metres right of the road it leaves; its lanes
+# end there, and so do those in "ends", whose cars move over before. "small": it goes on along streets the drive's map leaves out.
 SIDE = [
     {"name": "A2 to Koper", "of": "ours", "lanes": ["A", "B"], "at": 790, "leaves": True, "length": 900},
     {"name": "A1 from Koper", "of": "ours", "lanes": ["D", "E"], "at": 1415, "leaves": False, "length": 900},
     {"name": "A1 on to the north", "of": "ours", "lanes": ["D", "E"], "at": 5790, "leaves": True, "length": 900},
-    {"name": "Zaloška to the centre", "of": "ours", "lanes": ["H"], "at": 8694, "leaves": True, "length": 420},
-    {"name": "Kajuhova to the north", "of": "ours", "lanes": ["J"], "at": 10055, "leaves": True, "length": 420, "aside": 1.7},
-    {"name": "Tivolska to the south", "of": "ours", "lanes": ["Q"], "at": 13163, "leaves": True, "length": 420, "aside": -1.6},
+    {"name": "Zaloška to the centre", "of": "ours", "lanes": ["H"], "at": 8694, "leaves": True, "length": 700},
+    {"name": "Kajuhova to the north", "of": "ours", "lanes": ["J"], "at": 10055, "leaves": True, "length": 700, "aside": 1.7},
+    {"name": "Tivolska to the south", "of": "ours", "lanes": ["Q"], "at": 13163, "leaves": True, "length": 700, "aside": -1.6},
     {"name": "A1 from the north", "of": "opposite", "lanes": ["Q", "R"], "at": 10188, "leaves": False, "length": 900},
     {"name": "A1 to Koper", "of": "opposite", "lanes": ["S"], "at": 14550, "leaves": True, "length": 900, "aside": 1.9},
-    {"name": "Celovška to the centre", "of": "opposite", "lanes": ["Y"], "at": 2743, "leaves": True, "length": 420, "aside": 1.6},
-    {"name": "Zaloška to the east", "of": "opposite", "lanes": ["U"], "at": 9775, "leaves": True, "length": 420},
+    {"name": "Celovška to the centre", "of": "opposite", "lanes": ["Y"], "at": 2743, "leaves": True, "length": 700, "aside": 1.6},
+    {"name": "Zaloška to the east", "of": "opposite", "lanes": ["U"], "at": 9775, "leaves": True, "length": 700, "aside": 1.7},
+    # Behind the finish a wall closes the road: everybody turns off to the right before it.
+    {"name": "Rakuševa ulica", "of": "ours", "lanes": ["T"], "at": 15640, "leaves": True, "length": 700, "through": [[15690, 3.0], [15740, 3.3], [15785, 3.4], [15794, 2.7], [15801, 4.4], [15808, 9.8]], "ends": ["D"], "small": True},
 ]
 
 
@@ -97,20 +101,21 @@ class Photo:
 
 class Map:
     """The road map as a net."""
-    def __init__(self):
+    def __init__(self, file="roads.json", kinds=ROADS):
         from pyproj import Transformer
         tr = Transformer.from_crs(4326, EPSG, always_xy=True)
         self.ways, self.place, self.go, self.back = {}, {}, {}, {}
-        for w in json.load(open(os.path.join(RAW, "osm", "roads.json"), encoding="utf-8"))["elements"]:
+        for w in json.load(open(os.path.join(RAW, "osm", file), encoding="utf-8"))["elements"]:
             t = w.get("tags", {})
-            if w["type"] != "way" or t.get("highway") not in ROADS:
+            if w["type"] != "way" or t.get("highway") not in kinds:
                 continue
             self.ways[w["id"]] = t
             x, y = tr.transform([q["lon"] for q in w["geometry"]], [q["lat"] for q in w["geometry"]])
-            for k, *p in zip(w["nodes"], x, y):
+            nodes = w.get("nodes") or [(q["lat"], q["lon"]) for q in w["geometry"]]
+            for k, *p in zip(nodes, x, y):
                 self.place[k] = np.array(p)
             one = t.get("oneway") in ("yes", "1") or t["highway"].startswith("motorway") or t.get("junction") == "roundabout"
-            for a, b in zip(w["nodes"], w["nodes"][1:]):
+            for a, b in zip(nodes, nodes[1:]):
                 self.link(a, b, w["id"])
                 if not one:
                     self.link(b, a, w["id"])
@@ -405,6 +410,11 @@ def main():
         home = next(q for q in roads if q["name"] == side["of"])
         lanes = [next(l for l in home["lanes"] if l["name"] == n and l["u"][0] - 40 <= side["at"] <= l["u"][-1] + 40) for n in side["lanes"]]
         at_ = min(l["u"][-1] for l in lanes) if side["leaves"] else max(l["u"][0] for l in lanes)
+        if "through" in side:
+            at_ = side["at"]
+            for l in home["lanes"]:
+                if any(l is q for q in lanes) or l["name"] in side["ends"] and l["u"][0] < at_ < l["u"][-1]:
+                    l["to"] = at_
         side["at"] = int(at_) if side["leaves"] else int(np.ceil(at_))
         sign = 1 if side["leaves"] else -1
         u = side["at"] - sign * np.arange(80, -1, -1.0) if side["leaves"] else side["at"] + np.arange(80, -1, -1.0)
@@ -413,10 +423,13 @@ def main():
         head = home["line"].at(np.clip(u, 0, len(home["line"]) - 1), mid)
         way = head[-1] - head[-12]
         way /= np.hypot(*way)
-        path, ways = net.straight(head[-1] + way * 15, way, side["length"], net.go if side["leaves"] else net.back, taken[side["of"]])
-        far, pieces = net.tagged(path, ways)
+        if "through" in side:
+            head = np.vstack([head, home["line"].at(*np.array(side["through"]).T)])
+        web = Map("area.json", ROADS + ("unclassified",)) if side.get("small") else net
+        path, ways = web.straight(head[-1] + way * (0 if "through" in side else 15), way, side["length"], web.go if side["leaves"] else web.back, taken[side["of"]])
+        far, pieces = web.tagged(path, ways)
         ahead = (far - head[-1]) @ way
-        keep = np.arange(len(far)) >= np.argmax(ahead > 25)
+        keep = np.arange(len(far)) >= np.argmax(ahead > (12 if "through" in side else 25))
         line = resample(np.concatenate([head, far[keep]]), 1.0)
         fixed = np.where(np.arange(len(line)) < 75, 1.0, 0.004)
         line = smooth_path(line, fixed, 1000.0)

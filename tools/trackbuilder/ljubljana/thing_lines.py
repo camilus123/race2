@@ -97,13 +97,93 @@ class Baked:
             self.model(b, mid, z + y - h / 2, -t, name)
             y -= h + .06
 
+    # ------------------------------------------------------------ low things on the ground
+    def stripe(self, P, a, b, wide, colour=(.86, .62, .04), up=.02):
+        """A painted line from a to b, laid on the ground."""
+        a, b = np.asarray(a, float), np.asarray(b, float)
+        k = max(int(np.ceil(np.hypot(*(b - a)) / 2.5)), 1)
+        t = unit(b - a)
+        r = np.array([t[1], -t[0]]) * wide / 2
+        p = a + (b - a) * np.linspace(0, 1, k + 1)[:, None]
+        zr, zl = P.ground(p + r)[0] + up, P.ground(p - r)[0] + up
+        m = Model()
+        for i in range(k):
+            m.quad((*(p[i] - r), zl[i]), (*(p[i] + r), zr[i]), (*(p[i + 1] + r), zr[i + 1]), (*(p[i + 1] - r), zl[i + 1]), colour, COAT)
+        self.add(m)
+
+    def island(self, P, q, up=.13):
+        """A raised island with a yellow edge."""
+        q = shapely.geometry.polygon.orient(q)
+        c = np.array(q.exterior.coords)[:-1]
+        inner = q.buffer(-.14, join_style="mitre")
+        z = P.ground(c)[0] + up
+        m = Model()
+        for i in range(len(c)):
+            j = (i + 1) % len(c)
+            m.quad((*c[i], z[i] - up - .1), (*c[j], z[j] - up - .1), (*c[j], z[j]), (*c[i], z[i]), (.62, .62, .60), STONE)
+
+        def top(poly, colour, what, lift):
+            v = np.array(poly.exterior.coords)[:-1]
+            h = P.ground(v)[0] + up + lift
+            f = mapbox_earcut.triangulate_float64(v, np.array([len(v)], np.uint32)).reshape(-1, 3)
+            for t in f:
+                a, b, d = v[t]
+                t = t if (b[0] - a[0]) * (d[1] - a[1]) - (b[1] - a[1]) * (d[0] - a[0]) > 0 else t[::-1]
+                m.tri([(*v[k], h[k]) for k in t], (0, 0, 1), colour, (0, 0), what)
+        top(q, (.86, .62, .04), COAT, 0)
+        if inner.geom_type == "Polygon" and not inner.is_empty:
+            top(inner, (.66, .66, .64), STONE, .008)
+        self.add(m)
+
+    def footbridges(self, T):
+        """Footbridges near the drive that nothing else draws: a beam, its deck and two railings."""
+        P, n = T.P, 0
+        for k, t, g in P.items:
+            if k != "w" or t.get("highway") not in ("footway", "path", "cycleway") or t.get("bridge") in (None, "no") or P.tree.query(g)[0].min() > 160 or P.tree.query(g)[0].min() < 25:
+                continue
+            l = LineString(g)
+            if l.length < 15:
+                continue
+            a, b = np.array(l.coords[0]), np.array(l.coords[-1])
+            if P.nearest_way((a + b) / 2, CARS, 12) is not None:       # the pavement of a road bridge
+                continue
+            za, zb = P.ground(np.array([a, b]))[0]
+            low = P.ground(np.array([l.interpolate(f, True).coords[0] for f in (.3, .5, .7)]))[0].min()
+            if min(za, zb) - low < 1.5:
+                continue
+            t_ = unit(b - a)
+            r = np.array([t_[1], -t_[0]]) * 1.35
+            many = max(int(l.length / 3), 4)
+            f = np.linspace(0, 1, many + 1)
+            p = a + (b - a) * f[:, None]
+            z = za + (zb - za) * f + .10 + 4 * f * (1 - f) * .35
+            for i in range(many):
+                m = Model()
+                for s in (1, -1):
+                    u, v, zu, zv = (p[i] + r * s, p[i + 1] + r * s, z[i], z[i + 1]) if s > 0 else (p[i + 1] + r * s, p[i] + r * s, z[i + 1], z[i])
+                    m.quad((*u, zu - .75), (*v, zv - .75), (*v, zv + .04), (*u, zu + .04), (.62, .61, .58), STONE)
+                    q = [(*u, zu + .04), (*v, zv + .04), (*v, zv + 1.1), (*u, zu + 1.1)]
+                    d = np.hypot(*(v - u))
+                    m.quad(*q, (.20, .24, .26), BARS, ((i * d, 0), (i * d + d, 0), (i * d + d, 1.06), (i * d, 1.06)), clear=True)
+                    m.tube((*u, zu + 1.1), (*v, zv + 1.1), .03, .03, (.20, .24, .26), COAT, 5)
+                    m.tube((*u, zu), (*u, zu + 1.1), .025, .025, (.20, .24, .26), COAT, 5)
+                m.quad((*(p[i] - r), z[i]), (*(p[i] + r), z[i]), (*(p[i + 1] + r), z[i + 1]), (*(p[i + 1] - r), z[i + 1]), (.40, .40, .41), STONE)
+                m.quad((*(p[i] + r), z[i] - .75), (*(p[i] - r), z[i] - .75), (*(p[i + 1] - r), z[i + 1] - .75), (*(p[i + 1] + r), z[i + 1] - .75), (.45, .45, .43), STONE)
+                self.add(m)
+            n += 1
+            print(f"  footbridge {t.get('name', '')}: {l.length:.0f} m, {min(za, zb) - low:.1f} m above the water")
+
     # ------------------------------------------------------------ fences and walls
     def barriers(self, T):
         P = T.P
         count = {}
         for k, t, g in P.items:
             b = t.get("barrier")
+            if b == "wall" and t.get("material") == "metal":       # the hoarding of a building site: the track shows what was built
+                continue
             if k == "r" or b not in ("fence", "wall", "retaining_wall", "city_wall") or P.tree.query(g)[0].min() > 420 or len(g) < 2:
+                continue
+            if b == "wall" and t.get("material") == "metal":          # the hoarding of a building site: what was built there stands now
                 continue
             if t.get("wall") == "noise_barrier":
                 b = "noise barrier"
@@ -207,12 +287,15 @@ class Baked:
         n = np.column_stack([n[:, 1], -n[:, 0]]) / np.maximum(np.hypot(*n.T), 1e-6)[:, None]
         u, v = P.ground(pts + n * 1.3)[0], P.ground(pts - n * 1.3)[0]
         low, top = np.minimum(np.minimum(u, v), z), np.maximum(np.maximum(u, v), z)
-        top = np.where(top - low > .5, top + .12, z + .5)
+        # Its top runs evenly: what lies behind it rises and falls with every point of the scan.
+        reach = np.pad(top, 2, mode="edge")
+        top = np.max([reach[k:k + len(top)] for k in range(5)], axis=0)
+        top = np.convolve(np.pad(top, 3, mode="edge"), np.array([1, 2, 3, 4, 3, 2, 1]) / 16, mode="valid") + .15
         for i in np.flatnonzero(ok):
             if np.hypot(*(pts[i + 1] - pts[i])) < .15 or max(top[i] - low[i], top[i + 1] - low[i + 1]) > 7:
                 continue
             ends = (i == 0 or not ok[i - 1], i + 1 == len(ok) or not ok[i + 1])
-            self.slab(pts[i], pts[i + 1], low[i] - .4, low[i + 1] - .4, top[i], top[i + 1], .16, (.60, .59, .56), STONE, ends)
+            self.slab(pts[i], pts[i + 1], low[i] - .4, low[i + 1] - .4, top[i], top[i + 1], .16, (.40, .39, .37), STONE, ends)
             self.solid.append(np.array([(*pts[i], low[i] - .3), (*pts[i + 1], low[i + 1] - .3), (*pts[i + 1], top[i + 1]), (*pts[i], low[i] - .3), (*pts[i + 1], top[i + 1]), (*pts[i], top[i])]))
 
     # ------------------------------------------------------------ wires

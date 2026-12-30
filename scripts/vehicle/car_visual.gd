@@ -44,6 +44,11 @@ var _arrays: Array = []         # the body's surfaces as built, kept so that den
 var _array_keys: Array = []     # which part each of those surfaces is ("glass", "paint", ...)
 var _cabin_shape: Array = []    # half width at the belt line and at the roof, height of the belt line and of the roof
 static var european := false    # plates white at both ends, with a blue strip; set with the track
+static var plate_arms := {}     # where the cars are from: name in SHIELDS -> how often. With it the plates are Slovenian ones
+const PLATE_SIGNS := "ABCDEFGHJKLMNPRSTUVZ0123456789-"      # as in tools/signbuilder/build_plates.py
+const SHIELDS := {              # the arms on Slovenian plates: the area they belong to, and their place in the picture
+	"ljubljana": ["LJ", 0], "domzale": ["LJ", 1], "kamnik": ["LJ", 2], "kranj": ["KR", 3], "jesenice": ["KR", 4],
+	"nova_gorica": ["GO", 5], "tolmin": ["GO", 6], "koper": ["KP", 7], "piran": ["KP", 8], "izola": ["KP", 9]}
 var _pristine: Array = []       # the same before any damage, while there is damage
 
 const NEAR_END := 16.0          # metres up to which the model is shown in full, and up to which in half detail
@@ -59,6 +64,7 @@ var _repairs := 0
 var _lids: Node3D               # lamps that fold away, turning about their hinge; null if there are none
 var _lift := 0.0                # how far up they are, 0 to 1
 var _lift_to := 0.0
+var _plate_lit: ShaderMaterial   # the rear plate with its lamp, where the plates are Slovenian ones
 var _on_plates: Array = []      # what is written on the plates: node, its place on an undamaged car, surface
 
 
@@ -193,6 +199,7 @@ func set_lights(on: bool) -> void:
 	_shine(_lamp, 4.0 if on else (0.25 if _model == null else 0.0))
 	if _model != null:
 		(_mats["plate_r"] as StandardMaterial3D).emission_energy_multiplier = 0.16 if on else 0.0      # the lamp over it
+	_light_plate(on)
 	_update_tail()
 
 
@@ -1407,6 +1414,34 @@ func set_grounded(on: bool) -> void:
 		contact_shadow.visible = on
 
 
+func _light_plate(on: bool) -> void:
+	if _plate_lit != null:
+		_plate_lit.set_shader_parameter("energy", 1.2 if on else 0.0)
+
+
+## A Slovenian plate with a made-up number, all in one piece: border, blue band with stars, area, arms and number.
+func _slovenian(seed_of: int, letters: String) -> ShaderMaterial:
+	var all := 0.0
+	for k: String in plate_arms:
+		all += float(plate_arms[k])
+	var pick := float(seed_of % 997) / 997.0 * all
+	var from := "ljubljana"
+	for k: String in plate_arms:
+		pick -= float(plate_arms[k])
+		if pick < 0.0 and SHIELDS.has(k):
+			from = k
+			break
+	var signs := PackedInt32Array()
+	for c in String(SHIELDS[from][0]) + letters + ("%03d" % (seed_of % 1000)):
+		signs.append(maxi(PLATE_SIGNS.find(c), 0))
+	var m := ShaderMaterial.new()
+	m.shader = load("res://shaders/plate.gdshader")
+	Tex.bind(m, {"plate_tex": "plates_slo"})
+	m.set_shader_parameter("signs", signs)
+	m.set_shader_parameter("arms", SHIELDS[from][1])
+	return m
+
+
 ## Number plates with made-up numbers: white at the front, yellow at the back. up_to: metres they are readable from.
 func _write_plates(def: CarDefinition, up_to: float) -> void:
 	var hl := def.collision_size.z * 0.5
@@ -1414,6 +1449,9 @@ func _write_plates(def: CarDefinition, up_to: float) -> void:
 	if european:
 		var parts := number.split(" ")
 		number = "%s  %s-%s" % [["KR", "GO", "LJ", "KP"][int(parts[0]) % 4], parts[1], parts[0].right(3)]
+	var whole: ShaderMaterial = null
+	if european and not plate_arms.is_empty():
+		whole = _slovenian(randi_range(0, 996999), PLATE_SIGNS[randi() % 20] + PLATE_SIGNS[randi() % 20])
 	for rear: bool in [false, true]:
 		# Where the plate is, and how far it leans back.
 		var at := Vector3(0, 0.40, hl + 0.053) if rear else Vector3(0, 0.41, -hl - 0.017)
@@ -1427,6 +1465,22 @@ func _write_plates(def: CarDefinition, up_to: float) -> void:
 			if not rear and _model.facts.has("plate_size_front"):
 				small = float(_model.facts["plate_size_front"][0]) / 0.52
 		var turned := Basis(Vector3.UP, 0.0 if rear else PI) * Basis(Vector3.RIGHT, -lean)
+		if whole != null:
+			var face := MeshInstance3D.new()
+			var quad := QuadMesh.new()
+			quad.size = Vector2(0.52, 0.112) * small * 0.996
+			face.mesh = quad
+			face.material_override = whole
+			if rear:
+				_plate_lit = whole.duplicate()
+				face.material_override = _plate_lit
+				_light_plate(_lights_on)
+			face.transform = Transform3D(turned, at + turned * Vector3(0.0, 0.0, 0.001))
+			face.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			face.visibility_range_end = up_to
+			add_child(face)
+			_on_plates.append([face, face.transform, "plate_r" if rear else "plate_f"])
+			continue
 		var label := Label3D.new()
 		if european:
 			var strip := MeshInstance3D.new()

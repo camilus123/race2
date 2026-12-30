@@ -12,6 +12,7 @@ extends GroundBlocks
 const SIDE := 64.0
 const RIM := 16.0                # the ground is cut finely in blocks of this size
 const LAP := 0.03                # metres that the solid ground of a piece reaches over its rim
+const PART := 300                # triangles made solid in one go; larger pieces are cut up, or a frame would wait for them
 const TEXTURES := ["asphalt_04_diff", "asphalt_04_nor", "concrete_pavement_diff", "concrete_pavement_nor"]    # no other kind of track needs them
 const NOT_NEEDED := ["asphalt_02_diff", "asphalt_02_nor", "asphalt_02_rough", "aerial_grass_rock_diff", "aerial_grass_rock_nor", "coast_sand_01_diff", "coast_sand_01_nor",
 	"rock_face_03_diff", "rock_face_03_nor", "marble_cliff_05_diff", "marble_cliff_05_nor", "broken_wall_diff", "broken_wall_nor", "forest_leaves_02_diff", "noise_mix"]
@@ -123,10 +124,10 @@ static func bind_road(m: ShaderMaterial, track: TrackData) -> void:
 	for name: String in ["paint_near", "paint_far"]:
 		var plain := f.get_32()
 		var bytes := f.get_buffer(f.get_32()).decompress(plain, FileAccess.COMPRESSION_DEFLATE)
-		var img := Image.create_from_data(w, h, name == "paint_far", Image.FORMAT_RGTC_RG, bytes)
+		var img := Image.create_from_data(w, h, name == "paint_far", Image.FORMAT_RGTC_RG if name == "paint_far" else Image.FORMAT_RG8, bytes)
 		m.set_shader_parameter(name, ImageTexture.create_from_image(img))
-		w /= 2
-		h = roundi(h * across / (texel * 2.0))
+		w = roundi(w * texel / 0.2)           # the second picture has squares of 20 cm
+		h = roundi(h * across / 0.2)
 	m.set_shader_parameter("paint_across", across)
 	m.set_shader_parameter("paint_rows", Vector4(row, margin, half, texel))
 	var wear := Image.load_from_file(ProjectSettings.globalize_path(Data.resolve(track.folder.path_join(String(where["wear"])))))
@@ -161,7 +162,7 @@ func _corner(key: Vector2i) -> Vector3:
 	return Vector3(_raster.x + key.x * SIDE, 0.0, _raster.z + key.y * SIDE)
 
 
-func solids(piece: Vector2i, cells: int) -> Array:
+func solids(piece: Vector2i, cells: int, at_once := false) -> Array:
 	var out := []
 	var across := int(cells * _raster.res / SIDE)
 	for z in range(piece.y * across, (piece.y + 1) * across):
@@ -176,8 +177,99 @@ func solids(piece: Vector2i, cells: int) -> Array:
 			for k in int(s[3]):
 				faces[k] = _places[a + _corners[from + k]]
 			_lap(faces)
-			out.append([_corner(Vector2i(x, z)), faces])
+			var place := _corner(Vector2i(x, z))
+			for part in ([faces] if at_once else _cut_up(faces)):
+				out.append([place, part])
 	return out
+
+
+## The triangles in parts that lie together, each small enough to be made solid within a frame. Triangles
+## along the cuts are in all the parts they touch, or a wheel's ray could fall between two.
+func _cut_up(faces: PackedVector3Array) -> Array[PackedVector3Array]:
+	var n := faces.size() / 3
+	if n <= PART:
+		return [faces]
+	var middles := PackedVector2Array()
+	middles.resize(n)
+	for t in n:
+		var m := faces[t * 3] + faces[t * 3 + 1] + faces[t * 3 + 2]
+		middles[t] = Vector2(m.x, m.z)
+	var all := PackedInt32Array(range(n))
+	var open: Array[PackedInt32Array] = [all]
+	var groups: Array[PackedInt32Array] = []
+	while not open.is_empty():
+		var g: PackedInt32Array = open.pop_back()
+		if g.size() <= PART:
+			groups.append(g)
+			continue
+		var low := Vector2.INF
+		var high := -Vector2.INF
+		for t in g:
+			low = low.min(middles[t])
+			high = high.max(middles[t])
+		# Half of them on each side of a line across the longer way.
+		var along := 0 if high.x - low.x > high.y - low.y else 1
+		var places := PackedFloat32Array()
+		places.resize(g.size())
+		for k in g.size():
+			places[k] = middles[g[k]][along]
+		places.sort()
+		var line := places[places.size() / 2]
+		var one := PackedInt32Array()
+		var other := PackedInt32Array()
+		for t in g:
+			if middles[t][along] < line:
+				one.append(t)
+			else:
+				other.append(t)
+		if one.is_empty():              # all on one spot
+			groups.append(g)
+			continue
+		open.append(one)
+		open.append(other)
+	# Who is at each corner, to the centimetre; a triangle goes to all the parts that one of its corners is in.
+	var of := PackedInt32Array()
+	of.resize(n)
+	for p in groups.size():
+		for t in groups[p]:
+			of[t] = p
+	var at := {}                    # corner -> the part there, or the parts where they are several
+	var names: Array[Vector3i] = []
+	names.resize(n * 3)
+	for k in n * 3:
+		var corner := Vector3i((faces[k] * 100.0).round())
+		names[k] = corner
+		var there: Variant = at.get(corner)
+		var p := of[k / 3]
+		if there == null:
+			at[corner] = p
+		elif there is int:
+			if there != p:
+				at[corner] = PackedInt32Array([there, p])
+		elif not (there as PackedInt32Array).has(p):
+			at[corner] = (there as PackedInt32Array) + PackedInt32Array([p])
+	for t in n:
+		var guests := PackedInt32Array()
+		for e in 3:
+			var there: Variant = at[names[t * 3 + e]]
+			if there is PackedInt32Array:
+				for p: int in there:
+					if p != of[t] and not guests.has(p):
+						guests.append(p)
+		for p in guests:
+			groups[p].append(t)
+	var parts: Array[PackedVector3Array] = []
+	for g in groups:
+		var part := PackedVector3Array()
+		part.resize(g.size() * 3)
+		var k := 0
+		for t in g:
+			part[k] = faces[t * 3]
+			part[k + 1] = faces[t * 3 + 1]
+			part[k + 2] = faces[t * 3 + 2]
+			k += 3
+		parts.append(part)
+	return parts
 
 
 ## Makes the ground of a piece reach a little beyond its rim, or a wheel's ray could fall between two pieces that only touch.

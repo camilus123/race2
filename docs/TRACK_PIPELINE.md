@@ -145,7 +145,7 @@ On the roads beside it, lane lines, arrows and stop lines follow the map's lanes
 | `kinds.png` | The surface of every 2 m of the ground further away, numbered as `KINDS` in `build_streets.py` |
 | `grown.png` | What grows, softly, for every 4 m: red how much rough grass, green how much wood, the rest is lawn |
 | `photo_tint.jpg` | How the photo's light and colour differ from what is usual for that surface, 128 = not at all. The photo itself is not shipped |
-| `things.bin`, `things.png` | What stands in the streets: the shapes, where each stands, in squares of the map, walls and fences, wires, parked cars, lamps and traffic lights, and the pictures on signs and posters. Written by `build_things.py`, which says how the file is laid out; `things.json` holds what is set by hand: direction boards, speed limits, where the lamps are white, how many parking spaces are taken |
+| `things.bin`, `things.png` | What stands in the streets: the shapes, where each stands, in squares of the map, walls and fences, wires, parked cars, lamps and traffic lights, and the pictures on signs and posters. Written by `build_things.py`, which says how the file is laid out; `things.json` holds what is set by hand: direction boards, speed limits, where the lamps are white, how many parking spaces are taken, where lamp posts are dark, where buses and bollards stand. Cars in yards and car parks within 140 m of the drive stand where `scan_cars.py` found them on the aerial photo |
 | `street_light.bin` | The light of all street lamps on the ground, seen from above, 2 m to a dot: warm lamps in the first channel, white ones in the second (BC5, packed). Houses throw shadows in it. Any shader that includes `shaders/street_light.gdshaderinc` can be lit by it |
 
 #### What grows in the town
@@ -183,6 +183,7 @@ Everything in the config's `game` block is copied into `track.json`. All of it i
 | `corners` | Which bends the sign above the map warns of: `up_to_radius_m`, `sharp_radius_m`, `hairpin_radius_m`, `within_m`; and `map_reach_m`, how far the round map shows |
 | `places` | The file with buildings, car parks, streams and signs, see above |
 | `plates` | `european`: white number plates with a blue strip |
+| `plate_arms` | With it the plates are Slovenian ones, with the area and the arms of where the car is from: how often each of the names in `SHIELDS` in `car_visual.gd` comes, such as `{"ljubljana": 3, "kranj": 1}` |
 | `sounds` | `low_m`, `high_m`: mountain sounds in place of the sea and the coast's birds; the wind grows between these heights. Or `file`: the sounds of a town, see "What is heard in a town" below. Tracks with `tunnels` or known house fronts also get echoes (`scripts/audio/echoes.gd`); the bridges in `covered` marked `under` throw the car's noise back |
 | `latitude` | Degrees north, for the sun's and the moon's path |
 | `shade_light` | 0 to 1: how much of the light in the shade is an even light of its own. 0 or left out: all of it comes from the sky |

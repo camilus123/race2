@@ -206,6 +206,7 @@ func set_lights(on: bool) -> void:
 	_lights_on = on
 	for beam in _beams:
 		beam.visible = on and beams_allowed
+	_light_plate(on)
 	_update_tail()
 
 

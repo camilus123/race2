@@ -10,7 +10,7 @@ import numpy as np
 from road import config
 
 DEST = os.path.abspath(os.path.join(HERE, "..", "..", "..", "data", "tracks", "ljubljana"))
-FILES = ("centerline.json", "terrain_near.r16", "terrain_far.r16", "streets.bin", "paint.bin", "wear.png", "kinds.png", "grown.png", "photo_tint.jpg")
+FILES = ("centerline.json", "terrain_near.r16", "terrain_far.r16", "skyline.bin", "streets.bin", "paint.bin", "wear.png", "kinds.png", "grown.png", "photo_tint.jpg")
 
 
 def main():
@@ -42,14 +42,14 @@ def main():
     for name in {t["name"] for t in tunnels if not t["ours"]}:
         a, b = [t for t in tunnels if not t["ours"] and t["name"] == name]
         i, j = sorted(int(np.hypot(way[:, 0] - t["line"][-1][0], way[:, 2] - t["line"][-1][2]).argmin()) for t in (a, b))
-        a["floor"] = r(way[i:j + 1])
+        a["floor"] = r(way[max(i - 2, 0):j + 3])            # it begins under the tubes' own floors
     track = {"id": cfg["id"], "name": cfg["name"], "made_by": "tools/trackbuilder/ljubljana/build.py; do not edit by hand",
              "length_m": round(finish - start), "road_width": round(float(np.median(c["width"])), 1), "start_dist": start, "finish_dist": finish,
              "checkpoints": gates,
              "bridges": [[a, b, ""] for a, b, *_ in info["bridges"]],
-             "covered": [q for q in info["covered"] if q[2] != "tunnel"], "tunnels": tunnels,
+             "covered": [q for q in info["covered"] if q[2] != "tunnel"], "tunnels": tunnels, "bridge_lamps": json.load(open(os.path.join(OUT, "bridge_lamps.json"))),
              "origin": info["origin"], "centerline": "centerline.json", **terrain,
-             "streets": {"file": "streets.bin", "paint": "paint.bin", "wear": "wear.png", "kinds": "kinds.png", "grown": "grown.png", "tint": "photo_tint.jpg"},
+             "streets": {"file": "streets.bin", "paint": "paint.bin", "wear": "wear.png", "kinds": "kinds.png", "grown": "grown.png", "tint": "photo_tint.jpg"}, "skyline": {"file": "skyline.bin"},
              "attribution": cfg["attribution"], **{k: v for k, v in cfg["game"].items() if k != "checkpoints"}}
     os.makedirs(DEST, exist_ok=True)
     for f in FILES:

@@ -176,6 +176,19 @@ def main():
     road, lane, house, rail = (C.at(k, q[:, 0], q[:, 1]) for k in (C.road, C.lanes, C.house, C.rail))
     room = np.minimum.reduce([road - .7, lane - .15, house - .1, rail - 2.2])
     small = q[:, 4] != HEDGE
+    # Nor over a pavement, and no bush through a wall. A hedge at a pavement's edge is cut back to it.
+    solid = [g for g, t in M["fences"] if len(g) > 1 and t.get("barrier") != "fence"]
+    walls = shapely.STRtree(shapely.linestrings(np.concatenate(solid), indices=np.repeat(np.arange(len(solid)), [len(g) for g in solid])))
+    i, d = walls.query_nearest(shapely.points(q[:, :2]), max_distance=6, return_distance=True, all_matches=False)
+    wall = np.full(len(q), 9.0)
+    wall[i[0]] = d
+    side = C.at(C.paved, q[:, 0], q[:, 1]) - .2
+    say("bushes over a pavement", int((small & (side < half)).sum()), "through a wall", int((small & (wall - .2 < half)).sum()))
+    room = np.where(small, np.minimum.reduce([room, side, wall - .2]), room)
+    m = ~small & (side < half)
+    q[m, 3] = np.maximum(2 * side[m], .55)
+    half[m] = q[m, 3] / 2
+    room = np.where(m & (side < .05), -1, room)
     less = np.where(small, np.clip(room / np.maximum(half, .01), 0, 1), 1)
     q[:, 2] *= np.maximum(less, .5) ** .5
     q[:, 3] *= less
@@ -189,7 +202,7 @@ def main():
         near_it = np.asarray(near_it, int)
         ok[near_it[np.hypot(*(q[near_it, :2] - own[:2]).T) < own[2] + half[near_it] * less[near_it] * .8]] = False
     mouths = np.array([[m["place"][0], -m["place"][2]] for t in D.info["tunnels"] for m in t["mouths"]])
-    ok &= cKDTree(mouths).query(q[:, :2])[0] > 9
+    ok &= (cKDTree(mouths).query(q[:, :2])[0] > 9) & ~C.front(q[:, 0], q[:, 1])
     q = q[ok]
     # What nobody on the drive can see is left out.
     S = Seen(D, C)
@@ -265,6 +278,7 @@ def grass(D, C, near, kind_at, scrub, S):
             a = np.where(b != 255, b, a).astype(np.uint8)
         gr, gc = C.G.cell(px, py)
         a[(C.house[gr, gc] < .35 * 20) | (C.road[gr, gc] < .1 * 20) | (C.lanes_mask[gr, gc] > 0) | (C.rail[gr, gc] < 1.9 * 20) | (C.water[gr, gc] > 0)] = 0
+        a[C.front(px, py)] = 0
         bare = cv2.dilate((a == 0).astype(np.uint8), np.ones((3, 3), np.uint8))
         a[bare > 0] = 0
         if not a.any():

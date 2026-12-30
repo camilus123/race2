@@ -38,6 +38,8 @@ CHUNK = 192.0
 DEEP = 2.2              # metres a wall goes on below the lowest ground at it
 NEAR = 95.0             # small things only on what stands this close to the road
 SOLID = 110.0           # and walls that stop the car
+STEPPED = 200.0         # so close to the road doors and shop windows follow the ground along a wall
+STEP_UP = 0.5           # metres the ground may fall along a stretch of wall before the next one begins lower
 OVERHANG = {"house": 0.55, "shed": 0.3, "garage": 0.25, "town": 0.45, "early": 0.5, "block": 0.35, "church": 0.35, "hall": 0.25}
 # What a box is made of, custom.x
 PAINT, METAL, GLASS, CONCRETE, BARS, SIGN, DARK_GLASS, CLOTH, GREENERY, TILE, LAMP = range(11)
@@ -70,6 +72,15 @@ class GameGround:
         self.m = json.load(open(os.path.join(folder, "track.json"), encoding="utf-8"))["terrain_near"]
         m = self.m
         self.h = np.fromfile(os.path.join(folder, m["file"]), "<u2").reshape(m["rows"], m["cols"]) * m["height_scale"] + m["height_offset"]
+
+    def at(self, e, n):
+        """Heights above the sea at places counted from the track's origin, which is where the game's map begins too."""
+        i, j = (-np.asarray(n) - self.m["z"]) / self.m["res"], (np.asarray(e) - self.m["x"]) / self.m["res"]
+        i, j = np.clip(i, 0, self.h.shape[0] - 1.001), np.clip(j, 0, self.h.shape[1] - 1.001)
+        a, b = i.astype(int), j.astype(int)
+        u, v = i - a, j - b
+        h = self.h
+        return h[a, b] * (1 - u) * (1 - v) + h[a + 1, b] * u * (1 - v) + h[a, b + 1] * (1 - u) * v + h[a + 1, b + 1] * u * v
 
     def lowest(self, p, ox, oy):
         """Below the walls of p, metres above the sea."""
@@ -125,6 +136,17 @@ class City:
         self.chunks = collections.defaultdict(Out)
         self.table = []
         self.boxes = 0
+        self.lower = {}
+
+    def lowered(self, row, low):
+        """The same line of the table with another height of the ground floor."""
+        key = row, round(low, 2)
+        if key not in self.lower:
+            t = self.table[row].copy()
+            t[0, 1] = low
+            self.table.append(t)
+            self.lower[key] = len(self.table) - 1
+        return self.lower[key]
 
     def chunk(self, e, n):
         return self.chunks[int(np.floor(e / CHUNK)), int(np.floor(-n / CHUNK))]
@@ -166,6 +188,12 @@ class City:
         row = [x[0], v[0], z[0], e, x[1], v[1], z[1], y, x[2], v[2], z[2], -n, *colour[:3], 1.0, what, seed, light, picture]
         (o.large if large else o.small).append(row)
         self.boxes += 1
+
+
+def turned_pattern(pat, by):
+    """The pattern of eight bays as seen from bay `by` on."""
+    by = 2 * (by % 8)
+    return ((pat >> by) | (pat << (16 - by))) & 0xFFFF
 
 
 def windows_on(L, look):
@@ -210,8 +238,12 @@ def tame(b, p):
     steep = max(float(np.hypot(q[0], q[1])) for w in p["wings"] for q in w["planes"])
     kind = b["look"]["class"]
     most = 9.0 if kind == "church" else 0.5 if kind in ("block", "office", "modern", "hall") and p["poly"].area < 90 else 1.3
-    if steep > most:
+    flat = b["own"].get("flat")                  # by hand: slopes the scan made of plant and stair heads
+    if flat and p["kind"] != "flat" and p["poly"].area < flat["under"]:
+        steep, high = 99.0, flat["high"]
+    else:
         high = float(np.median([w["ridge"] for w in p["wings"]])) - (0.25 if p["kind"] == "pitched" else 0.4)
+    if steep > most:
         p["kind"] = "flat"
         p["wings"] = [{"rect": (-300, -300, 300, 300), "planes": [(0.0, 0.0, max(high, 2.2))], "pitch": 0.0, "hips": 0, "ridge": max(high, 2.2), "along": 0}]
         p["extras"] = []
@@ -232,6 +264,19 @@ def roof_colour(photo, poly):
     b = c.sum(1)
     c = c[(b >= np.percentile(b, 45)) & (b <= np.percentile(b, 85))]       # neither in the shade nor shining
     return np.median(c, 0)
+
+
+# From the colour of a sunlit roof on the screen to its share of light, both as logarithms: measured in the game on 24 test
+# colours. The strong sun and the film curve wash a red roof out, so it has to be darker and redder than in the photo.
+SCREEN = np.array([[-0.939, -1.173, -1.106], [0.988, -0.211, -0.161], [-0.451, 0.634, -0.511], [0.497, 0.482, 1.725]])
+
+
+def roof_paint(c):
+    """The share of light a roof throws back, from its colour in the photo."""
+    plain = lin(*c) * PHOTO
+    red = np.clip((c[0] / max(c[2], 1.0) - 1.08) / 0.17, 0, 1)
+    c = np.clip(np.mean(c) + (np.asarray(c, float) - np.mean(c)) * (1 + 0.4 * red), 4, 250)     # the mean of a roof has windows and shade in it
+    return np.clip(plain * (1 - red) + np.exp(np.r_[1.0, np.log(lin(*c))] @ SCREEN) * red, 0.012, 0.40)
 
 
 def build(settings, made, info):
@@ -300,7 +345,7 @@ def build(settings, made, info):
         squares[int(np.floor(c.x / CHUNK)), int(np.floor(-c.y / CHUNK))].append(i)
     order = sorted(squares.values(), key=lambda v: -len(v))
     lap("roofs planned")
-    known = pickle.dumps((info, parts, streets, solar, places, line))
+    known = pickle.dumps((info, parts, streets, solar, places, line, ground))
     count, listed = collections.Counter(), []
     with Pool(4, prepare, (known,)) as pool:
         for chunks, table, boxes, c, l in pool.imap_unordered(some_parts, [order[k::24] for k in range(24)]):
@@ -312,6 +357,9 @@ def build(settings, made, info):
             city.boxes += boxes
             count += c
             listed += l
+    import landmarks
+    city.line, city.ground = line, ground
+    landmarks.shapes(city, settings.get("shapes", []))
     lap("built")
     print("  kinds:", dict(count), "| boxes:", city.boxes)
     return city, listed
@@ -322,11 +370,11 @@ HELD = {}
 
 def prepare(known):
     """What every process needs of the whole city."""
-    info, parts, streets, solar, places, line = pickle.loads(known)
+    info, parts, streets, solar, places, line, ground = pickle.loads(known)
     big = [s for s, k in streets if k != "service"]
     shapely.prepare(line)
     HELD.update(info=info, parts=parts, big=big, street_tree=STRtree(big), tree=STRtree([p["local"] for _, p in parts]), polys=[p["local"] for _, p in parts],
-                places=places, place_tree=STRtree([q for q, _ in places]), solar=solar, solar_tree=STRtree(solar), line=line, photo=Photo())
+                places=places, place_tree=STRtree([q for q, _ in places]), solar=solar, solar_tree=STRtree(solar), line=line, photo=Photo(), ground=ground)
 
 
 def some_parts(groups):
@@ -334,6 +382,7 @@ def some_parts(groups):
     h_ = HELD
     parts, tree, line = h_["parts"], h_["tree"], h_["line"]
     city = City(h_["info"])
+    city.line, city.ground = line, h_["ground"]
     count, listed = collections.Counter(), []
     first = set()
     for i in (i for g in groups for i in g):
@@ -370,7 +419,7 @@ def some_parts(groups):
             k["roof_cover"] = PLANTED
         else:
             k["roof_cover"] = FELT if c.mean() < 150 else GRAVEL
-        k["roof"] = np.clip(lin(*np.clip(c, 2, 250)) * PHOTO, 0.015, 0.40)
+        k["roof"] = roof_paint(np.clip(c, 2, 250))
         if k["class"] == "canopy":
             canopy(city, o, b, p, base)
             continue
@@ -524,22 +573,92 @@ def walls(city, o, b, p, me, row, h, g, tree, parts, street_tree, big, places, p
             door = min(n // 2, 61) if n <= every else min(every // 2, 61)
             door_done += 1
             b["doors"] = door_done
-        code = n + 256 * min(first, 63) + 16384 * ground
-        own = np.array([row, pat, code + 131072 * min(door, 63), 0.0])
+        peak = max(max(z0, z1) for _, _, z0, z1, _ in x["bits"])
+        if over is None and b["off"] < STEPPED:
+            steps = stretches(city, HELD["ground"], k, x, row, h, g, n, ground, door, peak, base)
+        else:
+            steps = [{"u0": 0.0, "u1": L, "i0": 0, "n": n, "shift": 0.0, "low": g, "row": row, "door": door, "off": 0.0}]
         bottom = (over - 0.5) if over is not None else b["low"] - DEEP
         nn = np.array([nrm[0], 0.0, -nrm[1]])
+        cut_at = max(w["shift"] + w["low"] for w in steps)          # above it the wall is one again
         for s0, s1, z0, z1, _ in x["bits"]:
             e0, e1 = a + t * s0, a + t * s1
-            own2 = own.copy()
-            own2[3] = (z1 - z0) / max(s1 - s0, 0.01)
+            slope = (z1 - z0) / max(s1 - s0, 0.01)
             u0, u1 = s0 - x["from"], s1 - x["from"]
-            quad(o, [(e0[0], base + bottom, -e0[1]), (e1[0], base + bottom, -e1[1]), (e1[0], base + z1, -e1[1]), (e0[0], base + z0, -e0[1])], nn,
-                 [(u0, bottom), (u1, bottom), (u1, z1), (u0, z0)], [(z0, L), (z1, L), (z1, L), (z0, L)], own2)
+
+            def piece(v0, v1, y0, whole, w, turn):
+                """From v0 to v1 along the wall and from y0 up to `whole` or the roof, with the storeys of stretch w."""
+                p0, p1 = start + t * v0, start + t * v1
+                r0, r1 = z0 + slope * (v0 - u0), z0 + slope * (v1 - u0)
+                y1, y2 = (r0, r1) if whole is None else (whole, whole)
+                d, off = w["shift"], w["off"]
+                wide = 2 * k["margin"] + w["n"] * (L - 2 * k["margin"]) / n if n else w["u1"] - w["u0"]
+                mark = np.array([w["row"], turned_pattern(pat, w["i0"]) if turn else pat, w["n"] + 256 * min(first, 63) + 16384 * ground + 131072 * min(w["door"], 63), slope])
+                quad(o, [(p0[0], base + y0, -p0[1]), (p1[0], base + y0, -p1[1]), (p1[0], base + y2, -p1[1]), (p0[0], base + y1, -p0[1])], nn,
+                     [(v0 - off, y0 - d), (v1 - off, y0 - d), (v1 - off, y2 - d), (v0 - off, y1 - d)], [(r0 - d, wide), (r1 - d, wide), (r1 - d, wide), (r0 - d, wide)], mark)
+
+            if len(steps) == 1:
+                piece(u0, u1, bottom, None, steps[0], True)
+            else:
+                split = min(z0, z1) > cut_at + 0.3
+                for w in steps:
+                    v0, v1 = max(u0, w["u0"]), min(u1, w["u1"])
+                    if v1 - v0 < 0.001:
+                        continue
+                    piece(v0, v1, bottom, cut_at if split else None, w, True)
+                    if split:
+                        piece(v0, v1, cut_at, None, {"u0": 0.0, "u1": L, "i0": 0, "n": n, "shift": 0.0, "row": row, "door": 63, "off": 0.0}, False)
             if b["off"] < SOLID and bottom < 4.0:
                 v = [(e0[0], base + bottom, -e0[1]), (e1[0], base + bottom, -e1[1]), (e1[0], base + z1, -e1[1]), (e0[0], base + z0, -e0[1])]
                 o.solid += [v[0], v[2], v[1], v[0], v[3], v[2]]
         import facade
-        facade.dress(city, o, b, p, x, k, row, h, g, n, pat, first, ground, door, base, near, street, r)
+        facade.dress(city, o, b, p, x, k, row, h, g, n, pat, first, ground, steps, base, near, street, r)
+
+
+def stretches(city, ground_of, k, x, row, h, g, n, ground, door, peak, base):
+    """Cuts a wall that stands on the ground at the edges of its bays, so that each stretch has its floor where the ground
+    before it is: [{"u0", "u1", "i0", "n", "shift", "low", "row", "door"}], heights above the building's base. The storeys
+    above stay where they are; what is left between them and the ground makes the ground floor higher or lower, and
+    where there is room for a whole storey it is one."""
+    L = x["to"] - x["from"]
+    m = k["margin"] if n else 0.0
+    pitch = (L - 2 * m) / n if n else 0
+    start = x["a"] + x["t"] * x["from"]
+    u = np.linspace(0, L, max(int(L), 1) + 1)
+    q = start + u[:, None] * x["t"] + x["n"] * 0.9
+    lie = ground_of.at(q[:, 0], q[:, 1]) - base
+    x["lie"] = lambda s: float(np.interp(s, u, lie))
+    edges = [0.0] + [m + i * pitch for i in range(1, n)] + [L] if n else list(np.arange(0, max(L - 1.5, 0.1), 3.0)) + [L]
+    cuts = [0]
+    span = lambda a, b: lie[(u >= edges[a] - 0.5) & (u <= edges[b] + 0.5)]
+    for i in range(1, len(edges) - 1):
+        z = span(cuts[-1], i + 1)
+        if len(z) and z.max() - z.min() > STEP_UP:
+            cuts.append(i)
+    cuts.append(len(edges) - 1)
+    storeys = k["class"] not in ("hall", "garage", "shed", "church", "tank") and peak > g + 1.5
+    least = 2.9 if ground == SHOP else 2.4
+    out = []
+    for i, j in zip(cuts[:-1], cuts[1:]):
+        z = span(i, j)
+        shift = float(np.percentile(z, 85)) if len(z) else 0.0
+        shift = round(min(shift, peak - 2.3), 1) if peak > 2.3 else 0.0
+        if len(cuts) == 2 and abs(shift) < 0.15:
+            shift = 0.0
+        low = g - shift
+        if storeys:
+            low -= h * round((low - g) / h)
+            while low < least:
+                low += h
+            if low > peak - shift - 0.4:                 # nothing above it: it ends under the roof
+                low = max(peak - shift - 0.4, 2.3)
+        else:
+            low = max(low, 2.3)
+        here = {"u0": edges[i], "u1": edges[j], "i0": i if n else 0, "n": j - i if n else 0, "shift": shift, "low": low, "off": i * pitch if n else edges[i],
+                "door": door - i if n and i <= door < j else 63}
+        here["row"] = city.lowered(row, low) if abs(low - g) > 0.01 else row
+        out.append(here)
+    return out
 
 
 def parts_differ(tree, parts, me, b, q):
@@ -561,8 +680,9 @@ def roof_mesh(city, o, b, p, row, tree, polys, me, solar, solar_tree):
         f = shapely.set_precision(f, 0.001)
         if reach and p["kind"] == "lean":        # not on beyond its upper edge, where the other half of the roof meets it
             c = np.array(p["local"].exterior.coords)
-            i = np.argmax(A * c[:, 0] + B * c[:, 1])
-            up = np.array([A, B]) / np.hypot(A, B)
+            up = np.array(max(p["faces"], key=lambda x: np.hypot(x[1], x[2]))[1:3])
+            up /= np.hypot(*up)
+            i = np.argmax(c @ up)
             side, m = np.array([up[1], -up[0]]), c[i] + up * 0.01
             f = f.intersection(Polygon([m - side * 400, m + side * 400, m + side * 400 - up * 800, m - side * 400 - up * 800]))
         if others is not None:

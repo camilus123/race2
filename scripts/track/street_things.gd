@@ -17,7 +17,6 @@ const CARS_FINE := 60.0            # metres to which parked cars are drawn in so
 const CARS_TO := 620.0             # and at all
 const REAL_WITHIN := 24.0          # metres within which they are real cars that can be hit
 const REAL := {"saloon": 5, "hatch": 8, "estate": 5, "city": 5, "offroader": 2, "van": 2, "camper": 1}
-const SWAPS := 2                   # at most so many at a time
 const LIGHTS := 10
 const LIGHT_TO := 62.0
 const CELL := 32.0
@@ -25,12 +24,14 @@ const NO_SHADOW := ["weed_a", "weed_b", "weed_c", "rail_arm", "bike", "bike_stan
 const GREEN := [38.0, 31.0]        # seconds of green for the way of the drive and for the one across; as in things.gdshader
 const SECOND := 43.0               # when the way across gets its green
 const AMBER := 3.0
+const HELD := Vector2(450.0, 10.0)   # within so many metres of the player the way of the drive has green: the cycle stands at this second
 
 static var instance: StreetThings
 
 var info: Dictionary
 var clock := 0.0
 var cycle := 80.0
+var _player_at := Vector3.INF
 var counts := {}                   # kind -> how many, for the tests
 var items: Array = []              # what falls over, for Breakables
 var places := {}                   # kind -> where each stands, and what a car does to it; only for the tests
@@ -49,7 +50,7 @@ var _read := -1
 var _materials: Array[ShaderMaterial] = []
 var _signal_grid := {}
 var _car_grid := {}
-var _car_many: Array = []          # for each square of the map and model: [its instances, near and far; the number of the first; where]
+var _car_many: Array = []          # for each square of the map and model: [its instances, near and far; the number of the first; their places as the engine wants them]
 var _car_square := PackedInt32Array()   # number of a car -> which of those it is in
 var _names: Array = []
 var _car_meshes := {}              # model -> how a parked one is drawn, near and far
@@ -72,6 +73,13 @@ var _looks := {}                   # kind -> [material, material of what is clea
 var _long_look: ShaderMaterial
 var _clear_look: ShaderMaterial
 var _wire_look: ShaderMaterial
+var _snow_look: ShaderMaterial       # the coat of snow on the parked cars that are real
+var _snowed := false
+var _car_at := PackedVector3Array()      # where each stands
+var _to_take: Array = []
+var _to_leave: Array[int] = []
+var _swapped_in := -1               # the frame in which the last one changed
+var _blinks: Array[ShaderMaterial] = []    # the materials of what shows a traffic light
 
 
 static func open(track: TrackData) -> StreetThings:
@@ -168,7 +176,10 @@ func begin(folder: String) -> void:
 		for kind: String in _head["kinds"]:
 			var said: Dictionary = _head["kinds"][kind]
 			_looks[kind] = [_material("things", float(said["see"])), _material("things_clear", float(said["see"])) if said.has("clear") else null]
+			if kind.begins_with("signal") or kind.begins_with("walk"):
+				_blinks.append(_looks[kind][0])
 		_loose_look = _material("things", 0.0)
+		_blinks.append(_loose_look)
 		_long_look = _material("things", 0.0, true)
 		_clear_look = _material("things_clear", 0.0)
 		_wire_look = ShaderMaterial.new()
@@ -212,8 +223,16 @@ func _unpack(k: int, folder: String) -> void:
 		var shown: CarModel = model if model != null else CarModel.read(where)
 		_made[k] = [model]
 		if _seen and shown != null:
-			_made[k].append(_car_mesh(shown, "body_1", true))
-			_made[k].append(_car_mesh(shown, "body_2", false))
+			# The simpler versions take a third of a second for each model, so they are kept from one start to the next.
+			var kept := ["user://cache/parked_%s" % _names[extra - 3], str([FileAccess.get_modified_time(where), FileAccess.get_size(where), FileAccess.get_modified_time((get_script() as Script).resource_path), OS.get_executable_path(), FileAccess.get_modified_time(OS.get_executable_path().get_basename() + ".pck")]).md5_text()]
+			var known: Variant = TrackData.load_kept(kept)
+			if not (known is Array and (known as Array).size() == 2):
+				known = [_car_mesh(shown, "body_1", true), _car_mesh(shown, "body_2", false)]
+				TrackData.keep(kept, known)
+			for part: Array in known:
+				var mesh := ArrayMesh.new()
+				mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, part[0], [], part[1])
+				_made[k].append(mesh)
 		return
 	_made[k] = _square(chunks[k])
 
@@ -393,10 +412,11 @@ func _can_fall(into: Array, kind: String, many: MultiMesh, rows: PackedFloat32Ar
 	var low: Array = said["low"]
 	var top: Array = said["top"]
 	var size := Vector3(top[0] - low[0], top[1], top[2] - low[2])
+	var whole := [rows]            # shared by all of them, see Breakables._stand
 	for k in rows.size() / 16:
 		var local := _row(rows, k, 16)
 		var o := k * 16 + 12
-		into.append({"mm": many, "index": k, "local": local, "xf": Transform3D(local.basis, local.origin + at), "h": float(top[1]), "fold": said["act"] == "fold", "size": size,
+		into.append({"mm": many, "rows": whole, "index": k, "local": local, "xf": Transform3D(local.basis, local.origin + at), "h": float(top[1]), "fold": said["act"] == "fold", "size": size,
 				"kind": kind, "make": _loose.bind(kind, Color(rows[o], rows[o + 1], rows[o + 2], rows[o + 3]))})
 
 
@@ -431,7 +451,8 @@ func _put_signals() -> void:
 ## What the traffic light with this number shows now: "red", "red_amber", "green" or "amber".
 func colour_of(k: int) -> String:
 	var across := signals[k * 8 + 6] > 0.5
-	var u := fposmod(clock + signals[k * 8 + 5] - (SECOND if across else 0.0), cycle)
+	var held := Vector2(signals[k * 8] - _player_at.x, signals[k * 8 + 2] - _player_at.z).length() < HELD.x
+	var u := fposmod((HELD.y if held else clock + signals[k * 8 + 5]) - (SECOND if across else 0.0), cycle)
 	var green: float = GREEN[1 if across else 0]
 	return "green" if u < green else "amber" if u < green + AMBER else "red_amber" if u > cycle - 1.5 else "red"
 
@@ -465,8 +486,10 @@ static func signal_ahead(place: Vector3, way: Vector3, within := 60.0) -> Dictio
 # ---------------------------------------------------------------- parked cars
 func _put_cars(seen: bool) -> void:
 	car_spots = _part(_head["cars"]["rows"]).to_float32_array()
+	_car_at.resize(car_spots.size() / 11)
 	for k in car_spots.size() / 11:
 		var o := k * 11
+		_car_at[k] = Vector3(car_spots[o], car_spots[o + 1], car_spots[o + 2])
 		var key := Vector2i(floori(car_spots[o] / CELL), floori(car_spots[o + 2] / CELL))
 		if not _car_grid.has(key):
 			_car_grid[key] = []
@@ -487,13 +510,14 @@ func _put_cars(seen: bool) -> void:
 			var bounds := AABB(Vector3(b[0], b[1], b[2]), Vector3(b[3], b[4], b[5]))
 			var half := bounds.size.length() * 0.5
 			var both: Array[MultiMesh] = []
+			var own := rows.slice(from * 16, (from + count) * 16)
 			for level in 2:
 				var many := MultiMesh.new()
 				many.transform_format = MultiMesh.TRANSFORM_3D
 				many.use_custom_data = true
 				many.mesh = meshes[_names[int(square["model"])]][level]
 				many.instance_count = count
-				many.buffer = rows.slice(from * 16, (from + count) * 16)
+				many.buffer = own
 				many.custom_aabb = bounds
 				both.append(many)
 				var it := _show(self, many, null, look, CARS_FINE + half if level == 0 else CARS_TO + half, level == 0)
@@ -502,7 +526,7 @@ func _put_cars(seen: bool) -> void:
 					it.visibility_range_begin = CARS_FINE + half
 			for k in count:
 				_car_square[from + k] = _car_many.size()
-			_car_many.append([both, from, at])
+			_car_many.append([both, from, own])
 	for name: String in _names:
 		var kind := KnockableCar.named(name)
 		var row: Array[KnockableCar] = []
@@ -528,7 +552,8 @@ func car_place(k: int) -> Transform3D:
 
 ## The body and wheels of a vehicle in one piece, its colours in the corners. With simpler versions for further away: a
 ## thousand parked cars can be in sight, and the simplest of the model itself has 7,000 triangles.
-func _car_mesh(model: CarModel, node: String, wheels: bool) -> ArrayMesh:
+## Gives back the arrays of the mesh and its simpler versions: size of what they leave out -> triangles.
+func _car_mesh(model: CarModel, node: String, wheels: bool) -> Array:
 	var a := []
 	a.resize(Mesh.ARRAY_MAX)
 	var verts := PackedVector3Array()
@@ -584,36 +609,42 @@ func _car_mesh(model: CarModel, node: String, wheels: bool) -> ArrayMesh:
 	made.generate_lods(60.0, 25.0, [])
 	if _tell:
 		print("parked car %s: %d triangles, then %s" % [node, index.size() / 3, range(made.get_surface_lod_count(0)).map(func(l: int) -> int: return made.get_surface_lod_indices(0, l).size() / 3)])
-	return made.get_mesh()
+	var lods := {}
+	for l in made.get_surface_lod_count(0):
+		lods[made.get_surface_lod_size(0, l)] = made.get_surface_lod_indices(0, l)
+	return [made.get_surface_arrays(0), lods]
 
 
-## Real cars take the places of the drawn ones around the player, and go on to others once they are left behind.
-func _swap_cars(p: Vector3, going: Vector3) -> void:
+## Real cars take the places of the drawn ones around the player, and go on to others once they are left behind. Looks
+## round and says which: [numbers of those to take, the nearest first; numbers of those to leave].
+func _look_round(p: Vector3, going: Vector3) -> void:
 	var ahead := p + going * 0.45
-	for k: int in _at_spot.keys():
+	_to_leave.clear()
+	for k: int in _at_spot:
 		var one: KnockableCar = _at_spot[k]
-		var spot := Vector3(car_spots[k * 11], car_spots[k * 11 + 1], car_spots[k * 11 + 2])
-		if not one.crashed and not one.live and minf(spot.distance_to(p), spot.distance_to(ahead)) > REAL_WITHIN + 6.0:
-			_leave(k)
+		if not one.crashed and not one.live and minf(_car_at[k].distance_to(p), _car_at[k].distance_to(ahead)) > REAL_WITHIN + 6.0:
+			_to_leave.append(k)
 	var near: Array = []
-	var reach := ceili((REAL_WITHIN + going.length() * 0.45) / CELL)
-	var cx := floori(p.x / CELL)
-	var cz := floori(p.z / CELL)
-	for dx in range(-reach, reach + 1):
-		for dz in range(-reach, reach + 1):
-			for k: int in _car_grid.get(Vector2i(cx + dx, cz + dz), []):
-				if _at_spot.has(k):
-					continue
-				var spot := Vector3(car_spots[k * 11], car_spots[k * 11 + 1], car_spots[k * 11 + 2])
-				var d := minf(spot.distance_to(p), spot.distance_to(ahead))
-				if d < REAL_WITHIN and spot.distance_to(p) > 4.5:      # never inside the player's own car
+	var from := Vector2(minf(p.x, ahead.x) - REAL_WITHIN, minf(p.z, ahead.z) - REAL_WITHIN) / CELL
+	var to := Vector2(maxf(p.x, ahead.x) + REAL_WITHIN, maxf(p.z, ahead.z) + REAL_WITHIN) / CELL
+	for x in range(floori(from.x), floori(to.x) + 1):
+		for z in range(floori(from.y), floori(to.y) + 1):
+			for k: int in _car_grid.get(Vector2i(x, z), []):
+				var d := minf(_car_at[k].distance_to(p), _car_at[k].distance_to(ahead))
+				if d < REAL_WITHIN and not _at_spot.has(k):
 					near.append([d, k])
 	near.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
-	var taken := 0
-	for e: Array in near:
-		if taken == SWAPS:
-			break                      # the rest a moment later: many in one frame would be felt
+	_to_take = near
+
+
+## One car at a time, or the change would be felt as a hitch. Returns whether there was one.
+func _swap_one(p: Vector3, going: Vector3) -> bool:
+	var ahead := p + going * 0.45
+	while not _to_take.is_empty():
+		var e: Array = _to_take.pop_front()
 		var k: int = e[1]
+		if _at_spot.has(k) or _car_at[k].distance_to(p) < 4.5:      # never inside the player's own car
+			continue
 		var name: String = _names[int(car_spots[k * 11 + 7])]
 		var one: KnockableCar = null
 		for other: KnockableCar in _pool[name]:
@@ -621,13 +652,20 @@ func _swap_cars(p: Vector3, going: Vector3) -> void:
 				one = other
 				break
 		if one == null:
-			one = _farthest(name, p, ahead, e[0])
+			one = _farthest(name, p, ahead, minf(_car_at[k].distance_to(p), _car_at[k].distance_to(ahead)))
 		if one != null:
 			_take(k, one)
-			taken += 1
+			return true
+	while not _to_leave.is_empty():
+		var k: int = _to_leave.pop_back()
+		if _at_spot.has(k) and not (_at_spot[k] as KnockableCar).live:
+			_leave(k)
+			return true
+	return false
 
 
-## A real car of this model that is needed less than here: one that stands farther off, or a wreck long out of sight.
+## A real car of this model that is needed less than here: one that stands farther off, or a wreck long out of sight. Its
+## old place gets its drawn one back.
 func _farthest(name: String, p: Vector3, ahead: Vector3, than: float) -> KnockableCar:
 	var most := 0.0
 	var found := -1
@@ -636,13 +674,16 @@ func _farthest(name: String, p: Vector3, ahead: Vector3, than: float) -> Knockab
 		if _names[int(car_spots[k * 11 + 7])] != name or (one.live and not one.crashed):
 			continue
 		var d := minf(one.global_position.distance_to(p), one.global_position.distance_to(ahead))
-		if d > (300.0 if one.crashed else than + 2.0) and d > most:
+		if d > (300.0 if one.crashed else than + 6.0) and d > most:
 			most = d
 			found = k
 	if found < 0:
 		return null
 	var one: KnockableCar = _at_spot[found]
-	_leave(found)
+	_at_spot.erase(found)
+	if one.crashed:
+		one.visual.repair()
+	_draw_car(found, true)
 	return one
 
 
@@ -664,12 +705,15 @@ func _take(k: int, one: KnockableCar) -> void:
 	var xf := car_place(k)
 	var o := k * 11 + 8
 	_at_spot[k] = one
-	one.visual.set_paint(Color(car_spots[o], car_spots[o + 1], car_spots[o + 2]))
+	var colour := Color(car_spots[o], car_spots[o + 1], car_spots[o + 2])
+	if one.visual.paint_material.albedo_color != colour:
+		one.visual.set_paint(colour)
 	one.restore(xf)
 	one.home = xf
-	one.collision_layer = 1
-	one.visible = true
-	_rest(one, false)
+	if not one.visible:
+		one.collision_layer = 1
+		one.visible = true
+		_rest(one, false)
 	_draw_car(k, false)
 
 
@@ -686,14 +730,35 @@ func _leave(k: int) -> void:
 	_draw_car(k, true)
 
 
+## Snow lies on the real parked cars as it does on the drawn ones. Without snow there is no coat, and it costs nothing.
+func _snow_on(on: bool) -> void:
+	_snowed = on
+	if on and _snow_look == null:
+		_snow_look = ShaderMaterial.new()
+		_snow_look.shader = load("res://shaders/car_snow.gdshader")
+		Tex.bind(_snow_look, {"noise_tex": "noise_mix"})
+	for name: String in _pool:
+		for one: KnockableCar in _pool[name]:
+			for it: MeshInstance3D in one.visual.find_children("*", "MeshInstance3D", true, false):
+				if it.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY and it != one.visual.contact_shadow:
+					it.material_overlay = _snow_look if on else null
+
+
+## The whole square is handed over anew. To change one alone, the engine would fetch the square back from the graphics card
+## first and wait for it: 8 ms on average.
 func _draw_car(k: int, on: bool) -> void:
 	if _car_many.is_empty():
 		return
 	var m: Array = _car_many[_car_square[k]]
-	var xf := car_place(k)
-	xf.origin -= m[2]
+	var rows: PackedFloat32Array = m[2]
+	var o := (k - int(m[1])) * 16
+	var b := car_place(k).basis if on else Basis.IDENTITY.scaled(Vector3.ZERO)
+	for i in 3:
+		for c in 3:
+			rows[o + i * 4 + c] = b[c][i]
+	m[2] = rows
 	for many: MultiMesh in m[0]:
-		many.set_instance_transform(k - int(m[1]), xf if on else Transform3D(Basis.IDENTITY.scaled(Vector3.ZERO), xf.origin))
+		many.buffer = rows
 
 
 # ---------------------------------------------------------------- lamps
@@ -726,6 +791,7 @@ func _put_lamps(seen: bool) -> void:
 		l.omni_range = 26.0
 		l.omni_attenuation = 1.0
 		l.light_specular = 12.0
+		l.light_cull_mask = 1             # not the houses (City.LAYER): the shine made for a wet road drew round spots on them
 		l.light_energy = 0.0
 		l.shadow_enabled = false
 		l.visible = false
@@ -757,6 +823,7 @@ func _light_up(p: Vector3) -> void:
 		var k: int = near[n][1]
 		l.position = Vector3(_lamps[k * 8], _lamps[k * 8 + 1] - 0.15, _lamps[k * 8 + 2])
 		l.light_color = Color(0.86, 0.93, 1.0) if _lamps[k * 8 + 6] > 0.5 else Color(1.0, 0.70, 0.40)
+		l.light_specular = lerpf(2.0, 12.0, smoothstep(12.0, 34.0, near[n][0]))      # one right above flashed on the car's own boot
 		l.light_energy = 0.16 * _lamps[k * 8 + 5] * _shining * (1.0 - smoothstep(edge * 0.6, edge, near[n][0]))
 
 
@@ -779,8 +846,11 @@ func _process(dt: float) -> void:
 
 func _each_frame(dt: float) -> void:
 	clock = fposmod(clock + dt, cycle)
-	for m in _materials:
+	if is_instance_valid(KnockableCar.player):
+		_player_at = KnockableCar.player.global_position
+	for m in _blinks:
 		m.set_shader_parameter("clock", clock)
+		m.set_shader_parameter("held", Vector4(_player_at.x, _player_at.z, HELD.x, HELD.y))
 	if _shining > 0.0 and not _lights.is_empty():
 		var cam := get_viewport().get_camera_3d()
 		if cam != null:
@@ -792,10 +862,20 @@ func _each_frame(dt: float) -> void:
 
 func _physics_process(dt: float) -> void:
 	_wait -= dt
-	if _wait > 0.0 or KnockableCar.player == null or not is_instance_valid(KnockableCar.player):
+	if KnockableCar.player == null or not is_instance_valid(KnockableCar.player):
 		return
-	_wait = 0.03
-	var body := KnockableCar.player as RigidBody3D
+	var frame := Engine.get_process_frames()
+	if _wait > 0.0 and (frame == _swapped_in or _to_take.is_empty() and _to_leave.is_empty()):
+		return
 	var t0 := Perf.begin()
-	_swap_cars(KnockableCar.player.global_position, body.linear_velocity if body != null else Vector3.ZERO)
+	var body := KnockableCar.player as RigidBody3D
+	var p := KnockableCar.player.global_position
+	var going := body.linear_velocity if body != null else Vector3.ZERO
+	if _wait <= 0.0:
+		_wait = 0.1
+		if _seen and SnowCaps.lies() != _snowed:
+			_snow_on(SnowCaps.lies())
+		_look_round(p, going)
+	elif _swap_one(p, going):
+		_swapped_in = frame
 	Perf.end("parked cars", t0)

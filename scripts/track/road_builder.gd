@@ -119,7 +119,7 @@ static func _fit_by_leg(track: TrackData) -> void:
 		r.lower_to(row, col, cap - clearance)
 
 
-static func concrete_material() -> StandardMaterial3D:
+static func concrete_material(snow_level := 0.40) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
 	m.albedo_color = Color(0.74, 0.73, 0.70)
 	m.albedo_texture = Tex.get_tex("concrete_wall_008_diff")
@@ -130,7 +130,7 @@ static func concrete_material() -> StandardMaterial3D:
 	m.uv1_scale = Vector3(0.3, 0.3, 0.3)
 	m.roughness = 0.9
 	m.cull_mode = BaseMaterial3D.CULL_DISABLED
-	SnowCaps.on(m)
+	SnowCaps.on(m, snow_level)
 	return m
 
 
@@ -160,7 +160,7 @@ static func build(track: TrackData, cover: GroundCover = null) -> Node3D:
 		Tex.bind(road_mat, {"grass_d": "sparse_grass_diff", "macro_d": "aerial_grass_rock_diff"})
 	if cover == null:
 		CloseLook.bind_road(road_mat, street)
-	var wall_mat := concrete_material()
+	var wall_mat := concrete_material(0.60 if street else 0.40)       # steeper in a city: none on the slanting foot of a parapet
 
 	# The sections are worked out side by side on worker threads and put together here.
 	var n := track.count()
@@ -210,6 +210,8 @@ static func _section(track: TrackData, start: int, end: int, own_widths: bool, p
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var walls := SurfaceTool.new()
 	walls.begin(Mesh.PRIMITIVE_TRIANGLES)
+	if street:                   # sharp edges: rounded ones let snow run down the sides in teeth
+		walls.set_smooth_group(-1)
 	var wall_count := 0
 	var faces := PackedVector3Array()
 	var prev: Array = []

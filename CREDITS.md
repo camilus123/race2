@@ -36,7 +36,7 @@ Track "Ljubljana" (`data/tracks/ljubljana/`) is derived from:
 - Terrain near the road, and the heights of bridges: Slovenian Environment Agency (ARSO), laser scan of Slovenia, flown here in March 2015. <https://gis.arso.gov.si>
 - Buildings (`city.bin`): outlines, heights, floors, age and use from the building register of the Surveying and Mapping Authority of the Republic of Slovenia, CC BY 4.0; shapes of the roofs from the ARSO laser scan; colours of the roofs from the aerial photo DOF025. Façades, shop names and signs are made up.
 - Lamps, traffic lights, stops, benches, fences, parking spaces, power lines, the railway's masts (`things.bin`): where they stand from OpenStreetMap, as above; their shapes, the signs and the posters are drawn by `tools/trackbuilder/ljubljana/thing_models.py` and `thing_faces.py`. The letters are DejaVu Sans Bold, as above. Lamps missing on the map were added.
-- Hills further away: Copernicus DEM GLO-30, credited as above.
+- Hills further away and the mountains on the horizon (`skyline.bin`): Copernicus DEM GLO-30, credited as above.
 - The painted lines, the wear of the asphalt, where grass grows (`paint.bin`, `wear.png`, `kinds.png`, `streets.bin`) and the ground's colour (`photo_tint.jpg`): worked out from the aerial photo DOF025 of the Surveying and Mapping Authority of the Republic of Slovenia, CC BY 4.0. The photo itself is not in the game.
 
 The road has been smoothed for play.
@@ -61,6 +61,8 @@ Textures in `data/textures/` are from Poly Haven, <https://polyhaven.com>, all C
 - in `facade_detail` and `facade_relief`, put together by `tools/trackbuilder/ljubljana/build_facades.py`: `clay_roof_tiles_03` (Clay Roof Tiles 03), `painted_plaster_wall` (Painted Plaster Wall), `red_brick_03` (Red Brick 03)
 
 `alpine_plants`, `alpine_trees` and `noise_mix` in the same folder are not from there: they are made from nothing by the tools in `tools/plantbuilder/`. So is everything in `data/trees/`. `road_relief`, `road_wear`, `facade_grain` and `facade_dirt` are made from nothing by `tools/textures/build_close_look.py`; `stone_heights` is worked out by the same tool from the reliefs of `rock_face_03` and `rocks_ground_01`.
+
+The Slovenian number plates (`data/textures/plates_slo.png`) are drawn by `tools/signbuilder/build_plates.py`, letters included; the numbers on them are made up. The coats of arms of ten municipalities on them are from Wikimedia Commons, <https://commons.wikimedia.org>: Nova Gorica by Isidor Welti, CC0 1.0; Ljubljana, Koper, Domžale, Izola, Jesenice, Kranj, Piran, Tolmin and Kamnik, public domain.
 
 Rock models in `data/props/` are from Poly Haven, <https://polyhaven.com>, CC0 1.0 (public domain):
 

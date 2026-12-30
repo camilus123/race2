@@ -70,13 +70,13 @@ Surface surface(int kind, Place p) {
 		} else if (kind == RED) {
 			s.colour = vec3(g) * vec3(0.80, 0.52, 0.44) * (0.86 + 0.16 * p.big + 0.14 * p.mid);
 		} else if (kind == YARD) {
-			s.colour = vec3(g) * vec3(1.0, 0.98, 0.94) * 0.52 * (0.72 + 0.40 * p.big + 0.32 * p.mid);
+			s.colour = vec3(g) * vec3(1.0, 0.98, 0.94) * 0.24 * (0.72 + 0.40 * p.big + 0.32 * p.mid);
 		} else if (kind == PARK) {
 			// Oil and tyres darken where cars stand.
 			float stain = near > 0.0 ? smoothstep(0.55, 0.85, noise(p.at * 0.62 + 5.0)) * near : 0.0;
-			s.colour = vec3(g) * vec3(1.0, 0.985, 0.96) * 0.42 * (0.84 + 0.22 * p.big + 0.18 * p.mid) * (1.0 - 0.22 * stain);
+			s.colour = vec3(g) * vec3(1.0, 0.985, 0.96) * 0.19 * (0.84 + 0.22 * p.big + 0.18 * p.mid) * (1.0 - 0.22 * stain);
 		} else {
-			s.colour = vec3(g) * vec3(1.0, 0.985, 0.955) * 0.47 * (0.82 + 0.24 * p.big + 0.18 * p.mid);
+			s.colour = vec3(g) * vec3(1.0, 0.985, 0.955) * (kind == COURT ? 0.47 : 0.20) * (0.82 + 0.24 * p.big + 0.18 * p.mid);
 		}
 		if (near > 0.0 && (kind == ROAD || kind == YARD || kind == PARK)) {
 			// Repairs, here and there: asphalt of another age, lying any way round, its edge worn.
@@ -231,7 +231,7 @@ float weathered(inout Surface s, Place p, vec3 up, float sheltered, bool driven)
 	s.bump = mix(s.bump, vec3(0.5, 0.5, 1.0), max(damp * 0.35 * (1.0 - s.soft), puddle));
 	if (snow > 0.0 && sheltered < 1.0) {
 		float rag = clamp(p.mid * 0.6 + noise(p.at * 1.7) * 0.4, 0.0, 1.0);
-		float white = snow_on_ground(up.y, rag) * out_in;
+		float white = snow_on_ground(up.y, rag) * out_in * smoothstep(0.15, 0.45, up.y);       // none on what is as steep as a wall
 		vec3 clean = SNOW_COLOUR * (0.92 + 0.12 * p.big);
 		if (driven) {
 			// Traffic keeps carriageways grey: slush with bare places.

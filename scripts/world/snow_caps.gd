@@ -59,6 +59,11 @@ static func show(lies: bool) -> void:
 	_under = left
 
 
+## Whether there is snow on the things now.
+static func lies() -> bool:
+	return _lies
+
+
 ## How many things have the coat on, for the tests.
 static func coated() -> int:
 	return _under.filter(func(w: WeakRef) -> bool: return w.get_ref() != null and (w.get_ref() as BaseMaterial3D).next_pass != null).size()

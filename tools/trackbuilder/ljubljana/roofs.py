@@ -388,11 +388,12 @@ def roof(p, fr, b, base):
             part["wings"] = wings
             over = z - height(wings, q)
         else:
-            part["wings"] = [{"rect": (-300, -300, 300, 300), "planes": [planes], "pitch": lean if choice == "lean" else 0.0, "hips": 0, "ridge": float(np.percentile(z, 90)), "along": 0}]
-            over = z - q @ np.array(planes[:2]) - planes[2]
+            cap = [(0.0, 0.0, float(np.percentile(z, 98)) + 0.15)] if choice == "lean" else []         # not on above what was measured
+            part["wings"] = [{"rect": (-300, -300, 300, 300), "planes": [planes] + cap, "pitch": lean if choice == "lean" else 0.0, "hips": 0, "ridge": float(np.percentile(z, 90)), "along": 0}]
+            over = z - height(part["wings"], q)
         # A roof that runs away from what was measured, at a corner without points, is taken for flat.
         c = fr.to(ring(p))
-        h = height(part["wings"], c) if choice == "pitched" else c @ np.array(planes[:2]) + planes[2]
+        h = height(part["wings"], c) if choice == "pitched" else height(part["wings"], c)
         h = h[np.isfinite(h)]
         if choice != "flat" and len(h) and (h.max() > z.max() + 3.0 or h.min() < min(z.min() - 3.0, 1.5) or np.abs([a for w in part["wings"] for a in w["planes"]]).max() > 1e4):
             choice = "flat"
@@ -420,6 +421,47 @@ def roof(p, fr, b, base):
     part["wings"] = [{"rect": (-300, -300, 300, 300), "planes": [(0.0, 0.0, top)], "pitch": 0.0, "hips": 0, "ridge": top, "along": 0}]
     part["kind"] = "flat"
     return part
+
+
+def told(parts):
+    """How far the roofs of some parts are from the scan, by their size."""
+    w = [m["poly"].area for m in parts]
+    return float(np.average([m["miss"] if m["miss"] is not None else 1.0 for m in parts], weights=w))
+
+
+def together(m, o, fr, b, base):
+    """Two neighbouring parts as one roof, and how much worse that is; None where it is not one."""
+    if not m["scan"] or not o["scan"] or "flat" == m["kind"] == o["kind"]:
+        return None
+    p, q = m["poly"].buffer(0), o["poly"].buffer(0)
+    side = p.buffer(0.05).intersection(q).area / 0.05
+    if side < 3.0 or side < 0.45 * min(np.sqrt(p.area), np.sqrt(q.area)):
+        return None
+    u = p.buffer(0.02, join_style="mitre").buffer(0).union(q.buffer(0.02, join_style="mitre").buffer(0)).buffer(-0.02, join_style="mitre").simplify(0.03).buffer(0)
+    if u.geom_type != "Polygon" or not u.is_valid or u.area < 0.95 * (p.area + q.area):
+        return None
+    one = roof(u, fr, b, base)
+    if one["kind"] == "flat" or one["miss"] is None or one["miss"] > max(0.40, 1.3 * told([m, o])):
+        return None
+    return one["miss"] - told([m, o]), one
+
+
+def mended(made, fr, b, base):
+    """Puts halves of a roof together again: two neighbours, one of them sloping, that one gable or one slope explains."""
+    tried = {}
+    while True:
+        best = None
+        for i, m in enumerate(made):
+            for j, o in enumerate(made[:i]):
+                key = id(m), id(o)
+                if key not in tried:
+                    tried[key] = m, o, together(m, o, fr, b, base)       # the parts too, or their numbers would be used again
+                got = tried[key][2]
+                if got and (best is None or got[0] < best[0]):
+                    best = got[0], m, o, got[1]
+        if best is None:
+            return made
+        made = [m for m in made if m is not best[1] and m is not best[2]] + [best[3]]
 
 
 def by_hand(b, fr):
@@ -461,6 +503,13 @@ def one(b):
     if not b["outdated"] and p.area > 60:
         got = parts_of(p, fr, base)
     made = [roof(g, fr, b, base) for g in got]
+    if len(made) > 1:
+        # A steep gable looks like a step along its ridge: it is one roof where one explains the scan as well.
+        whole = roof(p, fr, b, base) if p.area < 700 else None
+        if whole and whole["kind"] == "pitched" and whole["miss"] < max(0.45, 1.3 * told(made)):
+            made = [whole]
+        else:
+            made = mended(made, fr, b, base)
     if len(made) > 1 or p.area > 400:            # yards inside the outline
         kept = [m for m in made if m["scan"] or b["outdated"] or m["poly"].area < 12]
         made = kept or made
@@ -526,6 +575,9 @@ def main():
         if hit > 0.5 and e.get("kind") != "roof":
             cut_back.append((e["at_m"], round(hit, 1), e["id"]))
             p = p.difference(ribbon)
+        if own.get("clear"):                    # beside a tunnel or under a bridge, where the ribbon has a gap
+            near = LineString(d["line"][max(int(e["at_m"]) - 60, 0):int(e["at_m"]) + 60])
+            p = p.difference(near.buffer(float(d["width"][int(e["at_m"])]) / 2 + own["clear"], cap_style="flat"))
         base = float(np.mean(e["ground"])) if e["from"] != "scan" else None
         for g in pieces(p, 6.0):
             g = shapely.set_precision(g, 0.01)

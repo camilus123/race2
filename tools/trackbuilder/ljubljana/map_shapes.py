@@ -18,7 +18,7 @@ from pyproj import Transformer
 from elevation import open_source
 
 Image.MAX_IMAGE_PIXELS = None
-WORK = os.path.join(RAW, "work")
+WORK = os.environ.get("LJ_WORK", os.path.join(RAW, "work"))
 GRID = 0.01
 
 
@@ -197,13 +197,22 @@ def main():
     o = np.array([info["origin"]["easting"], info["origin"]["northing"]])
     items = osm(R.p + o, 900)
     print(f"  {len(items)} things on the map within 900 m", flush=True)
-    photo_ground(info, terrain)
+    ph = photo_ground(info, terrain)["green"]
+    corner = terrain["terrain_near"]["x"] - 1, -terrain["terrain_near"]["z"] + 1
+
+    def grass_on(g):
+        """How much of a place is green in the photo."""
+        b = np.array(g.bounds)
+        xx, yy = np.meshgrid(np.arange(b[0], b[2], 2.0), np.arange(b[1], b[3], 2.0))
+        m = shapely.contains_xy(g, xx, yy)
+        r, k = np.clip((corner[1] - yy[m]).astype(int), 0, ph.shape[0] - 1), np.clip((xx[m] - corner[0]).astype(int), 0, ph.shape[1] - 1)
+        return float((ph[r, k] > 110).mean()) if m.any() else 1.0
 
     zone = LineString(R.p).buffer(110)
     on_road = [R.polygon(a, min(a + 40, R.n - 1), 1.4) for a in range(0, R.n - 1, 40)]
     on_tree = STRtree(on_road)
     shapely.prepare(zone)
-    ways, core, full, fast, bridges, area = [], [], [], [], [], {k: [] for k in ("lawn", "rough", "farm", "forest", "park", "slab", "water", "pave", "gravel", "building", "island", "court", "ballast")}
+    ways, core, full, fast, bridges, area = [], [], [], [], [], {k: [] for k in ("lawn", "rough", "farm", "forest", "park", "slab", "water", "pave", "gravel", "building", "island", "court", "ballast", "heap")}
     rails, spaces, walls, kerb_low, crossings, cycles = [], [], [], [], [], []
     for kind, t, g in items:
         if kind == "n":
@@ -278,12 +287,16 @@ def main():
         elif am == "parking_space":
             spaces += ps
         elif am == "parking" or am == "fuel" or am == "taxi":
-            area["gravel" if soft else "lawn" if green else "park"] += ps
+            area["lawn" if green else "park"] += ps            # gravel that cars stand on is as grey as asphalt
         elif hw in CARS or (hw and area_way and t.get("area:highway") not in ("traffic_island", "steps")) or hw in WALK:
             stone = t.get("surface") in ("paving_stones", "sett", "concrete:plates")
             (full if hw in CARS else area["gravel" if soft else "slab" if stone or hw == "pedestrian" else "pave"]).extend(ps)
         elif t.get("area:highway") == "traffic_island" or t.get("traffic_calming") == "island":
             area["island"] += ps
+        elif t.get("man_made") == "heap":
+            area["heap"] += ps
+        elif lu == "greenfield" and grass_on(shapely.union_all(ps)) < .3:
+            area["park"] += ps                                 # waiting to be built on, until then full of cars
         elif lu in LAWN or le in ("garden",) or na == "grassland" or green:
             area["lawn"] += ps
         elif lu == "forest" or na == "wood":

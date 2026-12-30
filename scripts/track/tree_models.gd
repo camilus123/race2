@@ -60,6 +60,7 @@ var twigs: Texture2D
 var twigs_relief: Texture2D
 var materials: Array[ShaderMaterial] = []
 var _band := BAND
+var by_leaves := false            # they change from model to picture leaf by leaf: see change_by_leaves()
 var sway := {}                  # of the set: haste, rock and needles as in shaders/tree_sway.gdshaderinc, where they are not as there
 var twigs_to := SHADE_TO        # heights away to which the shadow of these trees comes from twigs
 var shade_to := SHADE_TO        # the same, or almost 0: no twig throws a shadow
@@ -170,6 +171,15 @@ func set_band(wide: float) -> void:
 	for m: ShaderMaterial in materials + [far_material]:
 		if m.get_shader_parameter("fixed_keep") == null:         # not for what throws the shadows
 			m.set_shader_parameter("picture_band", wide)
+
+
+## From now on models give way to their pictures twig by twig and leaf by leaf, not by a pattern of dots.
+func change_by_leaves() -> void:
+	by_leaves = true
+	for m: ShaderMaterial in materials + [far_material]:
+		if m.get_shader_parameter("fixed_keep") == null:         # not for what throws the shadows
+			m.set_shader_parameter("by_leaves", 1.0)
+	set_band(BAND)
 
 
 func picture(file: String) -> Texture2D:

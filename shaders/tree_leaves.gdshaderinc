@@ -34,6 +34,10 @@ void vertex() {
 	close = 1.0 - smoothstep(0.85, 1.15, away);
 	twigs_gone = as_picture(away, tall, shade_from, shade_band);
 	float whole = left_of(CUSTOM0.w, keep);
+	if (by_leaves > 0.0 && model_share < 1.0) {
+		whole *= twig_left(CUSTOM0.xyz, part_of(model_share));
+		model_share = 1.0;
+	}
 	vec3 off = VERTEX - CUSTOM0.xyz;
 	float lengthwise = dot(off, TANGENT);
 	float longer = pow(keep, -grow * 0.75);

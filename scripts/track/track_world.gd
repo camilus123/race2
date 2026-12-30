@@ -64,6 +64,8 @@ func setup(track_id: String, sync := false) -> bool:
 	KnockableCar.wide_road = not (driven is Dictionary and float((driven as Dictionary).get("lane_share", 0.0)) > 0.0)
 	CarVisual.european = String(track.info.get("plates", "")) == "european"
 	close = CloseLook.open(track)
+	var arms: Variant = track.info.get("plate_arms", {})
+	CarVisual.plate_arms = arms if arms is Dictionary else {}
 	places = Places.open(track)
 	city = City.open(track)
 	things = StreetThings.open(track)
@@ -72,6 +74,9 @@ func setup(track_id: String, sync := false) -> bool:
 	sky.latitude = float(track.info.get("latitude", sky.latitude))
 	sky.shade_light = float(track.info.get("shade_light", 0.0))
 	add_child(sky)
+	var skyline := Skyline.open(track, sky)
+	if skyline != null:
+		add_child(skyline)
 	lap("sky")
 	cover = GroundCover.open(track)
 	var grown := cover != null and (cover.info.get("trees", {}) as Dictionary).has("grown")
@@ -230,6 +235,8 @@ func setup(track_id: String, sync := false) -> bool:
 	lap("terrain textures and road mask")
 	scatter.setup(track)
 	lap("scatter setup")
+	if street and not sync:            # the worker threads have room for it from here on
+		_start_mountains()
 	if DisplayServer.get_name() != "headless" and cover == null:
 		var groves: Texture2D = null if street else scatter.grove_texture()
 		for m: ShaderMaterial in [near_mat, _far_material]:
@@ -508,6 +515,8 @@ func _process(_dt: float) -> void:
 		city.set_night(1.0 - smoothstep(0.15, 0.55, sky.daylight()))
 	if things != null:
 		things.set_night(1.0 - smoothstep(0.15, 0.55, sky.daylight()))
+	if tunnels != null:
+		tunnels.set_night(1.0 - smoothstep(0.15, 0.55, sky.daylight()))
 	if focus == null:
 		return
 	var p := focus.global_position

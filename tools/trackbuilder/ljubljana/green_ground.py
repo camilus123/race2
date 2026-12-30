@@ -55,6 +55,29 @@ class Drawn:
         return out
 
 
+PAVED = ("road", "paint", "path", "slab", "kerb", "concrete", "park", "court")
+
+
+def paved(drawn, grid):
+    """The dots of the grid that have one of the PAVED surfaces, as the streets are drawn."""
+    d, out = drawn, np.zeros((grid.h, grid.w), np.uint8)
+    at_v, at_t = np.concatenate([[0], np.cumsum(d.head[:, 2])]), np.concatenate([[0], np.cumsum(d.head[:, 3])])
+    hard = np.zeros(32, bool)
+    hard[[KINDS[k] for k in PAVED]] = True
+    n = int(64 / grid.res)
+    for i, (x, z) in enumerate(d.head[:, :2]):
+        v, k, t = d.v[at_v[i]:at_v[i + 1]], np.round(d.k[at_v[i]:at_v[i + 1]]).astype(int), d.t[at_t[i]:at_t[i + 1]]
+        up = v[t]
+        flat = np.abs(np.cross(up[:, 1] - up[:, 0], up[:, 2] - up[:, 0])[:, 1]) > 1e-5
+        a = np.zeros((n, n), np.uint8)
+        for q in np.round((up[flat & hard[np.clip(k[t[:, 0]], 0, 31)]][:, :, [0, 2]] / grid.res - .5) * 16).astype(np.int32):
+            cv2.fillConvexPoly(a, q, 1, cv2.LINE_8, 4)
+        r, c = int(z) * n, int(x) * n
+        into = out[max(r, 0):r + n, max(c, 0):c + n]
+        into |= a[max(-r, 0):max(-r, 0) + into.shape[0], max(-c, 0):max(-c, 0) + into.shape[1]]
+    return out
+
+
 class Grid:
     """A picture of the near terrain's rectangle, `res` metres a dot, row 0 in the north."""
 
