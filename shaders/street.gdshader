@@ -25,6 +25,7 @@ void fragment() {
 	p.dx = dFdx(p.at);
 	p.dy = dFdy(p.at);
 	p.d = distance(wpos, CAMERA_POSITION_WORLD);
+	p.close = close_at(wpos.xz);
 	p.big = fbm2(wpos.xz * 0.017);
 	p.mid = fbm(wpos.xz * 0.16);
 	// A wall stands dead upright; what is merely steep is a bank, and grows over.

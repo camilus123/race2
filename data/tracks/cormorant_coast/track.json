@@ -1,4 +1,5 @@
 {
+  "close_look": {"from": 5950, "to": 6600, "rough_ground": true, "wire_fences": [[5966, 6588, 1]], "stones_every_m": 15, "trees_every_m": 34},
   "id": "cormorant_coast",
   "name": "Cormorant Coast",
   "length_m": 20000,

@@ -424,6 +424,7 @@ func _scrub(cell: Vector2i) -> Dictionary:
 		var group := sin(x * 0.091 + sin(z * 0.053) * 2.3) * sin(z * 0.083 + sin(x * 0.047) * 2.1)       # -1 to 1, some 35 m across
 		var by_sea := 1.0 - smoothstep(20.0, 60.0, l.high)
 		var thick := clampf(l.scrub * 0.85 + l.shady * 0.35 + l.damp * 0.12 + group * 0.28 + 0.55 * smoothstep(0.30, 0.62, group) - 0.14, 0.0, 0.88) + 0.022
+		thick += 0.09 * CloseLook.at(x, z)
 		var name := ""
 		if roll < thick:
 			name = "coyote" if what < 0.52 + 0.3 * l.shady - 0.4 * l.dry * (1.0 - l.scrub) else "sage" if what < 0.90 else "lupine"
@@ -466,7 +467,7 @@ func _scrub(cell: Vector2i) -> Dictionary:
 				tall = lerpf(0.50, 0.95, tint)
 				col = Color(l.col.r * (1.2 + 0.35 * own), l.col.g * (1.2 + 0.32 * own), l.col.b * 1.3)
 		# Low beside the road, so that one looks over it into a bend.
-		var most := 0.35 + 0.055 * gap.x
+		var most := (0.35 + 0.055 * gap.x) * (1.0 + 0.35 * CloseLook.at(x, z) * smoothstep(3.0, 7.0, gap.x))
 		if tall > most:
 			wide *= maxf(most / tall, 0.45)
 			tall = most
@@ -541,16 +542,17 @@ func _grass(cell: Vector2i) -> Dictionary:
 			continue
 		var stand := sin(x * 0.11 + sin(z * 0.07) * 2.0) * sin(z * 0.13 + sin(x * 0.05) * 2.0)
 		var what := "grass"
+		var close := CloseLook.at(x, z) * smoothstep(2.5, 6.0, gap.x)      # a wilder verge
 		var s := lerpf(0.20, 0.52, own * own) * lerpf(0.78, 1.1, near_middle)
 		var col := Color(l.col.r * (1.42 + 0.35 * own), l.col.g * (1.52 + 0.24 * roll), l.col.b * 2.2)
 		if l.field > 0.3 and roll < 0.05 * l.field and gap.x > 1.8:
 			what = "poppies" if l.bloom < 0.54 else "lupines"
 			s = lerpf(0.17, 0.30, own)
 			col = Color.WHITE
-		elif stand > 0.40 and roll < 0.34 and gap.x > 3.0:
+		elif stand > 0.40 - 0.45 * close and roll < 0.34 + 0.12 * close and gap.x > 3.0:
 			what = "tall"
 			s *= 1.6
-		s = minf(s, 0.22 + 0.05 * gap.x)
+		s = minf(s * (1.0 + 0.45 * close), (0.22 + 0.05 * gap.x) * (1.0 + 0.4 * close))
 		if gap.z > 0.0 and gap.x < _track.shoulder + _track.verge + 0.2:       # in front of a guard rail
 			s = minf(s, 0.13)
 		var blades := what == "grass" or what == "tall"

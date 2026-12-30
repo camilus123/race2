@@ -21,7 +21,7 @@ const SWAPS := 2                   # at most so many at a time
 const LIGHTS := 10
 const LIGHT_TO := 62.0
 const CELL := 32.0
-const NO_SHADOW := ["rail_arm", "bike", "bike_stand", "dock", "lamp_wall", "bollard"]
+const NO_SHADOW := ["weed_a", "weed_b", "weed_c", "rail_arm", "bike", "bike_stand", "dock", "lamp_wall", "bollard"]
 const GREEN := [38.0, 31.0]        # seconds of green for the way of the drive and for the one across; as in things.gdshader
 const SECOND := 43.0               # when the way across gets its green
 const AMBER := 3.0
@@ -110,7 +110,7 @@ func _finish() -> void:
 		_job = -1
 
 
-func _open_file(path: String, _folder: String) -> void:
+func _open_file(path: String, folder: String) -> void:
 	_bytes = FileAccess.get_file_as_bytes(path)
 	if _bytes.slice(0, 4).get_string_from_ascii() != "THNG" or _bytes.decode_u32(4) != 1:
 		push_error("StreetThings: '%s' is not a file this game knows" % path)
@@ -123,6 +123,30 @@ func _open_file(path: String, _folder: String) -> void:
 		return
 	_head = text
 	_from = 12 + length
+	if CloseLook.instance != null and CloseLook.instance.info.has("things"):
+		_add_file(Data.resolve(folder.path_join(String(CloseLook.instance.info["things"]))))
+
+
+## More of the same from a second file: what stands on the pavements where the track is drawn with all its wear.
+func _add_file(path: String) -> void:
+	var more := FileAccess.get_file_as_bytes(path)
+	if more.slice(0, 4).get_string_from_ascii() != "THNG" or more.decode_u32(4) != 1:
+		push_error("StreetThings: '%s' is missing or not a file this game knows" % path)
+		return
+	var length := more.decode_u32(8)
+	var said: Dictionary = JSON.parse_string(more.slice(12, 12 + length).get_string_from_utf8())
+	var by := _bytes.size() - _from + 12 + length        # its parts come to lie behind those of the first file
+	_bytes.append_array(more)
+	for kind: String in said["kinds"]:
+		for part: Array in (said["kinds"][kind]["mesh"] as Dictionary).values():
+			part[0] += by
+		_head["kinds"][kind] = said["kinds"][kind]
+	for c: Dictionary in said["chunks"]:
+		for part: Array in (c["sets"] as Dictionary).values():
+			part[0] += by
+		if c.has("solid"):
+			c["solid"][0] += by
+		_head["chunks"].append(c)
 
 
 func _part(place: Array) -> PackedByteArray:

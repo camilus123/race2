@@ -135,6 +135,7 @@ func build() -> void:
 		Tex.bind(_boxes, {"signs": "facade_signs"})
 		for m: ShaderMaterial in [_walls, _boxes]:
 			Tex.bind(m, {"detail_tex": "facade_detail", "relief_tex": "facade_relief", "noise_tex": "noise_mix"})
+		CloseLook.bind(_walls, {"grain_tex": "facade_grain", "dirt_tex": "facade_dirt"})
 	for k in chunks.size():
 		var c: Dictionary = chunks[k]
 		var made: Dictionary = _made[k]

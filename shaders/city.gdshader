@@ -4,6 +4,10 @@ shader_type spatial;
 #include "res://shaders/city.gdshaderinc"
 #include "res://shaders/street_light.gdshaderinc"
 
+#include "res://shaders/close_look.gdshaderinc"
+
+uniform sampler2D grain_tex : filter_linear_mipmap_anisotropic, repeat_enable;     // relief: red and green plaster, blue and alpha concrete, over 3 m
+uniform sampler2D dirt_tex : filter_linear_mipmap_anisotropic, repeat_enable;      // over 4 m by 8: streaks of rain, blotches, cracks and lost plaster, soot
 uniform sampler2D looks : filter_nearest, repeat_disable;       // eight dots for each part of a building, see LOOK below
 const int ACROSS = 128;
 
@@ -57,6 +61,7 @@ void fragment() {
 	float metal = 0.0;
 	float ao = 1.0;
 	float level = up_world.y;               // how far the spot faces the sky, for snow
+	float close = close_at((INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xz);
 	if (own.z < 0.0) {
 		vec2 q = on_wall.xy;
 		vec2 w = fwidth(q) + 1e-4;
@@ -155,6 +160,9 @@ void fragment() {
 		} else if (kind == 3) {
 			half_w = min(0.42, bay_w * 0.5 - 0.1); b = t - 0.95;
 		}
+		if (close > 0.0 && deep < 1.0 && !is_gate) {
+			deep = mix(deep, max(deep * 1.5, 0.24), close);
+		}
 		// Not where the wall ends below it, be it sloping, nor under the first storey that has windows.
 		float top_left = on_wall.z + own.w * (-half_w - p.x);
 		float top_right = on_wall.z + own.w * (half_w - p.x);
@@ -220,6 +228,62 @@ void fragment() {
 			n_v = normalize(n_v + (side * dt.y + up_v * dt.z) * 0.9 * (1.0 - smoothstep(0.01, 0.05, most)));
 		}
 		wall *= 1.0 - 0.28 * wet * (1.0 - smoothstep(1.0, 5.0, y));
+		if (close > 0.0 && made < 2.5) {
+			vec3 side = cross(up_v, n_v);
+			vec2 q = on_wall.xy + vec2(set_of.w * 13.0, 0.0);
+			vec4 near_g = texture(grain_tex, q / 3.0);
+			vec4 wide_g = texture(grain_tex, q.yx / 11.0 + 0.4);
+			vec2 lean = made > 0.5 && made < 1.5 ? vec2(0.0) : (made < 0.5 ? near_g.rg : near_g.ba) - 0.5;
+			vec2 broad_lean = wide_g.gr - 0.5;               // walls are never quite even: seen along them by a low sun
+			vec2 tilt = lean * 2.2 * (1.0 - smoothstep(0.02, 0.09, most)) + broad_lean * 0.8 * (1.0 - smoothstep(0.08, 0.35, most));
+			// Rain runs down from the roof's edge and from both ends of every sill, and splashes up from the pavement.
+			vec4 dirt = texture(dirt_tex, vec2(x / 4.0 + set_of.w * 7.0, -y / 8.0));
+			vec4 dirt2 = texture(dirt_tex, vec2(x / 9.3, -y / 21.0) + set_of.w * 3.0);
+			float below_roof = on_wall.z - y;
+			float runs = dirt.r * (0.30 + 0.70 * (1.0 - smoothstep(0.0, 4.5, below_roof)));
+			if (open && p.y < b && b > 0.3) {
+				float ends = 1.0 - smoothstep(0.05, 0.30, abs(abs(p.x) - half_w + 0.02));
+				float under = (1.0 - smoothstep(0.0, 1.3, b - p.y)) * step(abs(p.x), half_w + 0.20);
+				runs = max(runs, under * (0.55 * ends + 0.8 * dirt.r));
+				wall *= 1.0 - 0.45 * (1.0 - smoothstep(0.0, 0.16, b - p.y)) * step(abs(p.x), half_w + 0.06);      // the sill's shade
+			}
+			float splash = 1.0 - smoothstep(0.05, 0.55 + 0.75 * dirt.a, y);
+			vec3 grime = vec3(0.075, 0.068, 0.055);
+			vec3 worn = wall * (0.86 + 0.28 * dirt2.g) * (0.95 + 0.10 * dirt.g);
+			worn = mix(worn, worn * 0.50 + grime * 0.25, runs * 0.62);
+			worn = mix(worn, worn * 0.42 + grime * vec3(0.9, 1.0, 0.8) * 0.45, splash * 0.75);
+			// Cracks and lost plaster, more of it low down and on old houses.
+			float broken = dirt.b * smoothstep(0.45, 0.70, dirt2.g + 0.25 * (1.0 - smoothstep(1.0, 4.0, y))) * (1.0 - smoothstep(0.03, 0.12, most));
+			worn = mix(worn, mix(worn * 0.45, vec3(0.20, 0.17, 0.145), smoothstep(0.4, 0.7, broken) * step(broken, 0.6)), broken * 0.7);
+			// A moulding round the windows of plastered houses: its edges catch the light.
+			if (open && made < 0.5 && fl > 0.5 && kind < 2 && set_of.w > 0.35) {
+				vec2 e = abs(p - vec2(0.0, (b + t) * 0.5)) - vec2(half_w, (t - b) * 0.5);
+				float d = max(e.x, e.y);
+				float on = within(d - 0.065, 0.065, max(most, 0.004));
+				vec2 way = e.x > e.y ? vec2(sign(p.x), 0.0) : vec2(0.0, sign(p.y - (b + t) * 0.5));
+				worn = mix(worn, wall_of.rgb * 1.08 * (0.94 + 0.12 * dirt.g), on * 0.85);
+				tilt += way * (within(d - 0.120, 0.014, most) * 1.1 - within(d - 0.010, 0.014, most) * 0.7) * (1.0 - smoothstep(0.03, 0.10, most));
+				worn *= 1.0 - 0.30 * (1.0 - smoothstep(0.13, 0.20, d)) * step(0.13, d);
+			}
+			// Drainpipes from the roof down to the ground, one every few windows.
+			if (on_wall.w > 5.0) {
+				float every = n > 0.5 ? max(floor(15.0 / bay_w + 0.5), 1.0) * bay_w : 15.0;
+				float from_x = n > 0.5 ? margin : 0.4;
+				float at_x = clamp(floor((x - from_x) / every + 0.5) * every + from_x, 0.30, on_wall.w - 0.30);
+				float d = x - at_x;
+				vec3 sun_v = (VIEW_MATRIX * vec4(light_from, 0.0)).xyz;
+				float shade_x = -dot(sun_v, side) / max(dot(sun_v, normalize(NORMAL)), 0.25) * 0.11;
+				worn *= 1.0 - 0.50 * within(d - clamp(shade_x, -0.25, 0.25), 0.055, w.x + 0.02);
+				float pipe = within(d, 0.055, w.x);
+				float ring = within(mod(y + 0.7, 2.1) - 1.05, 0.030, w.y);
+				vec3 zinc = mix(vec3(0.24, 0.235, 0.22), vec3(0.115, 0.075, 0.05), step(0.6, fract(set_of.w * 7.3)));
+				worn = mix(worn, zinc * (1.0 - 0.35 * ring) * (0.85 + 0.3 * dirt.g), pipe);
+				tilt = mix(tilt, vec2(d / 0.055 * 1.3, 0.0), pipe);
+				rough = mix(rough, 0.45, pipe);
+			}
+			wall = mix(wall, worn, close);
+			n_v = normalize(n_v + (side * tilt.x + up_v * tilt.y) * close);
+		}
 		c = wall;
 
 		if (open) {
@@ -340,6 +404,40 @@ void fragment() {
 						float cloth = drape * (0.55 + 0.45 * smoothstep(0.35, 0.95, abs(g.x) / half_g.x)) * (0.85 + 0.15 * sin(g.x * 46.0) * (1.0 - smoothstep(0.02, 0.06, pw.x)));
 						vec3 net = vec3(0.62, 0.60, 0.55);
 						vec3 behind = mix(paper * 0.10, net * 0.32, cloth * 0.75);
+						float day_glow = 0.0;
+						if (close > 0.0 && is_shop) {
+							// Lamps are on in a shop by day too, and what it sells stands close behind the pane.
+							vec3 inside = paper * 0.30;
+							day_glow = 0.10 * close;
+							vec2 on_show = pane + slope * 0.45;
+							float stand = floor(on_show.x / 0.85);
+							vec3 own_h = hash3(vec2(stand + own.x * 1.7, bay * 3.0 + on_wall.w));
+							vec2 q2 = vec2((fract(on_show.x / 0.85) - 0.5) * 0.85, on_show.y + half_g.y);
+							float soft = max(pw.x, 0.004);
+							vec3 goods = mix(vec3(0.42, 0.40, 0.38), hash3(vec2(stand * 5.0, own.x + bay)), 0.35) * (0.4 + 0.8 * own_h.y);
+							float table = within(q2.x, 0.34, soft) * step(q2.y, 0.25 + 0.35 * own_h.y);
+							inside = mix(inside, vec3(0.42, 0.38, 0.33) * (0.5 + own_h.z), table);
+							if (own_h.x > 0.62) {                 // a figure in clothes
+								float body = 1.0 - smoothstep(1.0 - soft * 4.0, 1.0 + soft * 4.0, length((q2 - vec2(0.0, 1.15)) / vec2(0.20 - 0.05 * smoothstep(1.0, 1.3, q2.y), 0.46)));
+								float head = 1.0 - smoothstep(0.09, 0.10 + soft, length(q2 - vec2(0.0, 1.68)));
+								inside = mix(inside, goods * 0.7, body);
+								inside = mix(inside, vec3(0.62, 0.56, 0.50), head);
+							} else {                              // boxes and jars, two on top of each other
+								vec2 box = vec2(q2.x / 0.17, (q2.y - 0.25 - 0.35 * own_h.y) / (0.20 + 0.16 * own_h.z));
+								vec2 no = floor(box + vec2(0.5, 0.0));
+								float there = step(0.0, no.y) * step(no.y, 1.0) * step(abs(no.x), 1.0) * step(0.25, hash1(no + stand * 3.0)) * within(fract(box.x + 0.5) - 0.5, 0.40, soft * 5.0) * step(fract(box.y), 0.90);
+								inside = mix(inside, mix(goods, hash3(no + stand * 7.0 + own.x), 0.5) * 0.75, there);
+							}
+							// A poster or two on the inside of the glass.
+							float px_no = floor(px);
+							vec3 bill = hash3(vec2(px_no * 3.0 + bay, own.x * 2.3 + on_wall.w));
+							vec2 b2 = vec2(in_x + (bill.y - 0.5) * wide * 0.3, g.y - 0.12 - 0.25 * bill.z);
+							float paper_on = step(0.62, bill.x) * within(b2.x, 0.24, soft) * within(b2.y, 0.34, soft);
+							vec3 print = mix(vec3(0.80, 0.78, 0.72), bill.zxy * 0.8, step(0.0, b2.y) * 0.8);
+							print *= 1.0 - 0.5 * step(b2.y, -0.05) * step(0.5, fract(b2.y * 16.0)) * step(abs(b2.x), 0.18);
+							inside = mix(inside, print * 0.8, paper_on);
+							behind = mix(behind, inside, close * (1.0 - smoothstep(0.08, 0.25, most) * 0.6));
+						}
 						// Lit at night, each in its own light.
 						bool lamp_on = is_shop ? id.z < 0.8 : is_door ? id.z < 0.7 : id.z < lamp_of.x;
 						vec3 warm = mix(vec3(0.72, 0.86, 1.0), vec3(1.0, 0.60, 0.27), clamp(lamp_of.y + (id.y - 0.5) * 0.7, 0.0, 1.0));
@@ -350,6 +448,10 @@ void fragment() {
 						float from_lamp = 1.0 / (0.55 + 0.35 * dot(in_room - vec3(0.0, room.y * 0.8, 1.5), in_room - vec3(0.0, room.y * 0.8, 1.5)));
 						vec3 shining = lamp_on ? warm * bright * mix(paper * (0.35 + 1.2 * from_lamp), net * 0.75, cloth * 0.8) : vec3(0.0);
 						shining = mix(shining, lamp_on ? warm * bright * 0.05 : vec3(0.0), blind);
+						shining += behind * day_glow * (1.0 - night) * 2.0;
+						if (day_glow > 0.0 && lamp_on) {
+							shining = mix(shining, behind * warm * bright * 2.6, 0.6 * night);
+						}
 						// Seen from afar only its light is left.
 						// In the pane the sky, or low down what stands across the street.
 						vec3 tilt = (hash3(vec2(bay * 7.0 + floor(px), fl * 11.0 + own.x)) - 0.5) * (is_shop ? 0.008 : 0.022);

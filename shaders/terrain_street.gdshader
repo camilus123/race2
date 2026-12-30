@@ -44,6 +44,7 @@ void fragment() {
 	p.dx = dFdx(p.at);
 	p.dy = dFdy(p.at);
 	p.d = d;
+	p.close = close_at(wpos.xz);
 	p.big = fbm2(wpos.xz * 0.017);
 	p.mid = fbm(wpos.xz * 0.16);
 	vec2 at = (wpos.xz - kind_rect.xy) / kind_rect.zw;

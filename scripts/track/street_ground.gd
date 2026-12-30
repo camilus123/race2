@@ -83,6 +83,7 @@ static func bind(m: ShaderMaterial, track: TrackData) -> void:
 	Tex.bind(m, {"asphalt_d": "asphalt_04_diff", "asphalt_n": "asphalt_04_nor", "slab_d": "concrete_pavement_diff", "slab_n": "concrete_pavement_nor",
 		"gravel_d": "gravel_floor_02_diff", "gravel_n": "gravel_floor_02_nor", "lawn_d": "leafy_grass_diff", "rough_d": "sparse_grass_diff",
 		"ballast_d": "rocks_ground_01_diff", "ballast_n": "rocks_ground_01_nor", "concrete_d": "concrete_wall_008_diff", "concrete_n": "concrete_wall_008_nor"})
+	CloseLook.bind(m, {"lawn_n": "sparse_grass_nor", "relief_tex": "road_relief", "worn_tex": "road_wear"})
 	var where: Dictionary = track.info["streets"]
 	if DisplayServer.get_name() == "headless":
 		return

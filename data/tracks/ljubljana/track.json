@@ -1,4 +1,5 @@
 {
+ "close_look": {"from": 9950, "to": 10500, "things": "close_things.bin"},
  "id": "ljubljana",
  "name": "Ljubljana",
  "made_by": "tools/trackbuilder/ljubljana/build.py; do not edit by hand",

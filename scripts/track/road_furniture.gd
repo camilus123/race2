@@ -41,6 +41,7 @@ static func build(track: TrackData, scatter: Scatter, house_spots: Array) -> Nod
 		_poles(track, root)
 	if kinds.has("fences"):
 		_fences(track, root, rng)
+		_wire_fences(track, root)
 	if kinds.has("viewpoints"):
 		_viewpoints(track, root, scatter, rng)
 	if kinds.has("house_cars"):
@@ -594,6 +595,79 @@ static func _fences(track: TrackData, root: Node3D, rng: RandomNumberGenerator) 
 		cs.shape = shape
 		body.add_child(cs)
 		root.add_child(body)
+
+
+## Fences of posts and four wires that a track names in its "close_look" block, each as [from, to, side], in metres along
+## the road: weathered posts that lean a little, every fifth a thick one, and none where the ground falls away.
+static func _wire_fences(track: TrackData, root: Node3D) -> void:
+	if CloseLook.instance == null:
+		return
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 612
+	var wire := _mat(Color(0.34, 0.31, 0.28), 0.55, 0.5)
+	for f: Array in CloseLook.instance.info.get("wire_fences", []):
+		var side := float(f[2])
+		var lateral := _edge(track) + 1.1
+		var posts := _new_tool()
+		var wires := _new_tool()
+		var faces := PackedVector3Array()
+		var last: Variant = null
+		var n := 0
+		var d := float(f[0])
+		while d < float(f[1]):
+			var i := track.index_at(d)
+			d += 2.8 + rng.randf() * 0.3
+			var p := track.points[i] + _right(track, i, side) * (lateral + sin(d * 0.05) * 0.25)
+			var g := track.near.height_at(p.x, p.z)
+			if track.is_bridge(i) or absf(g - _on_road(track, i, side, _edge(track)).y) > 2.2 or _near_other_road(track, p, i):
+				last = null
+				continue
+			var foot := Vector3(p.x, g, p.z)
+			var along := track.tangent(i)
+			var thick := 0.15 if n % 5 == 0 or last == null else 0.085
+			var up := Vector3(rng.randf_range(-0.07, 0.07), 1.0, rng.randf_range(-0.07, 0.07)).normalized()
+			var across := along.cross(up).normalized()
+			_box(posts, foot + up * 0.42, up.cross(across).normalized(), across, Vector3(thick, 1.62 + (thick - 0.085) * 2.0, thick), up)
+			n += 1
+			if last != null:
+				var a: Array = last
+				for high: float in [0.35, 0.62, 0.88, 1.12]:
+					var q: Vector3 = a[0] + a[1] * high
+					var r: Vector3 = foot + up * high
+					var way := r - q
+					var over := way.cross(Vector3.UP).normalized()
+					var top := over.cross(way).normalized()
+					for k in 3:                        # three thin sides
+						var u := (over * cos(k * TAU / 3.0) + top * sin(k * TAU / 3.0)) * 0.006
+						var v := (over * cos((k + 1) * TAU / 3.0) + top * sin((k + 1) * TAU / 3.0)) * 0.006
+						wires.set_normal((u + v).normalized())
+						for c: Vector3 in [q + u, r + v, r + u, q + u, q + v, r + v]:
+							wires.set_uv(Vector2.ZERO)
+							wires.add_vertex(c)
+				var b := foot
+				faces.append_array([a[0], b, b + Vector3.UP * 1.2, a[0], b + Vector3.UP * 1.2, a[0] + Vector3.UP * 1.2])
+			last = [foot, up]
+			if n % 20 == 0:                                # in pieces, so that far ones need not be drawn
+				_fence_part(root, posts, wires, wire, faces)
+				posts = _new_tool()
+				wires = _new_tool()
+				faces = PackedVector3Array()
+		_fence_part(root, posts, wires, wire, faces)
+
+
+static func _fence_part(root: Node3D, posts: SurfaceTool, wires: SurfaceTool, wire: Material, faces: PackedVector3Array) -> void:
+	if faces.is_empty():
+		return
+	var body := StaticBody3D.new()
+	_instance(body, _commit(posts, _wood()), 420.0)
+	_instance(body, _commit(wires, wire), 160.0).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var shape := ConcavePolygonShape3D.new()
+	shape.backface_collision = true
+	shape.set_faces(faces)
+	var holds := CollisionShape3D.new()
+	holds.shape = shape
+	body.add_child(holds)
+	root.add_child(body)
 
 
 # ---------------------------------------------------------------- viewpoints

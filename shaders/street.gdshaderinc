@@ -13,6 +13,9 @@ uniform sampler2D ballast_d : source_color, filter_linear_mipmap_anisotropic, re
 uniform sampler2D ballast_n : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D concrete_d : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D concrete_n : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D lawn_n : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D relief_tex : filter_linear_mipmap_anisotropic, repeat_enable;     // these two only where a track has a "close_look" block
+uniform sampler2D worn_tex : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D tint_tex : filter_linear_mipmap, repeat_disable;     // how the photo's colour differs from what is usual, 0.5 = not at all
 uniform sampler2D grown_tex : filter_linear_mipmap, repeat_disable;    // what grows: red rough grass, green wood, the rest lawn
 uniform vec4 tint_rect = vec4(0.0, 0.0, 1.0, 1.0);
@@ -23,6 +26,7 @@ global uniform float rain;
 
 #include "res://shaders/ground.gdshaderinc"
 #include "res://shaders/snow.gdshaderinc"
+#include "res://shaders/close_look.gdshaderinc"
 
 const int ROAD = 0, PAINT = 1, PATH = 2, SLAB = 3, GRAVEL = 4, LAWN = 5, ROUGH = 6, FIELD = 7, BALLAST = 8, WATER = 9, KERB = 10, CONCRETE = 11,
 	PARK = 12, FOREST = 13, COURT = 14, YELLOW = 15, RED = 16, STEEL = 17, SLEEPER = 18, YARD = 19, MARK = 20;
@@ -43,6 +47,7 @@ struct Place {
 	float mid;       // some 6 m
 	float wild;      // 0 lawn, 1 rough grass: only for what grows
 	float woods;     // 1 the floor of a wood
+	float close;     // 1 where it is drawn with all its wear, see close_look.gdshaderinc
 };
 
 vec3 look(sampler2D t, Place p, float size) {
@@ -156,6 +161,33 @@ Surface surface(int kind, Place p) {
 		}
 		s.rough = 0.93;
 		s.soft = 1.0;
+		if (p.close > 0.0) {
+			s.bump = mix(s.bump, look(lawn_n, p, 1.7), 0.9 * near * p.close);
+			s.colour *= 1.0 + (look(relief_tex, p, 5.3).z - 0.5) * 0.45 * near * p.close;
+		}
+	}
+	if (p.close > 0.0 && near > 0.0 && s.soft < 0.5 && kind != WATER && kind != STEEL) {
+		// Wear: slow bumps, blotches, chewing gum and oil, cracks in the old asphalt, slabs that have settled apart.
+		float how = p.close * near;
+		vec3 r = look(relief_tex, p, 8.0);
+		vec4 w = textureGrad(worn_tex, p.at / 12.0, p.dx / 12.0, p.dy / 12.0);
+		vec4 w2 = textureGrad(worn_tex, p.at.yx / 5.1, p.dx.yx / 5.1, p.dy.yx / 5.1);
+		bool walked = kind == PATH || kind == SLAB || kind == RED || kind == KERB;
+		vec3 c = s.colour * (0.84 + 0.32 * w.g);
+		c *= 1.0 - (walked ? 0.32 : 0.50) * max(w.r, w2.r * 0.7);
+		c *= 1.0 - (walked ? 0.40 : 0.55) * w.b * smoothstep(0.40, 0.65, p.mid);
+		if (walked) {
+			vec2 gum = floor(p.at * 4.0);
+			vec2 in_gum = fract(p.at * 4.0) - 0.5 - 0.6 * (vec2(hash(gum + 5.0), hash(gum + 9.0)) - 0.5);
+			c *= 1.0 - 0.38 * step(0.80, hash(gum)) * (1.0 - smoothstep(0.06, 0.11, length(in_gum)));
+		}
+		if (kind == SLAB) {
+			vec2 one = floor(p.at / 0.6);
+			c *= 0.88 + 0.24 * hash(one + 71.0);
+			s.bump.xy += (vec2(hash(one + 13.0), hash(one + 29.0)) - 0.5) * 0.07 * how;
+		}
+		s.colour = mix(s.colour, c, how);
+		s.bump.xy += (r.xy - 0.5) * (walked ? 1.2 : 2.2) * how;
 	}
 	return s;
 }
