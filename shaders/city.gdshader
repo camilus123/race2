@@ -136,7 +136,13 @@ void fragment() {
 		bool is_shop = false;
 		bool is_gate = false;
 		bool is_door = false;
-		if (fl < 0.5) {
+		bool by_hand = own.y > 65535.0;           // a front made after a real one: its openings are as the table says
+		if (by_hand) {
+			half_w = size_of.z * 0.5;
+			is_door = fl < 0.5 && bay == door;
+			is_shop = fl < 0.5 && ground > 0.5 && ground < 1.5;
+			kind = 0;
+		} else if (fl < 0.5) {
 			if (bay == door) {
 				is_door = true;
 				half_w = min(0.85, bay_w * 0.5 - 0.1); b = 0.10; t = 2.45;
@@ -266,7 +272,7 @@ void fragment() {
 				worn *= 1.0 - 0.30 * (1.0 - smoothstep(0.13, 0.20, d)) * step(0.13, d);
 			}
 			// Drainpipes from the roof down to the ground, one every few windows.
-			if (on_wall.w > 5.0) {
+			if (on_wall.w > 5.0 && !by_hand) {
 				float every = n > 0.5 ? max(floor(15.0 / bay_w + 0.5), 1.0) * bay_w : 15.0;
 				float from_x = n > 0.5 ? margin : 0.4;
 				float at_x = clamp(floor((x - from_x) / every + 0.5) * every + from_x, 0.30, on_wall.w - 0.30);
@@ -372,9 +378,14 @@ void fragment() {
 						float down = more.x < frame_of.w ? (more.y < 0.3 ? 1.0 : more.y * 0.8) : 0.0;
 						if (is_shop || is_door) {
 							down = 0.0;
+						} else if (by_hand) {
+							down = max(frame_of.w - 1.0, 0.0);
 						}
 						float blind = clamp((g.y - (half_g.y - 2.0 * half_g.y * down)) / pw.y + 0.5, 0.0, 1.0) * step(0.02, down);
 						vec3 slat = mix(vec3(0.38, 0.37, 0.35), wall_of.rgb * 0.8, more.z * 0.5) * (1.0 - 0.28 * seam(g.y, 0.055, 0.016, pw.y));
+						if (by_hand) {
+							slat = vec3(0.56, 0.56, 0.55) * (1.0 - 0.28 * seam(g.y, 0.055, 0.016, pw.y));
+						}
 						// The room: its walls, floor and ceiling a few metres in.
 						vec2 room = vec2(max(bay_w * 0.5, half_g.x + 0.3), tall * 0.5);
 						vec2 from_mid = vec2(pane.x, pane.y + mid.y - tall * 0.5);

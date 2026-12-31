@@ -26,6 +26,7 @@ class Baked:
     def __init__(self):
         self.items = {False: [], True: []}
         self.wires, self.solid = [], []
+        self.wire_kind, self.volts = [], 0
 
     def model(self, m, p, z, f, face=None, stop=True):
         """A model of its own at one place, as if it were drawn there: f is the way it looks."""
@@ -249,6 +250,14 @@ class Baked:
             a, b = np.array(a, float), np.array(b, float)
             pts = a + (b - a) * np.linspace(0, 1, max(int(round(np.hypot(*(b - a)) / 2.5)), 1) + 1)[:, None]
             self.fence(pts, P.ground(pts)[0], np.ones(len(pts) - 1, bool), "bars", 1.6, 0)
+        for high, *way in T.cfg.get("wire_fences", []):          # by hand as well: wire on thin dark posts
+            pts = [P.R.p[int(m)] + P.R.right[int(m)] * off for m, off in way]
+            line = LineString(pts)
+            pts = np.array([line.interpolate(d).coords[0] for d in np.linspace(0, line.length, max(int(round(line.length / 2.5)), 1) + 1)])
+            mid = (pts[1:] + pts[:-1]) / 2
+            ok = np.array([not P.house_near(m, .05) and P.alone(m, .1) and not P.in_lane(m, 1.3) for m in mid]) & ~np.isin(P.ground(mid)[1], ON_ROADS)
+            self.fence(pts, P.ground(pts)[0], ok, "wire", high, 2)
+            count["by hand"] = count.get("by hand", 0) + int(ok.sum()) * 2.5
         print("  metres:", {k: int(v) for k, v in count.items()})
 
     def add(self, m, clear=False):
@@ -348,6 +357,21 @@ class Baked:
         v = np.array(v)
         c = np.tile((d[0] * .5 + .5, -d[1] * .5 + .5, float(zlib.crc32(np.round(a, 1).tobytes()) % 97) / 97, 1), (len(v), 1))
         self.wires.append((v, c, np.array(uv)))
+        self.wire_kind.append(self.volts)
+
+    def tell_wires(self, P, path):
+        """Every wire as points 1.2 m apart (x, y, height) and what it is, for the trees: 0 over a railway, 1 low voltage, 2 high voltage."""
+        out = []
+        for (v, *_), what in zip(self.wires, self.wire_kind):
+            a, b = v[0::6], v[1::6]
+            a, b = a[:len(a) // 2], b[:len(b) // 2]                  # the first of the two crossed strips
+            for p, q in zip(a, b):
+                n = max(int(np.ceil(np.linalg.norm(q - p) / 1.2)), 1)
+                out.append(np.column_stack([p + (q - p) * ((np.arange(n) + .5) / n)[:, None], np.full(n, what)]))
+        out = np.concatenate(out)
+        towers = [(t, g) for k, t, g in P.items if k == "n" and t.get("power") == "tower"]
+        np.savez_compressed(path, wires=out.astype(np.float32), towers=np.array([g[0] for _, g in towers], float).reshape(-1, 2))
+        print(f"  street_wires.npz: {len(self.wires)} wires, {len(out)} points, {len(towers)} towers")
 
     def power(self, T):
         P = T.P
@@ -362,6 +386,7 @@ class Baked:
             if all(np.hypot(*(b[:2] - a[:2])) < 170 for a, b in zip(q[:-1], q[1:])) and model == "pylon" and len(q) < 3:
                 continue                                           # inside a substation
             n = 0
+            self.volts = 2 if model == "pylon" else 1
             for i, p in enumerate(q):
                 f = unit(turn[i])
                 if model == "power_pole" and not P.free(p, .2):

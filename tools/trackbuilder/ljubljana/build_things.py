@@ -21,6 +21,8 @@ from shapely import LineString, Point, Polygon
 import thing_faces as faces
 import thing_light
 import thing_lines
+import thing_rules
+import thing_shops
 from judge_cars import Photo, judge
 from thing_models import *
 from thing_places import *
@@ -73,6 +75,10 @@ class Things:
         self.P, self.cfg = P, cfg
         self.dice = np.random.default_rng(cfg["seed"])
         self.kinds = kinds()
+        self.kinds.update(thing_shops.kinds())
+        self.rules = thing_rules.Rules(P, cfg)
+        self.refused = {}
+        self.stop_names = json.load(open(os.path.join(HERE, "stops.json"), encoding="utf-8"))["stops"]
         self.F = faces.Faces()
         self.put_list = []                  # kind, x, y, height, facing, own numbers or name of a face
         self.lines = thing_lines.Baked()
@@ -475,6 +481,9 @@ class Things:
         n = {}
 
         def add(kind, q, facing, own=(1, 1, 1, 0), keep=.5):
+            if not self.rules.allows(kind, q):
+                self.refused[kind] = self.refused.get(kind, 0) + 1
+                return
             self.put(kind, q, facing, own, keep=keep)
             n[kind] = n.get(kind, 0) + 1
         greens = ((.13, .20, .16), (.30, .31, .32), (.10, .12, .13))
@@ -502,12 +511,19 @@ class Things:
             if t.get("shelter") != "no":
                 q = self.place_long(edge - face * 2.0, face, 2.35, .85, 3.5)
                 if q is not None:
-                    add("shelter", q, face, pic(), 2.4)
+                    k_ = int(pic()[7:])
+                    name, lines = self.stop_names.get(t.get("ref"), [t.get("name") or "", []])
+                    if P.tree.query(q)[0] > 75:                    # too far away to be read
+                        name, lines = "", []
+                    face_ = f"stop {name} {'/'.join(lines)} {k_}"
+                    self.F.need(face_, lambda: thing_shops.stop_face(name, lines, k_))
+                    add("stop_house", q, face, face_, 2.4)
+                    n["stops with a name"] = n.get("stops with a name", 0) + (name != "")
                 else:
                     self.missed("shelter")
             q = P.settle(edge - face * 1.6 - along * 4.2, .3, 2.0, .3)
             if q is not None:
-                add("bin", q, face, (.20, .22, .22, 0))
+                add("bin", q, face, (.13, .13, .14, 0))
         for k, t, g in P.items:
             if k == "r":
                 continue
@@ -595,6 +611,7 @@ class Things:
                 face = unit(v[1] - p) if v is not None and v[3] > .3 else np.array([0, -1.])
                 many = int(min(max(number(t.get("capacity"), 10), 4), 24))
                 many = many if rent else many // 2
+                ours = "BicikeLJ" in t.get("network", "") or "Bicikelj" in t.get("name", "")    # the city's own bikes, grey and green
                 gap = .75 if rent else .95
                 a_ = right_of(face)
                 for m in range(many):
@@ -602,9 +619,9 @@ class Things:
                     if not P.free(q, .3) or not P.alone(q, .3):
                         continue
                     if rent:
-                        add("dock", q, face, keep=.05)
+                        add("city_dock" if ours else "dock", q, face, keep=.05)
                         if dice.random() < .6 and P.free(q - face * .95, .4):
-                            add("bike", q - face * .95, face, (.10, .42, .22, 0), .3)
+                            add("city_bike" if ours else "bike", q - face * .95, face, (.10, .42, .22, 0), .3)
                     else:
                         add("bike_stand", q, a_, keep=.05)
                         for side in (-.22, .22):
@@ -623,7 +640,7 @@ class Things:
                 else:
                     self.missed(kind)
         self.F.need("posters", self.column_poster)
-        print("  small things:", n)
+        print("  small things:", n, "\n  not put where nobody would:", self.refused)
 
     # ------------------------------------------------------------ the bus station
     def bus_station(self):
@@ -708,7 +725,7 @@ class Things:
         def put(kind, s, off, turn=0, own=(1, 1, 1), high=0.0):
             q, t = at(s, off), R.t[int(s)]
             face = t * np.cos(np.radians(turn)) + R.right[int(s)] * np.sin(np.radians(turn))
-            keep = {"site_fence": .3, "heap": 1.5, "digger": 1.2, "site_hut": 1.6, "planter": .9, "kiosk": 1.8, "bench": .8, "dock": .1, "bike": .1, "bike_stand": .1}.get(kind, .4)
+            keep = {"site_fence": .3, "heap": 1.5, "digger": 1.2, "site_hut": 1.6, "planter": .9, "kiosk": 1.8, "bench": .8, "dock": .1, "bike": .1, "bike_stand": .1, "city_dock": .1, "city_bike": .1, "hut": 1.7, "tower": 1.2, "prices": 1.1}.get(kind, .4)
             if P.in_lane(q, keep) or not P.alone(q, .05 if kind == "site_fence" else min(keep, .5)):
                 return self.missed(kind)
             own = own if isinstance(own, str) else (*own, 0)
@@ -730,11 +747,27 @@ class Things:
                     q = at(x, off)
                     self.shine("lamp_top", q, R.right[int(x)], .55)
                 elif kind == "rental":
-                    put("dock", x, off, turn)
+                    put("city_dock", x, off, turn)
                     if self.dice.random() < .6:
-                        put("bike", x, off + .95 * np.sin(np.radians(turn + 180)), turn, (.10, .42, .22))
+                        put("city_bike", x, off + .95 * np.sin(np.radians(turn + 180)), turn, (.10, .42, .22))
                 else:
                     put(kind, x, off, turn, own[0] if own and isinstance(own[0], str) else own or (1, 1, 1), .04 if kind != "sign_bay" else 0.0)
+        for kind, s, off, turn, *own in self.cfg.get("beside_shops", []):    # signs and what else stands before one shop
+            face = own[0] if own else None
+            if face:
+                draw = {"tower": thing_shops.tower_face, "prices": thing_shops.prices_face}.get(face)
+                self.F.need(face, draw or (lambda: thing_shops.banner_face(face, (92, 30, 62), (240, 236, 238))))
+            if kind == "canopy":                               # its posts take their room, not the open floor under it
+                q, t = at(s, off), R.t[int(s)]
+                f_ = t * np.cos(np.radians(turn)) + R.right[int(s)] * np.sin(np.radians(turn))
+                z = P.ground(np.array([q + right_of(f_) * a + f_ * b for a in (-16, -8, 0, 8, 16) for b in (-4, 4)]))[0]
+                self.put(kind, q, f_, high=float(np.median(z)), keep=.1)
+                for a in np.linspace(-16, 16, 7):
+                    for b in (-3.8, 3.8):
+                        P.take(q + right_of(f_) * a + f_ * b, .4)
+                n[kind] = 1
+            else:
+                put(kind, s, off, turn, face or (1, 1, 1))
         for s, off, many in cfg["taxis"]:
             for k in range(many):                                  # a bay in yellow lines for each
                 p, t, r = at(s + k * 5.8, off), R.t[int(s + k * 5.8)], R.right[int(s + k * 5.8)]
@@ -1011,7 +1044,7 @@ class Things:
             rgba = np.column_stack([np.clip(c[r], 0, 1), np.ones(len(r))])
             tri = seen[back].reshape(-1, 3)[:, ::-1]                # the game wants them clockwise
             return {"verts": part(v[r], "<f4"), "normals": part(n[r], "<f4"), "colours": part(rgba, "<f4"), "uv": part(uv[r], "<f4"), "what": part(np.column_stack([what[r], np.zeros(len(r))]), "<f4"), "index": part(tri, "<i4")}
-        head = {"kinds": {}, "chunks": []}
+        head = {"kinds": {}, "chunks": [], "faces": {k: [round(float(v), 7) for v in q] for k, q in where.items() if k.startswith("poster")}}
         used = {p[0] for p in self.put_list}
         for name, (m, act, see) in self.kinds.items():
             if name not in used:
@@ -1171,6 +1204,8 @@ def main():
     with open(f, "w", encoding="utf-8", newline="\n") as o:
         json.dump(track, o, indent=1, ensure_ascii=False)
     np.savez(os.path.join(OUT, "street_things.npz"), taken=np.array([q for v in P.taken.values() for q in v]), lamps=L, kinds=np.array([q[0] for q in T.put_list]), places=np.array([[q[1], q[2], q[3]] for q in T.put_list]), cars=np.array(T.cars))
+    T.rules.write(os.path.join(OUT, "street_use.json"))
+    T.lines.tell_wires(P, os.path.join(OUT, "street_wires.npz"))
     T.tell_places(os.path.join(OUT, "street_places.json"))
     print("  left out for want of room:", T.left_out)
     print(f"  {len(T.put_list)} things in {n} squares, things.bin {os.path.getsize(os.path.join(GAME, 'things.bin')) / 1e6:.1f} MB, light {os.path.getsize(os.path.join(GAME, 'street_light.bin')) / 1e6:.1f} MB")

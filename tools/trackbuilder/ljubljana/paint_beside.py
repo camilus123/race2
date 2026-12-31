@@ -172,15 +172,38 @@ def more_bays(s, zone):
             k = int(np.argmax(e[:2]))
             for i in ((k, k + 2) if min(e[:2]) > 15 else (k,)):
                 rows.append((LineString(r[i:i + 2]), .3 if shapely.is_ccw(shapely.LinearRing(r)) else -.3))
-        for l, off in rows:
+        ticks = []
+        for row, (l, off) in enumerate(rows):
             sign = 1 if off > 0 else -1
             for d in np.arange(1.0, l.length - .5, 2.5):
                 p = np.array(l.interpolate(d).coords[0])
                 w = np.array(l.interpolate(min(d + .5, l.length)).coords[0]) - np.array(l.interpolate(max(d - .5, 0)).coords[0])
                 left = np.array([-w[1], w[0]]) / max(np.hypot(*w), 1e-6)
                 tick = LineString([p + left * off, p + left * (off + sign * 4.8)])
-                if tick.intersection(inside).length > 4.2:
+                # Not across the lines of another row, nor closer to the one before than a car is wide, on the inside of a bend.
+                if tick.intersection(inside).length > 4.2 and not any(tick.distance(q) < (1.9 if j == row else .02) and (j == row or abs(left @ v) < .96) for j, q, v in ticks):
+                    ticks.append((row, tick, left))
                     out.append(tick.buffer(.06, cap_style="flat"))
+    return out
+
+
+def apart(ways, spots):
+    """Takes out what two streets' lines have in each other's way: where the edge of a slip road runs on over the lanes it joins,
+    and where the lane lines of two streets cross. ways: the painted ways, spots: [[number of its way, line, motorway], ...]."""
+    area = {k: LineString(ways[k]["line"]).buffer(half, cap_style="flat") for k, half in {q[0]: q[3] for q in spots}.items()}
+    keys = list(area)
+    tree, lines = shapely.STRtree([area[k] for k in keys]), shapely.STRtree([q[1] for q in spots])
+    out = []
+    for n, (k, q, fast, _) in enumerate(spots):
+        level = (ways[k]["bridge"], ways[k]["tunnel"])
+        same = lambda j: j != k and (ways[j]["bridge"], ways[j]["tunnel"]) == level
+        if fast:                                        # its own edge ends where the other's lanes begin
+            over = [area[keys[j]].buffer(-.16) for j in tree.query(q, predicate="intersects") if same(keys[j]) and ways[keys[j]]["kind"] in FAST]
+        else:
+            over = [q.intersection(spots[j][1]).buffer(3.0) for j in lines.query(q, predicate="intersects") if same(spots[j][0])]
+        rest = q.difference(shapely.union_all(over)) if over else q
+        # A stub of a line between two others says nothing.
+        out += [(k, v) for v in shapely.get_parts(rest) if v.geom_type == "Polygon" and (v.area > .25 or v.area > .6 * q.area)]
     return out
 
 
@@ -195,22 +218,23 @@ def beside(s, zone, R):
                 ends.setdefault(tuple(np.round(p, 1)), []).extend([(w["kind"], w["name"])] * 2)
     town = [Point(p).buffer(9) for p, k in ends.items() if len(k) > 2 and any(v[0] in TOWN for v in k) and not any(v[0] in FAST for v in k)]
     bars, out, high = [], [], []
-    for w in s["ways"]:
+    for number, w in enumerate(s["ways"]):
         l = LineString(w["line"])
-        begun = len(out)
+        begun, half = len(out), 0.0
         if w["inside"] > .8 or not zone.intersects(l) or l.length < 4:
             continue
         n = int(w["lanes"])
         if w["kind"] in FAST:
             each = 3.7 if w["kind"] == "motorway" else 3.6
             n = n or (2 if w["kind"] == "motorway" else 1)
-            e = n * each / 2
+            e = half = n * each / 2
             out += dashes(l, -e, .2, 1, 0) + dashes(l, e, .2, 1, 0)
             for k in range(1, n):
                 out += dashes(l, -e + k * each, .15, 6, 12)
         elif w["kind"] in TOWN:
             n = n or 2
             each = 3.1
+            half = n * each / 2
             new = []
             for k in range(1, n):
                 middle = not w["oneway"] and k * 2 == n
@@ -219,9 +243,9 @@ def beside(s, zone, R):
             for q in new:
                 near = [town[j] for j in tree.query(q)]
                 out.append(q.difference(shapely.union_all(near)) if near else q)
-        if w["bridge"]:
-            high += out[begun:]
-            del out[begun:]
+        out[begun:] = [(number, q, w["kind"] in FAST, half) for q in out[begun:]]
+    out = apart(s["ways"], out)
+    high, out = [q for k, q in out if s["ways"][k]["bridge"]], [q for k, q in out if not s["ways"][k]["bridge"]]
     for line, kind, marks, hw, bike, width in s["crossings"]:
         if kind in ("unmarked", "no") or marks == "no" or hw == "cycleway":
             continue

@@ -1,9 +1,8 @@
-"""What stands out of a wall: balconies, sills, cornices, gutters, doors' roofs, shop signs. Windows, recesses and
+"""What stands out of a wall: balconies, sills, cornices, gutters, doors' roofs. Windows, recesses and
 loggias are drawn into the wall by the shader (shaders/city.gdshaderinc), from the same bays and storeys as here."""
 from looks import *
 
 PAINT, METAL, GLASS, CONCRETE, BARS, SIGN, DARK_GLASS, CLOTH, GREENERY, TILE, LAMP = range(11)
-WORDS = 24              # pictures of signs, see build_facades.py
 RAIL = 1.0
 OUT_BY = 1.2            # metres a balcony stands out
 
@@ -78,7 +77,7 @@ def dress(city, o, b, p, x, k, row, h, g, n, pat, first, ground, steps, base, ne
         ww, wh, sill = k["win"][0], min(k["win"][1], h - 0.35), 0
         sill = min(k["sill"], h - 0.35 - wh + 0.12)
         if near and ww < pitch and kind in ("house", "town", "early", "block", "modern", "office"):
-            for w, fl, y in [(w, 0, w["shift"]) for w in steps if x["over"] is None and ground == AS_ABOVE and first == 0] + [(w, 1, y) for w, floors in zip(steps, storeys) for y in floors]:
+            for w, fl, y in [(w, 0, w["shift"]) for w in steps if x["over"] is None and w["ground"] == AS_ABOVE and first == 0] + [(w, 1, y) for w, floors in zip(steps, storeys) for y in floors]:
                 rise = sill + (w["low"] - h) * 0.8 if fl == 0 else sill
                 for i in range(w["i0"], w["i0"] + w["n"]):
                     if cells[i] not in (WINDOW,) and fl or (fl == 0 and i == w["i0"] + w["door"]):
@@ -114,7 +113,7 @@ def dress(city, o, b, p, x, k, row, h, g, n, pat, first, ground, steps, base, ne
             if x["over"] is None and L > 5:
                 put(False, 0.25, 0.06, (peak + low) / 2, (0.09, 0.09, peak - low), FRAME_METAL * 0.7, METAL)
     for w in steps:
-        if w["door"] > 62 or not near or not n:
+        if w["door"] > 62 or not near or not n or w["ground"] == SHOP:
             continue
         s, y = m + (w["i0"] + w["door"] + 0.5) * pitch, w["shift"]
         if kind in ("block", "early", "modern", "office"):
@@ -124,28 +123,15 @@ def dress(city, o, b, p, x, k, row, h, g, n, pat, first, ground, steps, base, ne
         else:
             put(False, s, 0.45, y + 2.62, (1.7, 0.9, 0.10), k["roof"] if "roof" in k else GREY, METAL)
             put(False, s, 0.4, y, (1.5, 0.8, 0.25), GREY * 0.7, CONCRETE)
-    if ground == SHOP and n and near and b["own"].get("signs", True):
+    if n and near and x["over"] is None:                    # shop windows; the signs over them come from signs.py
         for w in steps:
-            i, end = w["i0"], w["i0"] + w["n"]
-            if w["low"] >= 4.4 and end > i:                        # where the street lies lower: no window is two storeys tall
+            if w["ground"] != SHOP or b["own"].get("shops"):
+                continue
+            s0, s1 = m + w["i0"] * pitch, m + (w["i0"] + w["n"]) * pitch
+            if w["low"] >= 4.4:                                    # where the street lies lower: no window is two storeys tall
                 y0, y1 = w["shift"] + 3.36, w["shift"] + w["low"] + 0.02
-                put(True, m + (i + end) / 2 * pitch, 0.03, (y0 + y1) / 2, ((end - i) * pitch - 0.02, 0.10, y1 - y0), k["wall"] * 0.97, seed=0.5)
-            while i < end:
-                if i == w["i0"] + w["door"]:                       # the roof over the door is there
-                    i += 1
-                    continue
-                j = min(i + (int(r.integers(2, 5)) if pitch < 3.6 else int(r.integers(1, 3))), end)
-                if w["door"] < 63 and i < w["i0"] + w["door"] < j:
-                    j = w["i0"] + w["door"]
-                s0, s1 = m + i * pitch + 0.1, m + j * pitch - 0.1
-                colour = [lin(196, 40, 36), lin(30, 78, 140), lin(28, 110, 70), lin(232, 230, 224), lin(60, 60, 62), lin(214, 150, 40), lin(120, 40, 80), lin(40, 120, 130)][int(r.integers(8))]
-                lit = 1.0 if r.random() < 0.7 else 0.0
-                y = w["shift"] + (w["low"] if w["low"] < 4.4 else 3.9)
-                put(True, (s0 + s1) / 2, 0.09, y - 0.52, (min(s1 - s0, 6.0), 0.14, 0.62), colour, SIGN, lit, word(city, b, a + t * (s0 + s1) / 2))
-                if r.random() < 0.18:
-                    put(False, (s0 + s1) / 2, 0.62, y - 1.05, (s1 - s0 - 0.2, 1.3, 0.05), colour * 0.8, CLOTH, lean=-0.35)
-                i = j
-    if kind == "hall" and x["over"] is None and L > 9 and near and not b["own"].get("blank"):
+                put(True, (s0 + s1) / 2, 0.03, (y0 + y1) / 2, (s1 - s0 - 0.02, 0.10, y1 - y0), k["wall"] * 0.97, seed=0.5)
+    if kind == "hall" and x["over"] is None and L > 9 and near and not b["own"].get("blank") and b["own"].get("gates", True):
         lie = x.get("lie", lambda s: low)
         gates = int(min(L / 14, 4)) if r.random() < 0.6 else 0
         for i in range(gates):
@@ -160,16 +146,13 @@ def dress(city, o, b, p, x, k, row, h, g, n, pat, first, ground, steps, base, ne
             wide = min(L * 0.4, 12.0)
             put(True, L / 2, 0.06, y + 1.6, (wide, 0.16, 3.0), lin(60, 74, 82), DARK_GLASS, light=0.8)
             put(True, L / 2, 0.8, y + 3.25, (wide + 0.8, 1.9, 0.22), k["second"], METAL)
-            put(True, L / 2, 0.12, y + min(4.1, peak - y - 0.5), (min(wide * 0.7, 6), 0.16, 0.8), k["second"], SIGN, 1.0, word(city, b, a + t * L / 2))
-
-
-ORDER = dice("words").permutation(WORDS)
-
-
-def word(city, b, at):
-    """Which sign hangs at a place: one after the other along the road, so that none comes back within sight."""
-    b["word"] = max(int(city.line.project(point(at)) / 6.0) + (12 if b["id"][-1] in "13579" else 0), b.get("word", -1) + 1)
-    return float(ORDER[b["word"] % WORDS])
+    if "ribs" in k and x["over"] is None and n and L > 6:       # upright ribs of concrete between the windows, from the ground to the roof
+        wide, out, colour, every = k["ribs"]
+        lie = x.get("lie", lambda s: low)
+        for i in range(int(n * every) + 1):
+            s = min(max(m + i * pitch / every, wide / 2), L - wide / 2)
+            y0, y1 = lie(s) - 0.3, top(s) - 0.05
+            put(True, s, out / 2, (y0 + y1) / 2, (wide, out, y1 - y0), lin(*colour) * BRIGHT, CONCRETE)
 
 
 def point(q):

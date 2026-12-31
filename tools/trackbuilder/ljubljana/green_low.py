@@ -100,7 +100,11 @@ def main():
     high = cv2.dilate(np.where(T > 16, 0, np.maximum(L, T)), np.ones((5, 5), np.uint8))
     items = []                                             # x, y, tall, wide, kind, own
     taken = np.zeros((G.h, G.w), np.uint8)
-    for line, t in M["hedges"]:
+    hand = json.load(open(os.path.join(HERE, "green.json"), encoding="utf-8")).get("hedges", [])
+    clipped = [(np.array([R.p[int(m)] + R.t[int(m)] * (m % 1) + R.right[int(m)] * off for m, off in way]), {"height": str(high)}) for high, *way in hand]
+    for line, _ in clipped:                                # no bushes where somebody clips a hedge
+        cv2.polylines(taken, [np.round((line - (G.x0, G.y1)) * (32, -32)).astype(np.int32)], False, 1, 8, cv2.LINE_8, 4)
+    for line, t in M["hedges"] + clipped:
         if len(line) < 2 or near.query(line)[0].min() > LOW_WITHIN + 60:
             continue
         l = shapely.LineString(line)

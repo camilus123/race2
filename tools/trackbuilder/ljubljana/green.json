@@ -4,5 +4,9 @@
     "Tivolska cesta": "plane", "Celovška cesta": "chestnut", "Zaloška cesta": "lime", "Kajuhova ulica": "maple", "Šmartinska cesta": "lime_b",
     "Masarykova cesta": "column", "Bleiweisova cesta": "chestnut", "Trg Osvobodilne fronte": "lime", "Dunajska cesta": "lime_b", "Slovenska cesta": "maple"
   },
+  "stretches_note": "[from, to, metres to the right: near, far, kind]: the street trees along a part of the drive, seen in a picture",
+  "stretches": [[8715, 8800, 4, 30, "plane"], [8700, 8800, -40, -8, "plane"]],
+  "hedges_note": "[height, [metre, right], ...]: clipped hedges that the map does not have: two rows make the deep one at the car park of Hofer",
+  "hedges": [[1.45, [8778.5, 14.9], [8792.5, 15.9]], [1.45, [8778.5, 16.0], [8792.5, 17.0]]],
   "genus": {"Tilia": "lime", "Platanus": "plane", "Aesculus": "chestnut", "Betula": "birch", "Acer": "maple", "Quercus": "wood", "Fagus": "wood", "Populus": "column", "Carpinus": "column", "Picea": "spruce_full", "Pinus": "spruce_old", "Abies": "spruce_full"}
 }

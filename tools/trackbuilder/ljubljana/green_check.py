@@ -1,9 +1,13 @@
 """Measures in green_trees.bin itself that every bough keeps clear of the driven road, other roads, houses and rails, and that no trunk hangs in the air.
 
-    python -X utf8 tools/trackbuilder/ljubljana/green_check.py"""
+    python -X utf8 tools/trackbuilder/ljubljana/green_check.py [--wires]
+
+--wires: only whether any crown meets a wire of the railway or of a power line, in all three dimensions along the whole route.
+Exit code 1 if one does."""
 from green_ground import *
-from green_trees import NOISE_CLEAR, VEHICLES, Clear, ON_RAILS, SETS, from_noise_wall, trunk
+from green_trees import NOISE_CLEAR, VEHICLES, Clear, Wires, ON_RAILS, SETS, from_noise_wall, trunk
 from scipy.spatial import cKDTree
+import sys
 
 
 def read():
@@ -50,8 +54,30 @@ def beside_walls(D, C, X, Y, y, tall, row, wide, P):
     print("parked vehicles: trunks %d, bushes %d" % (near(X, Y, thick), near(U[small], V[small], low_wide[small] * .5)))
 
 
+def wires(D):
+    """Trees whose crown is nearer to a wire than half of what green_trees.py keeps free."""
+    e, s, y, tall, wide, row = read()
+    X, Y = D.x0 + e, D.y1 - s
+    models = json.load(open(SETS))["trees"]
+    P = np.array([t["widest"] for t in models])
+    W = Wires()
+    room = W.ROOM.copy()
+    said = {}
+    for name, W.ROOM in (("touching a wire", room * .02), ("nearer than half the room", room * .5)):
+        gap = W.gaps(X, Y, y, tall, wide, row, P)[0]
+        said[name] = np.nonzero(gap < 0)[0]
+        print(f"wires: trees {name}: {len(said[name])}, of {len(X)} trees at {len(W.p)} points of wires")
+    drive = json.load(open(os.path.join(GAME, "centerline.json")))
+    d, i = cKDTree(np.column_stack([drive["x"], -np.array(drive["z"])])).query(np.column_stack([X, Y]))
+    for k in said["nearer than half the room"][:20]:
+        print("    %s, %.1f m tall and %.1f m wide, at metre %d, %.0f m from the drive" % (models[row[k]]["name"], tall[k], wide[k], i[k], d[k]))
+    return len(said["nearer than half the room"])
+
+
 def main():
     D = Drawn()
+    if "--wires" in sys.argv:
+        raise SystemExit(1 if wires(D) or not len(Wires().p) else 0)
     G = Grid(D, .5)
     C = Clear(D, G)
     e, s, y, tall, wide, row = read()
@@ -103,6 +129,7 @@ def main():
             h = y[i] + (np.arange(50) + .5) / 50 * tall[i]
             k = (h > low[j] + .1) & (h < high[j] - .1) & (P[row[i]] > .14 * peak[row[i]])
             hidden[j] |= k.any() and np.hypot(X[i] - at[j, 0], Y[i] - at[j, 1]) < (P[row[i], k] * scale[i]).max() + room[j] - .15
+    wires(D)
     print("lamps, boards and signs of", len(at), "with a bough before them:", int(hidden.sum()))
 
 if __name__ == "__main__":
