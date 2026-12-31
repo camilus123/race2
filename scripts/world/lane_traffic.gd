@@ -1016,7 +1016,11 @@ func _go_round(dr: LaneDriver, order: Array) -> void:
 			continue
 		if over and not _nobody_comes(dr, end - dr.road.shift):
 			continue
-		if out > 0.0 and not (_nobody_beside(dr, lat, near - dr.road.shift, end - dr.road.shift) and _open_ground(dr, lat, end - dr.road.shift)):
+		if out > 0.0 and not _nobody_beside(dr, lat, near - dr.road.shift, end - dr.road.shift):
+			continue
+		if out > -0.6 and not _open_ground(dr, lat, end - dr.road.shift):       # a rail or a wall may stand right at the edge
+			continue
+		if _across_there(dr, order, lat, end - dr.road.shift):
 			continue
 		best = cost
 		beside = out > 0.0
@@ -1029,6 +1033,26 @@ func _go_round(dr: LaneDriver, order: Array) -> void:
 		dr.swing = swing
 		dr.round_until = end + dr.half + 1.5
 		dr.stuck = 0.0
+
+
+## Whether somebody of a road that crosses or joins stands where a driver would swing out: nobody looks along the lanes for those.
+func _across_there(dr: LaneDriver, order: Array, lat: float, end: float) -> bool:
+	var here := dr.car.global_position
+	var ahead := dr.road.along[clampi(int(dr.u), 0, dr.road.along.size() - 1)]
+	var right := dr.road.right[clampi(int(dr.u), 0, dr.road.right.size() - 1)]
+	for o: LaneDriver in order:
+		if o == dr or o.road == dr.road or o.speed > 3.0 or o.car.global_position.distance_squared_to(here) > 45.0 * 45.0:
+			continue
+		var from := o.car.global_position - here
+		var points := -o.car.global_basis.z
+		for part: float in [-1.0, -0.5, 0.0, 0.5, 1.0]:
+			var at := from + points * o.half * part
+			var on := at.dot(ahead)
+			var aside := at.dot(right) + dr.lat
+			var tail := dr.half * 0.35 if on < dr.half else 0.0        # turning out, its back swings the other way
+			if on > -dr.half and on < end - dr.u + dr.half + 2.0 and aside > minf(lat, dr.lat) - (dr.wide + o.wide) * 0.5 - 0.3 - tail and aside < maxf(lat, dr.lat) + (dr.wide + o.wide) * 0.5 + 0.3 + tail:
+				return true
+	return false
 
 
 ## Where another road parts or joins, its cars do not look out for those who come over from this one: whether none is
@@ -1058,7 +1082,7 @@ func _open_ground(dr: LaneDriver, lat: float, end: float) -> bool:
 	var space := get_world_3d().direct_space_state
 	var ask := PhysicsShapeQueryParameters3D.new()
 	var box := BoxShape3D.new()
-	box.size = Vector3(dr.wide + 0.2, 0.9, 3.2)
+	box.size = Vector3(dr.wide + 0.5, 0.9, 3.2)
 	ask.shape = box
 	ask.collision_mask = 1
 	var u := dr.u + 3.0
@@ -1073,7 +1097,7 @@ func _open_ground(dr: LaneDriver, lat: float, end: float) -> bool:
 		ask.transform = Transform3D(Basis.looking_at(dr.road.along[int(at)], Vector3.UP), pos + Vector3.UP * 0.95)
 		for hit: Dictionary in space.intersect_shape(ask, 8):
 			var what: CollisionObject3D = hit["collider"]
-			if what != dr.car and what != target and not (what is KnockableCar) and what.collision_layer & Breakables.GROUND == 0:
+			if what != dr.car and what != target and not (what is KnockableCar):        # rails belong to the ground: the box begins above what one can drive over
 				return false
 		u += 3.0
 	return true
@@ -1523,8 +1547,9 @@ func _step(dt: float) -> void:
 
 ## A real body for the moment: where has physics put it?
 func _read_back(dr: LaneDriver) -> void:
-	dr.u = _metre(dr.road, dr.car.global_position, dr.u)
-	dr.lat = _lateral(dr.road, dr.u, dr.car.global_position)
+	var at := dr.car.global_position - dr.sits      # a long one's middle is beside its lane in a bend, and is put there anew
+	dr.u = _metre(dr.road, at, dr.u)
+	dr.lat = _lateral(dr.road, dr.u, at)
 	dr.off = dr.lat - dr.lane.at(dr.u)
 	_note(dr)
 

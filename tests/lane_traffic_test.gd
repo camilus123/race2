@@ -355,7 +355,7 @@ func _queue() -> void:
 						if dr.dir > 0 and dr.active:
 							places.append("%d:%.0f" % [dr.s - u, dr.speed] if dr.d >= 0.0 else "-")
 					print("    OUR WAY, metres before the player and speed, - for one not on the road: ", " ".join(places))
-		_say(_overlaps.is_empty() and _crashed.is_empty() and _wrong.is_empty() and passed.size() > 5 and longest < (90.0 if traffic._lights == null else 150.0), "standing %s" % STOPS[k][0], "%d went past in 160 s, waiting every 30 s: %s, at most %d, the longest %.0f s (%s), crashed %s, %d overlaps%s" % [passed.size(), " ".join(queue), worst, longest, who, _crashed.values(), _overlaps.size(), _some(_overlaps)])
+		_say(_overlaps.is_empty() and _crashed.is_empty() and _wrong.is_empty() and passed.size() > 5 and longest < (90.0 if traffic._lights == null else 150.0), "standing %s" % STOPS[k][0], "%d went past in 160 s, waiting every 30 s: %s, at most %d, the longest %.0f s (%s), crashed %s, %d overlaps%s" % [passed.size(), " ".join(queue), worst, longest, who, _crashed.values(), _overlaps.size(), _some(_overlaps) + (", the wrong way" + _some(_wrong) if not _wrong.is_empty() else "")])
 	car.freeze = false
 
 
