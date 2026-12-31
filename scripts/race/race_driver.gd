@@ -21,6 +21,8 @@ class Other:
 	var half_long := 2.2
 	var half_wide := 0.9
 	var driver: RaceDriver      # of one of the racers: then it is known where it is heading
+	var away := 0.0             # that is, its want_away and want_share when everybody looked
+	var share := 0.5
 
 
 var name := ""
@@ -50,6 +52,16 @@ var passes := 0                 # for the tests
 var worst_off := 0.0            # metres off its own way at most, for the tests
 var reversing := 0.0            # seconds left of backing away from something it ran into
 
+var _xf := Transform3D.IDENTITY  # the car as it was at the last look()
+var _going := Vector3.ZERO
+var _yaw := 0.0
+var _ahead := 0.0
+var _rpm := 0.0
+var _gear := 1
+var _steer := 0.0               # what it does with wheel and pedals, for act()
+var _throttle := 0.0
+var _brake := 0.0
+var _handbrake := false
 var _hint := -1
 var _stuck := 0.0
 var held := 0.0                 # seconds for which it has hardly got on because of others
@@ -94,13 +106,29 @@ func _over() -> float:
 
 ## Finds out where on the road it is.
 func sense() -> void:
+	look()
+	find()
+
+
+## A turn at the wheel is look() (what the engine knows about the car), then find(), think() and steer(), which keep to
+## the driver's own numbers and may run on another core, see Opponents, and at last act().
+func look() -> void:
+	_xf = car.global_transform
+	_going = car.linear_velocity
+	_yaw = car.angular_velocity.y
+	_ahead = car.forward_speed
+	_rpm = car.rpm
+	_gear = car.gear
+
+
+func find() -> void:
 	var t := line.track
-	var pos := car.global_position
+	var pos := _xf.origin
 	_hint = line.follow(pos, _hint)
 	d = t.distance_at(pos, _hint)
 	var along := t.tangent(_hint)
 	lat = (pos - t.points[_hint]).dot(Vector3(-along.z, 0.0, along.x).normalized())
-	speed = car.linear_velocity.dot(along)
+	speed = _going.dot(along)
 	if absf(lat) < t.width_at(_hint) * 0.5 + 6.0:
 		furthest = maxf(furthest, d) if d < furthest + 60.0 else furthest       # not by dropping onto another leg of the road
 
@@ -110,10 +138,10 @@ func place_index() -> int:
 
 
 ## Where across the road it means to be at a metre further on.
-func place_at(along: float, how_far := -1.0, which := -1.0) -> float:
+func place_at(along: float, how_far := -1.0, which := INF) -> float:
 	var a := away if how_far < 0.0 else how_far
 	var own := line.line_at(along)
-	return own if a <= 0.0 else lerpf(own, line.across(along, share if which < 0.0 else which), smoothstep(0.0, 1.0, a))
+	return own if a <= 0.0 else lerpf(own, line.across(along, share if which == INF else which), smoothstep(0.0, 1.0, a))
 
 
 # ---------------------------------------------------------------- the others
@@ -251,7 +279,7 @@ func _worth(near: Array[Other], how_far: float, which: float) -> float:
 			there = move_toward(lat, there, 0.3 + over * when)
 			var its := o.lat
 			if o.driver != null:
-				its = o.driver.place_at(o.d + maxf(o.v, 0.0) * when, o.driver.want_away, o.driver.want_share)
+				its = place_at(o.d + maxf(o.v, 0.0) * when, o.away, o.share)
 				its = move_toward(o.lat, its, 0.3 + over * when)
 			if absf(there - its) < wide:
 				hits = true
@@ -274,8 +302,20 @@ func _worth(near: Array[Other], how_far: float, which: float) -> float:
 
 # ---------------------------------------------------------------- steering and pedals
 func drive(dt: float) -> void:
+	steer(dt)
+	act()
+
+
+func act() -> void:
+	controls.steer = _steer
+	controls.throttle = _throttle
+	controls.brake = _brake
+	controls.handbrake = _handbrake
+
+
+func steer(dt: float) -> void:
 	var def := car.def
-	var v := maxf(car.forward_speed, 0.0)
+	var v := maxf(_ahead, 0.0)
 	# Moving over happens at so many metres a second, and gently at first and at last.
 	away = move_toward(away, want_away, dt * minf(_over() * 0.67 / maxf(absf(line.across(d, share) - line.line_at(d)), 1.0), 0.9))
 	share = move_toward(share, want_share, dt * _over() * 0.8 / maxf(line.across(d, 1.0) - line.across(d, 0.0), 1.0))
@@ -288,7 +328,7 @@ func drive(dt: float) -> void:
 		k = maxf(k, absf(line.bend[i] if away < 0.5 else line.bend_mid[i]))
 	ahead = clampf(minf(ahead, sqrt(8.0 * 0.45 / maxf(k, 0.0002))), 3.4, 60.0)
 	var target := line.point(d + ahead, place_at(d + ahead))
-	var local := car.global_transform.affine_inverse() * target
+	var local := _xf.affine_inverse() * target
 	var alpha := atan2(local.x, -local.z)
 	var wheelbase := def.rear_z - def.front_z
 	var wheel := atan(2.0 * wheelbase * sin(alpha) / maxf(Vector2(local.x, local.z).length(), 1.0))
@@ -296,12 +336,12 @@ func drive(dt: float) -> void:
 	if v > 5.0:
 		worst_off = maxf(worst_off, absf(off))
 	# Into a slide: the wheels point where the car is going.
-	var sliding := atan2(car.linear_velocity.dot(car.global_transform.basis.x), maxf(v, 3.0)) if v > 5.0 else 0.0
+	var sliding := atan2(_going.dot(_xf.basis.x), maxf(v, 3.0)) if v > 5.0 else 0.0
 	if absf(sliding) > 0.07:
 		wheel += (sliding - 0.07 * signf(sliding)) * 0.9
 	var most := deg_to_rad(lerpf(def.steer_max_deg, def.steer_min_deg, pow(clampf(v / def.steer_speed_ref, 0.0, 1.0), 0.6)))
-	controls.steer = clampf(wheel / most, -1.0, 1.0)
-	controls.handbrake = false
+	_steer = clampf(wheel / most, -1.0, 1.0)
+	_handbrake = false
 
 	# --- how fast
 	var on := line.index(d + v * 0.10)
@@ -314,34 +354,34 @@ func drive(dt: float) -> void:
 		may = minf(may, sqrt(maxf(2.0 * 3.5 * (stop_at - d), 0.0)))
 	if reversing > 0.0:
 		reversing -= dt
-		controls.throttle = 0.0
-		controls.brake = 0.7
+		_throttle = 0.0
+		_brake = 0.7
 		# Straight along the road again, not round towards where it wants to go: it would end up across the road.
-		var askew := (-car.global_transform.basis.z).signed_angle_to(line.track.tangent(_hint), Vector3.UP)
-		controls.steer = clampf(askew * 2.0, -1.0, 1.0)
+		var askew := (-_xf.basis.z).signed_angle_to(line.track.tangent(_hint), Vector3.UP)
+		_steer = clampf(askew * 2.0, -1.0, 1.0)
 		return
 	var over := v - may
-	controls.brake = clampf((over - 0.4) * 0.30, 0.0, 1.0)
-	controls.throttle = clampf(-over * 0.55 + 0.25, 0.0, 1.0) if over < 0.4 else 0.0
+	_brake = clampf((over - 0.4) * 0.30, 0.0, 1.0)
+	_throttle = clampf(-over * 0.55 + 0.25, 0.0, 1.0) if over < 0.4 else 0.0
 	if stop_at < INF and may < 1.0 and v < 1.5:
-		controls.throttle = 0.0
-		controls.brake = 0.0
-		controls.handbrake = true
+		_throttle = 0.0
+		_brake = 0.0
+		_handbrake = true
 		return
-	if over > 0.0 and over < 1.5 and def.overrun_slip > 0.0 and controls.brake < 0.4 and absf(car.angular_velocity.y) * v > 3.0:
-		controls.throttle = 0.14         # shut in a bend, the tail of such a car comes round
+	if over > 0.0 and over < 1.5 and def.overrun_slip > 0.0 and _brake < 0.4 and absf(_yaw) * v > 3.0:
+		_throttle = 0.14         # shut in a bend, the tail of such a car comes round
 	# No more throttle than the driven tyres can take on top of the bend.
-	var full := def.torque_at(maxf(car.rpm, 1.0)) * absf(def.ratio(car.gear)) * def.efficiency / def.drive_radius
-	if full > 1.0 and controls.throttle > 0.0:
+	var full := def.torque_at(maxf(_rpm, 1.0)) * absf(def.ratio(_gear)) * def.efficiency / def.drive_radius
+	if full > 1.0 and _throttle > 0.0:
 		var mu := def.grip_rear * grip
 		var load := def.mass * 9.81 * (0.58 if def.front_drive_share < 0.2 else (0.55 if def.front_drive_share > 0.8 else 1.0))
 		if def.front_drive_share > 0.8:
 			mu = def.grip_front * grip
-		var side := clampf(absf(car.angular_velocity.y) * v / (mu * 9.81), 0.0, 0.97)
+		var side := clampf(absf(_yaw) * v / (mu * 9.81), 0.0, 0.97)
 		var takes := mu * load * sqrt(1.0 - side * side) * 0.95
-		controls.throttle = minf(controls.throttle, clampf(takes / full, 0.08, 1.0))
+		_throttle = minf(_throttle, clampf(takes / full, 0.08, 1.0))
 	if absf(sliding) > 0.14:
-		controls.throttle *= clampf(1.0 - (absf(sliding) - 0.14) * 5.0, 0.0, 1.0)
+		_throttle *= clampf(1.0 - (absf(sliding) - 0.14) * 5.0, 0.0, 1.0)
 
 
 # ---------------------------------------------------------------- trouble

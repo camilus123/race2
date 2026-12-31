@@ -29,7 +29,8 @@ var _steps := 0
 
 
 func _ready() -> void:
-	process_physics_priority = -19      # after the field has looked at everybody, before the cars
+	process_physics_priority = 200      # when the field has had its turn
+	Opponents.other_cores = not main._args.has("one-core")
 	_field = main.opponents
 	_until = float(main._args.get("race-to", INF))
 	_go.call_deferred()

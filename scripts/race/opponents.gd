@@ -26,6 +26,15 @@ class Standing:
 	var gap := NAN              # seconds behind the player, below zero ahead of them
 
 
+## Has its turn when everybody else has had theirs.
+class Last extends Node:
+	var physics: Callable
+	func _physics_process(_dt: float) -> void:
+		physics.call()
+
+
+static var other_cores := true  # off: everything one after the other, to compare
+
 var player: Car
 var weather: Weather
 var snow: SnowBed
@@ -52,9 +61,14 @@ var _me := RaceDriver.Other.new()
 var _racers := {}               # driver -> Other
 var _moving := {}               # car of the traffic -> Other
 var _next := 0
+var _search: Array[Search] = []
 var _hints := {}
 var _hint := -1
 var _tick := 0
+var _last := Last.new()
+var _group := -1                # what the other cores are at in this step
+var _goes := false
+var _dt := 0.0
 var _task := -1
 var _busy := -1                 # work for getting the field ready that is still going on
 var _asked_grip := -1.0
@@ -62,7 +76,10 @@ var _rng := RandomNumberGenerator.new()
 
 
 func _init() -> void:
-	process_physics_priority = -20      # before the cars
+	process_physics_priority = -20      # before the player's car, the traffic and the weather
+	_last.process_physics_priority = 100      # and after them
+	_last.physics = _finish_step
+	add_child(_last)
 
 
 func setup(track: TrackData, the_player: Car) -> void:
@@ -193,10 +210,12 @@ func grid_metre(place: int) -> float:
 
 ## All of them on the grid, the player last.
 func line_up() -> void:
+	_wait_for_others()
 	racing = true
 	player_place = 0
 	player_marks = PackedFloat32Array()
 	_moving.clear()
+	_search.clear()
 	_hint = -1
 	_tick = 0
 	_wait_for_pace()
@@ -214,6 +233,7 @@ func line_up() -> void:
 		var car := dr.car
 		if car.get_parent() == null:
 			add_child(car)
+		car.set_physics_process(false)      # its steps are done here
 		Car.rivals.append(car)
 		dr.controls.locked = true
 		_hold(dr)
@@ -222,6 +242,7 @@ func line_up() -> void:
 
 
 func send_home() -> void:
+	_wait_for_others()
 	racing = false
 	Car.rivals.clear()
 	for dr in drivers:
@@ -238,6 +259,7 @@ func _hold(dr: RaceDriver) -> void:
 
 func _exit_tree() -> void:
 	Car.rivals.clear()
+	_wait_for_others()
 	_wait_for_pace()
 	if _busy >= 0:             # the game is closed, or the track changed, in the middle of it
 		WorkerThreadPool.wait_for_task_completion(_busy)
@@ -309,23 +331,23 @@ func _physics_process(dt: float) -> void:
 
 func _step(dt: float) -> void:
 	_tick += 1
-	var t := _track
 	var grip := _grip()
 	var goes := race.state == RaceSession.State.RACING or race.state == RaceSession.State.FINISHED
 	if goes and race.state == RaceSession.State.FINISHED:
 		_after += dt
 	else:
 		_after = 0.0
-	var now := race.time + _after
 	if _tick % 30 == 0:
 		_mind_grip()
 	_look_at_player()
 	# Half of the drivers have their turn in this step, the others in the next: sixty times a second is enough for each.
+	_goes = goes
+	_dt = dt
 	for dr in drivers:
 		var car := dr.car
 		if dr.blown != 0.0:
 			car.apply_force(car.global_transform.basis.x * dr.blown * car.mass, -car.global_transform.basis.z * weather.wind.push_ahead)
-		if (_tick + dr.number) % 2 != 0:
+		if not _has_turn(dr):
 			continue
 		car.surface_grip = player.surface_grip
 		car.surface_slide = player.surface_slide
@@ -335,37 +357,92 @@ func _step(dt: float) -> void:
 		dr.blown = 0.0
 		if weather != null and weather.wind.strength > 0.0 and Tunnels.depth_at(car.global_position) <= 0.0:
 			dr.blown = weather.wind.side_push(car.global_position, car.global_transform.basis.x, Weather.side_area(car.def), car.mass, car.linear_velocity.length())
-		if goes:
-			dr.sense()
-	if not goes:
-		return
+		dr.look()
+	if goes:
+		_look_around(dt)
+	for dr in drivers:
+		dr.car.feel()
+	# The rest of the work is done on other cores while the traffic, the weather and the player's car have their turn here.
+	# Everybody works with what was looked up above and writes down only their own, so it comes out the same however long it takes.
+	if other_cores and not drivers.is_empty():
+		_group = WorkerThreadPool.add_group_task(_work, drivers.size() + 1, drivers.size() + 1, true, "the other racers")
+	else:
+		for k in drivers.size() + 1:
+			_work(k)
+
+
+func _look_around(dt: float) -> void:
 	_look_at_traffic(dt)
 	_others.clear()
 	_others.append(_me)
 	for dr in drivers:
 		var known: RaceDriver.Other = _racers.get(dr)
-		if known != null and known.who == dr.car and (_tick + dr.number) % 2 != 0:
+		if known != null and known.who == dr.car and not _has_turn(dr):
 			known.d += known.v * dt
 			_others.append(known)
 		else:
 			_others.append(_look_at_racer(dr))
 	for o: RaceDriver.Other in _moving.values():
 		_others.append(o)
+
+
+## One driver's turn at the wheel, if it is due, and the tyres, springs and engine of their car. The last one: the traffic.
+func _work(k: int) -> void:
+	if k == drivers.size():
+		if _goes:
+			_find_traffic()
+		return
+	var dr := drivers[k]
+	dr.car.sums(_dt)
+	if _goes and _has_turn(dr):
+		dr.find()
+		dr.think(_others)
+		dr.steer(_dt * 2.0)
+
+
+func _has_turn(dr: RaceDriver) -> bool:
+	return (_tick + dr.number) % 2 == 0
+
+
+func _wait_for_others() -> void:
+	if _group >= 0:
+		WorkerThreadPool.wait_for_group_task_completion(_group)
+		_group = -1
+
+
+## The end of the step: what the other cores have worked out is put to use.
+func _finish_step() -> void:
+	if not racing:
+		return
+	var t0 := Perf.begin()
+	_wait_for_others()
+	Perf.end("waiting for the other racers", t0)
+	t0 = Perf.begin()
+	for dr in drivers:
+		dr.car.act()
+	if _goes:
+		_note_traffic()
+		_judge()
+	Perf.end("the other racers", t0)
+
+
+func _judge() -> void:
+	var t := _track
+	var now := race.time + _after
 	_mark(player_marks, _me.d if race.state == RaceSession.State.RACING else 0.0, now)
 	for dr in drivers:
 		if _tick % 60 == dr.number * 7:
 			dr.nerve = _nerve(dr)
 			_help(dr)
-		if (_tick + dr.number) % 2 != 0:
+		if not _has_turn(dr):
 			continue
-		dr.think(_others)
-		dr.drive(dt * 2.0)
+		dr.act()
 		if dr.finished < 0.0:
 			_mark(dr.marks, dr.furthest, now)
 			if dr.furthest >= t.finish_dist:
 				dr.finished = now - clampf((dr.d - t.finish_dist) / maxf(dr.speed, 1.0), 0.0, 0.05)
 				dr.stop_at = (t.count() - 1) * t.spacing - 14.0 - 9.0 * _finishers()
-		if dr.lost(dt * 2.0):
+		if dr.lost(_dt * 2.0):
 			_put_back(dr)
 
 
@@ -411,6 +488,8 @@ func _look_at_racer(dr: RaceDriver) -> RaceDriver.Other:
 		o.who = dr.car
 		o.driver = dr
 		_racers[dr] = o
+	o.away = dr.want_away
+	o.share = dr.want_share
 	_fill(o, dr.car.global_position, dr.place_index(), dr.car.linear_velocity, dr.car.global_transform.basis, dr.car.def.collision_size)
 	return o
 
@@ -428,39 +507,72 @@ func _fill(o: RaceDriver.Other, pos: Vector3, i: int, v: Vector3, basis: Basis, 
 	o.half_wide = (straight * size.x + across * size.z) * 0.5
 
 
+## A car of the traffic that is being looked for on the road: what is known of it before, and what comes out.
+class Search:
+	var car: KnockableCar
+	var there := false          # it moves or has crashed
+	var pos: Vector3
+	var v: Vector3
+	var basis: Basis
+	var size: Vector3
+	var hint := -1
+	var other: RaceDriver.Other          # null: not on this road
+
+
 ## Everything of the traffic that moves or has crashed, a part of it in every step; in between it goes on as it was.
+## Finding the place on the road takes long for those that drive on other streets, so it is left to another core.
 func _look_at_traffic(dt: float) -> void:
 	for o: RaceDriver.Other in _moving.values():
 		o.d += o.v * dt
+	_search.clear()
 	var all := KnockableCar.all
-	var some := ceili(all.size() / float(LOOK_AGAIN))
-	for k in some:
-		if all.is_empty():
-			break
+	if all.is_empty():
+		return
+	for k in ceili(all.size() / float(LOOK_AGAIN)):
 		_next = (_next + 1) % all.size()
 		var car := all[_next]
+		var q := Search.new()
+		q.car = car
+		_search.append(q)
 		if not car.visible or (car.cruise == Vector3.ZERO and not car.crashed):
-			_moving.erase(car)
 			continue
-		var pos := car.global_position
-		var i: int = _hints.get(car, -1)
-		if i < -1:                   # on some other road: looked for again only now and then
-			_hints[car] = i + 1
+		q.hint = _hints.get(car, -1)
+		if q.hint < -1:              # on some other road: looked for again only now and then
+			_hints[car] = q.hint + 1
+			_search.pop_back()
 			continue
-		i = _track.nearest_index(pos, i)
-		if _track.points[i].distance_squared_to(pos) > 30.0 * 30.0:
-			i = _track.nearest_index(pos)
-		_hints[car] = i
-		if absf(_track.points[i].y - pos.y) > 4.0 or _track.points[i].distance_squared_to(pos) > 30.0 * 30.0:
-			_moving.erase(car)
-			_hints[car] = -12
+		q.there = true
+		q.pos = car.global_position
+		q.v = _speed_of(car)
+		q.basis = car.global_transform.basis
+		q.size = car.def.collision_size
+
+
+## On another core.
+func _find_traffic() -> void:
+	for q in _search:
+		if not q.there:
 			continue
-		var o: RaceDriver.Other = _moving.get(car)
-		if o == null:
-			o = RaceDriver.Other.new()
-			o.who = car
-			_moving[car] = o
-		_fill(o, pos, i, _speed_of(car), car.global_transform.basis, car.def.collision_size)
+		var i := _track.nearest_index(q.pos, q.hint)
+		if _track.points[i].distance_squared_to(q.pos) > 30.0 * 30.0:
+			i = _track.nearest_index(q.pos)
+		q.hint = i
+		if absf(_track.points[i].y - q.pos.y) > 4.0 or _track.points[i].distance_squared_to(q.pos) > 30.0 * 30.0:
+			q.hint = -12
+			continue
+		q.other = RaceDriver.Other.new()
+		q.other.who = q.car
+		_fill(q.other, q.pos, i, q.v, q.basis, q.size)
+
+
+func _note_traffic() -> void:
+	for q in _search:
+		if q.there:
+			_hints[q.car] = q.hint
+		if q.other != null:
+			_moving[q.car] = q.other
+		else:
+			_moving.erase(q.car)
 
 
 ## A crashed car that is only being shoved along counts as standing: otherwise they would follow it, and shove on.

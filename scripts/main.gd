@@ -38,7 +38,8 @@ extends Node3D
 ##   --car-test         checks the cars' models, lamps, wheels and dents, then exit
 ##   --car-shots=<folder>  pictures of the car from around it (see tests/car_shots.gd), then exit
 ##   --race-test        a race against computer drivers, with another one in the player's car, then exit:
-##                      --rivals=<1-7>, --rival-skill=<0-3>, --race-to=<metres> to stop earlier
+##                      --rivals=<1-7>, --rival-skill=<0-3>, --race-to=<metres> to stop earlier,
+##                      --one-core to work the others out without help from other cores
 ##   --race             with --free: starts a race at once, for pictures
 ##   --ghost-test       checks the ghost appears after "Try again", then exit
 ##   --screenshot=<png> save a frame after 3 s and exit (add --menu=<screen> to capture a menu,
