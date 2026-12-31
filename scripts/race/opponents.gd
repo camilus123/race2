@@ -320,19 +320,21 @@ func _step(dt: float) -> void:
 	if _tick % 30 == 0:
 		_mind_grip()
 	_look_at_player()
-	for k in drivers.size():
-		var dr := drivers[k]
+	# Half of the drivers have their turn in this step, the others in the next: sixty times a second is enough for each.
+	for dr in drivers:
 		var car := dr.car
+		if dr.blown != 0.0:
+			car.apply_force(car.global_transform.basis.x * dr.blown * car.mass, -car.global_transform.basis.z * weather.wind.push_ahead)
+		if (_tick + dr.number) % 2 != 0:
+			continue
 		car.surface_grip = player.surface_grip
 		car.surface_slide = player.surface_slide
 		if snow != null:
 			car.even_snow = snow.on_average(car.forward_speed)
 		dr.grip = grip
-		if weather != null and weather.wind.strength > 0.0:
-			var right := car.global_transform.basis.x
-			var push := weather.wind.side_push(car.global_position, right, Weather.side_area(car.def), car.mass, car.linear_velocity.length())
-			if push != 0.0 and Tunnels.depth_at(car.global_position) <= 0.0:
-				car.apply_force(right * push * car.mass, -car.global_transform.basis.z * weather.wind.push_ahead)
+		dr.blown = 0.0
+		if weather != null and weather.wind.strength > 0.0 and Tunnels.depth_at(car.global_position) <= 0.0:
+			dr.blown = weather.wind.side_push(car.global_position, car.global_transform.basis.x, Weather.side_area(car.def), car.mass, car.linear_velocity.length())
 		if goes:
 			dr.sense()
 	if not goes:
@@ -341,7 +343,12 @@ func _step(dt: float) -> void:
 	_others.clear()
 	_others.append(_me)
 	for dr in drivers:
-		_others.append(_look_at_racer(dr))
+		var known: RaceDriver.Other = _racers.get(dr)
+		if known != null and known.who == dr.car and (_tick + dr.number) % 2 != 0:
+			known.d += known.v * dt
+			_others.append(known)
+		else:
+			_others.append(_look_at_racer(dr))
 	for o: RaceDriver.Other in _moving.values():
 		_others.append(o)
 	_mark(player_marks, _me.d if race.state == RaceSession.State.RACING else 0.0, now)
@@ -349,14 +356,16 @@ func _step(dt: float) -> void:
 		if _tick % 60 == dr.number * 7:
 			dr.nerve = _nerve(dr)
 			_help(dr)
+		if (_tick + dr.number) % 2 != 0:
+			continue
 		dr.think(_others)
-		dr.drive(dt)
+		dr.drive(dt * 2.0)
 		if dr.finished < 0.0:
 			_mark(dr.marks, dr.furthest, now)
 			if dr.furthest >= t.finish_dist:
 				dr.finished = now - clampf((dr.d - t.finish_dist) / maxf(dr.speed, 1.0), 0.0, 0.05)
 				dr.stop_at = (t.count() - 1) * t.spacing - 14.0 - 9.0 * _finishers()
-		if dr.lost(dt):
+		if dr.lost(dt * 2.0):
 			_put_back(dr)
 
 

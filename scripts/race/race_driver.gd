@@ -5,7 +5,8 @@ extends RefCounted
 ## nerve lets it, looks out for everybody else on the road, and goes round them where there is room.
 
 const LOOK := 230.0             # metres ahead at which others are minded
-const THINK := 6                # physics steps between two looks at the road ahead
+const TURNS := 60.0             # times a second that a driver steers
+const THINK := 6                # and how many of these lie between two looks at the road ahead
 const SIDE := 0.45              # metres kept to somebody beside
 const VERGE := 0.9              # metres further out than usual that it may go when there is no other way past
 const PLACES: Array[float] = [0.0, 0.2, 0.4, 0.6, 0.8, 1.0]        # across the road, to choose from when the line is not free
@@ -57,6 +58,7 @@ var _waits := 0.0               # seconds it has been standing behind something
 var _bold := 0.0                # seconds for which it still dares to go round over the edge of the road
 var _lost := 0.0                # seconds off the road
 var _tick := 0
+var blown := 0.0                # m/s2 to the right, from the wind
 
 
 func start(at: Transform3D, along: float) -> void:
@@ -79,7 +81,7 @@ func start(at: Transform3D, along: float) -> void:
 	held = 0.0
 	_bold = 0.0
 	reversing = 0.0
-	_tick = number * 2
+	_tick = number
 	sense()
 	share = clampf(inverse_lerp(line.across(d, 0.0), line.across(d, 1.0), lat), 0.0, 1.0)
 	want_share = share
@@ -169,7 +171,7 @@ func think(others: Array[Other]) -> void:
 ## Nose to tail with something that does not move there is no room to swing out: then it backs off a little, if
 ## nobody stands behind it, and has another look.
 func _wait_or_back_off(near: Array[Other]) -> void:
-	const EVERY := THINK / 120.0
+	const EVERY := THINK / TURNS
 	_bold = maxf(_bold - EVERY, 0.0)
 	if absf(speed) < 3.0 and stop_at == INF:
 		held += EVERY

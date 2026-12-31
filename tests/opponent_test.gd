@@ -17,6 +17,7 @@ var _off := {}                   # driver -> seconds with its middle beyond the 
 var _was_off := {}
 var _slow := {}                  # and all but standing
 var _told_hits := 0
+var _my_turn := false
 var _still := {}                # seconds each has been standing in one go
 var _hits := 0
 var _swaps := 0
@@ -87,9 +88,11 @@ func _physics_process(dt: float) -> void:
 	_me.sense()
 	_me.grip = _field._grip()
 	if race.state == RaceSession.State.RACING:
-		_me.think(_field._others)
-		_me.drive(dt)
-		if _me.lost(dt):
+		_my_turn = not _my_turn
+		if _my_turn:
+			_me.think(_field._others)
+			_me.drive(dt * 2.0)
+		if _my_turn and _me.lost(dt * 2.0):
 			_field._put_back(_me)
 	var order: Array = []
 	for dr in _everybody():
