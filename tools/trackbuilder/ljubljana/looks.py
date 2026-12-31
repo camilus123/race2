@@ -31,15 +31,17 @@ def dice(*what):
 
 CREAM, YELLOW, OCHRE, WHITE, GREY, PINK, GREEN, BLUE, BROWN, DARK = (lin(*c) for c in (
     (226, 214, 186), (228, 208, 152), (204, 166, 108), (226, 225, 219), (184, 184, 180), (218, 184, 164), (190, 200, 172), (176, 190, 200), (150, 122, 98), (84, 84, 86)))
+# Seen on street photos of the drive: old fronts are cream, ochre, orange, pink or olive far more often than white.
+SALMON, APRICOT, SAND, OLIVE, SKY, TERRA = (lin(*c) for c in ((222, 160, 132), (226, 174, 116), (206, 188, 152), (154, 158, 100), (152, 188, 208), (172, 98, 70)))
 WALLS = {
-    "house": [(CREAM, 3), (YELLOW, 3), (WHITE, 4), (OCHRE, 1.5), (GREY, 1.5), (PINK, 1), (GREEN, 1), (BLUE, 0.3)],
-    "town": [(CREAM, 3), (YELLOW, 3), (OCHRE, 2), (GREY, 2), (PINK, 1.5), (GREEN, 1.2), (WHITE, 1)],
-    "early": [(CREAM, 3), (GREY, 3), (YELLOW, 2), (OCHRE, 1), (WHITE, 2), (PINK, 0.8), (GREEN, 0.8)],
-    "block": [(WHITE, 4), (GREY, 3), (CREAM, 3), (YELLOW, 1), (BLUE, 0.4)],
-    "modern": [(WHITE, 6), (GREY, 3), (CREAM, 1.5), (DARK, 0.7), (BROWN, 0.7)],
-    "office": [(GREY, 4), (WHITE, 3), (DARK, 1), (CREAM, 1.2), (BROWN, 0.6)],
-    "hall": [(GREY, 5), (WHITE, 4), (CREAM, 1.5), (BLUE, 0.8), (GREEN, 0.3)],
-    "shed": [(CREAM, 2), (GREY, 3), (WHITE, 2), (BROWN, 1), (YELLOW, 1)],
+    "house": [(CREAM, 3), (YELLOW, 3), (SAND, 2), (OCHRE, 1.8), (WHITE, 2.2), (SALMON, 1.2), (PINK, 0.9), (GREEN, 0.9), (GREY, 0.9), (APRICOT, 0.8), (SKY, 0.4), (TERRA, 0.4), (OLIVE, 0.4)],
+    "town": [(CREAM, 3), (YELLOW, 2.6), (OCHRE, 2.6), (SAND, 2), (SALMON, 1.5), (PINK, 1.3), (APRICOT, 1.3), (GREEN, 0.9), (GREY, 0.9), (OLIVE, 0.6), (TERRA, 0.6), (SKY, 0.5), (WHITE, 0.4)],
+    "early": [(CREAM, 3), (SAND, 2.4), (YELLOW, 2.4), (OCHRE, 1.5), (SALMON, 1.5), (GREY, 1.3), (PINK, 1), (GREEN, 0.9), (APRICOT, 0.8), (WHITE, 0.7), (BROWN, 0.5), (TERRA, 0.3)],
+    "block": [(CREAM, 3), (WHITE, 2.2), (SAND, 2), (GREY, 1.7), (YELLOW, 1.5), (SALMON, 0.9), (APRICOT, 0.7), (GREEN, 0.5), (TERRA, 0.4), (BLUE, 0.3)],
+    "modern": [(WHITE, 3.5), (GREY, 2), (CREAM, 1.5), (DARK, 1.2), (SAND, 1), (BROWN, 1), (TERRA, 0.6), (OCHRE, 0.4)],
+    "office": [(GREY, 3), (WHITE, 1.6), (SAND, 1.2), (DARK, 1.2), (CREAM, 1.1), (BROWN, 1), (TERRA, 0.5)],
+    "hall": [(GREY, 3.6), (WHITE, 2.6), (CREAM, 1.5), (SAND, 1.2), (BLUE, 0.8), (DARK, 0.7), (TERRA, 0.5), (GREEN, 0.4)],
+    "shed": [(CREAM, 2), (GREY, 2.6), (SAND, 1.4), (WHITE, 1.2), (BROWN, 1.2), (YELLOW, 1)],
 }
 ACCENT = [lin(196, 106, 60), lin(214, 164, 70), lin(150, 74, 60), lin(120, 140, 116), lin(96, 116, 138), lin(130, 128, 124), lin(168, 150, 122)]
 FRAME_WHITE, FRAME_BROWN, FRAME_DARK, FRAME_METAL = lin(222, 222, 218), lin(92, 62, 40), lin(52, 54, 57), lin(140, 143, 146)
@@ -173,7 +175,7 @@ def look(b):
     elif kind == "church":
         k.update(pitch=4.2, floor=40.0, ground=40.0, win=(1.3, 4.2), sill=3.2, deep=0.4, lit=0.0, wall=CREAM.copy(), frame=FRAME_DARK, cornice=0.4)
     k["wall"] = np.clip(k["wall"] * tone * r.uniform(0.96, 1.04, 3), 0.02, 0.74) * BRIGHT
-    k["wall"] = k["wall"] * 0.82 + k["wall"].mean() * 0.18         # years of sun and dust
+    k["wall"] = k["wall"] * 0.90 + k["wall"].mean() * 0.10         # years of sun and dust
     if k["second"] is not None:
         k["second"] = k["second"] * BRIGHT
     if k["made"] == BRICK:

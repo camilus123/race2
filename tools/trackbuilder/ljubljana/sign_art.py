@@ -403,6 +403,56 @@ def garden(W, H):
     return im
 
 
+def union(W, H):
+    """White handwriting with a small line below and a golden beast with wings above, our own drawing."""
+    im = open_field(W, H, WHITE)
+    d = ImageDraw.Draw(im)
+    gold = (206, 164, 84, 255)
+    p = lambda *q: [(W * x, H * y) for x, y in q]
+    d.polygon(p((.36, .40), (.40, .27), (.47, .22), (.50, .12), (.55, .07), (.60, .09), (.63, .13), (.58, .14), (.56, .20), (.60, .28), (.68, .30), (.76, .26), (.83, .30), (.88, .24), (.86, .36), (.76, .37), (.70, .41)), fill=gold)
+    d.polygon(p((.47, .24), (.42, .10), (.31, .02), (.33, .10), (.25, .09), (.30, .17), (.22, .19), (.31, .24), (.27, .30), (.38, .30)), fill=gold)
+    word(im, "Union", W * 0.5, H * 0.62, W * 0.96, H * 0.36, WHITE, "slant", 0.9)
+    d.line(p((.10, .90), (.30, .86)), fill=(*WHITE, 255), width=max(int(H * .012), 1))
+    word(im, "PIVOVARNA", W * 0.56, H * 0.89, W * 0.44, H * 0.055, WHITE, "sans", 0.9, 0.12)
+    return im
+
+
+def ford(W, H):
+    """A blue oval with a white rim and white handwriting."""
+    im = open_field(W, H, WHITE)
+    d = ImageDraw.Draw(im)
+    d.ellipse([0, 0, W - 1, H - 1], fill=(0, 45, 125, 255))
+    d.ellipse([W * .02, H * .05, W * .98, H * .95], fill=(*WHITE, 255))
+    d.ellipse([W * .035, H * .085, W * .965, H * .915], fill=(0, 51, 141, 255))
+    word(im, "Ford", W * .5, H * .52, W * .66, H * .5, WHITE, "slant", 0.9)
+    return im
+
+
+def ears(W, H):
+    """A round mark of a mill: a brown ring, pale inside, three ears of corn. No words."""
+    im = open_field(W, H, (110, 62, 40))
+    d = ImageDraw.Draw(im)
+    brown = (112, 60, 38, 255)
+    d.ellipse([0, 0, W - 1, H - 1], fill=brown)
+    d.ellipse([W * .07, H * .07, W * .93, H * .93], fill=(236, 224, 188, 255))
+    d.ellipse([W * .11, H * .11, W * .89, H * .89], outline=brown, width=max(int(W * .015), 1))
+    for x, lean in ((.5, 0), (.34, -.09), (.66, .09)):
+        d.line([(W * .5, H * .82), (W * (x + lean), H * .28)], fill=brown, width=max(int(W * .02), 1))
+        for i in range(6):
+            t = i / 6
+            a, b = W * (x + lean * (1 - t) - (x - .5) * t * .5), H * (.26 + t * .30)
+            for s in (-1, 1):
+                d.ellipse([a + s * W * .035 - W * .028, b - H * .035, a + s * W * .035 + W * .028, b + H * .035], fill=brown)
+    return im
+
+
+def script(W, H, text, back, ink):
+    """One word in handwriting across a plain board."""
+    im = field(W, H, tuple(back))
+    word(im, text, W / 2, H / 2, W * 0.86, H * 0.46, tuple(ink), "slant", 0.85)
+    return im
+
+
 def draw(what, w, h, ppm):
     big = 2                                                                    # drawn twice as large, then made smaller
     W, H = max(int(round(w * ppm)), 4) * big, max(int(round(h * ppm)), 4) * big
