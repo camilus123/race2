@@ -9,6 +9,7 @@ const SLEEP_AT := 70.0
 const SNOW_EVERY := 60       # physics steps between two looks at the snow on it
 const SIMPLE_FROM := FleetVisual.FAR + 8.0      # from the player and the camera both: a little more than where only the far version shows
 
+const RESTS_FROM := 150.0   # metres from the player from which on it looks about itself only every eighth step
 static var all: Array[KnockableCar] = []
 static var _eye_at := Vector3.ZERO
 static var _eye_when := -1
@@ -29,9 +30,11 @@ var _unseen_knock := 0.0
 static var wide_road := true      # whether there is room for all of them; set with the track
 static var _narrow: Array = []
 static var _variants: Array = []
+static var _by_name := {}        # all that are listed, those too that only drive where a track asks for them (share 0)
 static var _next_variant := 0
 var _belly := 0.0               # metres its body ends higher up while it drives; see raise_belly
 var _belly_up := false
+var _rests := 0                  # physics steps until it looks again
 var _snow_in := -1               # physics steps until the snow on it is looked at again; below zero: never, it is parked
 var _snowed := false             # it has got its first snow
 var _held := Vector3.ZERO       # the velocity it was last told to hold
@@ -70,7 +73,9 @@ static func _read_variants() -> void:
 			paints.append(Color.html(c))
 		var kind := {"name": String(v.get("model", v.get("style", "saloon"))), "style": String(v.get("style", "saloon")), "def": d,
 				"paints": paints, "black_bumpers": float(v.get("black_bumpers", 0.0)), "wide_only": v.get("wide_only", false) == true, "parks": v.get("parks", true) == true}
-		for k in maxi(int(v.get("share", 1)), 1):
+		if not _by_name.has(kind["name"]):
+			_by_name[kind["name"]] = kind
+		for k in int(v.get("share", 1)):
 			_variants.append(kind)
 			if not kind["wide_only"]:
 				_narrow.append(kind)
@@ -91,10 +96,8 @@ static func _measure(d: CarDefinition, said: Dictionary) -> void:
 
 ## The one of that name, or the first there is.
 static func named(what: String) -> Dictionary:
-	for kind: Dictionary in variants():
-		if kind["name"] == what:
-			return kind
-	return variants()[0]
+	var usual: Dictionary = variants()[0]
+	return _by_name.get(what, usual)
 
 
 ## The next vehicle to stand by the road, in a fixed, mixed-up order.
@@ -206,6 +209,7 @@ static func reset_all() -> void:
 
 ## Back to being scenery at a given place.
 func restore(xf: Transform3D) -> void:
+	_rests = 0
 	freeze = true
 	live = false
 	crashed = false
@@ -281,6 +285,9 @@ func _eye() -> Vector3:
 
 
 func _physics_process(dt: float) -> void:
+	if _rests > 0:
+		_rests -= 1
+		return
 	var t0 := Perf.begin()
 	_step(dt)
 	Perf.end("other cars", t0)
@@ -337,6 +344,9 @@ func _step(_dt: float) -> void:
 			angular_velocity = Vector3.ZERO
 			if cruise == Vector3.ZERO:
 				sleeping = true
+		elif d > RESTS_FROM and not crashed and _unseen == 0:
+			_rests = 7
+			_snow_in = maxi(_snow_in - 7, 0) if _snow_in > 0 else _snow_in
 		return
 	if crashed:
 		if d > SLEEP_AT and cruise == Vector3.ZERO:

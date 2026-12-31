@@ -106,7 +106,7 @@ Players change these in the game (Settings, Controls, Buttons and keys); their c
 
 `data/traffic/vehicles.json` lists the other vehicles, moving and parked. Each entry names a model, a folder in `data/traffic` with `body.glb` and `look.json`, from which the game also takes its size and where its wheels are:
 
-- `share`: how often it appears, a whole number. `mass` in kg.
+- `share`: how often it appears, a whole number; with 0 it only drives where a track asks for it by name (`busiest` in `scenery.traffic`). `mass` in kg.
 - `paints`: the colours it comes in, as `rrggbb`. Without it the usual ones are taken.
 - `black_bumpers`: how many of them have bumpers in plain black instead of the car's colour, from 0 to 1.
 - `wide_only`: `true` keeps it off tracks with a narrow road (those with a `lane_share` in `scenery.traffic`). `parks`: `false` if it never stands at the roadside.

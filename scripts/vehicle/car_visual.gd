@@ -291,6 +291,14 @@ func single_beam() -> void:
 	beam.distance_fade_length = 60.0
 
 
+## Its beam lights the road only near the camera, for where there are many of them: the lamps glow further on.
+func near_beams() -> void:
+	for beam in _beams:
+		beam.distance_fade_enabled = true
+		beam.distance_fade_begin = 110.0
+		beam.distance_fade_length = 40.0
+
+
 ## Removes the headlight beams (the lamps still glow), for cars that are only scenery.
 func drop_beams() -> void:
 	for beam in _beams:

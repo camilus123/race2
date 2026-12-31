@@ -24,6 +24,7 @@ import thing_lines
 import thing_rules
 import thing_shops
 import thing_stations
+import signals
 from judge_cars import Photo, judge
 from thing_models import *
 from thing_places import *
@@ -56,7 +57,6 @@ def paint_like(seen, dice):
 
 
 CAR_SQUARE = 96.0
-CYCLE = 80.0
 MAIN = {"drive", "trunk", "primary", "secondary", "trunk_link", "primary_link", "secondary_link"}
 FAST = {"motorway", "motorway_link"}
 SMALL = {"tertiary", "tertiary_link", "residential", "unclassified", "living_street"}
@@ -84,7 +84,7 @@ class Things:
         self.F = faces.Faces()
         self.put_list = []                  # kind, x, y, height, facing, own numbers or name of a face
         self.lines = thing_lines.Baked()
-        self.lamps, self.signals, self.cars = [], [], []
+        self.lamps, self.cars = [], []
         self.left_out = {}
         self.photo = Photo()
         self.young, self.taxis = [], []
@@ -253,106 +253,64 @@ class Things:
         t = unit(g[b] - g[a])
         return t * way
 
-    def lanes_with_lights(self):
-        """For each light that the traffic of lanes.json meets, whether it waits there while the drive has green. It does
-        only where it is about to cross the lanes of the drive, and at the light behind such a place; all others along
-        the drive, the opposite way and the roads from them have green together with it."""
-        L = json.load(open(os.path.join(GAME, "lanes.json"), encoding="utf-8"))
-        R, roads = self.P.R, []
-        for k, road in enumerate(L["roads"]):
-            line = np.column_stack([road["x"], -np.array(road["z"])]) if k else R.p
-            t = np.gradient(line, axis=0)
-            roads.append((cKDTree(line), line, t / np.maximum(np.hypot(*t.T), 1e-6)[:, None], L["step"] if k else 1.0, road["lanes"]))
-        nexts = lambda road: {lane["next"][0] for lane in road["lanes"] if lane.get("next")}
-        ours = {0} | nexts(L["roads"][0]) | {k for k, road in enumerate(L["roads"]) if 0 in nexts(road)}
-        waits = {}                                                # road -> where its traffic crosses that of the drive
-        for a, _, m, b, _, n, *_ in L["crossings"]:
-            if (a in ours) != (b in ours):
-                waits.setdefault(b if a in ours else a, []).append(n if a in ours else m)
-
-        def phase(p, t, as_is):
-            found = None
-            for k, (tree, line, along, step, lanes) in enumerate(roads):
-                far, i = tree.query(p)
-                if far > 14 or along[i] @ t < .8:
-                    continue
-                lat = (p - line[i]) @ right_of(along[i])
-                m = i * step
-                near = [np.interp(m, lane["from"] + np.arange(len(lane["lat"])) * L["step"], lane["lat"]) for lane in lanes if lane["from"] - 15 < m < lane["to"] + 15]
-                if not near or lat < min(near) - 4 or lat > max(near) + 4:
-                    continue
-                before = any(0 < at - m < 40 for at in waits.get(k, []))
-                behind = any(0 < m - at < 60 for at in waits.get(k, []))
-                found = max(found or 0, int(before and as_is == 1 or behind))
-            return as_is if found is None else found
-        return phase
-
     def traffic_lights(self):
+        """Where the heads stand; when each shows what is worked out in signals.py. The four numbers of a head: the second of
+        the cycle its green begins, how long that lasts, and its junction."""
         P = self.P
-        nodes = [(t, g[0]) for k, t, g in P.items if k == "n" and "traffic_signals" in (t.get("highway", ""), t.get("crossing", "")) and P.tree.query(g[0])[0] < 420]
-        spots = np.array([p for _, p in nodes])
-        group = np.arange(len(nodes))                             # one junction: whatever is close together
-        for a, b in cKDTree(spots).query_pairs(34):
-            group[group == group[b]] = group[a]
-        count = {"traffic": 0, "walkers": 0}
-        with_lanes = self.lanes_with_lights()
-        for j in np.unique(group):
-            mine = np.flatnonzero(group == j)
-            mid = spots[mine].mean(0)
-            s, off, _ = P.by_drive(mid[None])
-            axis = P.R.t[int(s[0])] if abs(off[0]) < 70 else None
-            heads = []
-            for n in mine:
-                t, p = nodes[n]
-                ways = [w for w in self.way_at(p) if w[0]["highway"] in CARS]
-                if not ways:
-                    continue
-                tags, g, i = ways[0]
-                one = tags.get("oneway") in ("yes", "1", "-1") or tags["highway"] in FAST
-                how = t.get("traffic_signals:direction", t.get("direction", ""))
-                sides = {"forward": (1,), "backward": (-1,), "both": (1, -1)}.get(how)
-                if sides is None:
-                    sides = ((-1,) if tags.get("oneway") == "-1" else (1,)) if one else None
-                if sides is None:                                 # towards the middle of the junction
-                    to = mid - p
-                    f = self.onward(g, i, 1) @ to
-                    sides = (1,) if f > 2 else (-1,) if f < -2 else (1, -1)
-                crossing = t.get("highway") == "crossing"
-                for w in sides:
-                    heads.append((p, self.onward(g, i, w), tags, crossing, one))
-            if not heads:
-                continue
-            if axis is None:
-                axis = heads[0][1]
-            offset = (float(s[0]) / 13.0) % CYCLE if abs(off[0]) < 70 else float(self.dice.random() * CYCLE)
-            for p, t, tags, crossing, one in heads:
-                phase = with_lanes(p, t, 0 if abs(t @ axis) > .7 else 1)
-                own = P.nearest_way(p, None, 9)
-                ours = abs(P.by_drive(p[None])[1][0]) < P.R.w[int(P.by_drive(p[None])[0][0])] / 2 + 1 and abs(t @ P.R.t[int(P.by_drive(p[None])[0][0])]) > .8
-                width = float(P.R.w[int(P.by_drive(p[None])[0][0])]) if ours else way_width(tags)[0]
-                mid_way = P.R.p[int(P.by_drive(p[None])[0][0])] if ours else p
-                r = right_of(t)
-                half = width / 2
-                two = (not one) and not ours
-                self.signals.append([p[0], p[1], t[0], t[1], offset, phase])
-                q = P.settle(mid_way + r * (half + .75), .2, 2.6, .5)
+        plan = self.plan = signals.Plan(P, self.roads, self.way_at, self.onward, self.dice)
+        count = {"lights": 0, "for those on foot": 0}
+        for l in plan.lights:
+            t, own = l.t, (round(l.start, 2), round(l.green, 2), l.junction, 0)
+            s, off, _ = P.by_drive(l.p[None])
+            s = int(s[0])
+            along = P.R.t[s]
+            ours = abs(off[0]) < P.R.w[s] / 2 + 1 and abs(t @ along) > .8
+            at = [u for k, _, u in l.lanes if k == 0]
+            if ours and at:                                       # beside the painted line
+                s = int(round(np.mean(at)))
+            width = float(P.R.w[s]) if ours else way_width(l.tags)[0]
+            mid = P.R.p[s] if ours else l.p
+            r = right_of(t)
+            half = width / 2
+            q = self.post(mid + r * (half + .75), .2, 2.6, .5)
+            if q is not None:
+                big = width > 6.5 and (l.tags["highway"] in MAIN or ours)
+                self.put("signal_arm" if big else "signal_post", q, -t, own, keep=.6)
+                count["lights"] += 1
+            else:
+                self.missed("traffic light")
+            if ours and width > 8 or q is None or l.one and width > 6.5:              # and one on the left
+                q = self.post(mid - r * (half + .75), .2, 2.0, .5)
                 if q is not None:
-                    big = width > 6.5 and (tags["highway"] in MAIN or ours)
-                    self.put("signal_arm" if big else "signal_post", q, -t, (offset / CYCLE, phase, 0, 0), keep=.6)
-                    count["traffic"] += 1
-                else:
-                    self.missed("traffic light")
-                if ours and width > 8:                             # and one on the left
-                    q = P.settle(mid_way - r * (half + .75), .2, 2.0, .5)
+                    self.put("signal_post", q, -t, own, keep=.6)
+        for w in plan.walks:
+            over = unit(w.b - w.a)
+            for end, way in ((w.b, over), (w.a, -over)):          # each looks across to those who wait on the other side
+                aside = right_of(way)
+                for q in (end + way * .7 + aside * 1.9, end + way * .7 - aside * 1.9):
+                    q = self.post(q, .12, 1.6, .5)
                     if q is not None:
-                        self.put("signal_post", q, -t, (offset / CYCLE, phase, 0, 0), keep=.6)
-                if crossing:
-                    for side in (1, -1):
-                        q = P.settle(mid_way + r * side * (half + .7) + t * 2.6, .2, 2.4, .5)
-                        if q is not None:
-                            self.put("walk_post", q, -r * side, (offset / CYCLE, phase, 0, 0), keep=.6)
-                            count["walkers"] += 1
-        print(f"  traffic lights: {len(np.unique(group))} junctions and crossings, {count}")
+                        break
+                if q is None:
+                    self.missed("light for those on foot")
+                    continue
+                self.put("walk_post", q, -way, (round(w.start, 2), round(w.green, 2), w.junction, 0), keep=.5)
+                count["for those on foot"] += 1
+        print(f"  traffic lights: {len(plan.junctions)} junctions and crossings, {count}")
+
+    def post(self, p, r, reach, clear):
+        """A free spot at the kerb, or on an island between two carriageways: the map's streets run right over those."""
+        P = self.P
+        q = P.settle(p, r, reach, clear)
+        if q is not None:
+            return q
+        for far in np.arange(0, reach + .01, .4):
+            for a in np.arange(0, 2 * np.pi, .4 / max(far, .4)) if far else (0,):
+                q = np.asarray(p) + far * np.array([np.cos(a), np.sin(a)])
+                ring = q + (r + .1) * np.array([[1, 0], [-1, 0], [0, 1], [0, -1], [0, 0]])
+                if P.alone(q, clear) and not P.in_lane(q, r + .25) and not P.house_near(q, r) and all(k not in (ROAD, PAINT, YELLOW, WATER, STEEL, SLEEPER, BALLAST, DRIVEN) for k in P.ground(ring)[1]):
+                    return q
+        return None
 
     # ------------------------------------------------------------ signs
     def sign(self, kind, face, draw, p, facing, reach=3.0, two=False):
@@ -394,7 +352,7 @@ class Things:
                 self.sign("sign_oct", "stop", faces.stop, p, -d)
             else:
                 self.sign("sign_down", "give way", faces.give_way, p, -d)
-        lit = np.array([[s[0], s[1]] for s in self.signals])
+        lit = np.array([l.p for l in self.plan.lights])
         lit = cKDTree(lit)
         last = {}
         ends = {}
@@ -1189,8 +1147,13 @@ class Things:
         head["cars"] = {"models": self.models, "rows": part(game, "<f4"), "drawn": part(shown, "<f4"), "squares": groups}
         L = np.array(self.lamps)
         head["lamps"] = part(np.column_stack([L[:, 0], L[:, 2], -L[:, 1], L[:, 3], -L[:, 4], L[:, 5], L[:, 6], L[:, 7]]), "<f4")
-        s = np.array(self.signals)
-        head["signals"] = {"cycle": CYCLE, "rows": part(np.column_stack([s[:, 0], P.ground(s[:, :2])[0], -s[:, 1], s[:, 2], -s[:, 3], s[:, 4], s[:, 5], np.zeros(len(s))]), "<f4")}
+        plan = self.plan
+        rows = lambda q, p, t: part(np.column_stack([p[:, 0], P.ground(p)[0], -p[:, 1], t[:, 0], -t[:, 1], [l.start for l in q], [l.green for l in q], [l.junction for l in q]]), "<f4")
+        a, b = np.array([w.a for w in plan.walks]), np.array([w.b for w in plan.walks])
+        cars_meet, feet_meet = plan.conflicts()
+        head["signals"] = {"cycle": signals.CYCLE, "amber": signals.AMBER, "rows": rows(plan.lights, np.array([l.p for l in plan.lights]), np.array([l.t for l in plan.lights])),
+                           "walks": rows(plan.walks, (a + b) / 2, b - a), "stops": [[k, i, round(u, 1), n] for n, l in enumerate(plan.lights) for k, i, u in l.lanes],
+                           "clear": plan.clear, "conflicts": cars_meet, "walk_conflicts": feet_meet}
         text = json.dumps(head, separators=(",", ":")).encode()
         with open(os.path.join(GAME, "things.bin"), "wb") as f:
             f.write(b"THNG" + np.array([1, len(text)], "<u4").tobytes() + text + b"".join(blob))

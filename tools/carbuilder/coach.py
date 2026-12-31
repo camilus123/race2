@@ -45,21 +45,21 @@ def open_arches(shells, arch, d, lip=.034, inner=.60):
     return out
 
 
-def belly(shells, d, below=.25, facing=-.70, dark=None):
+def belly(shells, d, below=.25, facing=-.70, dark=None, fine=None):
     """What faces the road is not painted. dark: the label of a lower part that is unpainted plastic."""
     out = []
     for q in shells:
-        q.cut(lambda P: unit(gradient(q.F, P))[:, 1] - facing, 'belly', lambda P, N: P[:, 1] < below, ['body', dark] if dark else 'body', fine=(.05, .1, .3)[d])
+        q.cut(lambda P: unit(gradient(q.F, P))[:, 1] - facing, 'belly', lambda P, N: P[:, 1] < below, ['body', dark] if dark else 'body', fine=fine or (.05, .1, .3)[d])
         if dark and (q.L == dark).any():
             out.append(q.part(dark, 'trim'))
         out += [q.part('body', 'paint'), q.part('belly', 'under')]
     return out
 
 
-def lining(F, holes, arch, d, keep, depth=.030, lo=(-1.1, .05, -2.5), hi=(1.1, 1.6, 2.6)):
+def lining(F, holes, arch, d, keep, depth=.030, lo=(-1.1, .05, -2.5), hi=(1.1, 1.6, 2.6), grid=(.06, .003, .04)):
     """The shell seen from inside: roof lining, pillars, door panels. holes: [(field, where), ...] of the windows.
     keep(centres) says which part of the shell belongs to the cabin. lo, hi: a box round the body."""
-    i = Shell(lambda P: F(P) + depth, lo, hi, .06, .003, .04, .2)
+    i = Shell(lambda P: F(P) + depth, lo, hi, *grid, .2)
     out = lambda P: P + unit(gradient(F, P)) * depth        # openings lie straight behind those outside
     for f, where in holes:
         i.cut(lambda P: f(out(P)), 'open', where, fine=.05)

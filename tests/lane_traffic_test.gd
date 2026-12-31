@@ -86,6 +86,8 @@ func _watch() -> void:
 			var way: Vector3 = here - old[0]
 			if way.length() > 0.05 and way.normalized().dot(dr.road.along[int(dr.u)]) < 0.3:
 				_wrong.append("%s %d m" % [dr.road.name, dr.u])
+				if OS.get_cmdline_user_args().has("--tell"):
+					print("    WRONG WAY %s, %.2f m, was on %s, %.1f m from the player" % [_how(dr), way.length(), (old[1] as LaneTraffic.Road).name, here.distance_to(main.car.global_position)])
 		_was[dr] = [here, dr.road, dr.lane, dr.to_lane]
 		# Between the outermost lanes of its road.
 		var left := INF
@@ -116,6 +118,8 @@ func _watch() -> void:
 			if Traffic._touch(a.car.global_position, -a.car.global_basis.z, a.car.def.collision_size, b.car.global_transform, Vector3.ZERO, b.car.def.collision_size, -0.03):
 				if not _together.has(pair) and _story.has(a) and _story.has(b):
 					print("    ONE\n      ", "\n      ".join(_story[a]), "\n    OTHER\n      ", "\n      ".join(_story[b]))
+				if not _together.has(pair) and OS.get_cmdline_user_args().has("--tell"):
+					print("    OVERLAP %s\n      and %s" % [_how(a), _how(b)])
 				if not _together.has(pair):
 					_overlaps.append("%s (%s %s %d m, %.0f m/s, %.1f right) and %s (%s %s %d m, %.0f m/s, %.1f right)" % [a.kind["name"], a.road.name, a.lane.name, a.u, a.speed, a.lat, b.kind["name"], b.road.name, b.lane.name, b.u, b.speed, b.lat])
 				_together[pair] = true
@@ -123,6 +127,12 @@ func _watch() -> void:
 				_together.erase(pair)
 	_seen += close
 	_least_seen = mini(_least_seen, close)
+
+
+## A driver in one line, to look into something with.
+func _how(dr: LaneTraffic.LaneDriver) -> String:
+	var ahead := -dr.car.global_basis.z
+	return "%s %s %s %.1f m, %.2f right (lane %.2f), %.1f m/s, points %.1f deg off the road, lane goes %.1f, live %s, slides %.2f, sits %s, recovers %.1f, size %s" % [dr.kind["name"], dr.road.name, dr.lane.name, dr.u, dr.lat, dr.lane.at(dr.u), dr.speed, rad_to_deg(dr.road.along[int(dr.u)].signed_angle_to(ahead, Vector3.UP)), rad_to_deg(atan(-(dr.lane.at(dr.u + 2.0) - dr.lane.at(dr.u - 2.0)) / 4.0)), dr.car.live, dr.slide, dr.sits, dr.recover, dr.car.def.collision_size]
 
 
 func _some(list: PackedStringArray) -> String:
@@ -339,7 +349,13 @@ func _queue() -> void:
 				queue.append(str(waiting))
 				if OS.get_cmdline_user_args().has("--tell"):
 					_who_waits(q, u, tick)
-		_say(_overlaps.is_empty() and _crashed.is_empty() and _wrong.is_empty() and passed.size() > 5 and longest < 90.0, "standing %s" % STOPS[k][0], "%d went past in 160 s, waiting every 30 s: %s, at most %d, the longest %.0f s (%s), crashed %s, %d overlaps%s" % [passed.size(), " ".join(queue), worst, longest, who, _crashed.values(), _overlaps.size(), _some(_overlaps)])
+					var places: PackedStringArray = []
+					for d in traffic.drivers:
+						var dr := d as LaneTraffic.LaneDriver
+						if dr.dir > 0 and dr.active:
+							places.append("%d:%.0f" % [dr.s - u, dr.speed] if dr.d >= 0.0 else "-")
+					print("    OUR WAY, metres before the player and speed, - for one not on the road: ", " ".join(places))
+		_say(_overlaps.is_empty() and _crashed.is_empty() and _wrong.is_empty() and passed.size() > 5 and longest < (90.0 if traffic._lights == null else 150.0), "standing %s" % STOPS[k][0], "%d went past in 160 s, waiting every 30 s: %s, at most %d, the longest %.0f s (%s), crashed %s, %d overlaps%s" % [passed.size(), " ".join(queue), worst, longest, who, _crashed.values(), _overlaps.size(), _some(_overlaps)])
 	car.freeze = false
 
 
@@ -427,47 +443,188 @@ func _merge() -> void:
 	car.freeze = false
 
 
-## The player stands before each junction whose lights the traffic minds: who passes them on red, and does everybody get his turn?
+## What the traffic lights promise: no two whose ways meet have green together, over the whole cycle, and every light along
+## the drive shows every colour. Then the drive itself at each setting, slowly enough to see each light through a cycle
+## (`--setting=2`: only that one; `--from=9000 --to=11000`: only that far): who passes a light on red, who stops where one
+## must not, how long the longest stand is, whether a line at a red light leaves the player a way past it.
 func _lights() -> void:
+	var things := StreetThings.instance
+	if things == null or things.signals.is_empty():
+		_say(false, "there are traffic lights", "none")
+		return
+	var both: PackedStringArray = []
+	var second := 0.0
+	while second < things.cycle:
+		for pair: Array in things.meets[0]:
+			if things.colour_at(things.signals, pair[0], second) in ["green", "amber"] and things.colour_at(things.signals, pair[1], second) in ["green", "amber"]:
+				both.append("lights %d and %d at %.1f s" % [pair[0], pair[1], second])
+		for pair: Array in things.meets[1]:
+			if things.colour_at(things.walks, pair[0], second) == "green" and things.colour_at(things.signals, pair[1], second) in ["green", "amber"]:
+				both.append("crossing %d and light %d at %.1f s" % [pair[0], pair[1], second])
+		second += 0.1
+	_say(both.is_empty() and things.meets[0].size() > 50 and things.meets[1].size() > 100, "nobody has green against somebody else's green or amber", "%d pairs of lights and %d of a crossing and a light over %.0f s, %d times together%s" % [things.meets[0].size(), things.meets[1].size(), things.cycle, both.size(), _some(both)])
+	# Held at a second of the cycle, a junction stays there for the traffic as for the lamps.
+	things.turn = Vector2(things.signals[7], things.signals[5] + 1.0)
+	var held := things.colour_of(0)
+	things.turn.y = things.signals[5] - 5.0
+	_say(held == "green" and things.colour_of(0) == "red", "a junction can be held", "%s, %s" % [held, things.colour_of(0)])
+	things.turn = Vector2(-1.0, 0.0)
+	var only := -1
+	var from := 5500.0
+	var to := t.finish_dist
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--setting="):
+			only = int(a.get_slice("=", 1))
+		if a.begins_with("--from="):
+			from = float(a.get_slice("=", 1))
+		if a.begins_with("--to="):
+			to = float(a.get_slice("=", 1))
+	for setting in traffic.amounts.size():
+		if only < 0 or setting == only:
+			await _past_lights(things, setting, from, to)
+	traffic.amount = traffic.amounts.size() - 1
+
+
+func _past_lights(things: StreetThings, setting: int, from: float, to: float) -> void:
+	const SPEED := 10.0
 	var car: Car = main.car
-	var q := traffic.roads[0]
-	for j in traffic._junctions:
-		_clear()
-		var u := j.u - 90.0
-		main.track_world.streamer.prime(q.points[int(u)])
-		car.freeze = false
-		car.reset_to(Transform3D(Basis.looking_at(q.along[int(u)], Vector3.UP), q.points[int(u)] + q.right[int(u)] * _kerb(u) + Vector3.UP * 0.1))
-		car.freeze = true
-		traffic.reset()
-		var which := traffic._junctions.find(j)
-		var before := {}
-		var stands := {}
-		var past := [0, 0]
-		var red := 0
-		var longest := 0.0
-		for tick in 120 * 200:
-			await get_tree().physics_frame
-			if tick % 4 != 0:
+	_clear()
+	car.freeze = true
+	traffic.amount = setting
+	traffic.enabled = true
+	var d := from
+	car.global_position = t.frame_at(d, 0.0).origin
+	traffic.reset()
+	var lights := {}                # those along the drive: number -> metre
+	for lane in traffic.roads[0].lanes:
+		for stop: Array in lane.stops:
+			if stop[0] > from + 450.0 and stop[0] < (to - 450.0 if to < t.finish_dist else to):
+				lights[stop[1]] = stop[0]
+	var colours := {}
+	var before := {}
+	var stood := {}
+	var passed := 0
+	var red: PackedStringArray = []
+	var blocks := {}
+	var turned := {}
+	var nearing := {}               # what each did on its way to a light, for whoever passes it on red
+	var longest := 0.0
+	var who := ""
+	var lines := 0
+	var narrow := 0
+	var where := {}
+	var tick := 0
+	while d < to:
+		d += SPEED / 120.0
+		var xf := t.frame_at(d, 0.0)
+		car.global_transform = Transform3D(xf.basis, xf.origin + Vector3.UP * 25.0)
+		car.linear_velocity = -xf.basis.z * SPEED
+		await get_tree().physics_frame
+		tick += 1
+		if tick % 4 != 0:
+			continue
+		_watch()
+		if tick % 60 == 0:
+			for k: int in lights:
+				if absf(float(lights[k]) - d) < 450.0:
+					(colours.get_or_add(k, {}) as Dictionary)[things.colour_of(k)] = true
+		for one in traffic.drivers:
+			var dr := one as LaneTraffic.LaneDriver
+			if not dr.active or dr.d < 0.0 or dr.car.crashed or not dr.car.visible:
+				before.erase(dr)
+				stood.erase(dr)
 				continue
-			_watch()
-			for d in traffic.drivers:
-				var dr := d as LaneTraffic.LaneDriver
-				if not dr.active or dr.d < 0.0 or dr.car.crashed or not dr.car.visible:
-					before.erase(dr)
+			stood[dr] = float(stood.get(dr, 0.0)) + 4.0 / 120.0 if dr.speed < 0.1 else 0.0
+			if stood[dr] > longest:
+				longest = stood[dr]
+				who = "%s in %s %s %.0f m" % [dr.kind["name"], dr.road.name, dr.lane.name, dr.u]
+			if stood[dr] > 4.0:
+				for part: Array in dr.lane.clear:
+					if dr.u + dr.half - 0.7 > float(part[0]) and dr.u - dr.half + 0.5 < float(part[1]):
+						var spot := "%s %s %s %.0f m (%.0f to %.0f)" % [dr.kind["name"], dr.road.name, dr.lane.name, dr.u, part[0], part[1]]
+						if not blocks.has(spot):
+							print("    stands there: %s, gap %.1f, still %s, limit %.1f, red %s, wants %.1f, asks %.1f, for %s, changed lanes %.0f s ago, player at %.0f m" % [spot, dr.leader_gap, dr.leader_still, dr.limit, dr.red, dr.want, dr.asks, dr.to_lane.name if dr.to_lane != null else "-", (tick - int(turned.get(dr, [null, 0])[1])) / 120.0, d])
+						blocks[spot] = snappedf(stood[dr], 0.1)
+			var was: Array = before.get(dr, [])
+			if not was.is_empty() and was[1] != dr.lane:
+				turned[dr] = [dr.lane, tick]
+			for stop: Array in dr.lane.stops:
+				if not was.is_empty() and was[1] == dr.lane and was[0] <= stop[0] and dr.u + dr.half > stop[0] and dr.u + dr.half - was[0] < 4.0:
+					passed += 1
+					if things.colour_of(stop[1]).begins_with("red"):
+						print("    on red: ", dr.kind["name"], "\n      ", "\n      ".join(PackedStringArray(nearing.get(dr, []))))
+						red.append("%s %s %s %.0f m, %.0f m/s, %.0f m from the player" % [dr.kind["name"], dr.road.name, dr.lane.name, stop[0], dr.speed, dr.car.global_position.distance_to(car.global_position)])
+			before[dr] = [dr.u + dr.half, dr.lane]
+			for stop: Array in dr.lane.stops:
+				var way: float = stop[0] - dr.u - dr.half
+				if way > -5.0 and way < 70.0 and tick % 12 == 0:
+					nearing[dr] = (nearing.get(dr, []) as Array).slice(-14) + ["%.0f m before %d %s at %.1f, limit %.1f, eases %.1f, light %d, red %s, %.0f s in lane, still %s round %.0f" % [way, stop[1], things.colour_of(stop[1]), dr.speed, dr.limit, dr.ease, dr.light, dr.red, (tick - int(turned.get(dr, [null, 0])[1])) / 120.0, dr.leader_still, dr.round_until]]
+		# The way past a line that waits: at every metre of it a gap as wide as a car, on the player's side of the road.
+		if tick % 120 == 0:
+			for stop_at: Array in _double_stops():
+				if stop_at[0] < d + 40.0 or stop_at[0] > d + 400.0 or things.colour_of(stop_at[1]) == "green":
 					continue
-				stands[dr] = float(stands.get(dr, 0.0)) + 4.0 / 120.0 if dr.speed < 0.3 else 0.0
-				longest = maxf(longest, stands[dr])
-				for stop: Array in dr.lane.stops:
-					if stop[1] != which:
-						continue
-					var way := float(stop[0]) - dr.u - dr.half
-					var key := [dr, stop[2]]
-					if way < 0.0 and way > -3.0 and float(before.get(key, -1.0)) >= 0.0:
-						past[1 if stop[2] else 0] += 1
-						red += 1 if traffic._shows[1 if stop[2] else 0] == 2 else 0
-					before[key] = way
-		_say(red == 0 and past[0] > 5 and past[1] > 2 and longest < 60.0 and _crashed.is_empty() and _overlaps.is_empty(), "lights at %.0f m" % j.u, "%d of the drive's way and %d from across passed in 200 s, %d of them on red, longest stand %.0f s, crashed %s, %d overlaps%s" % [past[0], past[1], red, longest, _crashed.values(), _overlaps.size(), _some(_overlaps)])
+				var cars: Array = []
+				var last: float = stop_at[0]
+				for one in traffic.drivers:
+					var dr := one as LaneTraffic.LaneDriver
+					if dr.active and dr.d >= 0.0 and dr.road.number == 0 and dr.speed < 0.5 and dr.u < stop_at[0] and dr.u > float(stop_at[0]) - 150.0:
+						cars.append(dr)
+						last = minf(last, dr.u - dr.half)
+				if cars.is_empty():
+					continue
+				lines += 1
+				var tight := false
+				var u: float = stop_at[0]
+				while u > last:
+					var e := _own_side(u)
+					var at := e.x
+					var gap := 0.0
+					cars.sort_custom(func(a: LaneTraffic.LaneDriver, b: LaneTraffic.LaneDriver) -> bool: return a.lat < b.lat)
+					for dr: LaneTraffic.LaneDriver in cars:
+						if absf(dr.u - u) < dr.half:
+							gap = maxf(gap, dr.lat - dr.wide * 0.5 - at)
+							at = maxf(at, dr.lat + dr.wide * 0.5)
+					gap = maxf(gap, e.y - at)
+					tight = tight or gap < 2.2
+					u -= 2.0
+				if tight:
+					narrow += 1
+					where[int(stop_at[0])] = int(where.get(int(stop_at[0]), 0)) + 1
+	var dull: PackedStringArray = []
+	for k: int in lights:
+		if (colours.get(k, {}) as Dictionary).size() < 4:
+			dull.append("%.0f m %s" % [lights[k], (colours.get(k, {}) as Dictionary).keys()])
+	var what := "setting %d, %.0f to %.0f m" % [setting, from, to]
+	_say(dull.is_empty() and lights.size() > 0, "every light of the drive shows all its colours near the player, " + what, "%d lights%s" % [lights.size(), _some(dull)])
+	_say(red.is_empty() and passed > 10, "nobody passes a light on red, " + what, "%d passed a light, %d on red%s" % [passed, red.size(), _some(red)])
+	_say(_overlaps.is_empty() and _crashed.is_empty() and _wrong.is_empty() and _nearest > 175.0, "nobody is inside another, crashes or appears close by, " + what, "%d overlaps%s; crashed %s; the wrong way %s; nearest put down %.0f m" % [_overlaps.size(), _some(_overlaps), _crashed.values(), _wrong.slice(0, 5), _nearest])
+	_say(longest < 95.0, "nobody is stuck, " + what, "longest stand %.0f s (%s)" % [longest, who])
+	# A light can turn red on somebody whose leader hesitated: one in a hundred may be caught like that (three where few pass), nobody for long.
+	_say(blocks.size() <= maxi(passed / 100, 3) and (blocks.is_empty() or blocks.values().max() < 60.0), "hardly anybody stands in a junction, on a crossing or on tracks, " + what, "%d of %d%s" % [blocks.size(), passed, ": " + str(blocks).left(500) if not blocks.is_empty() else ""])
+	_say(lines == 0 or narrow <= lines * 0.1, "a line at a red light leaves the player a way past, " + what, "%d looks at lines on two lanes or more, %d without a way %s" % [lines, narrow, where])
+	print("  setting %d: %.1f cars within 400 m on average, at least %d" % [setting, _seen / _looks, _least_seen])
 	car.freeze = false
+
+
+## The lights of the drive where more than one of its lanes stops: [metre, light].
+func _double_stops() -> Array:
+	var out: Array = []
+	for lane in traffic.roads[0].lanes:
+		for stop: Array in lane.stops:
+			if stop[2] == lane:
+				out.append([stop[0], stop[1]])
+	return out
+
+
+## From where to where the road belongs to the player's direction at a metre, pockets for turning among it.
+func _own_side(u: float) -> Vector2:
+	var out := Vector2(INF, -INF)
+	for lane in traffic.roads[0].lanes:
+		if u > lane.from + 6.0 and u < lane.to + 6.0:
+			out = Vector2(minf(out.x, lane.at(u) - lane.wide * 0.5), maxf(out.y, lane.at(u) + lane.wide * 0.5))
+	var w := t.width_at(t.index_at(u)) * 0.5
+	return Vector2(maxf(out.x, -w), w)
 
 
 ## Beside the lanes, so that nobody has to wait.
@@ -533,6 +690,73 @@ func _wreck() -> void:
 			b.queue_free()
 		await get_tree().physics_frame
 	car.freeze = false
+
+
+## Something stands in Zaloška where a raised strip parts the two directions: they pass it in the other lane of their own
+## side, or wait, and nobody drives over the strip. Without a strip in the track's data one is made up for the test.
+func _strip() -> void:
+	var car: Car = main.car
+	var q := traffic.roads[0]
+	var other := traffic.roads[1]
+	var had: Array = traffic._strip
+	if had[0].is_empty():
+		print("  the track has no strip yet: one from 6200 to 8600 m for the test, open for 40 m at each junction")
+		traffic._keep_apart([[6200, 6580], [6690, 7010], [7100, 7440], [7520, 7870], [7950, 8300], [8380, 8600]])
+	var def: CarDefinition = KnockableCar.named("saloon")["def"]
+	var u: float = (traffic._strip[0][0][0] + traffic._strip[0][0][1]) * 0.5
+	for part: Array in traffic._strip[0]:
+		if part[0] < 7300.0 and part[1] > 7200.0:
+			u = (part[0] + part[1]) * 0.5
+	var o := traffic._opposite(u)
+	for case: Array in [["one lane of ours", q, u, ["G"], true], ["the other lane of ours", q, u, ["H"], true], ["both lanes of ours", q, u, ["G", "H"], false], ["one lane of the opposite way", other, o, ["U", "V"], true]]:
+		_clear()
+		var road: LaneTraffic.Road = case[1]
+		var at: float = case[2]
+		main.track_world.streamer.prime(q.points[int(u)])
+		car.freeze = false
+		car.reset_to(Transform3D(Basis.looking_at(q.along[int(u)], Vector3.UP), q.points[int(u)] + q.right[int(u)] * 20.0 + Vector3.UP * 5.0))
+		car.freeze = true
+		traffic.reset()
+		var wrecks: Array[KnockableCar] = []
+		var lanes: Array = road.lanes.filter(func(l: LaneTraffic.Lane) -> bool: return l.usable and at > l.from and at < l.to and l.name in case[3])
+		if not whole_lanes(case):
+			lanes = lanes.slice(0, 1)
+		for lane: LaneTraffic.Lane in lanes:
+			var b := KnockableCar.create(def, Color(0.3, 0.3, 0.3), false)
+			main.add_child(b)
+			b.global_transform = Transform3D(Basis.looking_at(road.along[int(at)], Vector3.UP).rotated(Vector3.UP, 0.3), traffic._place(road, at, lane.at(at)))
+			b.crashed = true
+			wrecks.append(b)
+		var over := {}
+		var passed := {}
+		var least := INF
+		for tick in 120 * 150:
+			await get_tree().physics_frame
+			if tick % 4 != 0:
+				continue
+			_watch()
+			for d in traffic.drivers:
+				var dr := d as LaneTraffic.LaneDriver
+				if not dr.active or dr.d < 0.0 or not dr.car.visible or dr.car.crashed or dr.road.number > 1:
+					continue
+				if traffic._strip_between(dr.road, dr.u, dr.u):
+					var room := dr.lat - dr.wide * 0.5 - (traffic._edges(dr.road, dr.u).z + 0.3)
+					least = minf(least, room)
+					if room < -0.35:
+						over[dr] = "%s %s %d m by %.2f m" % [dr.kind["name"], dr.road.name, dr.u, -room]
+				if dr.road == road and dr.u > at + 8.0 and dr.u < at + 25.0:
+					passed[dr] = true
+		var open: bool = case[4]
+		_say(over.is_empty() and _overlaps.is_empty() and _crashed.is_empty() and lanes.size() > 0 and (passed.size() > 0 if open else passed.is_empty()), "nobody drives over the strip in Zaloška, something in %s" % case[0], "%d went past, over the strip %s, nearest to it %.2f m from the edge of the lane, crashed %s, %d overlaps%s" % [passed.size(), over.values(), least, _crashed.values(), _overlaps.size(), _some(_overlaps)])
+		for b in wrecks:
+			b.queue_free()
+		await get_tree().physics_frame
+	traffic._strip = had
+	car.freeze = false
+
+
+func whole_lanes(case: Array) -> bool:
+	return not case[4]
 
 
 func _map(path: String) -> void:
@@ -665,6 +889,47 @@ func _sides() -> void:
 				print("  SIDE %s: %s, %d to %d m, %.2f m" % [q.name, key, run[0], run[1], run[2]])
 
 
+## Who is on the road within 300 m of the player at each setting, looked at twice a second over the whole drive at a
+## racer's pace. Only when asked for (--part=count).
+func _count() -> void:
+	var car: Car = main.car
+	for setting in traffic.amounts.size():
+		car.freeze = true
+		traffic.amount = setting
+		traffic.reset()
+		var kinds := {}
+		var looks := 0
+		var most := 0
+		var on_road := 0
+		var d := 130.0
+		var tick := 0
+		while d < t.finish_dist:
+			d += 25.0 / 120.0
+			var xf := t.frame_at(d, 0.0)
+			car.global_transform = Transform3D(xf.basis, xf.origin + Vector3.UP * 25.0)
+			car.linear_velocity = -xf.basis.z * 25.0
+			await get_tree().physics_frame
+			tick += 1
+			if tick % 60 != 0 or d < 400.0:
+				continue
+			looks += 1
+			var here := 0
+			for one in traffic.drivers:
+				if one.active and one.d >= 0.0 and one.car.visible:
+					on_road += 1
+					if one.car.global_position.distance_to(xf.origin) < 300.0:
+						here += 1
+						kinds[one.kind["name"]] = kinds.get(one.kind["name"], 0) + 1
+			most = maxi(most, here)
+		var said: PackedStringArray = []
+		var all := 0
+		for kind: String in kinds:
+			all += kinds[kind]
+			said.append("%s %.1f" % [kind, kinds[kind] / float(looks)])
+		print("LANE TRAFFIC COUNT, setting %d: %.1f within 300 m, at most %d, %.1f on the road altogether; %s" % [setting, all / float(looks), most, on_road / float(looks), ", ".join(said)])
+	car.freeze = false
+
+
 ## What a step of the traffic costs through the city, and which part of it. Only when asked for (--part=cost).
 func _cost() -> void:
 	var old := traffic
@@ -706,7 +971,7 @@ func _run() -> void:
 	traffic._near_first = false      # with --traffic-near all start just ahead of the player, and nobody could come from behind and pass
 	main.controls.scripted = true
 	main.controls.handbrake = true
-	var parts := PackedStringArray(["long", "fast", "stand", "wreck", "queue", "ends", "merge", "lights"])
+	var parts := PackedStringArray(["long", "fast", "stand", "wreck", "queue", "ends", "merge", "lights", "strip"])
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--seed="):
 			traffic._rng.seed = int(a.get_slice("=", 1))
@@ -720,6 +985,8 @@ func _run() -> void:
 		await _stand()
 	if "wreck" in parts:
 		await _wreck()
+	if "strip" in parts and t.id == "ljubljana":
+		await _strip()
 	if "queue" in parts:
 		await _queue()
 	if "fast" in parts:
@@ -730,6 +997,8 @@ func _run() -> void:
 		await _ends()
 	if "merge" in parts:
 		await _merge()
+	if "count" in parts:
+		await _count()
 	if "lights" in parts:
 		await _lights()
 	if "cost" in parts:

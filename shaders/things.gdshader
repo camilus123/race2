@@ -1,7 +1,7 @@
 shader_type spatial;
 // Everything that stands in the streets of a city: lamps, signs, benches, walls, trains, parked cars far off. One shader
 // for all of it, so that it is drawn in few batches. COLOR: the colour. UV2.x: what it is made of, see thing_models.py.
-// INSTANCE_CUSTOM: the place of the face in the picture, a colour of its own, the moment of a traffic light, or how white a lamp is.
+// INSTANCE_CUSTOM: the place of the face in the picture, a colour of its own, when a traffic light is green, or how white a lamp is.
 #include "res://shaders/snow.gdshaderinc"
 #include "res://shaders/street_light.gdshaderinc"
 #include "res://shaders/things.gdshaderinc"
@@ -13,35 +13,29 @@ uniform sampler2D detail_tex : filter_linear_mipmap, repeat_enable;
 uniform bool baked = false;             // one long mesh, with the places in the picture already in UV
 uniform float night = 0.0;
 uniform float clock = 0.0;              // seconds, for the traffic lights
-uniform float cycle = 80.0;
-uniform vec4 held = vec4(0.0);           // x, z of the player, metres around within which the way of the drive has green, second the cycle stands at there
-uniform vec2 turn = vec2(-1.0, 0.0);     // the junction where those across are let over at the moment: its share of the cycle, and the second it is at
+uniform float cycle = 90.0;
+uniform vec2 turn = vec2(-1.0, 0.0);     // a junction held at a second of the cycle: its number, and the second
 
 varying flat vec4 own;
 varying flat float what;
-varying flat vec2 stands;
 varying vec3 wpos;
 varying vec3 wnrm;
 varying float high;
 
 // Red, amber, green for cars, red and green for those on foot, in this order; the same times as in street_things.gd.
-float lamp_lit(float lens, float t, float phase) {
-	float u = mod(t - (phase > 0.5 ? 43.0 : 0.0), cycle);       // seconds since this way got its green
-	float green = phase > 0.5 ? 31.0 : 38.0;
-	float walk = mod(t - (phase > 0.5 ? 1.0 : 44.0), cycle);    // people cross while the cars of this way have red
-	float walks = phase > 0.5 ? 30.0 : 24.0;
+// u: seconds since its green began; green: how long that lasts.
+float lamp_lit(float lens, float u, float green) {
 	if (lens < 0.5) return step(green + 3.0, u);
 	if (lens < 1.5) return max(step(green, u) * step(u, green + 3.0), step(cycle - 1.5, u));
 	if (lens < 2.5) return step(u, green);
-	if (lens < 3.5) return step(walks, walk);
-	if (lens < 4.5) return step(walk, walks) * (walk > walks - 5.0 ? step(0.5, fract(walk)) : 1.0);
+	if (lens < 3.5) return step(green, u);
+	if (lens < 4.5) return step(u, green) * (u > green - 4.0 ? step(0.5, fract(u - green)) : 1.0);
 	return 1.0;
 }
 
 void vertex() {
 	own = baked ? vec4(0.0) : INSTANCE_CUSTOM;
 	what = UV2.x;
-	stands = MODEL_MATRIX[3].xz;
 	high = VERTEX.y;
 	VERTEX = shrunk(VERTEX, MODEL_MATRIX);
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
@@ -76,7 +70,7 @@ void fragment() {
 	} else if (k == 5.0) {                              // a traffic light
 		vec2 q = vec2(fract(UV.x), UV.y);
 		float lens = floor(UV.x);
-		float lit = lamp_lit(lens, abs(own.x - turn.x) < 0.002 ? turn.y : distance(stands, held.xy) < held.z ? held.w : mod(clock + own.x * cycle, cycle), own.y);
+		float lit = lamp_lit(lens, mod((abs(own.z - turn.x) < 0.5 ? turn.y : clock) - own.x, cycle), own.y);
 		vec3 light = lens == 1.0 ? vec3(1.0, 0.50, 0.03) : lens == 2.0 || lens == 4.0 ? vec3(0.03, 1.0, 0.42) : vec3(1.0, 0.035, 0.02);
 		float shape = 1.0;
 		if (lens == 3.0 || lens == 4.0) {               // a figure, standing or walking

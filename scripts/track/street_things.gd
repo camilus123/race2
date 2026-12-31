@@ -22,24 +22,26 @@ const LIGHT_TO := 62.0
 const SNOW_DIM := 0.60           # the lamps in a snowed-in street, as a camera has them that closes down for all the white
 const CELL := 32.0
 const NO_SHADOW := ["weed_a", "weed_b", "weed_c", "rail_arm", "bike", "bike_stand", "dock", "lamp_wall", "bollard", "city_bike", "city_dock", "yellow_post"]
-const GREEN := [38.0, 31.0]        # seconds of green for the way of the drive and for the one across; as in things.gdshader
-const SECOND := 43.0               # when the way across gets its green
-const AMBER := 3.0
-const HELD := Vector2(450.0, 10.0)   # within so many metres of the player the way of the drive has green: the cycle stands at this second
+const AMBER := 3.0                 # seconds; this and the next two as in things.gdshader
+const RED_AMBER := 1.5
+const BLINK := 4.0                 # the last seconds of green for those on foot
 
 static var instance: StreetThings
 
 var info: Dictionary
 var clock := 0.0
 var cycle := 80.0
-var _player_at := Vector3.INF
-var turn := Vector2(-1.0, 0.0)     # the junction near the player where the traffic lets those across over: its share of the cycle, and the second it is at
+var turn := Vector2(-1.0, 0.0)     # a junction that is held at a second of the cycle, by its number, instead of following the clock; -1: none
 var counts := {}                   # kind -> how many, for the tests
 var items: Array = []              # what falls over, for Breakables
 var places := {}                   # kind -> where each stands, and what a car does to it; only for the tests
 var acts := {}
 var car_spots: PackedFloat32Array
-var signals: PackedFloat32Array
+var signals: PackedFloat32Array   # eight each: place, the way of those it is for, the second its green begins, how long that lasts, its junction
+var walks: PackedFloat32Array     # the same for each crossing on foot, at its middle
+var stops: Array = []             # [road of lanes.json, number of its lane, metre, light]: where the traffic's lanes stop
+var kept_clear: Array = []        # [road, lane, from, to]: junctions, crossings and tracks, where nobody may come to a stand
+var meets: Array = [[], []]       # pairs of lights, and of a crossing and a light, that never have green together
 var _head: Dictionary
 var _bytes: PackedByteArray
 var _from := 0
@@ -457,6 +459,10 @@ func _loose(kind: String, own: Color) -> Node3D:
 # ---------------------------------------------------------------- traffic lights
 func _put_signals() -> void:
 	signals = _part(_head["signals"]["rows"]).to_float32_array()
+	walks = _part(_head["signals"]["walks"]).to_float32_array()
+	stops = _head["signals"]["stops"]
+	kept_clear = _head["signals"]["clear"]
+	meets = [_head["signals"]["conflicts"], _head["signals"]["walk_conflicts"]]
 	for k in signals.size() / 8:
 		var key := Vector2i(floori(signals[k * 8] / CELL), floori(signals[k * 8 + 2] / CELL))
 		if not _signal_grid.has(key):
@@ -466,18 +472,21 @@ func _put_signals() -> void:
 
 ## What the traffic light with this number shows now: "red", "red_amber", "green" or "amber".
 func colour_of(k: int) -> String:
-	var across := signals[k * 8 + 6] > 0.5
-	if absf(signals[k * 8 + 5] / cycle - turn.x) < 0.002:
-		return colour_at(turn.y, across)
-	var held := Vector2(signals[k * 8] - _player_at.x, signals[k * 8 + 2] - _player_at.z).length() < HELD.x
-	return colour_at(HELD.y if held else clock + signals[k * 8 + 5], across)
+	return colour_at(signals, k, turn.y if signals[k * 8 + 7] == turn.x else clock)
 
 
-## What a light shows at a second of the cycle.
-func colour_at(second: float, across: bool) -> String:
-	var u := fposmod(second - (SECOND if across else 0.0), cycle)
-	var green: float = GREEN[1 if across else 0]
-	return "green" if u < green else "amber" if u < green + AMBER else "red_amber" if u > cycle - 1.5 else "red"
+## For how many seconds more a traffic light is green; 0 when it is not.
+func stays_green(k: int) -> float:
+	return maxf(signals[k * 8 + 6] - fposmod((turn.y if signals[k * 8 + 7] == turn.x else clock) - signals[k * 8 + 5], cycle), 0.0)
+
+
+## What a light, one of `signals`, or a crossing, one of `walks`, shows at a second of the cycle.
+func colour_at(rows: PackedFloat32Array, k: int, second: float) -> String:
+	var u := fposmod(second - rows[k * 8 + 5], cycle)
+	var green := rows[k * 8 + 6]
+	if u < green:
+		return "green"
+	return "amber" if u < green + AMBER else "red_amber" if u > cycle - RED_AMBER else "red"
 
 
 ## The next traffic light for a vehicle at `place` that goes `way` (both in the world), up to `within` metres ahead:
@@ -884,12 +893,9 @@ func _process(dt: float) -> void:
 
 func _each_frame(dt: float) -> void:
 	clock = fposmod(clock + dt, cycle)
-	if is_instance_valid(KnockableCar.player):
-		_player_at = KnockableCar.player.global_position
 	for m in _blinks:
 		m.set_shader_parameter("clock", clock)
 		m.set_shader_parameter("turn", turn)
-		m.set_shader_parameter("held", Vector4(_player_at.x, _player_at.z, HELD.x, HELD.y))
 	if _shining > 0.0 and not _lights.is_empty():
 		var cam := get_viewport().get_camera_3d()
 		if cam != null:

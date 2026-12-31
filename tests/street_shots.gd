@@ -1,6 +1,7 @@
 extends Node
 ## Many pictures along a road from one start: --street-shots=<list.json> --track=<id>
 ## The list: {"out": folder, "size": [w, h], "shots": [[name, metres along, right, up, back, turned left, pitch, hour or -1], ...]}
+## A ninth number in a shot: the second at which the traffic lights' cycle stands for it; below zero: that many seconds later than the shot before.
 ## With "cost": true it also measures at each place what the graphics card spends on parts of the picture, by leaving one out at a time.
 
 var main: Node
@@ -33,6 +34,11 @@ func _run() -> void:
 			main.track_world.sky.set_time(float(s[7]))
 		cam.global_position = xf.origin + xf.basis.x * float(s[2]) + Vector3.UP * float(s[3]) + xf.basis.z * float(s[4])
 		cam.global_rotation = Vector3(deg_to_rad(float(s[6])), xf.basis.get_euler().y + deg_to_rad(float(s[5])), 0)
+		if s.size() > 8 and StreetThings.instance != null:
+			if float(s[8]) >= 0.0:
+				StreetThings.instance.clock = float(s[8])
+			else:
+				await get_tree().create_timer(-float(s[8])).timeout
 		for i in int(list.get("wait", 14)):
 			await get_tree().process_frame
 		if list.get("cost", false):
