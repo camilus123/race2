@@ -183,7 +183,7 @@ void fragment() {
 		vec3 wall = wall_of.rgb;
 		float in_second = 0.0;
 		if (second_of.w > 0.5 && fl > 0.5 && second_of.w < 1.5) {              // a band under and between the windows of a storey
-			in_second = within(p.y - (b + t) * 0.5, (t - b) * 0.5, w.y) * step(0.0, bay) * step(bay, n - 1.0) * step(0.5, n) * (kind == 2 ? 0.0 : 1.0);
+			in_second = within(p.y - (b + t) * 0.5, (t - b) * 0.5, w.y) * step(0.0, bay) * step(bay, n - 1.0) * step(0.5, n) * step(0.15, half_w) * (kind == 2 ? 0.0 : 1.0);         // none where no window has room
 		} else if (second_of.w > 1.5 && second_of.w < 2.5) {                     // panels under the windows
 			in_second = within(p.x, half_w, w.x) * step(0.5, fl) * step(p.y, b) * step(0.0, bay) * step(bay, n - 1.0);
 		} else if (second_of.w > 2.5 && second_of.w < 3.5) {                     // the ground floor

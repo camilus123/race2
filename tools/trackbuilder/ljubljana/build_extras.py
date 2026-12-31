@@ -423,6 +423,8 @@ def extras(G, K, white, blocks_shape):
         S_all.append(S.arrays())
     json.dump([np.round([x, z, -y, u, -v, *wall], 3).tolist() for x, y, z, u, v, *wall in lamps], open(os.path.join(OUT, "bridge_lamps.json"), "w"))
 
+    for way in G.cfg.get("bridge_guards", []):
+        bridge_looks.along_road(G, way)
     json.dump([np.round([[x, z, -y] for x, y, z in g], 3).tolist() for g in G.guards], open(os.path.join(OUT, "bridge_guards.json"), "w"))
 
     # --- rails and sleepers, where the ground is cut finely and on the bridges

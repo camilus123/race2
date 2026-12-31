@@ -297,12 +297,17 @@ def guard(G, side, q):
         while len(hull) > 1 and p[0] <= q["to"] and (hull[-1][1] - hull[-2][1]) * (p[0] - hull[-2][0]) >= (p[1] - hull[-2][1]) * (hull[-1][0] - hull[-2][0]):
             hull.pop()
         hull.append(p)
-    way = [(m, o - .06) for m, o in hull] + [tuple(p) for p in more]
+    along_road(G, [(m, side * (o - .06)) for m, o in hull] + [(m, side * o) for m, o in more])
+
+
+def along_road(G, way):
+    """Notes an unseen wall that runs beside the road: way: [(metre, right of the middle), ...]."""
+    R = G.R
     ms = np.unique(np.r_[np.arange(np.ceil(way[0][0]), way[-1][0]), [m for m, _ in way]])
     out = []
     for m, o in zip(ms, np.interp(ms, *np.array(way).T)):
         i = int(m)
-        p = R.p[i] + (R.p[i + 1] - R.p[i]) * (m - i) + R.right[i] * side * o
+        p = R.p[i] + (R.p[i + 1] - R.p[i]) * (m - i) + R.right[i] * o
         out.append((*p, float(R.z[i])))
     line = shapely.simplify(LineString(out), .015)
     G.guards.append([list(p) for p in line.coords])

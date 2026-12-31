@@ -324,6 +324,8 @@ def build(settings, made, info):
         b["look"] = look(b)
         b["low"] = min(b["ground"][0], ground.lowest(b["local"], ox, oy)) - b["base"]
         for p in b["parts"]:
+            if "fill" in b["own"]:                           # narrow slots in the outline
+                p["poly"] = max(pieces(p["poly"].buffer(b["own"]["fill"], join_style="mitre").buffer(-b["own"]["fill"], join_style="mitre").simplify(.05), 0), key=lambda g: g.area)
             if not p["poly"].is_valid:
                 p["poly"] = max(pieces(p["poly"].buffer(0), 0), key=lambda g: g.area)
             tame(b, p)
@@ -602,6 +604,8 @@ def walls(city, o, b, p, me, row, h, g, tree, parts, street_tree, big, line, nea
             door_done += 1
             b["doors"] = door_done
         peak = max(max(z0, z1) for _, _, z0, z1, _ in x["bits"])
+        if "bank" in b["own"]:
+            x["bank"] = b["own"]["bank"]
         if over is None and b["off"] < STEPPED:
             steps = stretches(city, HELD["ground"], k, x, row, h, g, n, ground, door, peak, base, zones)
         else:
@@ -609,13 +613,22 @@ def walls(city, o, b, p, me, row, h, g, tree, parts, street_tree, big, line, nea
         if here:
             kept.append({"id": b["id"], "class": k["class"], "start": start, "t": t, "n": nrm, "L": L, "bays": n, "base": base, "peak": min(min(z0, z1) for _, _, z0, z1, _ in x["bits"]),
                          "steps": [{q: w[q] for q in ("u0", "u1", "shift", "low")} for w in steps]})
-        bottom = (over - 0.5) if over is not None else b["low"] - DEEP
+        bottom = min(s[4] for s in x["bits"]) - 0.5 if over is not None else b["low"] - DEEP
         nn = np.array([nrm[0], 0.0, -nrm[1]])
         cut_at = max(w["shift"] + w["low"] for w in steps)          # above it the wall is one again
         for s0, s1, z0, z1, _ in x["bits"]:
             e0, e1 = a + t * s0, a + t * s1
             slope = (z1 - z0) / max(s1 - s0, 0.01)
             u0, u1 = s0 - x["from"], s1 - x["from"]
+            if max(z0, z1) <= bottom + 0.01:                 # all of it is behind the neighbour
+                continue
+            if min(z0, z1) < bottom:                         # only as far as its top is above its foot: beyond, it would be inside out
+                c = u0 + (bottom - z0) / slope
+                if z0 < bottom:
+                    u0, z0 = c, bottom
+                else:
+                    u1, z1 = c, bottom
+                e0, e1 = start + t * u0, start + t * u1
 
             def piece(v0, v1, y0, whole, w, turn):
                 """From v0 to v1 along the wall and from y0 up to `whole` or the roof, with the storeys of stretch w."""
@@ -670,6 +683,8 @@ def stretches(city, ground_of, k, x, row, h, g, n, ground, door, peak, base, zon
     u = np.linspace(0, L, max(int(L), 1) + 1)
     q = start + u[:, None] * x["t"] + x["n"] * 0.9
     lie = ground_of.at(q[:, 0], q[:, 1]) - base
+    for d in range(2, x.get("bank", 0) + 1, 2):              # a bank before the wall hides its foot: the storeys begin at the bank's top
+        lie = np.maximum(lie, ground_of.at(q[:, 0] + x["n"][0] * d, q[:, 1] + x["n"][1] * d) - base)
     x["lie"] = lambda s: float(np.interp(s, u, lie))
     edges = [0.0] + [m + i * pitch for i in range(1, n)] + [L] if n else list(np.arange(0, max(L - 1.5, 0.1), 3.0)) + [L]
     cuts = [0]

@@ -1114,7 +1114,14 @@ Ljubljana after the third round of checks:
 - **Scraping along the wall no longer stops the car dead.** Until now a car that slid along the wall at 11.5 km hit an edge at the entrance and stood still at once, at any speed. In a new test that slides it along both sides of both bridges, both ways, at 58, 119 and 180 km/h, it never gets stuck, thrown up or behind a wall in 144 runs. The hardest jolt along the road is 37 g for one 120th of a second, where the walls begin and end; before it was several hundred.
 - No streaks of rain hang below the ceiling of the underpass at 11.5 km.
 - New check: `--city-test --bridges --track=ljubljana`, or `--bridges=11472` for one bridge.
-- Not done: the narrow slits of light in the ceiling at 11.5 km and the graffiti. The number of legs, the lamps' places and the walls' height outside are judged from photos. A car slides along an unseen wall just before the legs at 9.0 km, so it cannot drive between them. The road bridge at 4.8 km still has corners on its left side at which a scraping car stops dead.
+- Not done: the narrow slits of light in the ceiling at 11.5 km and the graffiti. The number of legs, the lamps' places and the walls' height outside are judged from photos. A car slides along an unseen wall just before the legs at 9.0 km, so it cannot drive between them.
+- **The motorway bridge at 4.8 km in Ljubljana no longer stops the car dead.** The end of the wall between the two carriageways stood half a metre in the edge of the road, and a car that slid along the left side hit it. In the test that slides a car along both sides, both ways, at 58, 119 and 180 km/h, 14 of 72 runs went wrong before and none now; over all four bridges 288 runs, none wrong.
+- **No more black, flickering walls above low roofs.** Where a lower part of a house meets a higher one with a sloping roof, some walls were built inside out: 1,044 triangles in the whole city, among them the black band under the upper roof of the hall at 7.5 km. Now there are none.
+- The black hall at 9.4 km has a glass entrance with the GENERALI sign above it, and its picture boards hang beside the entrance and no longer over it or under other signs.
+- The fence at 11.0 to 11.25 km shows six different picture boards and not one again and again: bottles, apples, bread, carrots, a cup and flowers, all drawn by us.
+- The tower at 15.75 km stands with its lowest windows above the lawn; the slope no longer cuts through them.
+- The black slot between two parts of the house at 14.5 km is closed, and the thin red slivers on the house with the pizzeria at 12.6 km are gone.
+- Not done: the plain wall below the tower's windows and the new picture boards are our own guess and not taken from photos.
 
 The giant CAT:
 

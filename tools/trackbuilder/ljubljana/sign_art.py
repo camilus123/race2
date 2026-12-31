@@ -183,7 +183,9 @@ def lidl(W, H):
 
 
 def offer(W, H, k):
-    """A discounter's poster of the week: blue with a yellow field and some goods, no words."""
+    """A discounter's poster of the week, no words: blue with a yellow field and some goods, or from 6 on six other drawings."""
+    if k >= 6:
+        return poster(W, H, k)
     im = field(W, H, (22, 84, 170))
     d = ImageDraw.Draw(im)
     r = np.random.default_rng(int(k) + 5)
@@ -192,6 +194,58 @@ def offer(W, H, k):
         x, y, q = W * (0.24 + 0.09 * i), H * (0.45 + 0.2 * r.random()), H * (0.10 + 0.08 * r.random())
         d.rounded_rectangle([x, y - q, x + W * 0.08, y + q * 0.8], W * 0.012, fill=(*[(206, 40, 44), (70, 140, 64), (244, 240, 230), (232, 130, 40), (120, 70, 44), (90, 160, 210)][int(r.integers(6))], 255))
     d.rectangle([W * 0.80, H * 0.08, W * 0.96, H * 0.30], fill=(214, 34, 40, 255))
+    d.rectangle([0, 0, W - 1, H - 1], outline=(230, 232, 234, 255), width=max(H // 40, 1))
+    return im
+
+
+def poster(W, H, k):
+    """Big plain drawings for boards along a road: bottles, apples, bread, carrots, a cup, a price tag with flowers."""
+    white, blue, red, green, yellow, brown, orange = (246, 244, 238, 255), (22, 84, 170, 255), (206, 40, 44, 255), (66, 136, 62, 255), (252, 206, 40, 255), (128, 78, 42, 255), (236, 128, 34, 255)
+    im = field(W, H, [(196, 34, 40), (238, 226, 190), (250, 200, 44), (52, 118, 66), (126, 190, 214), (240, 240, 236)][k - 6])
+    d = ImageDraw.Draw(im)
+    X, Y = lambda x: W / 2 + x * H, lambda y: H * y                        # in heights of the board from its middle
+    oval = lambda x, y, rx, ry, c: d.ellipse([X(x - rx), Y(y - ry), X(x + rx), Y(y + ry)], fill=c)
+    box = lambda x0, y0, x1, y1, r, c: d.rounded_rectangle([X(x0), Y(y0), X(x1), Y(y1)], H * r, fill=c)
+    if k == 6:                                                             # three bottles on red
+        oval(0, .55, .75, .36, white)
+        for x, c in ((-.38, green), (0, blue), (.38, brown)):
+            box(x - .10, .34, x + .10, .86, .05, c)
+            box(x - .04, .14, x + .04, .40, .02, c)
+            box(x - .10, .50, x + .10, .68, .0, yellow)
+    elif k == 7:                                                           # apples
+        d.rectangle([0, Y(.80), W, H], fill=green)
+        for x, y, c in ((-.42, .56, red), (.02, .60, green), (.44, .55, red), (-.20, .34, yellow), (.24, .33, red)):
+            oval(x, y, .19, .20, c)
+            d.line([(X(x), Y(y - .17)), (X(x + .04), Y(y - .27))], fill=brown, width=max(int(H * .02), 1))
+    elif k == 8:                                                           # a loaf on yellow
+        d.polygon([(0, H), (0, Y(.62)), (W, Y(.80)), (W, H)], fill=red)
+        oval(0, .48, .66, .27, brown)
+        oval(0, .45, .62, .22, (196, 134, 72, 255))
+        for x in (-.36, -.12, .12, .36):
+            d.line([(X(x - .05), Y(.33)), (X(x + .06), Y(.52))], fill=(244, 214, 160, 255), width=max(int(H * .035), 1))
+    elif k == 9:                                                           # carrots on green
+        oval(0, .5, .85, .40, (232, 226, 196, 255))
+        for x in (-.46, -.15, .16, .47):
+            d.polygon([(X(x - .10), Y(.36)), (X(x + .10), Y(.36)), (X(x + .02), Y(.84))], fill=orange)
+            for q in (-.09, 0, .09):
+                d.line([(X(x), Y(.37)), (X(x + q), Y(.17))], fill=green, width=max(int(H * .03), 1))
+    elif k == 10:                                                          # a cup on pale blue
+        d.rectangle([0, Y(.82), W, H], fill=white)
+        d.arc([X(.18), Y(.40), X(.52), Y(.70)], 0, 360, fill=white, width=max(int(H * .05), 1))
+        box(-.34, .32, .34, .82, .10, white)
+        box(-.34, .50, .34, .62, .0, red)
+        for x in (-.16, .02, .20):
+            d.arc([X(x - .07), Y(.06), X(x + .07), Y(.28)], 90, 270, fill=white, width=max(int(H * .025), 1))
+    else:                                                                  # flowers and a red tag
+        d.rectangle([0, Y(.86), W, H], fill=blue)
+        for x, y, c in ((-.55, .36, red), (-.22, .28, yellow), (.10, .38, (170, 90, 170, 255))):
+            d.line([(X(x), Y(y)), (X(-.2 + x * .2), Y(.88))], fill=green, width=max(int(H * .03), 1))
+            for i in range(6):
+                a = i * np.pi / 3
+                oval(x + .10 * np.cos(a), y + .10 * np.sin(a), .07, .07, c)
+            oval(x, y, .06, .06, orange)
+        d.polygon([(X(.34), Y(.22)), (X(.86), Y(.22)), (X(.86), Y(.58)), (X(.34), Y(.58)), (X(.24), Y(.40))], fill=red)
+        oval(.33, .40, .03, .03, white)
     d.rectangle([0, 0, W - 1, H - 1], outline=(230, 232, 234, 255), width=max(H // 40, 1))
     return im
 
