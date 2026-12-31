@@ -47,7 +47,7 @@ A name can be typed from the pad: the Keyboard button next to a name field opens
 
 Sound has a volume for the whole game and one each for the engine, effects (tyres, crashes, traffic, splashes), weather and surroundings, and the menu and race sounds, under Settings, Audio. There is no music.
 
-Settings, best times and ghosts are saved in `%APPDATA%\Godot\app_userdata\Race2` (`settings.json`, `scores.json`, `ghosts\`). Best times are kept as a top ten per track and car, with separate boards and ghosts for a dry road, a wet road, a snowy road and changing weather, and for each of these another for runs in which the Wind setting pushes the car harder than the weather itself does.
+Settings, best times and ghosts are saved in `%APPDATA%\Godot\app_userdata\Race2` (`settings.json`, `scores.json`, `ghosts\`). Best times are kept as a top ten per track and car, with separate boards and ghosts for a dry road, a wet road, falling snow on a bare road, each amount of snow on the ground and changing weather, and for each of these another for runs in which the Wind setting pushes the car harder than the weather itself does.
 
 ## Upscaling
 
@@ -173,8 +173,10 @@ Traffic is checked for keeping apart from walls, rails, trees and, on a narrow r
 
 ```powershell
 .\.tools\concept-engine\editor\godot.windows.editor.x86_64.console.exe --path . -- --menu-pad-test
-# braking and cornering in every kind of weather; wind: no push in a breeze, a limited one in a gale, the same gusts every run; lightning: near and far in heavy rain, only far off in ordinary rain, the same storm every run, thunder late by the distance, flashes can be switched off; changing weather: no jumps in grip, same weather on a restart, its own leaderboard and ghost; snow: longer stops than in heavy rain, its own leaderboard, all gone in clear weather
+# braking and cornering in every kind of weather; wind: no push in a breeze, a limited one in a gale, the same gusts every run; lightning: near and far in heavy rain, only far off in ordinary rain, the same storm every run, thunder late by the distance, flashes can be switched off; changing weather: no jumps in grip, same weather on a restart, its own leaderboard and ghost; snow: falling alone it wets the road; lying, longer stops than in heavy rain, a leaderboard for each amount, all gone afterwards
 .\.tools\concept-engine\editor\godot.windows.editor.x86_64.console.exe --headless --path . --fixed-fps 120 -- --weather-test
+# snow on the road: ruts only where wheels went, still there on coming back, new snow at a new start; deep snow holds the car back, its own ruts less; the sides of a rut lead the wheel; nothing of it without snow
+.\.tools\concept-engine\editor\godot.windows.editor.x86_64.console.exe --headless --path . --fixed-fps 120 -- --snow-test --track=vrsic
 # how long each start-up step takes (add --no-cache to work out again what is kept in user://cache: the ground, road distances and what stands around the start, and on Vršič trees and walls)
 .\.tools\concept-engine\editor\godot.windows.editor.x86_64.console.exe --path . --quit-after 4 -- --timing
 ```
@@ -185,7 +187,7 @@ The choice of car: with gamepad, keyboard and mouse, colours, times and ghosts o
 .\.tools\concept-engine\editor\godot.windows.editor.x86_64.console.exe --headless --path . --fixed-fps 60 -- --car-choice-test
 ```
 
-Weather from the command line (after `--`): `--weather=<0-6>` picks clear, overcast, rain, heavy rain, changing, snowfall or snowstorm (the ids from `data/weather/weather.json` work too, as in `--weather=changing`). `--wind=<percent>` sets the Wind setting for that start (0 = no wind at all, 100 = as the weather has it, 300 = the strongest there is, in any weather, a clear sky included; the setting is under Settings, Game). For changing weather, `--weather-speed=<x>` runs its clock x times as fast, `--weather-at=<seconds>` holds it at that moment of its sequence and `--weather-seed=<n>` gives a different sequence. `--no-flash` switches the lightning flashes off (thunder stays), `--strike=<seconds>` holds a stroke of lightning lit ahead of the camera for pictures.
+Weather from the command line (after `--`): `--weather=<0-7>` picks clear, overcast, rain, heavy rain, changing, light snowfall, snowstorm or heavy snowfall (the ids from `data/weather/weather.json` work too, as in `--weather=changing`). `--snow=<0-3>` picks how much snow lies on the ground, none, thin, medium or deep, on a track that has snow. `--wind=<percent>` sets the Wind setting for that start (0 = no wind at all, 100 = as the weather has it, 300 = the strongest there is, in any weather, a clear sky included; the setting is under Settings, Game). For changing weather, `--weather-speed=<x>` runs its clock x times as fast, `--weather-at=<seconds>` holds it at that moment of its sequence and `--weather-seed=<n>` gives a different sequence. `--no-flash` switches the lightning flashes off (thunder stays), `--strike=<seconds>` holds a stroke of lightning lit ahead of the camera for pictures.
 
 Frame-rate benchmark, in a window: the automatic driver runs for the given number of seconds and the average, the worst 1 % of frames, the graphics card's time per frame, the cost of the puddle mirror and any hitches are printed.
 

@@ -29,7 +29,9 @@ extends Node3D
 ##   --upscaler-test    checks the upscaler setting and its fallback, then exit
 ##   --no-flash         lightning without the flashes (the setting under Settings)
 ##   --strike=<s>       a close stroke of lightning this many seconds in, held lit, for pictures
-##   --weather=<0-6>    clear, overcast, rain, heavy rain, changing, snowfall, snowstorm (or the id from weather.json)
+##   --weather=<0-7>    clear, overcast, rain, heavy rain, changing, light snowfall, snowstorm, heavy snowfall (or the id from weather.json)
+##   --snow-test        ruts in the snow, and what deep snow does to the car (on a track with snow)
+##   --snow=<0-3>       snow on the ground: none, thin, medium, deep (on tracks with snow)
 ##   --weather-speed=<x> changing weather runs x times as fast, --weather-at=<seconds> holds it at
 ##                      that moment of its sequence, --weather-seed=<n> gives another sequence
 ##   --car-test         checks the cars' models, lamps, wheels and dents, then exit
@@ -69,6 +71,7 @@ var traffic: Traffic
 var crash_fx: CrashFx
 var tyre_fx: TyreFx
 var weather: Weather
+var snow_bed: SnowBed         # the snow on the road, on tracks that have any
 var rumble: Rumble
 var puddles: Puddles
 var mirror: Mirror
@@ -102,8 +105,8 @@ func _ready() -> void:
 	var track_id := ""
 	if args.has("autotest") or args.has("handling-test") or args.has("car-test") or args.has("weather-test") or args.has("sound-test") or args.has("sound-record") or args.has("upscaler-test"):
 		track_id = "test"
-	_testing = _testing or args.has("fast-test") or args.has("handling-test") or args.has("place-record") or args.has("ride-record") or args.has("upscaler-test") or args.has("sound-record") or args.has("sound-test") or args.has("weather-test") or args.has("menu-pad-test") or args.has("traffic-test") or args.has("autotest") or args.has("drive-test") or args.has("rejoin-test") or args.has("crash-test") or args.has("knock-test") or args.has("terrain-test") or args.has("ghost-test") or args.has("car-test") or args.has("car-shots") or args.has("street-shots") or args.has("city-test") or args.has("things-test") or args.has("things-check") or args.has("screenshot")
-	var sync_world := (args.has("car-choice-test") or args.has("leg-test") or args.has("track-switch-test") or args.has("traffic-test") or args.has("drive-test") or args.has("rejoin-test") or args.has("crash-test") or args.has("knock-test") or args.has("terrain-test") or args.has("ghost-test") or args.has("things-test") or args.has("things-check")) and not args.has("bench") and not args.has("car-cost")
+	_testing = _testing or args.has("fast-test") or args.has("handling-test") or args.has("place-record") or args.has("ride-record") or args.has("upscaler-test") or args.has("sound-record") or args.has("sound-test") or args.has("weather-test") or args.has("snow-test") or args.has("menu-pad-test") or args.has("traffic-test") or args.has("autotest") or args.has("drive-test") or args.has("rejoin-test") or args.has("crash-test") or args.has("knock-test") or args.has("terrain-test") or args.has("ghost-test") or args.has("car-test") or args.has("car-shots") or args.has("street-shots") or args.has("city-test") or args.has("things-test") or args.has("things-check") or args.has("screenshot")
+	var sync_world := (args.has("car-choice-test") or args.has("leg-test") or args.has("track-switch-test") or args.has("traffic-test") or args.has("drive-test") or args.has("snow-test") or args.has("rejoin-test") or args.has("crash-test") or args.has("knock-test") or args.has("terrain-test") or args.has("ghost-test") or args.has("things-test") or args.has("things-check")) and not args.has("bench") and not args.has("car-cost")
 	var switched := _next_track != ""
 	if switched:
 		# Back in the menu on another track: what the command line asked for has been done.
@@ -281,6 +284,12 @@ func _ready() -> void:
 		world.add_child(puddles)
 		puddles.rumble = rumble
 		puddles.setup(weather, car, track_world.track, weather.splash_settings)
+		if weather.has_snow:
+			snow_bed = SnowBed.new()
+			world.add_child(snow_bed)
+			snow_bed.setup(track_world.track, car, RoadBuilder.road_material)
+			car.snow = snow_bed
+			snow_bed.feel(weather.snow_drive)
 	weather.speed = maxf(float(args.get("weather-speed", 1.0)), 0.0)
 	weather.pinned = float(args.get("weather-at", -1.0))
 	weather.seed_extra = int(args.get("weather-seed", 0))
@@ -294,6 +303,8 @@ func _ready() -> void:
 	for k in weather.choices():
 		menu.weather_choices.append(k)
 		menu.weather_names.append(weather.names()[k])
+	if weather.has_snow:
+		menu.ground_names = weather.ground_names()
 	menu.tracks = Data.tracks()
 	menu.cars = garage.cars
 	menu.has_sea = track_world == null or track_world.has_sea()
@@ -313,7 +324,7 @@ func _ready() -> void:
 	menu.car_picked.connect(change_car)
 	menu.set_car(car.def)
 	_name_board()
-	if track_world != null and track_world.track.scenery("traffic", true) and (args.has("with-traffic") or not (args.has("autotest") or args.has("drive-test") or args.has("rejoin-test") or args.has("crash-test") or args.has("knock-test") or args.has("terrain-test") or args.has("ghost-test"))):
+	if track_world != null and track_world.track.scenery("traffic", true) and (args.has("with-traffic") or not (args.has("autotest") or args.has("drive-test") or args.has("snow-test") or args.has("rejoin-test") or args.has("crash-test") or args.has("knock-test") or args.has("terrain-test") or args.has("ghost-test"))):
 		traffic = LaneTraffic.suited(track_world.track)
 		world.add_child(traffic)
 		traffic.setup(track_world.track, car, track_world.sky)
@@ -385,6 +396,12 @@ func _ready() -> void:
 		for k in weather.kinds.size():
 			if String((weather.kinds[k] as Dictionary).get("id", "")) == w:
 				Save.settings["weather"] = k
+	if args.has("snow"):
+		var lying := String(args["snow"])
+		Save.settings["snow_ground"] = int(lying)
+		for k in weather.grounds.size():
+			if String((weather.grounds[k] as Dictionary).get("id", "")) == lying:
+				Save.settings["snow_ground"] = k
 	if args.has("wind"):
 		Save.settings["wind"] = clampf(float(args["wind"]) / 100.0, 0.0, Wind.MOST)   # --wind=<percent>
 	_apply_world_settings()
@@ -410,7 +427,7 @@ func _ready() -> void:
 		dents_ahead.car = car
 		add_child(dents_ahead)
 
-	var free := track_world == null or args.has("sound-test") or args.has("place-record") or args.has("ride-record") or args.has("street-shots") or args.has("city-test") or args.has("things-test") or args.has("things-check") or args.has("leg-test") or args.has("mirror-test") or args.has("traffic-test") or args.has("free") or args.has("at") or args.has("fast-test") or args.has("handling-test") or args.has("autotest") or args.has("rejoin-test") or args.has("crash-test") or args.has("knock-test") or args.has("terrain-test") or args.has("car-test") or args.has("car-shots") or args.has("dent-time-test")
+	var free := track_world == null or args.has("sound-test") or args.has("snow-test") or args.has("place-record") or args.has("ride-record") or args.has("street-shots") or args.has("city-test") or args.has("things-test") or args.has("things-check") or args.has("leg-test") or args.has("mirror-test") or args.has("traffic-test") or args.has("free") or args.has("at") or args.has("fast-test") or args.has("handling-test") or args.has("autotest") or args.has("rejoin-test") or args.has("crash-test") or args.has("knock-test") or args.has("terrain-test") or args.has("car-test") or args.has("car-shots") or args.has("dent-time-test")
 	if args.has("drive-test"):
 		_enter_free()
 		if args.has("through-cars"):       # it must drive the same after having been every other car
@@ -455,6 +472,8 @@ func _ready() -> void:
 			_add_test("res://tests/knock_test.gd")
 		elif args.has("terrain-test"):
 			_add_test("res://tests/terrain_test.gd")
+		elif args.has("snow-test"):
+			_add_test("res://tests/snow_test.gd")
 		elif args.has("car-test"):
 			_add_test("res://tests/car_test.gd")
 		elif args.has("city-test"):
@@ -563,11 +582,13 @@ func _board_id() -> String:
 func _apply_world_settings() -> void:
 	if weather != null:
 		weather.wind.strength = clampf(float(Save.settings.get("wind", 1.0)), 0.0, Wind.MOST)   # live, also in a race
-	if weather != null and (weather.kind != weather.fitting(int(Save.settings.get("weather", 0))) or not _weather_set):
+	if weather != null and (weather.differs(Save.settings) or not _weather_set):
 		# The weather is fixed for a run: it changes in the menu or in free driving, not mid-race.
 		if mode != Mode.RACE or not _weather_set:
 			_weather_set = true
-			weather.apply(weather.fitting(int(Save.settings.get("weather", 0))))
+			weather.take(Save.settings)
+			if snow_bed != null:
+				snow_bed.lay(weather.snow_lies, weather.snow_depth)
 			weather.windy = weather.blows_harder()
 			_name_board()
 	_follow_wind_setting()
@@ -631,7 +652,7 @@ func _follow_weather() -> void:
 		car_audio.active = mode != Mode.MENU
 	car.manual = bool(Save.settings.get("manual_gears", false))
 	if tyre_fx != null:
-		tyre_fx.wet = maxf(weather.wetness, weather.snow_lies)      # no smoke on snow and hardly a mark
+		tyre_fx.wet = maxf(weather.wetness, 1.3 if snow_bed != null and weather.snow_lies > 0.0 else 0.0)      # no smoke on snow, and the ruts are the marks
 		tyre_fx.wind = weather.wind.dir3() * weather.wind.speed
 	weather.lightning.flashes = bool(Save.settings.get("flashes", true))
 	hud.wind_push = weather.push
@@ -686,7 +707,7 @@ func start_race() -> void:
 	_set_paused(false)
 	mode = Mode.RACE
 	var t := track_world.track
-	if weather.kind != weather.fitting(int(Save.settings.get("weather", 0))):
+	if weather.differs(Save.settings):
 		_weather_set = false
 		_apply_world_settings()
 	weather.windy = weather.blows_harder()
@@ -704,6 +725,8 @@ func start_race() -> void:
 	if breakables != null:
 		breakables.restore()
 	tyre_fx.clear()
+	if snow_bed != null:
+		snow_bed.renew()
 	if traffic != null:
 		traffic.reset()
 	_load_rival()

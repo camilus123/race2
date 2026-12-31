@@ -6,6 +6,7 @@ const MOST := 14000
 const BLOCK := Vector3(40.0, 20.0, 40.0)
 const FALL := 1.6                # metres a second a flake sinks in still air
 
+var covered := false          # under a roof, as in a tunnel: none are drawn
 var _mat := ShaderMaterial.new()
 var _clock := 0.0
 var _carried := Vector3.ZERO      # how far the air has moved, within one block
@@ -53,7 +54,7 @@ static func slide(carried: Vector3, centre: Vector3) -> Vector3:
 
 ## snowing: 0 none .. 1 a snowstorm. air: the wind here. going: how the camera moves. light: of the day, on a flake.
 func follow(dt: float, snowing: float, air: Vector3, cam: Camera3D, going: Vector3, light: Color) -> void:
-	visible = snowing > 0.004
+	visible = snowing > 0.004 and not covered
 	if not visible:
 		return
 	_clock = fposmod(_clock + dt, 3600.0)

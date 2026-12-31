@@ -17,6 +17,10 @@ var rain := 0.0               # 0..1, how hard it falls
 var has_snow := true          # whether it can snow on this track, from its track.json
 var snowing := 0.0            # 0..1, how hard it snows
 var snow_lies := 0.0          # 0..1, how much of it lies on the road and the land
+var snow_depth := 0.0         # metres of loose snow on the road; 0 for a dusting, which has no depth
+var grounds: Array = []       # the Snow on the ground setting: nothing first, then more and more
+var ground := 0
+var snow_drive := {}          # how loose snow feels to drive in, for the car
 var wetness := 0.0            # of the road surface: 0 dry .. 1 soaked
 var spray_day := 0.0          # how bright spray is by the day's light just now
 var splash_settings := {}     # "splash" from the data file, for Puddles
@@ -36,6 +40,9 @@ var seed_text := ""           # the track, so each track has its own weather
 var seed_extra := 0           # --weather-seed=<n>
 var plan: Array = []          # the stages so far, each {at, len, id, stage}
 
+var _snow_grip := 1.0         # what the snow on the road leaves of the grip, however dry the sky
+var _snow_slide := 1.0
+var _snow_pace := 1.0
 var _road := {}
 var _sequence := {}
 var _boards := {}
@@ -71,6 +78,11 @@ func setup(sky_env: SkyEnv, player: Car) -> void:
 	car = player
 	var d := Data.load_json("weather/weather.json")
 	kinds = d.get("kinds", [])
+	var lying: Dictionary = d.get("ground", {})
+	grounds = lying.get("kinds", [])
+	snow_drive = lying.get("drive", {})
+	if grounds.is_empty():
+		grounds = [{"id": "none", "name": "None"}]
 	_road = d.get("road", {})
 	_sequence = d.get("changing", {})
 	_boards = d.get("boards", {})
@@ -229,6 +241,8 @@ func board() -> String:
 
 
 func _plain_board() -> String:
+	if ground > 0:
+		return String((grounds[ground] as Dictionary).get("board", "snow"))
 	return String((kinds[kind] as Dictionary).get("board", "dry"))
 
 
@@ -247,12 +261,31 @@ func board_name() -> String:
 	return String(_boards.get(_plain_board(), _plain_board().capitalize())) + (", strong wind" if windy else "")
 
 
-## The kinds that can be chosen on this track, by their places in the list.
+func ground_names() -> Array:
+	return grounds.map(func(g: Dictionary) -> String: return String(g.get("name", g.get("id", "?"))))
+
+
+## Whether the settings ask for other weather than there is.
+func differs(settings: Dictionary) -> bool:
+	return kind != fitting(int(settings.get("weather", 0))) or ground != fitting_ground(int(settings.get("snow_ground", 0)))
+
+
+func take(settings: Dictionary) -> void:
+	apply(fitting(int(settings.get("weather", 0))), fitting_ground(int(settings.get("snow_ground", 0))))
+
+
+func fitting_ground(index: int) -> int:
+	return clampi(index, 0, grounds.size() - 1) if has_snow else 0
+
+
+## The kinds that can be chosen on this track, by their places in the list, in the order of the menu.
 func choices() -> Array[int]:
 	var out: Array[int] = []
 	for k in kinds.size():
 		if fitting(k) == k:
 			out.append(k)
+	var place := func(k: int) -> float: return float((kinds[k] as Dictionary).get("place", k))
+	out.sort_custom(func(a: int, b: int) -> bool: return place.call(a) < place.call(b) or (place.call(a) == place.call(b) and a < b))
 	return out
 
 
@@ -270,15 +303,22 @@ func fitting(index: int) -> int:
 
 
 func _snowy(kind_of: Dictionary) -> bool:
-	return float(kind_of.get("snow", 0.0)) > 0.0 or float(kind_of.get("snow_lies", 0.0)) > 0.0
+	return float(kind_of.get("snow", 0.0)) > 0.0
 
 
-func apply(index: int) -> void:
+## `lying`: which of the amounts of snow on the ground.
+func apply(index: int, lying := 0) -> void:
 	kind = clampi(index, 0, kinds.size() - 1)
 	var k: Dictionary = kinds[kind]
 	changing = bool(k.get("changing", false)) and not (_sequence.get("stages", {}) as Dictionary).is_empty()
 	snowing = 0.0 if changing else clampf(float(k.get("snow", 0.0)), 0.0, 1.0)
-	snow_lies = 0.0 if changing else clampf(float(k.get("snow_lies", 0.0)), 0.0, 1.0)
+	ground = clampi(lying, 0, grounds.size() - 1)
+	var g: Dictionary = grounds[ground]
+	snow_lies = clampf(float(g.get("lies", 0.0)), 0.0, 1.0)
+	snow_depth = clampf(float(g.get("depth", 0.0)), 0.0, 0.15)
+	_snow_grip = float(g.get("grip", 1.0))
+	_snow_slide = float(g.get("slide_grip", 1.0))
+	_snow_pace = float(g.get("traffic_pace", 1.0))
 	restart()
 	if changing:
 		return
@@ -286,11 +326,13 @@ func apply(index: int) -> void:
 	overcast = clampf(float(k.get("overcast", 0.0)), 0.0, 1.0)
 	rain = clampf(float(k.get("rain", 0.0)), 0.0, 1.0)
 	wetness = clampf(float(k.get("wetness", 0.0)), 0.0, 1.0)
-	puddles = smoothstep(0.45, 1.0, wetness)
-	traffic_pace = float(k.get("traffic_pace", 1.0))
+	puddles = smoothstep(0.45, 1.0, wetness) if ground == 0 else 0.0
+	if ground > 0 and rain == 0.0:
+		wetness = 0.0           # what falls stays white here
+	traffic_pace = minf(float(k.get("traffic_pace", 1.0)), _snow_pace)
 	if car != null:
-		car.surface_grip = float(k.get("grip", 1.0))
-		car.surface_slide = float(k.get("slide_grip", 1.0))
+		car.surface_grip = minf(float(k.get("grip", 1.0)), _snow_grip)
+		car.surface_slide = minf(float(k.get("slide_grip", 1.0)), _snow_slide)
 	_show()
 
 
@@ -316,7 +358,7 @@ func restart() -> void:
 	rain = now.y
 	wind.speed = now.z
 	wetness = _wet_for(rain)
-	puddles = smoothstep(0.45, 1.0, wetness)
+	puddles = smoothstep(0.45, 1.0, wetness) if ground == 0 else 0.0
 	if pinned > 0.0:
 		while clock < pinned:
 			_step(minf(STEP, pinned - clock), false)
@@ -403,7 +445,7 @@ func _step(dt: float, tell := true) -> void:
 		wetness = minf(want, wetness + dt * (0.5 + rain) / maxf(float(_road.get("wet_seconds", 35.0)), 1.0))
 	else:
 		wetness = maxf(want, wetness - dt / maxf(float(_road.get("dry_seconds", 240.0)), 1.0))
-	var want_puddles := smoothstep(0.45, 1.0, want)
+	var want_puddles := smoothstep(0.45, 1.0, want) if ground == 0 else 0.0        # snow drinks them up
 	if want_puddles > puddles:
 		puddles = minf(want_puddles, puddles + dt * (0.5 + rain) / maxf(float(_road.get("puddle_seconds", 50.0)), 1.0))
 	else:
@@ -412,10 +454,10 @@ func _step(dt: float, tell := true) -> void:
 
 ## Grip and the pace of the other drivers follow how wet the road is, not whether rain is falling.
 func _road_effects() -> void:
-	traffic_pace = float(SkyEnv._ramp(_road.get("traffic_pace", [[0.0, 1.0], [1.0, 0.8]]), wetness))
+	traffic_pace = minf(float(SkyEnv._ramp(_road.get("traffic_pace", [[0.0, 1.0], [1.0, 0.8]]), wetness)), _snow_pace)
 	if car != null:
-		car.surface_grip = float(SkyEnv._ramp(_road.get("grip", [[0.0, 1.0], [1.0, 0.74]]), wetness))
-		car.surface_slide = float(SkyEnv._ramp(_road.get("slide_grip", [[0.0, 1.0], [1.0, 0.86]]), wetness))
+		car.surface_grip = minf(float(SkyEnv._ramp(_road.get("grip", [[0.0, 1.0], [1.0, 0.74]]), wetness)), _snow_grip)
+		car.surface_slide = minf(float(SkyEnv._ramp(_road.get("slide_grip", [[0.0, 1.0], [1.0, 0.86]]), wetness)), _snow_slide)
 
 
 ## Time until the next stage begins and its name, for the tests and the benchmark.
@@ -587,7 +629,8 @@ func _work(dt: float) -> void:
 	spray_day = maxf(day, 0.36)
 	_spray_look.albedo_color = Color(spray_day * 1.25, spray_day * 1.28, spray_day * 1.33)
 	# Leaves take the light of the day: dull under rain cloud, dark at night.
-	var leaf_light := day / 0.6 * lerpf(1.0, 0.5, overcast)
+	# Not so dark that street lamps and headlights could not show them.
+	var leaf_light := maxf(day / 0.6 * lerpf(1.0, 0.5, overcast), 0.45)
 	_leaf_look.albedo_color = Color(leaf_light, leaf_light, leaf_light)
 
 

@@ -170,10 +170,11 @@ static func _is_number(v: Variant) -> bool:
 	return v is float or v is int
 
 
-## "_wet" and "_changing": what is put behind a car's name for its times in other weather.
+## "_wet", "_changing" and so on: what is put behind a car's name for its times in other weather.
 func _board_endings() -> PackedStringArray:
 	if _endings.is_empty():
-		for kind: Variant in load_json("weather/weather.json").get("kinds", []):
+		var weather := load_json("weather/weather.json")
+		for kind: Variant in weather.get("kinds", []) + (weather.get("ground", {}) as Dictionary).get("kinds", []):
 			if kind is Dictionary and String(kind.get("board", "dry")) != "dry" and not _endings.has("_" + String(kind["board"])):
 				_endings.append("_" + String(kind["board"]))
 	return _endings

@@ -63,6 +63,10 @@ snow={
 "type": "float",
 "value": 0.0
 }
+snow_depth={
+"type": "float",
+"value": 0.0
+}
 cloudy={
 "type": "float",
 "value": 0.0

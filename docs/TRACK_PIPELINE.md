@@ -171,7 +171,7 @@ Everything in the config's `game` block is copied into `track.json`. All of it i
 | `edges` | `shoulder`, `verge`, `skirt` widths and their drops, in metres |
 | `fit` | How the ground is kept below the road: `clearance`, and beyond the edge `rise` and `curve` over `reach` metres |
 | `bridge_posts` | Posts at the open ends of bridge walls |
-| `snow` | true: Snowfall and Snowstorm can be chosen here. Left out, they are not among the kinds of weather, and a player who comes from a track with snow drives under a clear sky |
+| `snow` | true: the three kinds of snowfall and the Snow on the ground setting can be chosen here. Left out, they are not in the menu, and a player who comes from a track with snow drives under a clear sky |
 | `pier_from_m` | Shorter bridges have no piers |
 | `race` | `rejoin_ahead_m` how far past the furthest point reached progress may go on, `off_course_m` and `off_course_height_m` how far from the road it stops |
 | `race.off_course_beyond_edge_m` | In place of `off_course_m` where the road's width changes a lot: progress stops this far beyond its edge |
