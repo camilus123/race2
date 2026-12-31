@@ -8,6 +8,7 @@ Without names all steps run, in this order. All settings are in draft.json, the 
   road          the driven line, its widths, heights and bends
   terrain       the ground, 2 m near and 20 m far
   skyline       the mountains on the horizon, 15 to 75 km away
+                (measure_median.py, by hand and only when it changes, measures the grass strip in the middle of Zaloska: median.json)
   build_lanes   the lanes that traffic drives in, from lanes_read.json and the map; the ground follows them
   map_shapes    roads, paths, car parks, lawns, rails and water from the map; colours from the photo
   build_paint   the paint and wear of the driven road

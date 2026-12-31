@@ -31,7 +31,7 @@ global uniform float rain;
 global uniform float snow_depth;      // metres of loose snow on the roads, 0 for a dusting
 
 const int ROAD = 0, PAINT = 1, PATH = 2, SLAB = 3, GRAVEL = 4, LAWN = 5, ROUGH = 6, FIELD = 7, BALLAST = 8, WATER = 9, KERB = 10, CONCRETE = 11,
-	PARK = 12, FOREST = 13, COURT = 14, YELLOW = 15, RED = 16, STEEL = 17, SLEEPER = 18, YARD = 19, MARK = 20;
+	PARK = 12, FOREST = 13, COURT = 14, YELLOW = 15, RED = 16, STEEL = 17, SLEEPER = 18, YARD = 19, MARK = 20, OLD_KERB = 21, GUTTER = 22;
 
 struct Surface {
 	vec3 colour;
@@ -64,7 +64,7 @@ Surface surface(int kind, Place p) {
 	s.soft = 0.0;
 	s.white = 0.0;
 	float near = 1.0 - smoothstep(25.0, 90.0, p.d);
-	if (kind == ROAD || kind == PATH || kind == YARD || kind == PARK || kind == RED || kind == COURT || kind == PAINT || kind == MARK || kind == YELLOW) {
+	if (kind == ROAD || kind == PATH || kind == YARD || kind == PARK || kind == RED || kind == COURT || kind == PAINT || kind == MARK || kind == YELLOW || kind == GUTTER) {
 		vec3 a = look(asphalt_d, p, kind == PATH || kind == RED ? 2.1 : 3.1);
 		vec3 b = look(asphalt_d, p, 11.7);
 		float g = dot(a, vec3(0.333)) * (0.72 + 1.1 * b.g);
@@ -79,6 +79,10 @@ Surface surface(int kind, Place p) {
 			// Oil and tyres darken where cars stand.
 			float stain = near > 0.0 ? smoothstep(0.55, 0.85, noise(p.at * 0.62 + 5.0)) * near : 0.0;
 			s.colour = vec3(g) * vec3(1.0, 0.985, 0.96) * 0.19 * (0.84 + 0.22 * p.big + 0.18 * p.mid) * (1.0 - 0.22 * stain);
+		} else if (kind == GUTTER) {
+			// Along the kerb nobody drives: sand and dust on the asphalt, in patches, and brown dirt between them.
+			float dust = smoothstep(0.30, 0.75, noise(p.at * vec2(0.9, 1.1) + 3.0) * 0.55 + noise(p.at * 4.3) * 0.45);
+			s.colour = vec3(g) * mix(vec3(0.19, 0.18, 0.165), vec3(0.52, 0.49, 0.43), dust) * (0.86 + 0.2 * p.big + 0.1 * p.mid);
 		} else {
 			s.colour = vec3(g) * vec3(1.0, 0.985, 0.955) * (kind == COURT ? 0.47 : 0.20) * (0.82 + 0.24 * p.big + 0.18 * p.mid);
 		}
@@ -113,6 +117,13 @@ Surface surface(int kind, Place p) {
 		vec3 a = look(slab_d, p, 2.4);
 		s.colour = mix(vec3(dot(a, vec3(0.333))), a, 0.35) * (0.62 + 0.3 * p.big);
 		s.bump = mix(vec3(0.5, 0.5, 1.0), look(slab_n, p, 2.4), near);
+	} else if (kind == OLD_KERB) {
+		// Fifty years by the wheels: grey-brown concrete, dark with dirt and here and there green.
+		vec3 a = look(concrete_d, p, 2.7);
+		float stain = noise(p.at * 1.3 + 9.0) * 0.5 + noise(p.at * 5.1) * 0.5;
+		s.colour = vec3(dot(a, vec3(0.333))) * mix(vec3(0.70, 0.67, 0.61), vec3(0.34, 0.31, 0.26), smoothstep(0.35, 0.75, stain));
+		s.colour = mix(s.colour, s.colour * vec3(0.72, 0.86, 0.50), smoothstep(0.55, 0.80, noise(p.at * 0.7 + 21.0)) * 0.7);
+		s.bump = mix(vec3(0.5, 0.5, 1.0), look(concrete_n, p, 2.7), 0.9 * near);
 	} else if (kind == KERB || kind == CONCRETE || kind == SLEEPER) {
 		vec3 a = look(concrete_d, p, 2.7);
 		s.colour = vec3(dot(a, vec3(0.333))) * (kind == KERB ? vec3(1.02, 1.0, 0.96) * 0.95 : vec3(0.78, 0.765, 0.73));

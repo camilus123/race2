@@ -437,7 +437,7 @@ def main():
         mapped += [(np.array(l.interpolate(d).coords[0]), t) for d in np.arange(3, l.length, 8.0)]
     f = os.path.join(OUT, "street_places.json")            # the beds that build_things.py made for young trees
     if os.path.exists(f):
-        mapped += [(np.array([x, -z]), {"height": high, "genus": genus}) for x, z, high, genus in json.load(open(f, encoding="utf-8")).get("trees", [])]
+        mapped += [(np.array([x, -z]), {"height": high, "genus": genus, **(dict(zip(("wide", "model"), own)))}) for x, z, high, genus, *own in json.load(open(f, encoding="utf-8")).get("trees", [])]
     p = np.array([q[0] for q in mapped])
     tags = [q[1] for q in mapped]
     ok = box(p)
@@ -542,6 +542,9 @@ def main():
             row[k] = ix(g)
     little = (tall < 7.0) & ~needles
     row = np.where(little, np.where(single & ~seen, ix("young"), ix("shrub")), row)
+    for k, t in enumerate(tags):                           # set by hand, clipped ones too
+        if t.get("model"):
+            row[k], tall[k], diam[k], little[k] = ix(t["model"]), t["height"], t["wide"], True
     # A model looks right only about as slender as it was grown: elsewhere a broader or a slimmer one stands in, except in a street's row.
     native = np.array([2 * max(t["widest"]) * t.get("wide", 1.0) for t in models])
     fixed = needles | little
@@ -581,6 +584,8 @@ def main():
             m = np.isin(np.arange(len(keep)), m)
         say(f"{int((m & keep).sum()):7d} {why}")
         keep[m] = False
+    for a, b, near, far in hand.get("no_bushes", []):      # mown lawn: only what the map or somebody by hand set there
+        drop((metre >= a) & (metre <= b) & (off >= near) & (off <= far) & (row == ix("shrub")), "a bush on a mown lawn")
     road, lane, house, rail = (C.at(w, X, Y) for w in (C.road, C.lanes, C.house, C.rail))
     r, c = G.cell(X, Y)
     drop(stuck, "in what stands in the streets")

@@ -2,6 +2,8 @@
 # the drive: metres along it, offset from its middle, + = left. paint_beside.py lays it on the ground.
 #
 # H metre upper lower metre upper lower ...   a hatched area between two edges
+# Y from to near far                        the dashes between near and far metres to the left are a solid yellow line: a bus lane
+# B from to offset                          a row of white blocks of half a metre, one every metre
 # A metre kind@offset ...                     arrows: S, L, R, LS, RS; "-" = the other way
 H 4563 20.3 18.5 4612 23.2 21.6
 H 5112 24.3 22.4 5157 21.0 19.4
@@ -11,3 +13,5 @@ A 4738 S@-25
 A 4765 S@-27.6
 A 4946 -S@39.8
 A 4978 -S@37.4
+B 8476 8488.6 -6
+Y 14590 15345 6 14

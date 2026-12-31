@@ -3,6 +3,7 @@ from common import *
 import numpy as np
 import shapely
 import shapely.affinity
+from scipy.spatial import cKDTree
 from shapely import LineString, Point
 from map_shapes import GRID
 
@@ -63,7 +64,66 @@ def next_way(s):
     return out
 
 
-def arrows_and_stops(s, zone):
+class Oncoming:
+    """The carriageway across the raised strip (median.json): its lane lines and arrows by the lanes that build_lanes.py read
+    off the photo, not by the map, which has only their number."""
+
+    def __init__(self, R):
+        import json, os
+        from scipy.spatial import cKDTree
+        f = os.path.join(HERE, "median.json")
+        self.band = None
+        if not os.path.exists(f):
+            return
+        q = json.load(open(f, encoding="utf-8"))["pieces"]
+        a, b = int(q[0]["at"][0]), int(q[-1]["at"][-1])
+        L = json.load(open(os.path.join(HERE, "..", "..", "..", "data", "tracks", "ljubljana", "lanes.json"), encoding="utf-8"))
+        road = next(v for v in L["roads"] if v["name"] == "opposite")
+        self.step, self.lanes, self.parts = L["step"], road["lanes"], L["paint"]["opposite"]
+        self.p = np.column_stack([road["x"], -np.array(road["z"])])
+        t = np.gradient(self.p, axis=0)
+        t /= np.hypot(*t.T)[:, None]
+        self.right = np.column_stack([t[:, 1], -t[:, 0]])
+        i = cKDTree(self.p).query(R.p[[b, a]])[1] * self.step
+        self.a, self.b = float(i[0]), float(i[1])                    # its own metres run against those of the drive
+        u = np.arange(self.a, self.b, self.step)
+        self.band = shapely.make_valid(shapely.Polygon(np.vstack([self.at(u, np.full(len(u), -5.5)), self.at(u[::-1], np.full(len(u), 6.5))])))
+        shapely.prepare(self.band)
+
+    def at(self, u, lat):
+        s = np.arange(len(self.p)) * self.step
+        P, N = (np.column_stack([np.interp(u, s, v[:, k]) for k in (0, 1)]) for v in (self.p, self.right))
+        return P + N * np.asarray(lat, float)[:, None]
+
+    def lines(self):
+        out = []
+        for q in self.parts:
+            if q["to"] < self.a or q["from"] > self.b:
+                continue
+            ends = not any(0 <= v["from"] - q["to"] < 8 for v in self.parts if v is not q)
+            for lat in q["lines"][1:-1]:
+                u = np.array(q["at"])
+                m = np.unique(np.concatenate([np.arange(u[0], u[-1], 2.0), [u[-1]]]))
+                l = LineString(self.at(m, np.interp(m, u, lat)))
+                solid = min(28.0, l.length / 2) if ends and len(q["lanes"]) > 2 else 0.0
+                out += dashes(shapely.ops.substring(l, 0, l.length - solid), 0, .12, 5, 5)
+                if solid:
+                    out.append(shapely.ops.substring(l, l.length - solid, l.length).buffer(.06, cap_style="flat"))
+        return out
+
+    def fit(self, p):
+        """A place for an arrow: the middle of the lane it is nearest to."""
+        if self.band is None or not self.band.contains(Point(p)):
+            return p
+        i = int(np.argmin(np.hypot(*(self.p - p).T)))
+        lat = float((p - self.p[i]) @ self.right[i])
+        u = i * self.step
+        mid = [np.interp(u, l["from"] + np.arange(len(l["lat"])) * self.step, l["lat"]) for l in self.lanes if l["from"] - 9 <= u <= l["to"] + 9]
+        near = min(mid, key=lambda v: abs(v - lat), default=lat)
+        return p + self.right[i] * (near - lat) if abs(near - lat) < 1.9 else p
+
+
+def arrows_and_stops(s, zone, across):
     """Arrows by the map's turn lanes and a stop line where such a street ends at a junction."""
     from build_paint import arrow
     joined, out = next_way(s), []
@@ -100,7 +160,9 @@ def arrows_and_stops(s, zone):
             first = -n / 2 * each if w["oneway"] else 0.0 if forward and n == 2 * len(lanes) else n / 2 * each - len(lanes) * each
             place = lambda d, off: (np.array(l.interpolate(d).coords[0]), np.array(l.interpolate(min(d + 1, l.length)).coords[0]) - np.array(l.interpolate(max(d - 1, 0)).coords[0]), off)
             q, way, _ = place(stop, 0)
-            out += laid([[(0, -first), (.5, -first), (.5, -first - len(lanes) * each), (0, -first - len(lanes) * each)]], q, way)
+            # Where the street only goes on with other arrows nobody stops.
+            if hits or len(joined[tuple(np.round(p[-1], 1))]) != 2:
+                out += laid([[(0, -first), (.5, -first), (.5, -first - len(lanes) * each), (0, -first - len(lanes) * each)]], q, way)
             for k, lane in enumerate(lanes):
                 got = lane.split(";")
                 kind = "".join(c for c, names in (("L", ("left", "slight_left", "sharp_left")), ("R", ("right", "slight_right", "sharp_right")), ("S", ("through",))) if any(g in names for g in got))
@@ -112,7 +174,7 @@ def arrows_and_stops(s, zone):
                     if d > 3:
                         q, way, _ = place(d, 0)
                         left = np.array([-way[1], way[0]]) / np.hypot(*way)
-                        out += laid(arrow(kind), q - left * (first + (k + .5) * each), way)
+                        out += laid(arrow(kind), across.fit(q - left * (first + (k + .5) * each)), way)
     return out
 
 
@@ -142,6 +204,9 @@ def read_off(R):
                 reach = (hi - lo) * .8 * sign
                 bar = shapely.make_valid(shapely.Polygon(put([m, m + .8, m + .8 + reach, m + reach], [hi, hi, lo, lo]))).intersection(area)
                 out += [g for g in shapely.get_parts(bar) if g.geom_type == "Polygon" and g.area > .3]
+        elif w[0] == "B":                                  # a row of white blocks beside a crossing
+            for m in np.arange(float(w[1]), float(w[2]), 1.0):
+                out.append(shapely.Polygon(put([m, m + .5, m + .5, m], [float(w[3]) + .25] * 2 + [float(w[3]) - .25] * 2)))
         elif w[0] == "A":
             for v in w[2:]:
                 kind, off = v.split("@")
@@ -149,6 +214,29 @@ def read_off(R):
                 p = put([m, m + 1], [float(off)] * 2)
                 out += laid(arrow(kind.lstrip("-")), p[0], (p[1] - p[0]) * (-1 if back else 1))
     return out
+
+
+YELLOW = []                          # what beside() found to be yellow
+
+
+def bus_lines(R, lines):
+    """beside.txt, Y: where the dashes between two lanes of the other direction are a solid yellow line, since one of them is for buses."""
+    stretches = [[float(v) for v in raw.split("#")[0].split()[1:]] for raw in open(os.path.join(HERE, "beside.txt"), encoding="utf-8") if raw.startswith("Y ")]
+    if not stretches:
+        return lines, []
+    near = cKDTree(R.p)
+    mids = np.array([q.centroid.coords[0] for q in lines]).reshape(-1, 2)
+    i = near.query(mids)[1]
+    left = -((mids - R.p[i]) * R.right[i]).sum(1)
+    gone, yellow = np.zeros(len(lines), bool), []
+    for a, b, lo, hi in stretches:
+        m = np.flatnonzero((i >= a) & (i <= b) & (left >= lo) & (left <= hi))
+        m = m[np.argsort(i[m])]
+        gone[m] = True
+        for run in np.split(m, np.flatnonzero(np.diff(i[m]) > 13) + 1):
+            if len(run) > 1:
+                yellow.append(LineString(mids[run]).buffer(.13, cap_style="flat"))
+    return [q for q, g in zip(lines, gone) if not g], yellow
 
 
 def more_bays(s, zone):
@@ -244,6 +332,9 @@ def beside(s, zone, R):
                 near = [town[j] for j in tree.query(q)]
                 out.append(q.difference(shapely.union_all(near)) if near else q)
         out[begun:] = [(number, q, w["kind"] in FAST, half) for q in out[begun:]]
+    across = Oncoming(R)
+    if across.band is not None:
+        out = [(k, v, fast, half) for k, q, fast, half in out for v in ([q] if s["ways"][k]["bridge"] or not across.band.intersects(q) else shapely.get_parts(q.difference(across.band))) if not v.is_empty]
     out = apart(s["ways"], out)
     high, out = [q for k, q in out if s["ways"][k]["bridge"]], [q for k, q in out if not s["ways"][k]["bridge"]]
     for line, kind, marks, hw, bike, width in s["crossings"]:
@@ -252,11 +343,13 @@ def beside(s, zone, R):
         l = LineString(line)
         for a in np.arange(.25, l.length - .4, 1.0):
             bars.append(shapely.ops.substring(l, a, a + .5).buffer(2.0, cap_style="flat"))
-    marks = arrows_and_stops(s, zone)
+    global YELLOW
+    out, YELLOW = bus_lines(R, out)
+    marks = arrows_and_stops(s, zone, across)
     bays = more_bays(s, zone)
     read = read_off(R)
     print(f"  beside the drive: {len(marks)} parts of arrows and stop lines, {len(bays)} lines of bays, {len(read)} parts read off the photo")
-    bars += marks + bays + read
+    bars += marks + bays + read + (across.lines() if across.band is not None else [])
     for q in s["spaces"]:
         bars.append(shapely.boundary(q).buffer(.05, cap_style="flat", join_style="mitre"))
     return [q for q in out + bars if not q.is_empty], [q for q in high if not q.is_empty]

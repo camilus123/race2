@@ -43,7 +43,7 @@ void fragment() {
 		vec2 slope = vec2(noise(w * 0.9 + TIME * 0.5) - noise(w * 0.9 + vec2(3.1, TIME * 0.4)), noise(w * 1.3 - TIME * 0.45) - noise(w * 1.1 + vec2(TIME * 0.3, 7.0)));
 		N = normalize(vec3(slope.x * 0.035, 1.0, slope.y * 0.035));
 	} else {
-		puddle = weathered(s, p, N, dry, kind == ROAD || kind == PAINT || kind == PARK || kind == YELLOW);
+		puddle = weathered(s, p, N, dry, kind == ROAD || kind == PAINT || kind == PARK || kind == YELLOW || kind == GUTTER);
 		if (s.bump != vec3(0.5, 0.5, 1.0)) {
 			vec2 b = s.bump.xy * 2.0 - 1.0;
 			vec3 t = upright ? (abs(N.x) > abs(N.z) ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0)) : vec3(1.0, 0.0, 0.0);

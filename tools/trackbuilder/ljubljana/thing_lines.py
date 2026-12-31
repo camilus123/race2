@@ -3,6 +3,7 @@ over the railway with their masts, power lines, platforms, and the trains."""
 from common import *
 import zlib
 import numpy as np
+import thing_stations
 import mapbox_earcut
 import shapely
 from shapely import LineString, Point, Polygon
@@ -217,6 +218,9 @@ class Baked:
                     g = np.vstack([g, q])
             line = LineString(g)
             step = 4.0 if b == "noise barrier" else 2.5
+            s_, off_, _ = P.by_drive(np.array([line.interpolate(f, True).coords[0] for f in (.1, .3, .5, .7, .9)]))
+            if any(((s_ >= a) & (s_ <= b_) & (off_ >= near) & (off_ <= far)).sum() >= 3 for a, b_, near, far in T.cfg.get("no_walls", [])):
+                continue                                           # another one is set there by hand
             pts = [g[0]]
             for p, q in zip(g[:-1], g[1:]):
                 n = max(int(round(np.hypot(*(q - p)) / step)), 1)
@@ -250,6 +254,14 @@ class Baked:
             a, b = np.array(a, float), np.array(b, float)
             pts = a + (b - a) * np.linspace(0, 1, max(int(round(np.hypot(*(b - a)) / 2.5)), 1) + 1)[:, None]
             self.fence(pts, P.ground(pts)[0], np.ones(len(pts) - 1, bool), "bars", 1.6, 0)
+        for style, high, colour, *way in T.cfg.get("walls_by_hand", []):
+            line = LineString([P.R.p[int(m)] + P.R.right[int(m)] * off for m, off in way])
+            pts = np.array([line.interpolate(d).coords[0] for d in np.linspace(0, line.length, max(int(round(line.length / 2.5)), 1) + 1)])
+            mid = (pts[1:] + pts[:-1]) / 2
+            z = P.ground(pts)[0]
+            ok = np.array([not P.house_near(m, .05) and P.by_drive(m[None])[2][0] > .3 for m in mid]) & ~np.isin(P.ground(mid)[1], ON_ROADS)
+            self.own_wall(P, pts, z, ok, style, high, colour)
+            count["by hand"] = count.get("by hand", 0) + int(ok.sum()) * 2.5
         for high, *way in T.cfg.get("wire_fences", []):          # by hand as well: wire on thin dark posts
             pts = [P.R.p[int(m)] + P.R.right[int(m)] * off for m, off in way]
             line = LineString(pts)
@@ -304,6 +316,63 @@ class Baked:
         if ends[1]:
             m.quad(c(b, 1, lb), c(b, -1, lb), c(b, -1, hb), c(b, 1, hb), colour, what)
         self.add(m)
+
+    def own_wall(self, P, pts, z, ok, style, high, colour):
+        """Walls and fences that things.json sets by hand: "wall", "boards" (upright boards), "palisade" (a low wall with pales on it), "bars" (a low
+        wall with iron bars), "balustrade" (slabs of concrete with gaps), "stone" (rough natural stone), "rail" (a guard rail)."""
+        low = {"palisade": .55, "bars": .45}.get(style, high)
+        if style in ("wall", "boards", "palisade", "bars"):
+            self.wall(P, pts, z, ok, low, .10 if style == "boards" else .14, colour, "")
+        for i in np.flatnonzero(ok):
+            a, b = pts[i], pts[i + 1]
+            t, d = unit(b - a), float(np.hypot(*(b - a)))
+            at = lambda x: a + t * x
+            h = lambda x: z[i] + (z[i + 1] - z[i]) * x / d
+            if style == "boards":                                  # joints between the boards, a rail along the top
+                for x in np.arange(.0, d - .02, .5):
+                    self.slab(at(x), at(x + .03), h(x), h(x + .03), h(x) + high + .02, h(x + .03) + high + .02, .115, np.array(colour) * .55, COAT, (False, False))
+            elif style == "palisade":
+                for x in np.arange(.06, d - .06, .16):
+                    self.slab(at(x), at(x + .09), h(x) + low, h(x) + low, h(x) + high, h(x) + high, .02, (.74, .74, .70), COAT)
+                for up in (low + .15, high - .2):
+                    self.slab(a, b, z[i] + up, z[i + 1] + up, z[i] + up + .06, z[i + 1] + up + .06, .035, (.70, .70, .66), COAT, (False, False))
+                self.stops(a, b, z[i], z[i + 1], high)
+            elif style == "bars":
+                m, dark = Model(), (.09, .10, .10)
+                q = [(*a, z[i] + low), (*b, z[i + 1] + low), (*b, z[i + 1] + high), (*a, z[i] + high)]
+                m.quad(*q, dark, BARS, ((i * 2.5, 0), (i * 2.5 + d, 0), (i * 2.5 + d, high - low), (i * 2.5, high - low)), clear=True)
+                m.tube((*a, z[i] + high), (*b, z[i + 1] + high), .02, .02, dark, COAT, 4)
+                self.add(m)
+                self.slab(a, at(.32), z[i] - .3, h(.32) - .3, z[i] + high + .1, h(.32) + high + .1, .17, colour, STONE)
+                self.stops(a, b, z[i], z[i + 1], high)
+            elif style == "balustrade":
+                half = d / 2
+                for k in range(2):
+                    u, v = at(k * half + .05), at((k + 1) * half - .05)
+                    self.slab(u, v, h(k * half) + .42, h((k + 1) * half) + .42, h(k * half) + high, h((k + 1) * half) + high, .13, colour, STONE)
+                    self.slab(at(k * half - .08), at(k * half + .08), h(k * half) - .4, h(k * half) - .4, h(k * half) + high - .06, h(k * half) + high - .06, .10, np.array(colour) * .82, STONE)
+                self.slab(a, b, z[i] - .4, z[i + 1] - .4, z[i] + .16, z[i + 1] + .16, .16, np.array(colour) * .85, STONE, (False, False))
+                self.slab(a, b, z[i] + .26, z[i + 1] + .26, z[i] + .34, z[i + 1] + .34, .06, np.array(colour) * .7, STONE, (False, False))
+                self.stops(a, b, z[i], z[i + 1], high)
+            elif style == "stone":                                 # stones of all sizes in three rows, none quite like the next
+                self.slab(a, b, z[i] - .4, z[i + 1] - .4, z[i] + high - .05, z[i + 1] + high - .05, .19, np.array(colour) * .62, STONE)
+                rows = np.array([0, .36, .70, 1.0]) * high
+                for r in range(3):
+                    x = 0.0
+                    k = 0
+                    while x < d - .05:
+                        f = (zlib.crc32(np.array([i, r, k, int(a[0])], np.int64).tobytes()) % 1000) / 1000
+                        e = min(x + .35 + .55 * f, d)
+                        if d - e < .25:
+                            e = d
+                        self.slab(at(x + .02), at(e - .02), h(x) + rows[r] + .02, h(e) + rows[r] + .02, h(x) + rows[r + 1] - .02, h(e) + rows[r + 1] - .02, .21 + .03 * f,
+                                  np.array(colour) * (.8 + .4 * ((f * 7) % 1)), STONE)
+                        x, k = e, k + 1
+                self.stops(a, b, z[i], z[i + 1], high)
+            elif style == "rail":
+                self.slab(a, b, z[i] + .45, z[i + 1] + .45, z[i] + .75, z[i + 1] + .75, .04, colour, COAT)
+                self.slab(a, at(.10), z[i] - .4, z[i] - .4, z[i] + .72, z[i] + .72, .07, np.array(colour) * .85, COAT)
+                self.stops(a, b, z[i], z[i + 1], .8)
 
     def wall(self, P, pts, z, ok, high, thick, colour, style):
         for i in np.flatnonzero(ok):
@@ -405,6 +474,18 @@ class Baked:
                 for x, y in tops:
                     self.wire((*(q[i] + a0 * x), z[i] + y), (*(q[i + 1] + a1 * x), z[i + 1] + y), sag if y < 26 else sag * .7, .022 if model == "pylon" else .012, True, 12)
             print(f"  {model}s: {n}, {t.get('voltage', 'low voltage')}")
+
+        for way in T.cfg.get("one_wire", []):                      # by hand: old wooden posts with a single wire; a height: held by a house there
+            self.volts, ends = 1, []
+            for m, off, *high in way:
+                i = int(m)
+                p = P.R.p[i] + P.R.t[i] * (m - i) + P.R.right[i] * off
+                z = float(P.ground(p[None])[0][0])
+                if not high:
+                    T.put("pole_plain", p, P.R.t[i], high=z, keep=.5)
+                ends.append((*p, z + (high[0] if high else thing_stations.POLE_TOP)))
+            for a, b in zip(ends[:-1], ends[1:]):
+                self.wire(a, b, .7, .02, True, 12)
 
     # ------------------------------------------------------------ the railway
     def railway(self, T):

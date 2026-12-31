@@ -12,6 +12,7 @@
 # H metre upper lower metre upper lower ...   a hatched area between two edges; its bars end on the lines laid along them
 # P side metre:offset ...                     from here outwards the ribbon is pavement (side l or r)
 # Y metre offset                              a yellow bus stop mark
+# Q from to offset                            a row of squares along the road, one every metre
 
 # --- A2, Debeli hrib, Malence
 L e  0:5.2 120:5.2 200:3.9 230:3.7 580:3.7 600:3.8 620:5.5 640:6.6 670:7 730:7 780:7.4 795:8.2
@@ -585,3 +586,6 @@ P l  13830:6.3 14040:6.3
 P r  13790:-6.2 13900:-5.7 14040:-5.4
 P l  14070:6.2 14110:6.2
 P r  14290:-6.4 14330:-6 14440:-6
+# A row of squares along the edge of the road, before the mouths of two petrol stations.
+Q 10197 10218 -7.2
+Q 12889.5 12910 -4.85

@@ -240,6 +240,8 @@ func _check() -> void:
 			if _off(p) < _track.width_at(j) * 0.5 and absf(p.y - _track.points[j].y) < 4.0:
 				said = "on the road"
 			var down := space.intersect_ray(PhysicsRayQueryParameters3D.create(p + Vector3.UP * 1.2, p - Vector3.UP * 6.0, Breakables.GROUND, [_car.get_rid()]))
+			if said != "" and not down.is_empty() and float(down["position"].y) - minf(p.y - 0.01, _track.points[j].y) > 0.07:
+				said = ""              # on a raised strip that lies over the road's edge
 			if down.is_empty():
 				said = "in the air"
 			elif p.y - float(down["position"].y) > 0.22:

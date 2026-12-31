@@ -23,6 +23,7 @@ import thing_light
 import thing_lines
 import thing_rules
 import thing_shops
+import thing_stations
 from judge_cars import Photo, judge
 from thing_models import *
 from thing_places import *
@@ -76,6 +77,7 @@ class Things:
         self.dice = np.random.default_rng(cfg["seed"])
         self.kinds = kinds()
         self.kinds.update(thing_shops.kinds())
+        self.kinds.update(thing_stations.kinds())
         self.rules = thing_rules.Rules(P, cfg)
         self.refused = {}
         self.stop_names = json.load(open(os.path.join(HERE, "stops.json"), encoding="utf-8"))["stops"]
@@ -111,6 +113,13 @@ class Things:
                 out = unit(np.asarray(p) - q) if not P.houses[h].contains(Point(p)) else unit(q - np.asarray(p))
                 if P.by_drive(q[None])[2][0] > 1.8 and not P.house_near(q + out * .8, .3):
                     return self.shine("lamp_wall", q, out, .6)
+        strip = self.on_strip(p)
+        if strip is None:
+            s, off, _ = P.by_drive(np.asarray(p, float)[None])
+            if any(a <= s[0] <= b and near <= off[0] <= far for a, b, near, far in self.cfg.get("double_lamps", [])):
+                strip = np.asarray(p, float), P.R.right[int(s[0])]
+        if strip is not None:                                    # it lights both directions
+            return self.shine_two(*strip)
         if off_road:
             name = "lamp_top" if path or not w else "lamp8"
         else:
@@ -148,6 +157,40 @@ class Things:
         z = self.put_list[-1][3]
         at = q + face * out
         self.lamps.append([at[0], at[1], z + high, face[0], face[1], power, white, high])
+
+    def on_strip(self, p):
+        """A place on the raised strip between the two directions of a street: the strip's middle there, and across it."""
+        R = self.P.R
+        if not hasattr(self, "strips"):
+            f = os.path.join(HERE, "median.json")
+            self.strips = json.load(open(f, encoding="utf-8"))["pieces"] if os.path.exists(f) else []
+        s, off, _ = self.P.by_drive(np.asarray(p, float)[None])
+        s, left = float(s[0]), -float(off[0])
+        for q in self.strips:
+            m = float(np.clip(s, q["at"][0] + .5, q["at"][-1] - .5))
+            a, b = np.interp(m, q["at"], q["right"]), np.interp(m, q["at"], q["left"])
+            if abs(m - s) < 2.5 and a - .7 < left < b + .7:
+                i = min(int(m), R.n - 2)
+                right = R.right[i]
+                return R.p[i] + (R.p[i + 1] - R.p[i]) * (m - i) - right * (a + b) / 2, right
+        return None
+
+    flagged = set()
+
+    def shine_two(self, q, right):
+        """A post with a head to either side."""
+        P = self.P
+        self.shine("lamp12d", q, right, 1.1)
+        x, y, z, a, b, power, white, high = self.lamps[-1]
+        out = self.kinds["lamp12d"][0].head[1]
+        m = float(P.by_drive(np.asarray(q)[None])[0][0])
+        for want in self.cfg.get("lamp_flags", []):               # flags on the lamp that stands nearest to a place
+            if abs(m - want) < 16 and want not in self.flagged:
+                self.flagged.add(want)
+                self.F.need("flag narrow", thing_stations.FACES["flag narrow"])
+                self.put("lamp_flags", q, P.R.t[int(m)], "flag narrow", keep=.1)
+        self.lamps.append([q[0] - right[0] * out, q[1] - right[1] * out, z, -a, -b, power, white, high])
+        return q
 
     def all_lamps(self):
         P = self.P
@@ -429,6 +472,8 @@ class Things:
                                 break
                     if len(ends) < 2:
                         continue
+                    if s0 > 8000:
+                        print(f"    gantry of {s0} stands at {s}")
                     self.lines.gantry(P, R.p[s], t, r, road, ends[1][2], ends[0][2], made, R.w[s])
                     for q, *_ in ends:
                         P.take(q, .6)
@@ -578,6 +623,8 @@ class Things:
                 v = w()
                 if q is not None and v is not None:
                     add("post_box", q, unit(v[1] - q))
+            elif t.get("man_made") == "flagpole" and any(a <= P.by_drive(np.asarray(p, float)[None])[0][0] <= b and near <= P.by_drive(np.asarray(p, float)[None])[1][0] <= far for a, b, near, far in self.cfg.get("own_flags", [])):
+                continue                                           # they are in beside_shops
             elif t.get("man_made") == "flagpole":
                 q = P.settle(p, .15, 3.0, .3)
                 if q is not None:
@@ -704,12 +751,12 @@ class Things:
                 self.lines.stripe(P, p - r * 1.51 + t * b * 7.0, p + r * 1.51 + t * b * 7.0, .12)
             if full:
                 coach(p, t, "city_bus")
-        for a, b, side, gap in self.cfg["bollards"]:
+        for a, b, side, gap, *kind in self.cfg["bollards"]:
             for s in np.arange(a, b, gap):
                 i = int(s)
                 p = R.p[i] + R.t[i] * (s - i) + R.right[i] * side * (R.w[i] / 2 + .75)
                 if P.free(p, .06, False) and P.alone(p, .25):
-                    self.put("bollard", p, (0, 1), keep=.1)
+                    self.put(kind[0] if kind else "bollard", p, (0, 1), keep=.1)
                     n["bollards"] += 1
         print("  bus station:", n)
 
@@ -725,7 +772,7 @@ class Things:
         def put(kind, s, off, turn=0, own=(1, 1, 1), high=0.0):
             q, t = at(s, off), R.t[int(s)]
             face = t * np.cos(np.radians(turn)) + R.right[int(s)] * np.sin(np.radians(turn))
-            keep = {"site_fence": .3, "heap": 1.5, "digger": 1.2, "site_hut": 1.6, "planter": .9, "kiosk": 1.8, "bench": .8, "dock": .1, "bike": .1, "bike_stand": .1, "city_dock": .1, "city_bike": .1, "hut": 1.7, "tower": 1.2, "prices": 1.1}.get(kind, .4)
+            keep = {"site_fence": .3, "heap": 1.5, "digger": 1.2, "site_hut": 1.6, "planter": .9, "kiosk": 1.8, "bench": .8, "dock": .1, "bike": .1, "bike_stand": .1, "city_dock": .1, "city_bike": .1, "hut": 1.7, "tower": 1.2, "prices": 1.1, "prices_red": .8, "tower_grey": 1.3, "billboard": 1.9, "tall_box": .7, "container": .1, "fence_board": .3, "wall_poster": .05, "board_post": .5}.get(kind, .4)
             if P.in_lane(q, keep) or not P.alone(q, .05 if kind == "site_fence" else min(keep, .5)):
                 return self.missed(kind)
             own = own if isinstance(own, str) else (*own, 0)
@@ -755,8 +802,9 @@ class Things:
         for kind, s, off, turn, *own in self.cfg.get("beside_shops", []):    # signs and what else stands before one shop
             face = own[0] if own else None
             if face:
-                draw = {"tower": thing_shops.tower_face, "prices": thing_shops.prices_face}.get(face)
-                self.F.need(face, draw or (lambda: thing_shops.banner_face(face, (92, 30, 62), (240, 236, 238))))
+                draw = {"tower": thing_shops.tower_face, "prices": thing_shops.prices_face, **thing_stations.FACES}.get(face) if isinstance(face, str) else True
+                if draw is not True:
+                    self.F.need(face, draw or (lambda: thing_shops.banner_face(face, *thing_stations.FLAGS.get(face, ((92, 30, 62), (240, 236, 238))))))
             if kind == "canopy":                               # its posts take their room, not the open floor under it
                 q, t = at(s, off), R.t[int(s)]
                 f_ = t * np.cos(np.radians(turn)) + R.right[int(s)] * np.sin(np.radians(turn))
@@ -766,8 +814,26 @@ class Things:
                     for b in (-3.8, 3.8):
                         P.take(q + right_of(f_) * a + f_ * b, .4)
                 n[kind] = 1
+            elif kind == "container":                          # one on another where there are more colours
+                had = n.get(kind, 0)
+                for k, colour in enumerate(own):
+                    if k == 0:
+                        put(kind, s, off, turn, colour)
+                        if n.get(kind, 0) == had:
+                            break
+                    else:
+                        self.put(kind, at(s, off), R.t[int(s)] * np.cos(np.radians(turn)) + R.right[int(s)] * np.sin(np.radians(turn)), (*colour, 0), high=float(P.ground(at(s, off))[0][0]) + 2.6 * k, keep=.1)
             else:
                 put(kind, s, off, turn, face or (1, 1, 1))
+        for kind, a, b, off, step, turn, *face in self.cfg.get("rows", []):       # the same thing again and again along the drive
+            for k, s in enumerate(np.arange(a, b + .01, step)):
+                x = off[0] + (off[1] - off[0]) * (s - a) / max(b - a, 1) if isinstance(off, list) else off
+                own = face[k % len(face)] if face else (1, 1, 1)
+                if isinstance(own, str):
+                    self.F.need(own, thing_stations.FACES[own])
+                put(kind, float(s), x, turn, own)
+        for s, off, high, wide, model in self.cfg.get("trees_by_hand", []):
+            self.young.append([at(s, off), high, "", wide, model])
         for s, off, many in cfg["taxis"]:
             for k in range(many):                                  # a bay in yellow lines for each
                 p, t, r = at(s + k * 5.8, off), R.t[int(s + k * 5.8)], R.right[int(s + k * 5.8)]
@@ -1147,7 +1213,7 @@ def tell_places(self, path):
     about = ("Written by build_things.py. places: kind, x, z (the game's metres; north is -z), height of its top above the ground, radius it needs. "
              "'lamp head' is the lamp itself at the end of its arm: no crown may reach within radius of it at that height.")
     with open(path, "w", encoding="utf-8", newline="\n") as f:
-        trees = [[round(float(p[0]), 2), round(float(-p[1]), 2), high, genus] for p, high, genus in self.young]
+        trees = [[round(float(p[0]), 2), round(float(-p[1]), 2), high, *own] for p, high, *own in self.young]
         json.dump({"about": about + " trees: x, z, height and kind of the young trees that stand in the beds built here.", "places": rows, "trees": trees}, f, ensure_ascii=False, separators=(",", ":"))
     print(f"  street_places.json: {len(rows)} places")
 

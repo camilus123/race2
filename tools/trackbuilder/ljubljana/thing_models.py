@@ -134,6 +134,28 @@ def lamp(high, reach, double=False, colour=ZINC, thick=.085):
     return m
 
 
+def lamp_two(high=11.6):
+    """The tall dark post in the middle of a wide street, a flat oval head on a short arm to either side."""
+    m, c = Model(), (.17, .18, .19)
+    m.tube((0, -.5, 0), (0, 1.3, 0), .115, .11, c, sides=8)
+    m.tube((0, 1.3, 0), (0, 7.4, 0), .088, .075, c, sides=8)
+    m.tube((0, 7.4, 0), (0, high, 0), .062, .048, c, sides=8, cap=True)
+    t = np.linspace(0, 2 * np.pi, 13)[::-1]
+    for s in (1, -1):
+        m.tube((0, high - .06, 0), (0, high + .10, s * .42), .036, .03, c, sides=6)
+        mid = s * .82
+        rings = [np.column_stack([a * .19 * np.cos(t), np.full(13, high + y), mid + a * .50 * np.sin(t)]) for a, y in ((.80, .05), (1.0, .10), (.82, .17), (.0, .20))]
+        for a, b in zip(rings[:-1], rings[1:]):
+            for i in range(12):
+                m.quad(a[i], a[i + 1], b[i + 1], b[i], (.30, .31, .32), PAINT)
+        for i in range(12):
+            o = (0, high + .05, mid)
+            m.quad(o, rings[0][i + 1], rings[0][i], o, (.80, .80, .77), LAMP)
+    m.stop(-.12, .12, -.3, 3.0, -.12, .12)
+    m.head = (high + .05, .82)
+    return m
+
+
 def lamp_top(high=4.6):
     """A post in a park or on a footpath, the light on its top."""
     m = Model()
@@ -678,7 +700,7 @@ def train_parts():
 def kinds():
     k = {
         "lamp12": (lamp(12.0, 2.2, thick=.10), "stop", 900), "lamp10": (lamp(9.6, 1.6), "stop", 800), "lamp10d": (lamp(9.8, 1.6, True, thick=.10), "stop", 800),
-        "lamp8": (lamp(7.4, .9, thick=.07), "stop", 650), "lamp_top": (lamp_top(), "stop", 450), "lamp_wall": (lamp_wall(), "", 450),
+        "lamp12d": (lamp_two(), "stop", 900), "lamp8": (lamp(7.4, .9, thick=.07), "stop", 650), "lamp_top": (lamp_top(), "stop", 450), "lamp_wall": (lamp_wall(), "", 450),
         "signal_post": (signal_post(), "fold", 450), "signal_arm": (signal_arm(), "stop", 650), "walk_post": (walk_post(), "fold", 300),
         "sign_round": (sign("round", .62, .62, 2.35), "fold", 320), "sign_tri": (sign("tri", .9, .79, 2.35), "fold", 320), "sign_down": (sign("down", .9, .79, 2.35), "fold", 320),
         "sign_diamond": (sign("diamond", .82, .82, 2.35), "fold", 320), "sign_oct": (sign("oct", .62, .62, 2.35), "fold", 320), "sign_square": (sign("rect", .62, .62, 2.35), "fold", 320),
