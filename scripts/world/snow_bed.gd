@@ -266,6 +266,15 @@ func grasp(at: Vector3, wide: float, speed: float) -> Vector3:
 	return does if there >= 1.0 else Vector3(0.0, 0.0, 1.0).lerp(does, there)
 
 
+## The same for a car whose wheels are not followed one by one: as in lanes that others have driven in before.
+func on_average(speed: float) -> Vector3:
+	if depth <= 0.0:
+		return Vector3(0.0, 0.0, 1.0)
+	const MET := 0.3
+	var fast := minf(absf(speed) / 27.8, 1.6)
+	return Vector3(MET * depth / 0.10 * (drag + drag_fast * fast * fast), 0.0, lerpf(packed, loose, MET))
+
+
 func right_of_road() -> Vector3:
 	return track.tangent(maxi(_hint, 0)).cross(Vector3.UP).normalized()
 
@@ -321,7 +330,7 @@ func _footprint(before: Vector2, now: Vector2, w: Car.Wheel) -> float:
 
 func _press_others() -> void:
 	var n := 0
-	for other in KnockableCar.all:
+	for other: RigidBody3D in KnockableCar.everyone():
 		n += 1
 		if (n + _tick) % 3 != 0:
 			continue
@@ -332,7 +341,7 @@ func _press_others() -> void:
 		var axle := other.global_transform
 		if axle.basis.y.y < 0.6:
 			continue
-		var speed := other.cruise if not other.live else other.linear_velocity
+		var speed: Vector3 = other.cruise if not other.live else other.linear_velocity
 		if not (known[1] as Array).is_empty() and speed.length_squared() < 0.04:
 			continue                # it stands in its own ruts already
 		var spots: Array = []

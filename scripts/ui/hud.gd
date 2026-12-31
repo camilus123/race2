@@ -21,6 +21,8 @@ var show_help := false
 var glare := 0.0             # 0..1, how white the land behind the writing is
 var wind_push := 0.0       # how hard the wind is shoving the car, m/s2, + = to the right
 var ghost: GhostCar
+var opponents: Opponents
+var standings: Array = []    # in a race against others: how it stands, as Opponents.standings() has it
 var corner := {}            # the next corner, as last worked out: {dist, right, radius}
 var _font: Font
 var _at := -1               # the car's place along the road
@@ -140,7 +142,10 @@ func _draw() -> void:
 		_text(Vector2(bar.end.x + 14, 34), "%.1f / %.1f km" % [race.progress() * track.length / 1000.0, track.length / 1000.0], 20)
 
 		_text(Vector2(left + 36, 50), track.display_name, 26)
-		_text(Vector2(left + 36, 80), "Best  %s%s" % [Save.format_time(race.reference_time), "" if board_name == "" else "   ·   %s" % board_name.to_lower()], 22, Color(1, 1, 1, 0.8))
+		if not standings.is_empty():
+			_draw_standings(Vector2(left + 36, 80))
+		else:
+			_text(Vector2(left + 36, 80), "Best  %s%s" % [Save.format_time(race.reference_time), "" if board_name == "" else "   ·   %s" % board_name.to_lower()], 22, Color(1, 1, 1, 0.8))
 	elif track == null:
 		_text(Vector2(left + 36, 50), "Test plane", 26)
 
@@ -175,6 +180,34 @@ func _draw() -> void:
 		_text(Vector2(left + 36, view.y - 62), InputSetup.help_line(true), 16, Color(1, 1, 1, 0.75))
 		_text(Vector2(left + 36, view.y - 38), InputSetup.help_line(false) + ", F11 window, F12 screenshot", 16, Color(1, 1, 1, 0.75))
 
+
+
+static func ordinal(n: int) -> String:
+	return "%d%s" % [n, "th" if n % 100 in [11, 12, 13] else {1: "st", 2: "nd", 3: "rd"}.get(n % 10, "th")]
+
+
+## The place in the race, and below it everybody in order with how far apart they are in seconds: ahead of the
+## player with a minus, behind with a plus.
+func _draw_standings(at: Vector2) -> void:
+	var me: Opponents.Standing = null
+	for s: Opponents.Standing in standings:
+		if s.driver == null:
+			me = s
+	if me == null:
+		return
+	_text(at + Vector2(0, 42), str(me.place), 60, AMBER)
+	_text(at + Vector2(44, 42), "of %d" % standings.size(), 26, Color(1, 1, 1, 0.8))
+	draw_style_box(_sign_ground(), Rect2(at.x - 8.0, at.y + 60.0, 286.0, 28.0 * standings.size() + 12.0))
+	var y := at.y + 86.0
+	for s: Opponents.Standing in standings:
+		var mine := s.driver == null
+		_text(Vector2(at.x, y), str(s.place), 20, AMBER if mine else Color(1, 1, 1, 0.7))
+		draw_rect(Rect2(at.x + 24.0, y - 15.0, 6.0, 18.0), s.paint)
+		_text(Vector2(at.x + 40.0, y), s.name, 20, AMBER if mine else Color.WHITE)
+		if not mine:
+			var gap := "in" if s.time >= 0.0 else ("" if is_nan(s.gap) else "%s%.1f" % ["+" if s.gap >= 0.0 else "-", absf(s.gap)])
+			_text(Vector2(at.x + 170.0, y), gap, 20, Color(1, 1, 1, 0.85), HORIZONTAL_ALIGNMENT_RIGHT, 96)
+		y += 28.0
 
 
 ## Signed curvature of the whole road, worked out once per track.
@@ -303,6 +336,12 @@ func _draw_map(centre: Vector2, radius: float) -> void:
 		var op: Vector2 = to_map.call(other.global_position)
 		if op.distance_to(centre) < inside - 4.0:
 			draw_circle(op, 4.5, BAD if other.crashed else Color(1, 1, 1, 0.95))
+	if opponents != null and opponents.racing:
+		for dr in opponents.drivers:
+			var rp: Vector2 = to_map.call(dr.car.global_position)
+			if rp.distance_to(centre) < inside - 5.0:
+				draw_circle(rp, 7.0, Color.WHITE)
+				draw_circle(rp, 5.0, dr.car.visual.paint_material.albedo_color)
 	if ghost != null and ghost.playing:
 		var gpos: Vector2 = to_map.call(ghost.global_position)
 		if gpos.distance_to(centre) < inside - 4.0:

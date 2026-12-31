@@ -21,6 +21,8 @@ class Wheel:
 	var contact := Vector3.ZERO  # where it touches the ground
 
 
+static var rivals: Array[Car] = []      # the cars of the computer drivers, while they are on the road
+
 var def: CarDefinition
 var controls: CarInput
 var visual: CarVisual
@@ -36,6 +38,12 @@ var grounded_wheels := 0
 var surface_grip := 1.0       # the weather's share: 1 on a dry road, less in the wet
 var surface_slide := 1.0      # how much more grip is lost once sliding on a wet road
 var snow: SnowBed             # the snow on the road, where there can be any
+var even_snow := Vector3(0.0, 0.0, 1.0)      # for a car that `snow` is not kept for: what it does to a tyre on average, as SnowBed.grasp() has it
+# What the others on the road have too, see KnockableCar.everyone():
+var live := true
+var crashed := false
+var cruise: Vector3:
+	get: return linear_velocity
 var manual := false           # the driver changes gear (the Gearbox setting)
 var boost := 0.0              # how far the turbo has spun up, in a car with turbo lag
 var power_now := 0.0          # of the engine, as a share of its most; below 0 it is holding the car back
@@ -118,7 +126,8 @@ func setup(definition: CarDefinition, input: CarInput, look: CarVisual = null) -
 
 
 ## Knocks against things that do not move (walls, rails, houses, poles, rock faces) dent the car
-## and throw sparks. Other cars report their own knocks, and the ground under the car is not one.
+## and throw sparks, and so do those of two racers into each other. The cars of the traffic report their own knocks,
+## and the ground under the car is not one.
 func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 	if tumbling > 0.02 and state.get_contact_count() > 0:
 		# Over on its side or roof and touching the ground: the shell digs in, folds and scrapes,
@@ -133,14 +142,16 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 		return
 	for k in state.get_contact_count():
 		var other := state.get_contact_collider_object(k)
-		if other == null or other is RigidBody3D:
-			continue
+		if other == null or (other is RigidBody3D and (not other is Car or other.get_instance_id() < get_instance_id())):
+			continue         # of two racers one reports it
 		if absf(state.get_contact_local_normal(k).y) > 0.6:
 			continue
 		# Only what this contact itself did: a loose sign bouncing off at the same moment must not
 		# be counted against the wall.
 		var knock := state.get_contact_impulse(k).length() / mass
-		if knock < 0.05:
+		if other is Car:
+			knock = maxf(knock, ((other as Car).linear_velocity - state.linear_velocity).length() * 0.35)
+		elif knock < 0.05:
 			knock = change
 		if knock < 0.15:
 			continue
@@ -149,7 +160,7 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 			CrashFx.instance.scrape(at, state.linear_velocity)
 			_hit_wait = 0.06
 		else:
-			CrashFx.instance.hit(at, knock, self, null)
+			CrashFx.instance.hit(at, knock, self, other as Car)
 			_hit_wait = 0.25
 		return
 
@@ -201,7 +212,7 @@ func speed_kmh() -> float:
 func _physics_process(dt: float) -> void:
 	var t0 := Perf.begin()
 	_step(dt)
-	Perf.end("the player's car", t0)
+	Perf.end("the player's car" if snow != null or rivals.is_empty() or not rivals.has(self) else "the other racers' cars", t0)
 
 
 func _step(dt: float) -> void:
@@ -443,12 +454,15 @@ func _update_wheel(w: Wheel, dt: float, xf: Transform3D, up: Vector3, com_global
 		# In a tunnel and under a bridge the road is dry whatever the weather.
 		var grip := surface_grip
 		var sliding := surface_slide
+		var in_snow := even_snow
 		if grip < 1.0:
 			var dry := Tunnels.shelter(hit_pos)
+			in_snow = in_snow.lerp(Vector3(0.0, 0.0, 1.0), dry)
 			grip = lerpf(grip, 1.0, dry)
 			sliding = lerpf(sliding, 1.0, dry)
 		# Loose snow lies in the way of the tyre, and the sides of a rut push it back into the rut.
-		var in_snow := snow.grasp(hit_pos, def.wheel_width, v_long) if snow != null and snow.depth > 0.0 else Vector3(0.0, 0.0, 1.0)
+		if snow != null and snow.depth > 0.0:
+			in_snow = snow.grasp(hit_pos, def.wheel_width, v_long)
 
 		# Longitudinal: drive share plus brakes that can also hold the car still.
 		var share := def.front_drive_share if w.front else 1.0 - def.front_drive_share
@@ -489,8 +503,9 @@ func _update_wheel(w: Wheel, dt: float, xf: Transform3D, up: Vector3, com_global
 		if in_snow.x != 0.0 or in_snow.y != 0.0:
 			# Ploughing through it is no matter of grip. It never does more than bring the wheel to rest.
 			fx -= clampf(v_long * m_eff / dt * 0.25, -in_snow.x * n_force, in_snow.x * n_force)
-			fy -= clampf(v_lat * m_eff / dt * 0.25, -in_snow.x * snow.sideways * n_force, in_snow.x * snow.sideways * n_force)
-			fy += in_snow.y * n_force * smoothstep(0.5, 4.0, absf(v_long)) * signf(ws.dot(snow.right_of_road()))
+			if snow != null:
+				fy -= clampf(v_lat * m_eff / dt * 0.25, -in_snow.x * snow.sideways * n_force, in_snow.x * snow.sideways * n_force)
+				fy += in_snow.y * n_force * smoothstep(0.5, 4.0, absf(v_long)) * signf(ws.dot(snow.right_of_road()))
 		apply_force(wf * fx + ws * fy, hit_pos + up * def.force_height - xf.origin)
 
 	# Visuals.

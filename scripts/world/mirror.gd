@@ -133,7 +133,7 @@ func _each_frame(dt: float) -> void:
 	if not enabled:
 		return
 	# Other cars come and go; mark the new ones.
-	for other in KnockableCar.all:
+	for other: RigidBody3D in KnockableCar.everyone():
 		if not _tagged.has(other.get_instance_id()):
 			_tagged[other.get_instance_id()] = true
 			tag(other)

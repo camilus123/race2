@@ -190,6 +190,13 @@ static func _outline(at: Transform3D, size: Vector3) -> PackedVector2Array:
 	return out
 
 
+static func _racer_near(at: Vector3, within: float) -> bool:
+	for racer in Car.rivals:
+		if racer.global_position.distance_squared_to(at) < within * within:
+			return true
+	return false
+
+
 ## Out of sight and out of the way, under the world.
 func _park(car: KnockableCar) -> void:
 	car.visible = false
@@ -297,6 +304,9 @@ func _respawn(dr: Driver, me: float) -> void:
 		# see it appear.
 		for k in 12:
 			var free := not track.stacked or track.points[track.index_at(dr.d)].distance_to(target.global_position) > OUT_OF_SIGHT
+			for racer in Car.rivals:
+				if racer.global_position.distance_to(track.points[track.index_at(dr.d)]) < 120.0:
+					free = false
 			for other in drivers:
 				if other != dr and other.active and other.d >= 0.0 and absf(other.d - dr.d) < 30.0 and (track.stacked or other.dir == dr.dir):
 					free = false
@@ -338,6 +348,11 @@ func _physics_process(dt: float) -> void:
 	if target is RigidBody3D:
 		my_speed = (target as RigidBody3D).linear_velocity.dot(track.tangent(_hint))
 	hazards.append([mine[0], mine[1], target, 0, my_speed])
+	for racer in Car.rivals:
+		var there := _road_coords(racer.global_position, int(racer.get_meta("road_i", -1)))
+		racer.set_meta("road_i", there[2])
+		if absf(there[1]) < 7.0:
+			hazards.append([there[0], there[1], racer, 0, racer.linear_velocity.dot(track.tangent(there[2]))])
 	for other in KnockableCar.all:
 		if not other.visible or other.global_position.y < -100.0:
 			continue
@@ -362,7 +377,7 @@ func _physics_process(dt: float) -> void:
 			if int(h[3]) == 0 and absf(float(h[4])) < 2.5 and h[2] is Node3D:
 				var def: CarDefinition = h[2].get("def")
 				if def != null:
-					standing.append([(h[2] as Node3D).global_transform, def.collision_center if h[2] == target else Vector3.ZERO, def.collision_size, h[2]])
+					standing.append([(h[2] as Node3D).global_transform, def.collision_center if h[2] is Car else Vector3.ZERO, def.collision_size, h[2]])
 
 	for dr in drivers:
 		if not dr.active:
@@ -391,12 +406,18 @@ func _physics_process(dt: float) -> void:
 				dr.basis = car.global_transform.basis.orthonormalized()
 				dr.heading = Vector3.ZERO
 				car.restore(car.global_transform)
-			elif away > 130.0:
+			elif away > 130.0 and (dr.wrecked_for > 6.0 or not _racer_near(car.global_position, 40.0)):
 				dr.d = -1.0
 				car.crashed = false
 			else:
 				continue
 		if _left_behind(dr, me):
+			if car.visible and not Car.rivals.is_empty():
+				# Another racer may be right beside it: gone first, see make_room().
+				_park(car)
+				dr.d = -1.0
+				dr.gone = 4
+				continue
 			_respawn(dr, me)
 		var d := dr.d
 		var speed := dr.speed
@@ -457,7 +478,7 @@ func _physics_process(dt: float) -> void:
 				var reach := look
 				if int(h[3]) != 0:
 					reach = 14.0 if across else look * 2.2      # coming towards it: closes fast; once across, they wait
-				elif h[2] == target:
+				elif h[2] is Car:
 					if speed - float(h[4]) * s < 1.0:
 						continue            # the player is pulling away
 					reach = look * 2.2
@@ -467,7 +488,7 @@ func _physics_process(dt: float) -> void:
 					blocked = true
 					stands = stands or int(h[3]) == 0
 					# The player coming at it in its own lane: it leans on the horn.
-					if h[2] == target and choice == home and dr.dir < 0 and dr.honk_wait <= 0.0 and ahead < 70.0 and float(h[4]) * s < -8.0:
+					if h[2] is Car and choice == home and dr.dir < 0 and dr.honk_wait <= 0.0 and ahead < 70.0 and float(h[4]) * s < -8.0:
 						dr.honk_wait = 7.0
 						honks += 1
 						honked.emit(car)

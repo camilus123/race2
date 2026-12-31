@@ -60,6 +60,22 @@ func _run() -> void:
 	var after := vp.gui_get_focus_owner()
 	await _press(JOY_BUTTON_DPAD_UP)
 	_check("one push of the stick moves one item", after != before and vp.gui_get_focus_owner() == before, "%s -> %s" % [before, after])
+	# The race against others: into its screen, down through everything on it, and back.
+	for k in 12:
+		var f := vp.gui_get_focus_owner()
+		if f is Button and (f as Button).text.begins_with("Race against"):
+			break
+		await _press(JOY_BUTTON_DPAD_DOWN)
+	await _press(JOY_BUTTON_A)
+	for k in 4:
+		await get_tree().process_frame
+	var found := {}
+	for k in 12:
+		await _press(JOY_BUTTON_DPAD_DOWN)
+		found[vp.gui_get_focus_owner()] = true
+	_check("the race screen opens and all of it can be reached", main.menu.current == "against" and found.size() == 5, "%s, %d items" % [main.menu.current, found.size()])
+	await _press(JOY_BUTTON_B)
+	_check("B leads back from it", main.menu.current == "main", main.menu.current)
 	main.menu.open_settings("main")
 	for k in 4:
 		await get_tree().process_frame

@@ -3,6 +3,7 @@ extends Node3D
 ## What a crash throws off: sparks, bits of trim, paint and glass that bounce and lie on the road for
 ## a while, a crunch, dents pressed into both cars and cracked glass.
 
+const FAR_OFF := 250.0          # metres from the player beyond which a knock between others is left out
 const DEBRIS := 180
 const SPARKS := 140
 
@@ -32,6 +33,7 @@ var scrapes := 0              # for the tests
 var _rng := RandomNumberGenerator.new()
 var _busy := false
 var hits := 0                 # how many crashes it has shown, for the tests
+var walls := 0                  # and how many of them against something that does not move
 
 
 func _enter_tree() -> void:
@@ -146,7 +148,10 @@ func warm_up(visual: CarVisual, extra: Array[Material] = [], coat: Material = nu
 ## A hard knock between two cars at a point, or of one car against something solid (b is null).
 ## `knock` is the speed it took off or put on, in m/s.
 func hit(at: Vector3, knock: float, a: RigidBody3D, b: RigidBody3D) -> void:
+	if _out_of_sight(at):
+		return
 	hits += 1
+	walls += int(b == null)
 	var colours: Array[Color] = [Color(0.03, 0.03, 0.035), Color(0.03, 0.03, 0.035), Color(0.55, 0.62, 0.62), Color(0.6, 0.6, 0.62)]
 	var mean := Vector3.ZERO
 	var bodies: Array[RigidBody3D] = [a]
@@ -188,6 +193,11 @@ func hit(at: Vector3, knock: float, a: RigidBody3D, b: RigidBody3D) -> void:
 	set_process(true)
 
 
+## The computer drivers have their knocks wherever they are; those far from the player nobody sees or hears.
+func _out_of_sight(at: Vector3) -> bool:
+	return not Car.rivals.is_empty() and is_instance_valid(KnockableCar.player) and KnockableCar.player.global_position.distance_squared_to(at) > FAR_OFF * FAR_OFF
+
+
 ## A sign or post snapping off: a short knock, no sparks and no damage.
 func clatter(at: Vector3, speed: float) -> void:
 	_play(Sounds.stream("crash_1"), at, clampf(-22.0 + speed * 0.25, -22.0, -10.0), _rng.randf_range(1.5, 1.9))
@@ -195,6 +205,8 @@ func clatter(at: Vector3, speed: float) -> void:
 
 ## Metal dragging on metal: a few sparks, nothing else.
 func scrape(at: Vector3, velocity: Vector3) -> void:
+	if _out_of_sight(at):
+		return
 	_burst(at, velocity * 0.5, 3, 2.5)
 	scrapes += 1
 	# One grinding sound for as long as the reports keep coming, louder and higher with speed.

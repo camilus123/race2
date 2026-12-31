@@ -37,6 +37,9 @@ extends Node3D
 ##                      that moment of its sequence, --weather-seed=<n> gives another sequence
 ##   --car-test         checks the cars' models, lamps, wheels and dents, then exit
 ##   --car-shots=<folder>  pictures of the car from around it (see tests/car_shots.gd), then exit
+##   --race-test        a race against computer drivers, with another one in the player's car, then exit:
+##                      --rivals=<1-7>, --rival-skill=<0-3>, --race-to=<metres> to stop earlier
+##   --race             with --free: starts a race at once, for pictures
 ##   --ghost-test       checks the ghost appears after "Try again", then exit
 ##   --screenshot=<png> save a frame after 3 s and exit (add --menu=<screen> to capture a menu,
 ##                      --shot-after=<seconds> to wait longer, --parked to stand still)
@@ -61,6 +64,11 @@ var camera: ChaseCamera
 var menu_camera: Camera3D
 var menu_light: SpotLight3D      # at night, while a car or its colour is chosen
 var race: RaceSession
+var opponents: Opponents         # the computer drivers
+var opponent_audio: OpponentAudio
+var racing := false              # against them, not against the clock alone
+var _gathering := false
+var _standings_in := 0.0
 var ghost: GhostCar
 var hud: Hud
 var _args := {}
@@ -107,8 +115,8 @@ func _ready() -> void:
 	var track_id := ""
 	if args.has("autotest") or args.has("handling-test") or args.has("car-test") or args.has("weather-test") or args.has("sound-test") or args.has("sound-record") or args.has("upscaler-test"):
 		track_id = "test"
-	_testing = _testing or args.has("fast-test") or args.has("handling-test") or args.has("place-record") or args.has("ride-record") or args.has("upscaler-test") or args.has("sound-record") or args.has("sound-test") or args.has("weather-test") or args.has("snow-test") or args.has("menu-pad-test") or args.has("traffic-test") or args.has("autotest") or args.has("drive-test") or args.has("rejoin-test") or args.has("crash-test") or args.has("knock-test") or args.has("terrain-test") or args.has("ghost-test") or args.has("camera-test") or args.has("car-test") or args.has("car-shots") or args.has("street-shots") or args.has("city-test") or args.has("things-test") or args.has("things-check") or args.has("screenshot")
-	var sync_world := (args.has("car-choice-test") or args.has("leg-test") or args.has("track-switch-test") or args.has("traffic-test") or args.has("drive-test") or args.has("snow-test") or args.has("camera-test") or args.has("rejoin-test") or args.has("crash-test") or args.has("knock-test") or args.has("terrain-test") or args.has("ghost-test") or args.has("things-test") or args.has("things-check")) and not args.has("bench") and not args.has("car-cost")
+	_testing = _testing or args.has("fast-test") or args.has("handling-test") or args.has("place-record") or args.has("ride-record") or args.has("upscaler-test") or args.has("sound-record") or args.has("sound-test") or args.has("weather-test") or args.has("snow-test") or args.has("menu-pad-test") or args.has("traffic-test") or args.has("autotest") or args.has("drive-test") or args.has("race-test") or args.has("rejoin-test") or args.has("crash-test") or args.has("knock-test") or args.has("terrain-test") or args.has("ghost-test") or args.has("camera-test") or args.has("car-test") or args.has("car-shots") or args.has("street-shots") or args.has("city-test") or args.has("things-test") or args.has("things-check") or args.has("screenshot")
+	var sync_world := (args.has("car-choice-test") or args.has("leg-test") or args.has("track-switch-test") or args.has("traffic-test") or args.has("drive-test") or args.has("race-test") or args.has("snow-test") or args.has("camera-test") or args.has("rejoin-test") or args.has("crash-test") or args.has("knock-test") or args.has("terrain-test") or args.has("ghost-test") or args.has("things-test") or args.has("things-check")) and not args.has("bench") and not args.has("car-cost")
 	var switched := _next_track != ""
 	if switched:
 		# Back in the menu on another track: what the command line asked for has been done.
@@ -311,7 +319,8 @@ func _ready() -> void:
 	menu.cars = garage.cars
 	menu.has_sea = track_world == null or track_world.has_sea()
 	add_child(menu)
-	menu.start_requested.connect(start_race)
+	menu.start_requested.connect(start_time_trial)
+	menu.race_requested.connect(start_against)
 	menu.resume_requested.connect(func() -> void: _set_paused(false))
 	menu.restart_requested.connect(_restart)
 	menu.menu_requested.connect(_to_menu)
@@ -326,7 +335,7 @@ func _ready() -> void:
 	menu.car_picked.connect(change_car)
 	menu.set_car(car.def)
 	_name_board()
-	if track_world != null and track_world.track.scenery("traffic", true) and (args.has("with-traffic") or not (args.has("autotest") or args.has("drive-test") or args.has("snow-test") or args.has("camera-test") or args.has("rejoin-test") or args.has("crash-test") or args.has("knock-test") or args.has("terrain-test") or args.has("ghost-test"))):
+	if track_world != null and track_world.track.scenery("traffic", true) and (args.has("with-traffic") or not (args.has("autotest") or args.has("drive-test") or args.has("race-test") or args.has("snow-test") or args.has("camera-test") or args.has("rejoin-test") or args.has("crash-test") or args.has("knock-test") or args.has("terrain-test") or args.has("ghost-test"))):
 		traffic = LaneTraffic.suited(track_world.track)
 		world.add_child(traffic)
 		traffic.setup(track_world.track, car, track_world.sky)
@@ -352,6 +361,19 @@ func _ready() -> void:
 		echoes = Echoes.open(track_world.track, car, place)
 		if echoes != null:
 			world.add_child(echoes)
+	if track_world != null and track_world.track != null:
+		opponents = Opponents.new()
+		world.add_child(opponents)
+		opponents.setup(track_world.track, car)
+		opponents.race = race
+		opponents.weather = weather
+		opponents.snow = snow_bed
+		opponents.sky = track_world.sky
+		opponents.traffic = traffic
+		hud.opponents = opponents
+		opponent_audio = OpponentAudio.new()
+		world.add_child(opponent_audio)
+		opponent_audio.setup(opponents, car)
 	TrackWorld.lap("menu and traffic")
 	KnockableCar.player = car
 	crash_fx = CrashFx.new()
@@ -383,6 +405,10 @@ func _ready() -> void:
 		Save.apply_settings()
 	if args.has("traffic-amount"):
 		Save.settings["traffic_amount"] = int(args["traffic-amount"])
+	if args.has("rivals"):
+		Save.settings["rivals"] = int(args["rivals"])
+	if args.has("rival-skill"):
+		Save.settings["rival_skill"] = int(args["rival-skill"])
 	if args.has("no-reflect"):
 		Save.settings["gfx_reflect"] = false
 	if args.has("clouds"):
@@ -438,6 +464,11 @@ func _ready() -> void:
 			_put_in(car_id)
 			car.reset_to(spawn)
 		_add_test("res://tests/track_autotest.gd")
+	elif args.has("race-test"):
+		_enter_free()
+		_add_test("res://tests/opponent_test.gd")
+	elif args.has("race"):
+		start_against()
 	elif args.has("ghost-test"):
 		_enter_free()
 		_add_test("res://tests/ghost_test.gd")
@@ -616,7 +647,7 @@ func _apply_world_settings() -> void:
 ## against their best time and ghost; turning it down again does not change that. What the slider passes on its way
 ## while the game is paused does not count, nor before the start. A run that is over stays what it was.
 func _follow_wind_setting() -> void:
-	if weather == null:
+	if weather == null or (mode == Mode.RACE and racing):
 		return
 	var harder := weather.blows_harder()
 	if mode == Mode.RACE:
@@ -636,6 +667,11 @@ func _follow_wind_setting() -> void:
 
 ## The best time and the ghost that this run is up against.
 func _load_rival() -> void:
+	if racing:                 # there are others to chase
+		race.reference_splits = []
+		race.reference_time = 0.0
+		ghost.frames = PackedFloat32Array()
+		return
 	var t := track_world.track
 	var best := Save.board(t.id, _board_id())
 	race.reference_splits = best[0].get("splits", []) if not best.is_empty() else []
@@ -691,6 +727,9 @@ func _to_menu() -> void:
 	_set_paused(false)
 	mode = Mode.MENU
 	race.stop()
+	racing = false
+	if opponents != null:
+		opponents.send_home()
 	_follow_wind_setting()
 	weather.restart()
 	ghost.visible = false
@@ -700,6 +739,29 @@ func _to_menu() -> void:
 	menu_camera.make_current()
 	menu.show_screen("main")
 	_reset_clock()
+
+
+## Against the clock, and the best time so far.
+func start_time_trial() -> void:
+	racing = false
+	start_race()
+
+
+## Against computer drivers. Their cars are put together first, which takes a moment the first time.
+func start_against() -> void:
+	if opponents == null or _gathering:
+		return
+	_gathering = true
+	menu.show_screen("gathering")
+	if car.def.id != car_id:
+		_put_in(car_id)
+	await opponents.prepare(garage.cars, car.def, Save.paint_of(car_id, car.def.paint), clampi(int(Save.settings["rivals"]), 1, Opponents.MOST))
+	if not is_inside_tree():
+		return
+	opponent_audio.read_ahead()
+	_gathering = false
+	racing = true
+	start_race()
 
 
 func start_race() -> void:
@@ -721,6 +783,13 @@ func start_race() -> void:
 	weather.restart()     # changing weather starts over, the same for every run
 	track_world.streamer.prime(level.spawn_transform().origin)
 	car.reset_to(level.spawn_transform())
+	if opponents != null:
+		opponents.send_home()
+	if racing:
+		opponents.skill = clampi(int(Save.settings["rival_skill"]), 0, Opponents.SKILLS.size() - 1)
+		opponents.together = bool(Save.settings["rivals_together"])
+		car.reset_to(opponents.grid(opponents.drivers.size()))
+		opponents.line_up()
 	controls.locked = true
 	camera.make_current()
 	camera.snap()
@@ -736,6 +805,7 @@ func start_race() -> void:
 	if traffic != null:
 		traffic.reset()
 	_load_rival()
+	hud.standings = opponents.standings(String(Save.settings["player_name"])) if racing else []
 	ghost.playing = false
 	ghost.visible = false
 	hud.visible = true
@@ -836,11 +906,16 @@ func _on_countdown(n: int) -> void:
 	Sounds.ui("count_beep" if n > 0 else "count_go")
 	if n == 0:
 		controls.locked = false
+		if racing:
+			opponents.release()
 
 
 func _on_finished(time: float) -> void:
 	var t := track_world.track
 	controls.locked = true
+	if racing:
+		_race_over()
+		return
 	hud.set_banner("FINISH")
 	_result_rank = Save.rank_for(t.id, _board_id(), time)
 	_result_saved = _result_rank == 0
@@ -850,6 +925,21 @@ func _on_finished(time: float) -> void:
 	await get_tree().create_timer(1.8, false).timeout
 	if mode == Mode.RACE and race.state == RaceSession.State.FINISHED:
 		menu.show_results(time, _result_rank, race.splits, race.reference_splits, race.reference_time)
+
+
+## Over the line in a race: which place it is, and then the order of all of them, with those still driving coming in.
+func _race_over() -> void:
+	var name_ := String(Save.settings["player_name"])
+	for s in opponents.standings(name_):
+		if s.driver == null:
+			opponents.player_place = s.place
+	hud.set_banner(Hud.ordinal(opponents.player_place))
+	Sounds.ui("record" if opponents.player_place == 1 else "finish")
+	if _testing:
+		return
+	await get_tree().create_timer(2.2, false).timeout
+	if mode == Mode.RACE and racing and race.state == RaceSession.State.FINISHED:
+		menu.show_standings(opponents.standings(name_), opponents.player_place)
 
 
 func _submit_score(player: String) -> void:
@@ -929,7 +1019,7 @@ func _unhandled_input(event: InputEvent) -> void:
 func _back_on_the_road() -> void:
 	var back := track_world.road_transform_near(car.global_position)
 	if mode == Mode.RACE and race.state == RaceSession.State.RACING:
-		back = track_world.transform_at(race.dist)          # the last spot reached on the road
+		back = track_world.transform_at(opponents.clear_of_racers(race.dist) if racing else race.dist)          # the last spot reached on the road
 	if traffic != null:
 		traffic.make_room(back, car.def.collision_size)
 	car.reset_to(back)
@@ -953,6 +1043,14 @@ func _snow_on_car(dt: float) -> void:
 func _process(dt: float) -> void:
 	if mode == Mode.RACE:
 		_follow_wind_setting()
+	if racing:
+		opponents.beams = bool(Save.settings.get("gfx_car_lights", true))
+		_standings_in -= dt
+		if _standings_in <= 0.0:
+			_standings_in = 0.2
+			hud.standings = opponents.standings(String(Save.settings["player_name"]))
+			if menu.current == "standings":
+				menu.fill_standings(hud.standings)
 	if mode != Mode.MENU and track_world != null and car.linear_velocity.y < FALLS:
 		_back_on_the_road()          # over the edge of the world, or down a very long drop
 	_follow_weather()
@@ -1039,6 +1137,10 @@ func _demo_menu(screen: String) -> void:
 		menu.show_results(503.456, 2, [61.2, 118.9, 170.3], [60.9, 119.4, 171.0], 498.21)
 	elif screen == "race":
 		start_race()
+	elif screen == "standings":
+		await start_against()
+		opponents.player_place = 3
+		menu.show_standings(opponents.standings("MARKO"), 3)
 	else:
 		menu.show_screen(screen)
 

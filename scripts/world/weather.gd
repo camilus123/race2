@@ -682,8 +682,8 @@ func _physics_process(dt: float) -> void:
 			m.scale_min = m.scale_max * 0.5
 
 	# Other moving cars trail one cloud each.
-	for other in KnockableCar.all:
-		var going := wet and other.visible and other.cruise.length() > 11.0 and not other.crashed and Tunnels.shelter(other.global_position) <= 0.0
+	for other: RigidBody3D in KnockableCar.everyone():
+		var going: bool = wet and other.visible and other.cruise.length() > 11.0 and not other.crashed and Tunnels.shelter(other.global_position) <= 0.0
 		var e: GPUParticles3D = _others.get(other)
 		if e == null:
 			if not going:

@@ -529,6 +529,8 @@ func _enter(dr: LaneDriver, me: Array, my_speed: float, fill: bool) -> bool:
 		var at := _place(road, u, lat)
 		if not _near_first and at.distance_to(target.global_position) < (180.0 if fill else 300.0):
 			continue
+		if Car.rivals.any(func(racer: Car) -> bool: return racer.global_position.distance_squared_to(at) < (60.0 * 60.0 if fill else 130.0 * 130.0)):
+			continue
 		var speed := minf(road.fastest[int(u)] * pace, dr.most)
 		var free := true
 		for other in drivers:
@@ -753,7 +755,7 @@ func _look(dr: LaneDriver, order: Array, place: int, look: float) -> void:
 		if v < 0.0:
 			if not thing.drives:
 				gap += v * 1.2      # it comes closer by itself
-			if thing.who == target and v < -8.0 and gap < 60.0 and dr.honk_wait <= 0.0:
+			if thing.who is Car and v < -8.0 and gap < 60.0 and dr.honk_wait <= 0.0:
 				dr.honk_wait = 7.0
 				honks += 1
 				honked.emit(dr.car)
@@ -805,7 +807,7 @@ func _free(dr: LaneDriver, order: Array, lo: float, hi: float, hurry: float, pas
 		if not _room(dr, thing.s - dr.s, thing.half, thing.v, 1.0):
 			return false
 		# The player may come much faster than anybody else, and moving over takes a few seconds.
-		if thing.who == target and thing.s < dr.s and dr.s - thing.s < (thing.v - dr.speed) * 5.0:
+		if thing.who is Car and thing.s < dr.s and dr.s - thing.s < (thing.v - dr.speed) * 5.0:
 			return false
 	return true
 
@@ -1026,7 +1028,7 @@ func _open_ground(dr: LaneDriver, lat: float, end: float) -> bool:
 		ask.transform = Transform3D(Basis.looking_at(dr.road.along[int(at)], Vector3.UP), pos + Vector3.UP * 0.95)
 		for hit: Dictionary in space.intersect_shape(ask, 8):
 			var what: CollisionObject3D = hit["collider"]
-			if what != dr.car and what != target and not (what is KnockableCar) and what.collision_layer & Breakables.GROUND == 0:
+			if what != dr.car and not (what is Car) and not (what is KnockableCar) and what.collision_layer & Breakables.GROUND == 0:
 				return false
 		u += 3.0
 	return true
@@ -1075,6 +1077,9 @@ func _nobody_comes(dr: LaneDriver, end: float) -> bool:
 	var fore := (there - here).normalized()
 	if target is RigidBody3D and (target as RigidBody3D).linear_velocity.dot(fore) < -3.0 and target.global_position.distance_to(there) < 200.0:
 		return false
+	for racer in Car.rivals:
+		if racer.linear_velocity.dot(fore) < -3.0 and racer.global_position.distance_to(there) < 200.0:
+			return false
 	return true
 
 
@@ -1287,6 +1292,8 @@ func _step(dt: float) -> void:
 	_things = [[], []]
 	var def: Variant = target.get("def")
 	_add_thing(target, (def as CarDefinition).collision_size if def is CarDefinition else Vector3(1.8, 1.4, 4.4), velocity)
+	for racer in Car.rivals:
+		_add_thing(racer, racer.def.collision_size, racer.linear_velocity)
 	for other in KnockableCar.all:
 		if other.visible and other.crashed and other.global_position.y > -100.0 and other.global_position.distance_squared_to(target.global_position) < 1000.0 * 1000.0:
 			_add_thing(other, other.def.collision_size, other.linear_velocity)
