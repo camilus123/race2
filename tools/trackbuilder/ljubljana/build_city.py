@@ -1,7 +1,7 @@
 """The buildings of Ljubljana as the game draws them: city.bin.
 
     python tools/trackbuilder/ljubljana/build_city.py            (after build_draft.py; needs pip install mapbox_earcut)
-    options: --shapes (measure the roofs again, a minute), --out <folder>
+    options: --shapes (measure the roofs again, ten minutes), --out <folder>
 
 roofs.py measures the parts and roofs, looks.py says what kind of house stands there, landmarks.py builds the ones
 people know. This file turns all of it into meshes in the form the game's engine takes them, so that loading is reading.
@@ -230,7 +230,7 @@ class Photo:
 def overhang(b, p):
     """How far the roof stands out over the walls: a pitched one, or half of one."""
     if p["kind"] == "pitched" or p["kind"] == "lean" and p["wings"][0]["pitch"] > 0.28:
-        return OVERHANG.get(b["look"]["class"], 0.0)
+        return min(OVERHANG.get(b["look"]["class"], 0.0), b["own"].get("eaves", 9.0))      # by hand: less where a lamp stands close
     return 0.0
 
 
@@ -262,6 +262,11 @@ def roof_colour(photo, poly):
     c = c[np.isfinite(c[:, 0])]
     if len(c) < 4:
         return None
+    tile = (c[:, 0] > c[:, 2] * 1.25) & (c[:, 0] > c[:, 1] * 1.12)
+    if tile.mean() > 0.4:                       # a tile roof: without its windows, its moss and what an outline a metre off takes in
+        c = c[tile]
+        b = c.sum(1)
+        return np.median(c[(b >= np.percentile(b, 30)) & (b <= np.percentile(b, 85))], 0)
     b = c.sum(1)
     c = c[(b >= np.percentile(b, 45)) & (b <= np.percentile(b, 85))]       # neither in the shade nor shining
     return np.median(c, 0)
@@ -276,7 +281,7 @@ def roof_paint(c):
     """The share of light a roof throws back, from its colour in the photo."""
     plain = lin(*c) * PHOTO
     red = np.clip((c[0] / max(c[2], 1.0) - 1.08) / 0.17, 0, 1)
-    c = np.clip(np.mean(c) + (np.asarray(c, float) - np.mean(c)) * (1 + 0.4 * red), 4, 250)     # the mean of a roof has windows and shade in it
+    c = np.clip((np.mean(c) + (np.asarray(c, float) - np.mean(c)) * (1 + 0.3 * red)) * (1 - 0.05 * red), 4, 250)     # the middle colour of a roof is paler than its tiles
     return np.clip(plain * (1 - red) + np.exp(np.r_[1.0, np.log(lin(*c))] @ SCREEN) * red, 0.012, 0.40)
 
 
@@ -396,6 +401,8 @@ def some_parts(groups):
         if id(b) not in first:
             first.add(id(b))
             count[k["class"]] += 1
+            if k["bands"] == 1 and any(q["kind"] == "pitched" for q in b["parts"]):
+                k["bands"] = 0                  # bands between the windows end in the middle of a gable
             c = roof_colour(h_["photo"], shapely.affinity.translate(b["local"], city.ox, city.oy))
             b["photo"] = c
             if near:
@@ -406,6 +413,9 @@ def some_parts(groups):
         r = dice(b["id"], "roof")
         c = b["photo"]
         pitched = p["kind"] == "pitched"
+        if len(b["parts"]) > 1 and p["poly"].area > 40:             # each part its own: a tile roof beside a flat one
+            own = roof_colour(h_["photo"], p["poly"])
+            c = c if own is None else own
         steep = max(w["pitch"] for w in p["wings"])
         if c is None:
             c = np.array([[168, 104, 82], [150, 96, 80], [120, 116, 112]][int(r.choice(3, p=[.5, .3, .2]))]) if pitched else np.array([140, 138, 134])
@@ -666,6 +676,35 @@ def parts_differ(tree, parts, me, b, q):
     return any(parts[j][0] is not b for j in tree.query(Point(q), predicate="within"))
 
 
+def roof_steps(o, drawn, row, base, lift):
+    """Upright faces where two roofs of one part meet at different heights: without them one looks in under the higher one."""
+    for i, (f, *a) in enumerate(drawn):
+        for g, *b in drawn[:i]:
+            if f.distance(g) > 0.02:
+                continue
+            seam = f.exterior.intersection(g.buffer(0.02))
+            for line in shapely.get_parts(shapely.line_merge(seam) if seam.geom_type == "MultiLineString" else seam):
+                if line.geom_type != "LineString":
+                    continue
+                c = np.array(line.simplify(0.01).coords)
+                for p, q in zip(c[:-1], c[1:]):
+                    L = np.hypot(*(q - p))
+                    if L < 0.25:
+                        continue
+                    z = np.array([[h[0] * e + h[1] * n + h[2] + lift for e, n in (p, q)] for h in (a, b)])
+                    d = z[0] - z[1]
+                    if np.abs(d).max() < 0.12:
+                        continue
+                    k = 0 if d[np.abs(d).argmax()] > 0 else 1                 # the higher one
+                    top, foot = z[k], np.minimum(z[1 - k] - 0.05, z[k])
+                    t = (q - p) / L
+                    out = np.array([t[1], -t[0]])
+                    if Point((p + q) / 2 + out * 0.06).distance(g if k == 0 else f) > 0.001:       # it looks towards the lower one
+                        p, q, t, out, top, foot = q, p, -t, -out, top[::-1], foot[::-1]
+                    quad(o, [(p[0], base + foot[0], -p[1]), (q[0], base + foot[1], -q[1]), (q[0], base + top[1], -q[1]), (p[0], base + top[0], -p[1])], np.array([out[0], 0.0, -out[1]]),
+                         [(0, 0), (L, 0), (L, 1), (0, 1)], np.zeros((4, 2)), np.array([row, 0, -2.0, 0]))
+
+
 def roof_mesh(city, o, b, p, row, tree, polys, me, solar, solar_tree):
     base = b["base"]
     pitched = overhang(b, p) > 0
@@ -676,7 +715,7 @@ def roof_mesh(city, o, b, p, row, tree, polys, me, solar, solar_tree):
         near = [q for q in near if q.distance(p["local"]) < reach + 0.05]
         if near:
             others = shapely.union_all(near)
-    whole = []
+    whole, drawn = [], []
     for num, (f, A, B, C) in enumerate(p["outer"] if reach else p["faces"]):
         f = shapely.set_precision(f, 0.001)
         if reach and p["kind"] == "lean":        # not on beyond its upper edge, where the other half of the roof meets it
@@ -705,8 +744,11 @@ def roof_mesh(city, o, b, p, row, tree, polys, me, solar, solar_tree):
             o.add(v, np.tile(nn, (len(v), 1)), uv, np.zeros((len(v), 2)), np.tile([row, 0, -1.0, num], (len(v), 1)), tri)
             if b["off"] < SOLID and v[:, 1].min() < base + SOLID_TO:
                 o.solid += [v[j] for j in np.asarray(tri).ravel()]
+            drawn.append((g, A, B, C))
             if reach:
                 whole.append((g, A, B, C))
+    if len(drawn) > 1 and b["off"] < 200:
+        roof_steps(o, drawn, row, base, 0.10 if reach else 0.02)
     if whole:
         # The roof's edge, and its underside where one can look up at it.
         rim = shapely.union_all([g.buffer(0.004) for g, *_ in whole])

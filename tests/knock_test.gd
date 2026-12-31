@@ -687,7 +687,7 @@ func _parked_cars_stand() -> void:
 			for front: bool in [true, false]:
 				var p := one.global_transform * Vector3(x * one.def.half_track, 0.0, one.def.front_z if front else one.def.rear_z)
 				var ground := space.intersect_ray(PhysicsRayQueryParameters3D.create(p + Vector3.UP * 1.0, p + Vector3.DOWN * 5.0, Breakables.GROUND))
-				if ground.is_empty() and lie > 0.15:
+				if lie > 0.15 and one.get_parent() is StaticBody3D:
 					continue        # on the pad of a viewpoint, which is level
 				# Away from the road the ground is only there to be seen.
 				var high: float = main.track_world.track.near.height_at(p.x, p.z) if ground.is_empty() else (ground.position as Vector3).y

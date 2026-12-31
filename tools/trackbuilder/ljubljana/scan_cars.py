@@ -3,7 +3,9 @@
   python scan_cars.py          writes photo_cars.npz to LJ_OUT, which build_things.py reads
 
 A vehicle is a box of about its size that differs from the paving round about while a narrow rim beside it does not.
-Streets are left out: what stands there in the photo was driving. Shadows count for little, green for nothing."""
+Streets are left out: what stands there in the photo was driving. Shadows count for little, green for nothing.
+That alone takes gravel tracks, roof edges and joints in the paving for cars too. So judge_cars.py looks at each once more, and
+car_yards.py says where one may stand at all. Lorries are not taken from here: yard_lorries.txt has them, measured by eye."""
 from common import *
 from multiprocessing import Pool
 import cv2, sys
@@ -11,6 +13,8 @@ import numpy as np
 import shapely, shapely.affinity
 from shapely import STRtree
 from shapely.geometry import box
+from car_yards import PARK_, ROW, YARD_, Yards, car_parks, in_rows
+from judge_cars import Photo, judge
 from thing_places import CARS, CONCRETE, GRAVEL, MARK, PAINT, PARK, ROAD, YARD, COURT, Place
 
 TILE, PX = 500.0, 2000
@@ -18,7 +22,7 @@ SIZES = ((4.4, 1.8, "car"), (7.5, 2.4, "lorry"), (12.0, 2.5, "lorry"), (16.0, 2.
 TURNS = 24
 REACH = 150.0               # metres from the drive
 PAVED = (ROAD, PAINT, GRAVEL, PARK, COURT, YARD, MARK, CONCRETE)
-LEAST = {"car": .56, "lorry": .72}
+LEAST = {"car": .36, "lorry": .72}
 
 
 def draw(img, geoms, e, n, value):
@@ -137,6 +141,8 @@ def look(names):
     drive = move(shapely.LineString(P.R.p).buffer(9.0))
     lanes = [move(l.buffer(.6)) for l in P.lanes]
     lane_tree = STRtree(lanes)
+    parks = [move(a) for a, _ in car_parks(P)]
+    park_tree = STRtree(parks)
     rails = [move(shapely.LineString(g).buffer(4.5)) for k, t, g in P.items if k == "w" and t.get("railway") in ("rail", "construction") and len(g) > 1 and t.get("tunnel") != "yes"]
     rail_tree = STRtree(rails)
     rows = []
@@ -160,6 +166,8 @@ def look(names):
         mask = cv2.resize(ok, (PX, PX), interpolation=cv2.INTER_NEAREST)
         draw(mask, [houses[k] for k in house_tree.query(here)], e, n, 0)
         draw(mask, [streets[k] for k in street_tree.query(here)], e, n, 0)
+        draw(mask, [parks[k] for k in park_tree.query(here)], e, n, 255)      # a mapped car park is one, whatever the ground is made of
+        draw(mask, [houses[k] for k in house_tree.query(here)], e, n, 0)
         draw(mask, [rails[k] for k in rail_tree.query(here)], e, n, 0)
         draw(mask, [lanes[k] for k in lane_tree.query(here)], e, n, 0)
         draw(mask, [drive.intersection(here)], e, n, 0)
@@ -171,13 +179,65 @@ def look(names):
     return rows
 
 
+SURE = {PARK_: .45, YARD_: .55, ROW: .75}       # how sure judge_cars.py has to be there
+
+
+def choose(P, rows):
+    """Those that are cars and stand where cars are parked: x, y, direction, how sure, where, colour."""
+    rows = rows[(rows[:, 4] < 5) & (P.tree.query(rows[:, :2])[0] < REACH)]
+    yards, photo = Yards(P), Photo()
+    where = yards.where(rows[:, :2])
+    rows, where = rows[where > 0], where[where > 0]
+    look_at = lambda p, d: judge(photo.cuts(np.column_stack([p + P.o, d])))
+    sure = look_at(rows[:, :2], rows[:, 2:4])
+    some = sure > .5
+    row = np.zeros(len(rows), bool)
+    row[some] = in_rows(rows[some])
+    least = np.vectorize(SURE.get)
+    keep = (sure >= least(where)) & (row | (where != ROW))
+    out = [np.column_stack([rows[:, :4], sure, where])[keep]]
+    print(f"  parked: {keep.sum()} of {len(rows)}")
+    # Close together the scan loses some: next to every car, and before and behind it, once more, until no more are found.
+    foot = lambda q: shapely.polygons(np.stack([q[:, :2] + q[:, 2:4] * a * 2.1 + np.column_stack([q[:, 3], -q[:, 2]]) * b * .84 for a, b in ((-1, -1), (-1, 1), (1, 1), (1, -1))], axis=1))
+    new = out[0]
+    for _ in range(12):
+        side = np.column_stack([new[:, 3], -new[:, 2]])
+        tries = np.concatenate([np.column_stack([new[:, :2] + side * b + new[:, 2:4] * a, new[:, 2:4]]) for a, b in
+                                [(a, b * i) for i in (-1, 1) for b in (2.1, 2.4, 2.7, 3.0, 5.2) for a in (-.7, 0, .7)] + [(a * i, b) for i in (-1, 1) for a in (4.7, 5.2, 5.8) for b in (-.4, .4)]])
+        zone = yards.where(tries[:, :2])
+        tries, zone = tries[zone > 0], zone[zone > 0]
+        all_ = np.concatenate(out)
+        near = STRtree(foot(all_)).query(shapely.buffer(foot(tries), -.12), predicate="intersects")[0]
+        free = ~np.isin(np.arange(len(tries)), near)
+        tries, zone = tries[free], zone[free]
+        sure = look_at(tries[:, :2], tries[:, 2:4])
+        ok = sure > .8
+        tries = np.column_stack([tries, sure, zone])[ok]
+        tries = tries[np.argsort(-tries[:, 4], kind="stable")]
+        shapes, got = shapely.buffer(foot(tries), -.12), []
+        tree = STRtree(shapes)
+        taken = np.zeros(len(tries), bool)
+        for k in range(len(tries)):                                # the surest first, and what it covers no more
+            if not taken[k]:
+                got.append(k)
+                taken[tree.query(shapes[k], predicate="intersects")] = True
+        if not got:
+            break
+        new = tries[got]
+        out.append(new)
+    rows = np.concatenate(out)
+    print("  and %d beside them; car parks %d, yards %d, rows beside streets %d" % (len(rows) - len(out[0]), *((rows[:, 5] == k).sum() for k in (PARK_, YARD_, ROW))))
+    cuts = photo.cuts(np.column_stack([rows[:, :2] + P.o, rows[:, 2:4]]))
+    return np.column_stack([rows, np.median(cuts[:, 13:19, 14:34].reshape(len(rows), -1, 3), axis=1)[:, ::-1] / 255])
+
+
 def main(only):
+    P = Place()
     names = [n for n in sorted(os.listdir(os.path.join(RAW, "dof025"))) if not only or n[:-4] in only]
     with Pool(4) as pool:
         rows = np.array(sum(pool.map(look, [names[k::4] for k in range(4)]), []))
-    rows = rows[np.lexsort((rows[:, 1], rows[:, 0]))]
+    rows = choose(P, rows[np.lexsort((rows[:, 1], rows[:, 0]))])
     np.savez(os.path.join(OUT, "photo_cars.npz"), rows=rows)
-    print(f"  on the photo: {int((rows[:, 4] < 5).sum())} cars, {int((rows[:, 4] > 5).sum())} lorries")
 
 
 if __name__ == "__main__":

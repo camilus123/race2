@@ -21,13 +21,37 @@ from shapely import LineString, Point, Polygon
 import thing_faces as faces
 import thing_light
 import thing_lines
+from judge_cars import Photo, judge
 from thing_models import *
 from thing_places import *
 
 CHUNK = 176.0
-PHOTO_PAINTS = np.array([(.04, .04, .045), (.09, .09, .10), (.15, .155, .16), (.22, .23, .24), (.38, .39, .40), (.52, .53, .54), (.66, .67, .67), (.76, .77, .77), (.86, .86, .84),
-                         (.07, .12, .26), (.10, .22, .45), (.20, .36, .58), (.36, .46, .56), (.30, .05, .06), (.48, .06, .06), (.62, .10, .08), (.62, .25, .06), (.72, .58, .12), (.16, .22, .17),
-                         (.12, .32, .22), (.55, .50, .42), (.30, .24, .20)])      # few, as every colour is a material of its own in the game
+# The colours of parked cars, about as common as on Slovenian streets, with those of the moving traffic among them. Which of the
+# three lists a car draws from says the photo; its strong colours are taken from there.
+WHITES = [("e6e6e2", 6), ("e2dfd2", 2), ("e8e8e5", 3), ("d9d6c8", 1), ("c9ccca", 2), ("b9bab6", 1.5)]
+GREYS = [("b9bab6", 3), ("a9adb0", 4), ("8d9194", 3), ("9fb0b8", 1), ("7fa3b8", .6), ("6d7174", 2.5), ("8a7656", .5), ("56728c", 1), ("a8bd9a", .3), ("c7b27a", .4), ("54585b", 1.5)]
+DARKS = [("16171a", 6), ("1c1d20", 3), ("33363a", 5), ("2b3a55", 2), ("20345c", 2.5), ("1f3f73", 2), ("5b1a1a", 1), ("6b2230", .7), ("2f4a3a", 1), ("3a4b3a", .6), ("4a4038", .8), ("54585b", 2)]
+STRONG = ["8e1210", "b3261c", "7d1614", "b23a1e", "c9a227", "d8b45a", "1f3f73", "2a4f86", "31608f", "2a4a6e", "7fa3b8", "2c5b4a", "2f4a3a", "5a6b3a", "a8bd9a", "c2571a"]
+rgb = lambda h: np.array([int(h[k:k + 2], 16) / 255 for k in (0, 2, 4)])
+
+
+def paint_like(seen, dice):
+    """A paint for a car that has this colour on the photo; without one, as common as in the whole country."""
+    if seen is None:
+        k = dice.choice(4, p=(.27, .32, .32, .09))
+    else:
+        grey, spread = float(seen.mean()), float(np.ptp(seen))
+        if spread > .14 or spread > .075 and seen[0] == seen.max() and seen[1] < seen[2] + .03:
+            like = np.clip(grey + (seen - grey) * 2.0, 0, 1)
+            return rgb(min(STRONG, key=lambda h: np.square(rgb(h) - like).sum()))
+        k = 0 if grey > .67 else 1 if grey > .42 else 2
+    if k == 3:
+        return rgb(STRONG[dice.integers(len(STRONG))])
+    some = (WHITES, GREYS, DARKS)[k]
+    w = np.array([q[1] for q in some], float)
+    return rgb(some[dice.choice(len(some), p=w / w.sum())][0])
+
+
 CAR_SQUARE = 96.0
 CYCLE = 80.0
 MAIN = {"drive", "trunk", "primary", "secondary", "trunk_link", "primary_link", "secondary_link"}
@@ -54,6 +78,8 @@ class Things:
         self.lines = thing_lines.Baked()
         self.lamps, self.signals, self.cars = [], [], []
         self.left_out = {}
+        self.photo = Photo()
+        self.young, self.taxis = [], []
         self.board_legs = []                # x, y, height of the board's top above the ground, half its width
 
     def missed(self, what):
@@ -87,6 +113,8 @@ class Things:
         if high:
             name = "lamp_top" if high < 5.6 else "lamp8" if high < 9 else "lamp10" if high < 11 else "lamp12"
         q = P.settle(p, .16, 5.0 if not tied else 2.0, 1.2)
+        if q is not None and P.house_near(q, .75):               # under the edge of a roof: away from the wall, or not at all
+            q = P.settle(p, .75, 5.0 if not tied else 2.0, 1.2)
         if q is None:
             return self.missed("lamp")
         if w and not off_road:
@@ -560,14 +588,15 @@ class Things:
         """The bays of the bus station as the map has them: raised islands with a yellow edge, a blue number at the head of
         each, and coaches in most of the bays. And what things.json adds where city buses wait."""
         P, dice = self.P, self.dice
-        paints = [(.90, .90, .89)] * 4 + [(.10, .30, .58)] * 3 + [(.18, .52, .62)] * 2 + [(.12, .42, .22), (.70, .72, .74), (.55, .08, .08)]
+        paints = [(.60, .07, .07)] * 3 + [(.10, .30, .58)] * 3 + [(.18, .52, .62)] * 2 + [(.12, .42, .22), (.70, .72, .74), (.55, .08, .08)]
         n = {"islands": 0, "bays": 0, "coaches": 0, "bollards": 0}
 
-        def coach(p, along):
+        def coach(p, along, kind="coach_bus"):
             c = [p + along * a + right_of(along) * b for a in (-6, -3, 0, 3, 6) for b in (-1.27, 1.27)]
             if any(P.in_lane(q, .3) or P.house_near(q, .4) or not P.alone(q, .15) for q in c) or np.ptp(P.ground(np.array(c))[0]) > .6:
                 return False
-            self.put("coach_bus", p, along, (*paints[dice.integers(len(paints))], 0), high=float(P.ground(np.array(c))[0].mean()) + .01, keep=1.2)
+            own = paints[dice.integers(len(paints))] if kind == "coach_bus" else ((.10, .38, .22), (.10, .38, .22), (.84, .85, .83))[dice.integers(3)]
+            self.put(kind, p, along, (*own, 0), high=float(P.ground(np.array(c))[0].mean()) + .01, keep=1.2)
             for a in (-4.6, -2.3, 2.3, 4.6):
                 P.take(p + along * a, 1.3)
             n["coaches"] += 1
@@ -611,11 +640,11 @@ class Things:
             p, t = R.p[s] + R.right[s] * off, R.t[s]
             r = right_of(t)
             for a, b in ((-1, -1), (1, -1), (-1, 1), (1, 1)):
-                self.lines.stripe(P, p + r * a * 1.65 + t * b * 7.0, p + r * a * 1.65 + t * b * .15, .12)
+                self.lines.stripe(P, p + r * a * 1.45 + t * b * 7.0, p + r * a * 1.45 + t * b * .15, .12)
             for b in (-1, 1):
-                self.lines.stripe(P, p - r * 1.71 + t * b * 7.0, p + r * 1.71 + t * b * 7.0, .12)
+                self.lines.stripe(P, p - r * 1.51 + t * b * 7.0, p + r * 1.51 + t * b * 7.0, .12)
             if full:
-                coach(p, t)
+                coach(p, t, "city_bus")
         for a, b, side, gap in self.cfg["bollards"]:
             for s in np.arange(a, b, gap):
                 i = int(s)
@@ -624,6 +653,53 @@ class Things:
                     self.put("bollard", p, (0, 1), keep=.1)
                     n["bollards"] += 1
         print("  bus station:", n)
+
+    def forecourt(self):
+        """What things.json sets by hand on open places: paving, things, taxis, and beds for the trees that green_trees.py plants."""
+        P, R, cfg = self.P, self.P.R, self.cfg["forecourt"]
+        self.young = []
+        at = lambda s, off: R.p[int(s)] + R.t[int(s)] * (s % 1) + R.right[int(s)] * off
+        for a, b, near, far in cfg["paving"]:
+            self.lines.paving(P, at, a, b, near, far)
+        n = {}
+
+        def put(kind, s, off, turn=0, own=(1, 1, 1), high=0.0):
+            q, t = at(s, off), R.t[int(s)]
+            face = t * np.cos(np.radians(turn)) + R.right[int(s)] * np.sin(np.radians(turn))
+            keep = {"site_fence": .3, "heap": 1.5, "digger": 1.2, "site_hut": 1.6, "planter": .9, "kiosk": 1.8, "bench": .8, "dock": .1, "bike": .1, "bike_stand": .1}.get(kind, .4)
+            if P.in_lane(q, keep) or not P.alone(q, .05 if kind == "site_fence" else min(keep, .5)):
+                return self.missed(kind)
+            own = own if isinstance(own, str) else (*own, 0)
+            self.put(kind, q, face, own, high=float(P.ground(q)[0][0]) + high, keep=keep)
+            n[kind] = n.get(kind, 0) + 1
+        for s, off, high, genus in cfg["trees"]:
+            put("tree_bed", s, off, high=.04)
+            self.young.append([at(s, off), high, genus])
+        self.F.need("taxi", faces.taxi)
+        bikes = ((.05, .05, .06), (.55, .08, .08), (.10, .20, .45), (.75, .75, .72), (.10, .30, .22))
+        for kind, many, s, off, ds, turn, *own in cfg["things"]:
+            for k in range(many):
+                x = s + ds * k
+                if kind == "bikes":                                # stands, with a bicycle leaning on some
+                    put("bike_stand", x, off, 0)
+                    if self.dice.random() < .7:
+                        put("bike", x + .22, off, 90 * (1 if self.dice.random() < .5 else -1), bikes[self.dice.integers(5)])
+                elif kind == "lamp":
+                    q = at(x, off)
+                    self.shine("lamp_top", q, R.right[int(x)], .55)
+                elif kind == "rental":
+                    put("dock", x, off, turn)
+                    if self.dice.random() < .6:
+                        put("bike", x, off + .95 * np.sin(np.radians(turn + 180)), turn, (.10, .42, .22))
+                else:
+                    put(kind, x, off, turn, own[0] if own and isinstance(own[0], str) else own or (1, 1, 1), .04 if kind != "sign_bay" else 0.0)
+        for s, off, many in cfg["taxis"]:
+            for k in range(many):                                  # a bay in yellow lines for each
+                p, t, r = at(s + k * 5.8, off), R.t[int(s + k * 5.8)], R.right[int(s + k * 5.8)]
+                for a, b in ((p - t * 2.9 - r * 1.1, p + t * 2.9 - r * 1.1), (p - t * 2.9 - r * 1.1, p - t * 2.9 + r * 1.1)):
+                    self.lines.stripe(P, a, b, .12)
+                self.taxis.append((p, t))
+        print("  forecourt:", n)
 
     def column_poster(self):
         """Six posters side by side for the round columns."""
@@ -637,18 +713,20 @@ class Things:
     # ------------------------------------------------------------ parked cars
     def parked(self):
         P, dice, cfg = self.P, self.dice, self.cfg["cars"]
-        weights = {"saloon": 3, "hatch": 5, "estate": 3, "city": 3, "offroader": 1, "van": 1.4, "camper": .15}
+        weights = {"saloon": 3, "hatch": 4.4, "estate": 2.6, "city": 3, "offroader": 1.5, "van": 1.5, "camper": .3}
         names = list(weights)
         share = np.array([weights[n] for n in names]) / sum(weights.values())
         length = {"saloon": 4.5, "hatch": 4.0, "estate": 4.6, "city": 3.6, "offroader": 4.2, "van": 4.9, "camper": 5.0}
-        paints = [(.72, .73, .73), (.86, .86, .84), (.86, .86, .84), (.05, .05, .055), (.05, .05, .055), (.20, .21, .22), (.20, .21, .22), (.38, .39, .40), (.07, .13, .28), (.10, .22, .45),
-                  (.45, .05, .05), (.24, .05, .07), (.16, .22, .17), (.55, .50, .42), (.30, .42, .52), (.62, .25, .06)]
         boxes = {}
         n = {"spaces": 0, "aisles": 0, "kerbs": 0}
 
         def car(p, along, what, long=5.2, road=False, chance=1.0, seen=None):
             if dice.random() > chance:
                 return
+            if seen is None and self.on_photo(p):              # the photo says whether one stands there, and how
+                p, along, seen = self.photo_says(np.asarray(p, float), unit(along))
+                if p is None:
+                    return
             m = names[dice.choice(len(names), p=share)]
             half = length[m] / 2
             if half * 2 > long + .1:
@@ -681,11 +759,9 @@ class Things:
             f, b = z[4:].mean(), z[:2].mean()
             r, l = z[[1, 3, 5]].mean(), z[[0, 2, 4]].mean()
             up = np.array([-(f - b) / (2 * half) * along[0] - (r - l) / 1.8 * side[0], -(f - b) / (2 * half) * along[1] - (r - l) / 1.8 * side[1]])
-            colour = np.array(paints[dice.integers(len(paints))] if m not in ("van",) or dice.random() < .3 else (.86, .86, .84))
-            if seen is not None:                                   # the nearest to what it has on the photo, that a little stronger
-                grey = seen.mean()
-                like = np.clip(grey + (seen - grey) * 1.5, .04, .88) * (.5 if grey < .45 else 1)
-                colour = PHOTO_PAINTS[np.argmin(np.square(PHOTO_PAINTS - like).sum(1))]
+            if m == "van" and (seen is None or np.ptp(seen) < .15) and dice.random() < .6:
+                seen = np.array([.85, .85, .85])               # most of them are white
+            colour = paint_like(None if seen is None or seen[0] < 0 else seen, dice)
             self.cars.append([p[0], p[1], z.mean(), along[0], along[1], up[0], up[1], names.index(m), *colour])
             n[what] += 1
             for q in (p, p + along * half * .7, p - along * half * .7):
@@ -699,8 +775,10 @@ class Things:
                 if a.is_empty or P.tree.query(np.array(a.centroid.coords[0]))[0] > cfg["reach"] + (100 if t["amenity"] == "parking" else 0):
                     continue
                 (spaces if t["amenity"] == "parking_space" else areas).append((a, t))
-        near = self.photo_cars(car, boxes, n, [a for a, _ in spaces + areas])      # there the rest only fills what trees hide on the photo
-        less = lambda p: .3 if P.tree.query(np.asarray(p, float))[0] < near and not self.photo_old(np.asarray(p, float)[None])[0] else 1.0
+        for k, (p, along) in enumerate(self.taxis):                # a gap here and there
+            if k % 5 != 3:
+                car(p, along, "kerbs", 5.0, seen=np.full(3, (.86, .2, .6)[k % 3]))
+        self.photo_cars(car, boxes, n)
         for a, t in spaces:
             c = np.array(a.minimum_rotated_rectangle.exterior.coords)
             e = [c[1] - c[0], c[2] - c[1]]
@@ -713,10 +791,10 @@ class Things:
             if wide > 6.5 or many > 1 and long > 7:                # several in one: side by side across the short side
                 if 4.2 < wide < 6.6:
                     for x in (np.arange(max(int(long // 2.5), 1)) + .5) / max(int(long // 2.5), 1) - .5:
-                        car(mid + e[i] * x, e[1 - i], "spaces", wide, chance=chance * less(mid))
+                        car(mid + e[i] * x, e[1 - i], "spaces", wide, chance=chance)
                 continue
             if long > 3.4 and wide > 1.7:
-                car(mid, e[i], "spaces", long, chance=chance * less(mid))
+                car(mid, e[i], "spaces", long, chance=chance)
         tree = shapely.STRtree([a for a, _ in spaces]) if spaces else None
         # Car parks without mapped spaces: into the bays that paint_beside.py draws there, by the same rule.
         S = P.shapes
@@ -744,7 +822,7 @@ class Things:
                             for side in (1, -1):
                                 z = p + right_of(d) * side * 5.5
                                 if park.contains(Point(z)) and min((service[m].distance(Point(z)) for m in others.query(Point(z).buffer(5)) if m != k), default=9) > 4.6:
-                                    car(z, right_of(d), "aisles", 5.0, chance=cfg["aisle_share"] * less(z))
+                                    car(z, right_of(d), "aisles", 5.0, chance=cfg["aisle_share"])
                 continue
             here = [shut[j] for j in solid.query(park.buffer(1))]
             inside = (park.difference(shapely.union_all(here)) if here else park).buffer(-.2)
@@ -771,7 +849,7 @@ class Things:
                 ticks = [tick(d) for d in np.arange(1.0, l.length - .5, 2.5)]
                 for (a, b, ok), (c, d, too) in zip(ticks, ticks[1:]):
                     if ok and too and np.hypot(*(b - d)) > 2.1:
-                        car((a + b + c + d) / 4, (b + d) - (a + c), "aisles", 5.0, chance=cfg["aisle_share"] * less(a))
+                        car((a + b + c + d) / 4, (b + d) - (a + c), "aisles", 5.0, chance=cfg["aisle_share"])
         for a, t in areas:                                         # one row along a street, too narrow for painted bays
             c = np.array(a.minimum_rotated_rectangle.exterior.coords)
             e = [c[1] - c[0], c[2] - c[1]]
@@ -804,57 +882,63 @@ class Things:
         s, off, _ = self.P.by_drive(p)
         return np.any([(s >= a) & (s <= b) & (off >= c) & (off <= d) for a, b, c, d in self.cfg["photo_old"]], axis=0)
 
-    def photo_cars(self, car, boxes, n, parks):
-        """Yards and car parks as full as on the aerial photo: cars and lorries where scan_cars.py found them. Gives back how far from
-        the drive that goes."""
-        P, dice, cfg = self.P, self.dice, self.cfg["cars"]
+    def on_photo(self, p):
+        """Whether the photo is asked there: near the drive, where nothing was built since."""
+        return self.P.tree.query(p)[0] < self.cfg["cars"]["photo_reach"] and not self.photo_old(np.asarray(p, float)[None])[0]
+
+    def photo_says(self, p, along):
+        """The car on the photo in a bay or at a kerb: its place, direction and colour, or three times nothing. Where a tree hides
+        the bay there may be one, as often as elsewhere, in a colour of its own (-1)."""
+        side = right_of(along)
+        try:
+            at = [p + along * a + side * b for a in (-.8, -.4, 0, .4, .8) for b in (-.4, 0, .4)]
+            cuts = self.photo.cuts(np.array([[*(q + self.P.o), *along] for q in at]))
+        except (OSError, TypeError):
+            return p, along, np.full(3, -1.0)
+        sure = judge(cuts)
+        k = int(np.argmax(sure))
+        if sure[k] > .5:
+            return at[k], along, np.median(cuts[k][13:19, 16:32].reshape(-1, 3), axis=0)[::-1] / 255
+        mid = cuts[7][8:24, 12:36].reshape(-1, 3).astype(int)
+        leaves = ((mid[:, 1] > mid[:, 2] + 5) & (mid[:, 1] > mid[:, 0] + 12)).mean()
+        return (p, along, np.full(3, -1.0)) if leaves > .55 and self.dice.random() < .6 else (None, None, None)
+
+    def photo_cars(self, car, boxes, n):
+        """The cars that scan_cars.py found on the aerial photo, and the lorries and buses of yard_lorries.txt."""
+        P, cfg = self.P, self.cfg["cars"]
+        n["lorries"], n["on the photo"] = 0, 0
+        half_ = {"lorry_box": 3.7, "lorry_cab": 3.7, "lorry_canvas": 3.1, "trailer": 6.3, "semi": 8.05, "semi_cold": 8.05, "coach_bus": 6.0, "city_bus": 6.0}
+        for l in open(os.path.join(HERE, "yard_lorries.txt"), encoding="utf-8"):
+            if l.startswith("#"):
+                continue
+            x, y, c, s, kind, *colour = l.split()
+            p, along, half = np.array([float(x), float(y)]) - P.o, unit(np.array([float(c), float(s)])), half_[kind]
+            for back in (0, -.6, .6, -1.2, 1.2):
+                at = p + along * back
+                q = np.array([at + along * a * half + right_of(along) * b * 1.25 for a in (-1, -.5, 0, .5, 1) for b in (-1, 1)])
+                box = Polygon(q[[0, 1, 9, 8]])
+                z, on = P.ground(q)
+                why = ("the drive" if P.by_drive(q)[2].min() < 1.0 else "a slope" if np.ptp(z) > .6 else "a lane" if any(P.in_lane(v, .1) for v in q) else "its ground" if any(int(k) in (WATER, STEEL, SLEEPER, BALLAST, DRIVEN) for k in on) else
+                       "a house" if any(P.houses[k].intersects(box.buffer(.2)) for k in P.house_tree.query(box.buffer(.2))) else "a thing" if not all(P.alone(v, .1) for v in q) else "another" if any(box.buffer(.08).intersects(o) for b in boxes.values() for o in b) else "")
+                if not why:
+                    break
+            if why:
+                print(f"  no room for a {kind} at {P.by_drive(p[None])[0][0]:.0f}, {P.by_drive(p[None])[1][0]:.0f}: {why}")
+                continue
+            for i in range(-3, 4):                                 # wherever a car may ask for it
+                boxes.setdefault((int((at + along * i * half / 3)[0] // 6), int((at + along * i * half / 3)[1] // 6)), []).append(box)
+            self.put(kind, at, along, (*(float(v) for v in colour), 0), high=float(z.mean()), keep=1.2)
+            for a in np.arange(-half + 1, half, 2.0):
+                P.take(at + along * a, 1.3)
+            n["lorries"] += 1
         f = os.path.join(OUT, "photo_cars.npz")
         if not os.path.exists(f):
             print("  no photo_cars.npz: run scan_cars.py first for the yards")
-            return 0
+            return
         rows = np.load(f)["rows"]
-        far = P.tree.query(rows[:, :2])[0]
-        far[self.photo_old(rows[:, :2])] = 1e9
-        rows = rows[(far < cfg["photo_reach"]) & (rows[:, 6] >= cfg["photo_sure"] + np.clip((far - 60) / 400, 0, .2))]
-        n["lorries"], n["on the photo"] = 0, 0
-        # A bin, a shadow or a joint in the paving can look like a car. Cars stand in car parks and beside each other.
-        parks = shapely.STRtree(parks)
-        at = shapely.points(rows[:, :2])
-        sure = np.zeros(len(rows), bool)
-        sure[parks.query(at, predicate="within")[0]] = True
-        close = cKDTree(rows[:, :2])
-        for k, l in enumerate(close.query_ball_point(rows[:, :2], 8.0)):
-            beside_ = sum(abs(rows[k, 2] * rows[j, 2] + rows[k, 3] * rows[j, 3]) > .96 for j in l) - 1
-            sure[k] |= beside_ >= 2
-        wet = [a.buffer(2) for a in P.shapes["water"] if not a.is_empty]       # a footbridge over the river looks like a row of cars
-        if wet:
-            rows[shapely.STRtree(wet).query(at, predicate="within")[0], 6] = 0
-        ground = P.ground(rows[:, :2])[1]
-        walked = np.isin(ground, (PATH, SLAB, LAWN, ROUGH, PARK, FIELD, COURT))
-        rows = rows[(rows[:, 6] > 0) & (sure & (~walked | (rows[:, 6] > .75)) | ~walked & ((rows[:, 6] > .80) | (rows[:, 4] > 5)))]
-        for x, y, c, s, long, wide, sure, *colour in rows[np.argsort(-rows[:, 4], kind="stable")]:
-            p, along = np.array([x, y]), np.array([c, s])
-            colour = np.array(colour)
-            if long < 5:
-                car(p, along, "on the photo", 5.2, seen=colour)
-                continue
-            along = along * (1 if dice.random() < .5 else -1)
-            kind = "lorry_box" if long < 9 else "trailer" if long < 14 else "semi"
-            half = {"lorry_box": 3.75, "trailer": 6.35, "semi": 8.1}[kind]
-            q = np.array([p + along * a * half + right_of(along) * b * 1.28 for a in (-1, -.5, 0, .5, 1) for b in (-1, 1)])
-            box = Polygon(q[[0, 1, 9, 8]])
-            z, on = P.ground(q)
-            key = (int(p[0] // 6), int(p[1] // 6))
-            if (P.by_drive(q)[2].min() < 1.0 or np.ptp(z) > .5 or any(P.in_lane(v, .2) for v in q) or any(int(k) in (WATER, STEEL, SLEEPER, BALLAST, DRIVEN, FOREST, LAWN) for k in on) or
-                    any(P.houses[k].intersects(box.buffer(.4)) for k in P.house_tree.query(box.buffer(.4))) or not all(P.alone(v, .2) for v in q) or
-                    any(box.buffer(.15).intersects(o) for a in range(-3, 4) for b in range(-3, 4) for o in boxes.get((key[0] + a, key[1] + b), ()))):
-                continue
-            boxes.setdefault(key, []).append(box)
-            self.put(kind, p, along, (*np.clip(colour * 1.05, .1, .9), 0), high=float(z.mean()), keep=1.2)
-            for a in np.arange(-half + 1, half, 2.0):
-                P.take(p + along * a, 1.3)
-            n["lorries"] += 1
-        return cfg["photo_reach"]
+        rows = rows[(P.tree.query(rows[:, :2])[0] < cfg["photo_reach"]) & ~self.photo_old(rows[:, :2])]
+        for x, y, c, s, _, _, *colour in rows[np.argsort(-rows[:, 4], kind="stable")]:
+            car(np.array([x, y]), np.array([c, s]), "on the photo", 5.2, seen=np.array(colour))
 
     # ------------------------------------------------------------ out
     def write(self):
@@ -980,7 +1064,7 @@ def tell_places(self, path):
         v = np.concatenate([q[0] for part in m.parts.values() for q in part])
         low = v[v[:, 1] < 2.0]
         size[kind] = (float(v[:, 1].max()), float(np.hypot(low[:, 0], low[:, 2]).max()) if len(low) else .2)
-    rows = [[k, x, -y, *size[k]] for k, x, y, *_ in self.put_list if k not in ("rail_arm", "lamp_wall")]
+    rows = [[k, x, -y, *size[k]] for k, x, y, *_ in self.put_list if k not in ("rail_arm", "lamp_wall", "tree_bed")]
     rows += [["lamp head", q[0], -q[1], q[7], 1.2] for q in self.lamps]
     rows += [["direction board", x, -y, h, r] for x, y, h, r in self.board_legs]
     rows += [["parked car", q[0], -q[1], 1.5, 2.4] for q in self.cars]
@@ -988,7 +1072,8 @@ def tell_places(self, path):
     about = ("Written by build_things.py. places: kind, x, z (the game's metres; north is -z), height of its top above the ground, radius it needs. "
              "'lamp head' is the lamp itself at the end of its arm: no crown may reach within radius of it at that height.")
     with open(path, "w", encoding="utf-8", newline="\n") as f:
-        json.dump({"about": about, "places": rows}, f, ensure_ascii=False, separators=(",", ":"))
+        trees = [[round(float(p[0]), 2), round(float(-p[1]), 2), high, genus] for p, high, genus in self.young]
+        json.dump({"about": about + " trees: x, z, height and kind of the young trees that stand in the beds built here.", "places": rows, "trees": trees}, f, ensure_ascii=False, separators=(",", ":"))
     print(f"  street_places.json: {len(rows)} places")
 
 
@@ -1028,6 +1113,7 @@ def main():
     T.furniture()
     step("bus station")
     T.bus_station()
+    T.forecourt()
     step("fences and walls")
     T.lines.barriers(T)
     T.lines.footbridges(T)

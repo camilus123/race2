@@ -104,6 +104,13 @@ def bay(number):
     return im
 
 
+def taxi():
+    im, d = ground(128, 128, BLUE)
+    d.rectangle([v * S for v in (3, 3, 125, 125)], outline=WHITE, width=2 * S)
+    text(d, (12, 44, 116, 84), "TAXI", WHITE)
+    return im
+
+
 def parking():
     im, d = ground(128, 128, BLUE)
     d.rectangle([v * S for v in (3, 3, 125, 125)], outline=WHITE, width=2 * S)

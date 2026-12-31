@@ -330,6 +330,9 @@ def main():
     for line, t in M["rows"]:
         l = shapely.LineString(line)
         mapped += [(np.array(l.interpolate(d).coords[0]), t) for d in np.arange(3, l.length, 8.0)]
+    f = os.path.join(OUT, "street_places.json")            # the beds that build_things.py made for young trees
+    if os.path.exists(f):
+        mapped += [(np.array([x, -z]), {"height": high, "genus": genus}) for x, z, high, genus in json.load(open(f, encoding="utf-8")).get("trees", [])]
     p = np.array([q[0] for q in mapped])
     tags = [q[1] for q in mapped]
     ok = box(p)

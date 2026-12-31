@@ -63,6 +63,12 @@ func _ready() -> void:
 		var from: Variant = _run_up(_things.car_place(k), "parked")
 		if from != null and _todo.filter(func(q: Array) -> bool: return q[0] == "parked car").size() < 24:
 			_todo.append(["parked car", "car", _things.car_place(k), from, k])
+	var spare: Array = []          # other parked cars, for when the car slides past one on a slope
+	for k in range(48, _things.car_spots.size() / 11, 97):
+		var from: Variant = _run_up(_things.car_place(k), "parked")
+		if from != null and spare.size() < 4:
+			spare.append(["parked car", "car", _things.car_place(k), from, k])
+	_more["parked car"] = spare
 	print("THINGS TEST %d kinds" % _todo.size())
 	_next()
 
@@ -200,6 +206,11 @@ func _check() -> void:
 		_car.reset_to(_track.frame_at(_track.distance_at(_track.points[i], i), 0.6))
 		_car.linear_velocity = Vector3.ZERO
 		for n in 5:
+			await get_tree().physics_frame
+		for n in 600:                  # the ground of a new stretch comes from a thread: on a busy computer that takes a while
+			var q: Vector3 = near[key][0][1]
+			if not space.intersect_ray(PhysicsRayQueryParameters3D.create(q + Vector3.UP * 1.2, q - Vector3.UP * 6.0, Breakables.GROUND, [_car.get_rid()])).is_empty():
+				break
 			await get_tree().physics_frame
 		for e: Array in near[key]:
 			var p: Vector3 = e[1]

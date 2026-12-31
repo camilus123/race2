@@ -6,6 +6,8 @@ An outline is cut into parts where the scan shows a step in height, along the bu
 flat, or it is covered by wings: rectangles with a gabled or hipped roof each, whose slopes, ridge and hips are fitted
 to the scan. The roof is the highest of its wings, which gives valleys where they meet. What stands above the fitted
 roof is kept as a chimney, a dormer or a plant room, at its place.
+Near the drive, where that is still far from the scan, halved() looks for better cuts, mended() joins halves of a gable
+again and crossed() adds a gable across; the one that tells the scan best is kept. Measuring takes about ten minutes.
 Writes city_shapes.pkl: for the next step only."""
 from common import *
 import collections, json, pickle
@@ -369,7 +371,8 @@ def roof(p, fr, b, base):
             choice, planes, best = "lean", tuple(plane), r_plane
         if best > 0.22 and len(q) > 10:
             got = []
-            for rect in rectangles(p, fr):
+            box_of = fr.to(ring(p))
+            for rect in [(*box_of.min(0), *box_of.max(0))] if b["own"].get("gable") else rectangles(p, fr):
                 m = (q[:, 0] > rect[0]) & (q[:, 0] < rect[2]) & (q[:, 1] > rect[1]) & (q[:, 1] < rect[3])
                 w = wing(rect, q[m], z[m]) if m.sum() > 8 else None
                 if w is None and m.sum() > 3:
@@ -464,6 +467,127 @@ def mended(made, fr, b, base):
         made = [m for m in made if m is not best[1] and m is not best[2]] + [best[3]]
 
 
+def wrong(parts, fr, x, y, z):
+    """Mean distance of the roofs of some parts from the scan, a square metre counting 3 m at most. z: 0 on open ground."""
+    q = fr.to(np.column_stack([x, y]))
+    h = np.zeros(len(x))
+    for m in parts:
+        inside = shapely.contains_xy(m["poly"], x, y)
+        if not inside.any() or (not m["scan"] and len(parts) > 1):
+            continue                                # such a part is left out: a yard
+        t = height(m["wings"], q[inside])
+        if max(np.hypot(c[0], c[1]) for w in m["wings"] for c in w["planes"]) > 1.3:        # build_city.py makes such a part flat
+            t = np.full(inside.sum(), float(np.median([w["ridge"] for w in m["wings"]])) - 0.3)
+        gone = ~np.isfinite(t)
+        if gone.any():
+            t[gone] = np.max([np.min([a * q[inside][gone, 0] + b * q[inside][gone, 1] + c for a, b, c in w["planes"]], 0) for w in m["wings"]], 0)
+        h[inside] = t
+    return float(np.minimum(np.abs(h - z), 3.0).mean())
+
+
+def halves(parts):
+    """The share of steep single slopes: mostly half a gable with a bare wall under its ridge."""
+    return sum(m["poly"].area for m in parts if m["kind"] == "lean" and m["wings"][0]["pitch"] > 0.2) / sum(m["poly"].area for m in parts)
+
+
+def halved(m, fr, b, base, depth=0):
+    """Cuts a part wherever two roofs tell the scan much better than one, the best cut first. Unlike parts_of() this sees
+    a low front before a gable, and two gables side by side, where no straight step runs through the whole part."""
+    p = m["poly"]
+    if p.area < 40 or depth > 5:
+        return [m]
+    x, y = cells(p.buffer(-0.5))
+    if len(x) < 30:
+        return [m]
+    z = scanned(x, y)[0] - base
+    z = np.where(np.isfinite(z) & (z > 1.6), z, 0.0)
+    now = wrong([m], fr, x, y, z) * p.area
+    if now < 14:
+        return [m]
+    c = fr.to(ring(p))
+    places = {(axis, float(np.round(t * 2) / 2)) for axis in (0, 1) for t in c[:, axis]}
+    places |= {(axis, float(np.round(t * 2) / 2)) for _, axis, t in steps(p, fr, np.column_stack([x, y]), z)}
+    best = None
+    for axis, t in sorted(places):
+        if t < c[:, axis].min() + 2.4 or t > c[:, axis].max() - 2.4:
+            continue
+        ends = [[t, -1000.0], [t, 1000.0]] if axis == 0 else [[-1000.0, t], [1000.0, t]]
+        try:
+            got = [g for g in cut(p, LineString(fr.back(np.array(ends)))).geoms if g.geom_type == "Polygon"]
+        except Exception:
+            continue
+        if len(got) < 2 or len(got) > 4 or any(g.area < 12 or g.buffer(-1.7).is_empty for g in got):
+            continue
+        made = [roof(g, fr, b, base) for g in got]
+        off = wrong(made, fr, x, y, z) * p.area + 6.0 * (len(got) - 1)
+        if best is None or off < best[0]:
+            best = off, made
+    if best is None or best[0] > now - 12 or best[0] > now * 0.82 and best[0] > now - 20:
+        return [m]
+    return [o for m in best[1] for o in halved(m, fr, b, base, depth + 1)]
+
+
+def crossed(m, fr, b, base):
+    """A gable that stands across a pitched roof, from the eaves to the ridge, where the scan shows one. At most two."""
+    p = m["poly"]
+    if m["kind"] != "pitched" or p.area < 60 or b["off"] > 200:
+        return m
+    x, y = cells(p.buffer(-0.5))
+    z = scanned(x, y)[0] - base if len(x) else np.zeros(0)
+    ok = np.isfinite(z) & (z > 1.6)
+    if ok.sum() < 40:
+        return m
+    x, y, z = x[ok], y[ok], z[ok]
+    q = fr.to(np.column_stack([x, y]))
+    now = wrong([m], fr, x, y, z)
+    for _ in range(2):
+        w = max(m["wings"], key=lambda w: (w["rect"][2] - w["rect"][0]) * (w["rect"][3] - w["rect"][1]))
+        if now < 0.22 or w["pitch"] < 0.2 or w["rect"][0] < -299:
+            break
+        u0, v0, u1, v1 = w["rect"]
+        a, d = w["planes"][0], w["planes"][1]
+        k = 0 if abs(a[1]) > abs(a[0]) else 1        # the ridge runs along u or v
+        ridge = (d[2] - a[2]) / (a[1 - k] - d[1 - k])
+        e0, e1 = (u0, u1) if k == 0 else (v0, v1)
+        s0, s1 = (v0, v1) if k == 0 else (u0, u1)
+        over = z - height(m["wings"], q)
+        best = None
+        for lo, hi in ((s0, ridge), (ridge, s1)):
+            if hi - lo < 2.5:
+                continue
+            for wide in (4.0, 5.5, 7.0, 9.0, 11.0):
+                for t in np.arange(e0, e1 - wide + 0.1, 1.0):
+                    rect = (t, lo, t + wide, hi) if k == 0 else (lo, t, hi, t + wide)
+                    i = (q[:, 0] > rect[0]) & (q[:, 0] < rect[2]) & (q[:, 1] > rect[1]) & (q[:, 1] < rect[3])
+                    if i.sum() < 12 or np.minimum(np.maximum(over[i], 0), 3).sum() < 0.12 * now * len(z) or np.median(over[i]) < 0.25:
+                        continue
+                    g = wing(rect, q[i], z[i])
+                    if g is None or g["hips"] or g["pitch"] > 1.2 or g["miss"] > 0.6 or g["ridge"] > w["ridge"] + 0.4:
+                        continue
+                    n = g["planes"][0]
+                    if (abs(n[1]) > abs(n[0])) == (k == 0):         # its ridge has to run across
+                        continue
+                    other = dict(m, wings=m["wings"] + [g])
+                    off = wrong([other], fr, x, y, z)
+                    if best is None or off < best[0]:
+                        best = off, other
+        if best is None or best[0] > 0.88 * now:
+            break
+        now, m = best
+        h = height(m["wings"], q)
+        m["miss"] = trimmed(z - h)
+        m["extras"] = extras(p, fr, x, y, np.nan_to_num(z - h, posinf=0, neginf=0), False, None)
+    return m
+
+
+def square(p, fr):
+    """The share of the outline that runs along the two directions of the frame."""
+    c = fr.to(ring(p))
+    e = np.abs(np.diff(np.vstack([c, c[:1]]), axis=0))
+    l = np.hypot(e[:, 0], e[:, 1])
+    return float(l[e.min(1) < 0.17 * l].sum() / max(l.sum(), 1e-6))
+
+
 def by_hand(b, fr):
     """A building the scan does not know, in the heights given in city.json: [metres, share of the outline's box or null for the rest]."""
     p, parts = b["poly"], []
@@ -510,6 +634,24 @@ def one(b):
             made = [whole]
         else:
             made = mended(made, fr, b, base)
+    if b["own"].get("whole") or b["own"].get("gable"):                       # by hand: one roof over all of it
+        made = [roof(p, fr, b, base)]
+    elif not b["outdated"] and p.area > 40:
+        x, y = cells(p.buffer(-0.5))
+        z = scanned(x, y)[0] - base if len(x) else np.zeros(0)
+        z = np.where(np.isfinite(z) & (z > 1.6), z, 0.0)
+        if len(z) > 30 and (z > 0).mean() > 0.3:
+            best = wrong(made, fr, x, y, z) + 0.3 * halves(made)
+            if best > 0.22 and b["off"] < 200 and square(p, fr) > 0.7:
+                fine = [o for m in made for o in halved(m, fr, b, base)]
+                whole = halved(roof(p, fr, b, base), fr, b, base)
+                n = len(made)
+                for other in (fine, whole, mended(fine, fr, b, base), mended(whole, fr, b, base)):
+                    other = [crossed(m, fr, b, base) for m in other]
+                    off = wrong(other, fr, x, y, z) + 0.3 * halves(other)
+                    if off < 0.85 * best + 0.01 * (n - len(other)):       # a part more has to be worth it
+                        made, best, n = other, off, len(other)
+            made = [crossed(m, fr, b, base) for m in made]
     if len(made) > 1 or p.area > 400:            # yards inside the outline
         kept = [m for m in made if m["scan"] or b["outdated"] or m["poly"].area < 12]
         made = kept or made
@@ -579,6 +721,9 @@ def main():
             near = LineString(d["line"][max(int(e["at_m"]) - 60, 0):int(e["at_m"]) + 60])
             p = p.difference(near.buffer(float(d["width"][int(e["at_m"])]) / 2 + own["clear"], cap_style="flat"))
         base = float(np.mean(e["ground"])) if e["from"] != "scan" else None
+        x0, y0, x1, y1 = p.bounds
+        for c in own.get("cut", []):            # wings at an angle, each a house of its own: a line in shares of the outline's box
+            p = shapely.union_all([g.buffer(-0.005, join_style="mitre") for g in cut(p, LineString([[x0 + c[0] * (x1 - x0), y0 + c[1] * (y1 - y0)], [x0 + c[2] * (x1 - x0), y0 + c[3] * (y1 - y0)]])).geoms])
         for g in pieces(p, 6.0):
             g = shapely.set_precision(g, 0.01)
             if g.geom_type != "Polygon":

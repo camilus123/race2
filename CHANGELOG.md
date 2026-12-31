@@ -993,3 +993,11 @@ Ljubljana, more frames a second:
 - Ljubljana runs faster, most of all at night in rain: 114 to 138 frames a second at the four slowest places instead of 98 to 120, with fewer slow frames (3440x1440, Ultra, FSR 4). Far traffic, street furniture, ground and grass take less work to draw and look the same.
 - Under a closed sky at night shadows reach 220 m there instead of 800 m (`"night_shadows_to"` in `track.json`; other tracks are as before).
 - For tests: `--bench` also counts what is drawn, `--bench-census` says whose pieces they are, and `--bench-plain` measures frame times only.
+
+Ljubljana after the second round of checks:
+
+- Parked cars and lorries stand only where the aerial photo shows them. About 6,500 invented ones are gone, 5,900 cars and 77 lorries, coaches and buses are left, in more colours and a better mix of models.
+- Parked lorries, trailers, coaches and buses have proper bodies, windows, lamps, wheels and number plates.
+- The station forecourt has paving, planters, young trees, benches, kiosks, bicycle stands, a taxi rank and city buses. Its layout is partly guessed.
+- Roofs near the road follow the laser scan more closely: no more spikes, half gables or openings between two roof heights. Tiled roofs have the warm red of the aerial photo instead of pale pink.
+- The lettering on the railway station and the bus station is softly lit at night. The tower at 14.6 km is white, and street lamps no longer go through eaves.

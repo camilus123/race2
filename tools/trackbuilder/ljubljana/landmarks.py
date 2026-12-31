@@ -147,7 +147,7 @@ def station(city, o, b):
     for s in (-0.5, 0.5):                            # its ties, beside the name and not across it
         q = at(c + s * (wide - 0.3), 2.0)
         bar(city, o, True, (q[0], street + 5.0, q[1]), w, -u, 4.4, 0.05, 0.05, -np.arctan(1.9 / 4.0), dark, METAL)
-    letters(city, o, "ŽELEZNIŠKA POSTAJA", at(c, 3.96), street + 4.3, u, w, 0.80, lin(52, 58, 66), 0.10)
+    letters(city, o, "ŽELEZNIŠKA POSTAJA", at(c, 3.96), street + 4.3, u, w, 0.80, lin(52, 58, 66), 0.10, 1.0)
 
 
 def bus_station(city, o, b):
@@ -168,7 +168,7 @@ def bus_station(city, o, b):
     if best is None:
         return
     _, m, u, w = best
-    letters(city, o, "AVTOBUSNA POSTAJA", m + w * 0.10, b["base"] + wall_height(b, m - w * 0.6) - 0.86, u, w, 0.55, lin(34, 74, 140), 0.10, 0.6)
+    letters(city, o, "AVTOBUSNA POSTAJA", m + w * 0.10, b["base"] + wall_height(b, m - w * 0.6) - 0.86, u, w, 0.55, lin(34, 74, 140), 0.10, 0.9)
 
 
 def brewery(city, o, b):

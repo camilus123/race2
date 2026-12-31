@@ -135,6 +135,27 @@ class Baked:
             top(inner, (.66, .66, .64), STONE, .008)
         self.add(m)
 
+    def paving(self, P, at, a, b, near, far, up=.045):
+        """An open place laid with pale stone in fields, darker bands between them and a kerb round it: from metre a to b along
+        the drive, near to far metres beside it. at(s, off) gives a place."""
+        S = np.linspace(a, b, max(int(round((b - a) / 6)), 1) + 1)
+        O = np.linspace(near, far, max(int(round((far - near) / 5)), 1) + 1)
+        band = .32
+        fine = lambda q: np.unique(np.round(np.concatenate([np.append(np.linspace(u + band, v, int(np.ceil((v - u - band) / 1.3)) + 1), u) for u, v in zip(q[:-1], q[1:])] + [[q[-1] + band]]), 3))
+        ss, oo = fine(S), fine(O)
+        dark = lambda x, q: bool(((x >= q - .01) & (x < q + band - .01)).any())
+        p = np.array([[at(s, o) for o in oo] for s in ss])
+        z = np.max([P.ground(np.array([[at(s + i, o + j) for o in oo] for s in ss]).reshape(-1, 2))[0] for i in (-.4, 0, .4) for j in (-.4, 0, .4)], axis=0).reshape(p.shape[:2]) + up
+        m = Model()
+        for i in range(len(ss) - 1):
+            for j in range(len(oo) - 1):
+                c = (.44, .43, .41) if dark(ss[i], S) or dark(oo[j], O) else (.63, .61, .57) if (np.searchsorted(S, ss[i], "right") + np.searchsorted(O, oo[j], "right")) % 2 else (.59, .575, .54)
+                m.quad((*p[i, j + 1], z[i, j + 1]), (*p[i + 1, j + 1], z[i + 1, j + 1]), (*p[i + 1, j], z[i + 1, j]), (*p[i, j], z[i, j]), c, STONE)
+        edge = [(i, 0) for i in range(len(ss))] + [(len(ss) - 1, j) for j in range(1, len(oo))] + [(i, len(oo) - 1) for i in range(len(ss) - 2, -1, -1)] + [(0, j) for j in range(len(oo) - 2, 0, -1)]
+        for u, v in zip(edge, edge[1:] + edge[:1]):
+            m.quad((*p[v], z[v] - .3), (*p[u], z[u] - .3), (*p[u], z[u]), (*p[v], z[v]), (.52, .51, .49), STONE)
+        self.add(m)
+
     def footbridges(self, T):
         """Footbridges near the drive that nothing else draws: a beam, its deck and two railings."""
         P, n = T.P, 0

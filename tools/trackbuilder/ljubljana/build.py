@@ -17,7 +17,7 @@ Without names all steps run, in this order. All settings are in draft.json, the 
   package       copies it all into the game and writes track.json
   buildings     outlines, heights and kinds of the buildings
   build_city    the buildings as meshes, on the ground that package has put into the game (needs pip install mapbox_earcut)
-  scan_cars     finds the cars in yards and car parks on the photo; eight minutes, so only when it is named or has never run
+  scan_cars     finds the cars in yards and car parks on the photo (judge_cars, car_yards; yard_lorries.txt has the lorries, by hand); eight minutes, so only when it is named or has never run
   build_things  what stands in the streets: lamps and their light, traffic lights, signs, fences, parked cars, the railway;
                 things.json holds what is set by hand
   build_green   trees, hedges, bushes and grass on that ground, clear of the buildings (needs pip install numba)

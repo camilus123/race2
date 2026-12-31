@@ -39,6 +39,8 @@ void fragment() {
 	float wet = smoothstep(0.0, 0.7, wetness);
 	if (what.x < 0.5) {                         // painted
 		c *= (0.88 + 0.24 * n.x) * texture(detail_tex, at / 3.0 + what.y).g * 2.0;
+		float most = max(tint.r, max(tint.g, tint.b)) + 1e-4;                // letters lit from within: grey ones white, others in their colour
+		glow = mix(vec3(0.34, 0.31, 0.26), tint * 3.0, (most - min(tint.r, min(tint.g, tint.b))) / most) * night * what.z;
 	} else if (what.x < 1.5) {                  // sheet
 		c *= 0.92 + 0.16 * n.x;
 		if (what.w > 0.5 && front > 0.5 && front < 1.5) {      // a gate of slats
