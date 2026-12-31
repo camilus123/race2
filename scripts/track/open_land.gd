@@ -118,6 +118,11 @@ func _measure_road() -> void:
 		TrackData.keep(place, [_road_at, _railed])
 
 
+## Whether a guard rail stands at a point of the road, or close to it.
+func railed(i: int, side: float) -> bool:
+	return _railed[i] & (1 if side < 0.0 else 2) != 0
+
+
 ## Metres from the road's edge, and the height of the ground there: beside the road the verge lies on top of the
 ## terrain. x is 99 where the road is further off than ROAD_REACH, and -1 on it, beside a bridge or below one.
 ## z is 1 where a guard rail stands on that side of the road.
@@ -424,7 +429,8 @@ func _scrub(cell: Vector2i) -> Dictionary:
 		var group := sin(x * 0.091 + sin(z * 0.053) * 2.3) * sin(z * 0.083 + sin(x * 0.047) * 2.1)       # -1 to 1, some 35 m across
 		var by_sea := 1.0 - smoothstep(20.0, 60.0, l.high)
 		var thick := clampf(l.scrub * 0.85 + l.shady * 0.35 + l.damp * 0.12 + group * 0.28 + 0.55 * smoothstep(0.30, 0.62, group) - 0.14, 0.0, 0.88) + 0.022
-		thick += 0.09 * CloseLook.at(x, z)
+		if roll >= thick and roll < thick + 0.09:              # some more close to the road
+			thick += 0.09 * CloseLook.at(x, z) * (1.0 - smoothstep(20.0, 45.0, beside_road(x, z).x))
 		var name := ""
 		if roll < thick:
 			name = "coyote" if what < 0.52 + 0.3 * l.shady - 0.4 * l.dry * (1.0 - l.scrub) else "sage" if what < 0.90 else "lupine"
@@ -542,7 +548,7 @@ func _grass(cell: Vector2i) -> Dictionary:
 			continue
 		var stand := sin(x * 0.11 + sin(z * 0.07) * 2.0) * sin(z * 0.13 + sin(x * 0.05) * 2.0)
 		var what := "grass"
-		var close := CloseLook.at(x, z) * smoothstep(2.5, 6.0, gap.x)      # a wilder verge
+		var close := CloseLook.at(x, z) * smoothstep(2.5, 6.0, gap.x) * (1.0 - smoothstep(15.0, 30.0, gap.x))      # a wilder verge
 		var s := lerpf(0.20, 0.52, own * own) * lerpf(0.78, 1.1, near_middle)
 		var col := Color(l.col.r * (1.42 + 0.35 * own), l.col.g * (1.52 + 0.24 * roll), l.col.b * 2.2)
 		if l.field > 0.3 and roll < 0.05 * l.field and gap.x > 1.8:

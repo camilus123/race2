@@ -1,9 +1,10 @@
-"""The small things on the pavements of the stretch that is drawn with all its wear (the track's "close_look" block):
+"""The small things on the pavements of every street of the drive (the track's "close_look" block):
 café tables, chairs and parasols, planters, boards, crates, bins, benches, bikes, bollards, poster columns and weeds.
 
-    python -X utf8 tools/trackbuilder/ljubljana/build_close_things.py [--map picture.png]     (after build_things, green_trees)
+    python -X utf8 tools/trackbuilder/ljubljana/build_close_things.py [--map folder]     (after build_things, green_trees)
 
-Writes data/tracks/ljubljana/close_things.bin, laid out as things.bin, which scripts/track/street_things.gd adds to that.
+Writes data/tracks/ljubljana/close_edges.png, which says for each metre whether the driven road ends at its left and at its
+right edge or goes on as another lane, and close_things.bin, laid out as things.bin, which scripts/track/street_things.gd adds to that.
 It reads the finished track only (streets.bin, city.bin, street_places.json, green_trees.npz), so it can run at any time
 without changing anything else. Everything keeps off the cycle paths, the lanes, the crossings and what already stands there."""
 import json, os, struct, sys, zlib
@@ -19,6 +20,8 @@ DRAFT = os.path.join(ROOT, "data_raw", "ljubljana", "draft")
 S = 8.0                                             # pixels a metre of the map of surfaces
 ROAD, PATH, SLAB, LAWN, KERB, RED, YARD, NONE = 0, 2, 3, 5, 10, 16, 19, 255
 CHUNK = 88.0
+TOWN = (6040, 15740)                                # metres along the drive: before it there are no pavements
+PART = 500                                          # metres worked on at a time
 rnd = np.random.default_rng(1130)
 
 
@@ -180,7 +183,7 @@ def weed(seed, wide, high, count):
         tip = foot + out + (0, high * r.uniform(.45, 1.0), 0)
         mid = foot + out * .35 + (0, (tip[1]) * .68, 0)
         side = np.array([-np.sin(a), 0, np.cos(a)]) * r.uniform(.006, .013)
-        c = np.array([(.24, .33, .12), (.33, .40, .17), (.42, .42, .22)][r.integers(3)]) * r.uniform(.8, 1.1)
+        c = np.array([(.24, .33, .12), (.33, .40, .17), (.42, .42, .22)][r.integers(3)]) * r.uniform(.55, .8)
         n = np.array([np.cos(a) * .4, 1, np.sin(a) * .4])
         n /= np.linalg.norm(n)
         for v in ((foot - side, foot + side, mid + side), (foot - side, mid + side, mid - side), (mid - side, mid + side, tip)):
@@ -198,13 +201,48 @@ OLD = ("bin", "bench", "bike", "bike_stand", "bollard", "column")          # sha
 
 
 # ---------------------------------------------------------------- the ground as the game has it
-class Ground:
+class Whole:
+    """What is read once for all parts."""
     def __init__(self):
         self.track = json.load(open(os.path.join(GAME, "track.json"), encoding="utf-8"))
         cl = json.load(open(os.path.join(GAME, "centerline.json")))
-        X, Z = np.array(cl["x"]), np.array(cl["z"])
-        about = self.track["close_look"]
-        self.a, self.b = int(about["from"]) - 15, int(about["to"]) + 15        # a point every metre
+        self.line = np.column_stack([cl["x"], cl["z"]])                        # a point every metre
+        self.wide = np.array(cl["width"])
+        s = open(os.path.join(GAME, "streets.bin"), "rb").read()
+        o, P = 16, []
+        for _ in range(5):
+            _, n = struct.unpack("<2I", s[o:o + 8])
+            P.append(zlib.decompress(s[o + 8:o + 8 + n]))
+            o += 8 + n
+        self.streets = (np.frombuffer(P[0], "<i4").reshape(-1, 4), np.frombuffer(P[1], "<f4").reshape(-1, 3), np.frombuffer(P[2], "<f4").reshape(-1, 3),
+                        np.frombuffer(P[3], "<f4").reshape(-1, 2), np.frombuffer(P[4], "<i4"))
+        c = open(os.path.join(GAME, "city.bin"), "rb").read()
+        n = struct.unpack("<I", c[8:12])[0]
+        h, f, W, shops = json.loads(c[12:12 + n]), 12 + n, [], []
+        read = lambda p, k: np.frombuffer(zlib.decompress(c[f + p[0]:f + p[0] + p[1]]), k)
+        for ch in h["chunks"]:
+            if "solid" in ch:
+                W.append(read(ch["solid"], "<f4").reshape(-1, 3, 3) + np.array(ch["at"]))
+            if "shell" in ch and ch["road"] < 60:
+                v, own = read(ch["shell"]["verts"], "<f4").reshape(-1, 3) + np.array(ch["at"]), read(ch["shell"]["own"], "<f4").reshape(-1, 4)
+                q = read(ch["shell"]["index"], "<i4").reshape(-1, 3)
+                q = q[(own[q[:, 0], 2] >= 0) & (np.floor(own[q[:, 0], 2] / 16384) % 8 == 1)]     # a wall with shop windows, see city.gdshader
+                shops.append(v[q][:, :, [0, 2]])
+        self.solid, self.shops = np.concatenate(W), np.concatenate(shops)
+        self.taken = []
+        for k, x, z, _, r in json.load(open(os.path.join(DRAFT, "street_places.json"), encoding="utf-8"))["places"]:
+            if k != "lamp head":
+                self.taken.append((x, z, 3.6 if k == "shelter" else max(min(r, 2.6), .35)))
+        g = np.load(os.path.join(DRAFT, "green_trees.npz"))
+        self.taken += [(x, -y, .45) for x, y in zip(g["x"], g["y"])]
+
+
+class Ground:
+    def __init__(self, all, a, b):
+        self.all, self.track = all, all.track
+        self.core = (a, b)
+        self.a, self.b = a - 15, b + 15
+        X, Z = all.line.T
         self.road = np.column_stack([X, Z])[self.a:self.b]
         t = np.gradient(self.road, axis=0)
         self.t = t / np.linalg.norm(t, axis=1)[:, None]
@@ -213,23 +251,24 @@ class Ground:
         self.surfaces()
         self.walls()
         self.taken = []
-        for k, x, z, _, r in json.load(open(os.path.join(DRAFT, "street_places.json"), encoding="utf-8"))["places"]:
-            if self.lo[0] < x < self.hi[0] and self.lo[1] < z < self.hi[1] and k != "lamp head":
-                self.taken.append((x, z, max(min(r, 2.6), .35)))
-        g = np.load(os.path.join(DRAFT, "green_trees.npz"))
-        for x, y, d in zip(g["x"], g["y"], g["diam"]):
-            if self.lo[0] < x < self.hi[0] and self.lo[1] < -y < self.hi[1]:
-                self.taken.append((x, -y, .45))
+        t = np.array(all.taken)
+        near = (t[:, :2] > self.lo).all(1) & (t[:, :2] < self.hi).all(1)
+        # Only what is close to the road counts, and is asked for by squares of 4 m.
+        self.squares = {}
+        for x, z, r in t[near]:
+            self.take(x, z, r)
+
+    def take(self, x, z, r):
+        self.squares.setdefault((int(x // 4), int(z // 4)), []).append((x, z, r))
+
+    def by(self, x, z):
+        i, j = int(x // 4), int(z // 4)
+        for u in range(i - 1, i + 2):
+            for v in range(j - 1, j + 2):
+                yield from self.squares.get((u, v), ())
 
     def surfaces(self):
-        s = open(os.path.join(GAME, "streets.bin"), "rb").read()
-        o, P = 16, []
-        for _ in range(5):
-            _, n = struct.unpack("<2I", s[o:o + 8])
-            P.append(zlib.decompress(s[o + 8:o + 8 + n]))
-            o += 8 + n
-        head = np.frombuffer(P[0], "<i4").reshape(-1, 4)
-        V, N, K, I = np.frombuffer(P[1], "<f4").reshape(-1, 3), np.frombuffer(P[2], "<f4").reshape(-1, 3), np.frombuffer(P[3], "<f4").reshape(-1, 2), np.frombuffer(P[4], "<i4")
+        head, V, N, K, I = self.all.streets
         near = self.track["terrain_near"]
         size = tuple(int(v) for v in (self.hi - self.lo) * S)
         kind, high = Image.new("L", size, NONE), Image.new("F", size, -1)
@@ -250,16 +289,10 @@ class Ground:
         self.kind, self.high = np.array(kind), np.array(high)
 
     def walls(self):
-        c = open(os.path.join(GAME, "city.bin"), "rb").read()
-        n = struct.unpack("<I", c[8:12])[0]
-        h, f, W = json.loads(c[12:12 + n]), 12 + n, []
-        for ch in h["chunks"]:
-            if "solid" in ch:
-                p = ch["solid"]
-                q = np.frombuffer(zlib.decompress(c[f + p[0]:f + p[0] + p[1]]), "<f4").reshape(-1, 3, 3) + np.array(ch["at"])
-                m = (q[:, :, [0, 2]].max(1) > self.lo).all(1) & (q[:, :, [0, 2]].min(1) < self.hi).all(1)
-                W.append(q[m])
-        W = np.concatenate(W)
+        q = self.all.solid
+        W = q[(q[:, :, [0, 2]].max(1) > self.lo).all(1) & (q[:, :, [0, 2]].min(1) < self.hi).all(1)]
+        s = self.all.shops
+        self.shops = s[(s.max(1) > self.lo).all(1) & (s.min(1) < self.hi).all(1)]
         n = np.cross(W[:, 1] - W[:, 0], W[:, 2] - W[:, 0])
         n /= np.linalg.norm(n, axis=1)[:, None] + 1e-9
         W = W[np.abs(n[:, 1]) < .1]
@@ -280,6 +313,15 @@ class Ground:
         if but >= 0:
             hit[but] = False
         return hit.any()
+
+    def is_shop(self, p):
+        """Whether the wall at a place has shop windows."""
+        if not len(self.shops):
+            return False
+        a, d = self.shops[:, 0], self.shops[:, 1:] - self.shops[:, :1]
+        d = np.where((np.linalg.norm(d[:, :1], axis=2) > np.linalg.norm(d[:, 1:], axis=2))[:, :, None], d[:, :1], d[:, 1:])[:, 0]
+        t = np.clip(((p - a) * d).sum(1) / np.maximum((d * d).sum(1), 1e-6), 0, 1)
+        return np.linalg.norm(a + d * t[:, None] - p, axis=1).min() < .4
 
     def look(self, p):
         i = ((np.asarray(p) - self.lo) * S).astype(int)
@@ -303,15 +345,25 @@ class Ground:
 
 class Put:
     def __init__(self):
-        self.G = Ground()
+        self.all = Whole()
+        self.G = None
         self.rows = []
         self.n = {}
+        self.cafes = 0
+
+    def part(self, a, b):
+        self.G = Ground(self.all, a, b)
+        for r in self.rows:                                     # what the part before has put here
+            if r[0][:4] != "weed" and (np.array([r[1], r[3]]) > self.G.lo).all() and (np.array([r[1], r[3]]) < self.G.hi).all():
+                self.G.take(r[1], r[3], .8)
+        self.houses()
+        self.kerbs()
 
     def free(self, p, r, on=(PATH, SLAB, YARD), wall=.0):
         G = self.G
         if not G.around(p, r) <= set(on):
             return False
-        for x, z, q in G.taken:
+        for x, z, q in G.by(*p):
             if (x - p[0]) ** 2 + (z - p[1]) ** 2 < (r + q) ** 2:
                 return False
         if wall:
@@ -324,7 +376,7 @@ class Put:
     def put(self, kind, p, f, own=(0, 0, 0, 0), keep=.3, scale=1.0):
         self.rows.append((kind, float(p[0]), self.G.height(p), float(p[1]), f, own, scale))
         if keep:
-            self.G.taken.append((p[0], p[1], keep))
+            self.G.take(p[0], p[1], keep)
         self.n[kind] = self.n.get(kind, 0) + 1
 
     # ------------------------------------------------------------ along the houses
@@ -342,6 +394,8 @@ class Put:
             n = np.array([-d[1], d[0]])
             if n @ to < 0:
                 n = -n
+            if not G.core[0] <= G.a + i < G.core[1]:
+                continue
             if n @ to < .75 * np.linalg.norm(to) or np.linalg.norm(to) > 34 or G.crosses(mid + n * .2, G.road[i], k):
                 continue
             h = G.height(mid + n * 1.2)
@@ -366,7 +420,7 @@ class Put:
                 c = q + w * rnd.uniform(.60, .78)
                 f = -w + rnd.normal(size=2) * .15
                 self.put("cafe_chair", c, f / np.linalg.norm(f), (*wood, 0), 0)
-            G.taken.append((*q, 1.2))
+            G.take(*q, 1.2)
             if k != 1 or rnd.random() < .5:
                 self.put("parasol", q + n * .02 - d * .52, n, (*cloth, 0), 0)
             sat += 1
@@ -380,17 +434,16 @@ class Put:
     def houses(self):
         G = self.G
         posters = [np.array([8.5 + 168 * k, 8.5, 159, 239]) / 2048 for k in range(6)]
-        cafes = 0
         for a, d, n, l, s in sorted(self.fronts(), key=lambda w: w[4]):
             x = rnd.uniform(1.0, 3.0)
             last, had = None, -99.0
             while x < l - 1.0:
                 p = a + d * x
                 roll = rnd.random()
-                shop = s > 10120
+                shop = G.is_shop(p)
                 step = rnd.uniform(3.0, 7.5)
-                if (roll < .12 or x - had > 26) and shop and l - x > 4.6 and last != "cafe" and self.cafe(p, d, n, cafes % 4, 3 if l - x > 8.5 else 2):
-                    cafes += 1
+                if (roll < .12 or x - had > 26) and shop and l - x > 4.6 and last != "cafe" and self.cafe(p, d, n, self.cafes % 4, 3 if l - x > 8.5 else 2):
+                    self.cafes += 1
                     last, step, had = "cafe", 10.0, x
                 elif roll < .46:
                     for e in (0, 1.35)[:rnd.integers(1, 3)]:
@@ -438,7 +491,7 @@ class Put:
         G = self.G
         for side in (-1, 1):
             wait, columns = 0.0, 0
-            for i in range(4, len(G.road) - 4):
+            for i in range(15, len(G.road) - 15):
                 c, w, t = G.road[i], G.right[i] * side, G.t[i]
                 kerb = None
                 for e in np.arange(4.0, 17.0, .12):
@@ -483,12 +536,35 @@ class Put:
                             self.put("bike_stand", q, t, keep=.0)
                             if rnd.random() < .55:
                                 self.put("bike", q + t * .16, w * rnd.choice((-1, 1)), (*self.paint(), 0), 0)
-                            G.taken.append((*q, .3))
+                            G.take(*q, .3)
                     wait += 6
                 else:
                     q = p + w * .1
                     if self.free(q, .4):
                         self.put("planter", q, w, keep=.7)
+
+    # ------------------------------------------------------------ where the road ends
+    def edges(self):
+        n = len(self.all.line)
+        out = np.ones((2, n))
+        for a in range(0, n, PART):
+            b = min(a + PART, n)
+            G = Ground.__new__(Ground)
+            G.all, G.track = self.all, self.all.track
+            line = self.all.line[max(a - 2, 0):b + 2]
+            G.lo, G.hi = line.min(0) - 25, line.max(0) + 25
+            G.surfaces()
+            t = np.gradient(self.all.line, axis=0)[a:b]
+            t /= np.linalg.norm(t, axis=1)[:, None]
+            r = np.column_stack([-t[:, 1], t[:, 0]])
+            for i in range(a, b):
+                for s in (0, 1):
+                    at = [G.look(self.all.line[i] + r[i - a] * (s * 2 - 1) * (self.all.wide[i] / 2 + e)) for e in (.25, .5, .75)]
+                    out[s, i] = 0 if sum(k in (ROAD, 1, 20, YARD, 12) for k in at) >= 2 else 1
+        k = np.ones(7) / 7
+        out = np.array([np.convolve(np.pad(o, 3, "edge"), k, "valid") for o in out])
+        Image.fromarray(np.round(np.clip(out * 1.6 - .6, 0, 1) * 255).astype(np.uint8)).save(os.path.join(GAME, "close_edges.png"), optimize=True)
+        print(f"  close_edges.png: the road ends at its left edge along {out[0].mean() * 100:.0f} %, at its right along {out[1].mean() * 100:.0f} %")
 
     # ------------------------------------------------------------ out
     def write(self):
@@ -563,8 +639,10 @@ class Put:
 
 if __name__ == "__main__":
     P = Put()
-    P.houses()
-    P.kerbs()
+    for a in range(TOWN[0], TOWN[1], PART):
+        P.part(a, min(a + PART, TOWN[1]))
+        print(f"  {a} m: {len(P.rows)} things so far", flush=True)
+        if "--map" in sys.argv:
+            P.picture(os.path.join(sys.argv[sys.argv.index("--map") + 1], f"close_{a}.png"))
+    P.edges()
     P.write()
-    if "--map" in sys.argv:
-        P.picture(sys.argv[sys.argv.index("--map") + 1])

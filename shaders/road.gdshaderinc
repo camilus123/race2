@@ -34,6 +34,7 @@ const float MIRROR_REACH = 2.0;          // metres from the water to what it sho
 global uniform vec3 view_origin;
 global uniform float wetness;   // of the surface: 0 dry, 1 soaked
 global uniform float puddles;   // 0..1, how much water stands in the hollows
+global uniform float low_light; // 0 by day .. 1 when the sun is down or nearly so and lamps shine along the road
 global uniform float rain;      // 0..1, how hard it is raining now
 
 varying vec3 wpos;
@@ -374,7 +375,8 @@ void fragment() {
 		nm = mix(nm, normalize(vec3(stone.z, -stone.w, 0.55)) * 0.5 + 0.5, on_road);
 	}
 	nm = mix(nm, vec3(0.5, 0.5, 1.0), verge * (1.0 - on_road));
-	nm.xy += push * 0.5 * on_road * (1.0 - 0.80 * damp);      // water lies in the hollows and evens them out
+	// Water lies in the hollows and evens them out. Light from headlamps runs along the road and would make waves of them.
+	nm.xy += push * 0.5 * on_road * (1.0 - 0.80 * damp) * (1.0 - 0.86 * low_light);
 #if !defined(ALPINE) && !defined(STREET)
 	if (close > 0.0 && verge > 0.0 && length(VERTEX) < 160.0) {
 		// The verge is no table either: tufts, hollows and clods under the grass.

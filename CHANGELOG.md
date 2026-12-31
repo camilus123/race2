@@ -979,4 +979,17 @@ Trial against flat looks, on one street in Ljubljana (9,950 to 10,500 m) and one
 - The slowest hundredth on the coast in rain was 72, 82 and 86 before and 68, 88 and 81 after. In the street in rain it was 61, 66 and 65 before and 58, 63 and 55 after.
 - The goal of 120 in heavy rain is not met on the coast, neither before nor after, and only just missed in the street.
 - The automatic driver takes 8:44.727 on the coast and 6:31.431 in Ljubljana, as before.
-- Not done: the rest of both tracks, and people on the pavements. The goods behind the shop windows are the same few shapes in every shop. Judged from pictures and scripted drives, not by driving.
+- Not done then: the rest of both tracks (see below), and people on the pavements. The goods behind the shop windows are the same few shapes in every shop. Judged from pictures and scripted drives, not by driving.
+
+The close look on the whole of Cormorant Coast and Ljubljana:
+
+- What the trial showed on one street and one stretch of coast now goes for both tracks from start to finish. Drains, covers and oil begin where the drive enters the town, at 6,070 m; the motorway before it has wear, patches and joints only.
+- 12,209 things stand along the streets of Ljubljana instead of 1,141 on one street.
+- On the coast there are bumps, gullies, bare soil and stones along the whole road, and 13 km of wire fence in 27 stretches, none behind a guard rail. The ground stays smooth on the beach, round houses and viewpoints and at bridges. Poles and guard rails stand where they stood.
+- At night the relief of the road is calmer. In the light of oncoming headlamps a dry road looked like choppy water.
+- No dirt gathers any more in the middle of a wide road where one lane runs beside another, and concrete walls and bridges have no oil stains.
+- The coast's rough ground is shipped as a file of 24 MB. Working it out at the first start took three minutes. The first start of the coast now takes about 15 s in all.
+- Frames a second on average at 3440x1440 on Ultra with FSR 4 and busy traffic, heavy rain at 23:00, two runs each, without and with the close look. Ljubljana at 900 m: 120 and 121, 123 and 122; at 7,300 m: 117 and 118, 118 and 117; at 10,600 m: 118 and 118, 119 and 118; at 12,000 m: 134 and 131, 132 and 133. Coast at 6,000 m: 113 and 112, 107 and 107; at 17,000 m: 114 and 114, 108 and 108.
+- Before the last savings the coast was also measured at 1,500 m: 120 and 120, 112 and 114; and at 10,700 m: 116 and 116, 110 and 110. The savings (fewer points in distant ground, stones in smaller groups, no work for cracks that are not shown) took the cost at 17,000 m from 0.65 ms to 0.5 ms.
+- The goal of 120 in heavy rain is still missed on the coast, with the close look and without it.
+- Not done: people on the pavements. The flat grass between the road and a guard rail above the sea is as before.

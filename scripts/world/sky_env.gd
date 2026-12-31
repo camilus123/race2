@@ -177,6 +177,7 @@ func _apply() -> void:
 		sun.light_energy = 0.5 * night * lerpf(1.0, 0.6, overcast)
 	sun.shadow_opacity = 1.0 - 0.55 * minf(snowing * 2.5, 1.0) * overcast      # through snow clouds light comes from everywhere
 	RenderingServer.global_shader_parameter_set("light_from", sun.basis.z)
+	RenderingServer.global_shader_parameter_set("low_light", smoothstep(14.0, 1.0, e))
 	var zenith: Color = _ramp(ZENITH, e)
 	var horizon: Color = _ramp(HORIZON, e)
 	var cloud_dark: Color = _ramp(CLOUD_DARK, e)

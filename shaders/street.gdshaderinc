@@ -22,6 +22,7 @@ uniform vec4 tint_rect = vec4(0.0, 0.0, 1.0, 1.0);
 global uniform vec3 view_origin;
 global uniform float wetness;
 global uniform float puddles;
+global uniform float low_light;
 global uniform float rain;
 
 #include "res://shaders/ground.gdshaderinc"
@@ -172,10 +173,11 @@ Surface surface(int kind, Place p) {
 		vec3 r = look(relief_tex, p, 8.0);
 		vec4 w = textureGrad(worn_tex, p.at / 12.0, p.dx / 12.0, p.dy / 12.0);
 		vec4 w2 = textureGrad(worn_tex, p.at.yx / 5.1, p.dx.yx / 5.1, p.dy.yx / 5.1);
+		float ground = kind == CONCRETE ? 0.0 : 1.0;          // walls and the undersides of bridges: nobody parks or walks there
 		bool walked = kind == PATH || kind == SLAB || kind == RED || kind == KERB;
 		vec3 c = s.colour * (0.84 + 0.32 * w.g);
-		c *= 1.0 - (walked ? 0.32 : 0.50) * max(w.r, w2.r * 0.7);
-		c *= 1.0 - (walked ? 0.40 : 0.55) * w.b * smoothstep(0.40, 0.65, p.mid);
+		c *= 1.0 - (walked ? 0.24 : 0.36) * ground * max(w.r, w2.r * 0.7);
+		c *= 1.0 - (walked ? 0.40 : 0.55) * ground * w.b * smoothstep(0.40, 0.65, p.mid);
 		if (walked) {
 			vec2 gum = floor(p.at * 4.0);
 			vec2 in_gum = fract(p.at * 4.0) - 0.5 - 0.6 * (vec2(hash(gum + 5.0), hash(gum + 9.0)) - 0.5);
@@ -187,7 +189,7 @@ Surface surface(int kind, Place p) {
 			s.bump.xy += (vec2(hash(one + 13.0), hash(one + 29.0)) - 0.5) * 0.07 * how;
 		}
 		s.colour = mix(s.colour, c, how);
-		s.bump.xy += (r.xy - 0.5) * (walked ? 1.2 : 2.2) * how;
+		s.bump.xy += (r.xy - 0.5) * (kind == CONCRETE ? 0.4 : walked ? 1.2 : 2.2) * how * (1.0 - 0.80 * low_light);      // calmer in the light of headlamps, as on the driven road
 	}
 	return s;
 }

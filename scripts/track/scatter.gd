@@ -14,7 +14,7 @@ const ROAD_CLEAR := 12.5   # metres from the centreline kept free of everything,
 # Scanned models (Poly Haven, CC0) in data/props/<name>/<name>.gltf: [name, size in metres, sink].
 # Sized by width. Every mesh in a file becomes its own variant.
 const MODELS := {"rock": [["rock_07", 2.2, 0.18], ["rock_09", 2.2, 0.18]]}
-const CELLS := {"rock": 1, "tree": 1, "bush": 1}            # each chunk is split CELLS x CELLS for the detailed models
+const CELLS := {"rock": 2, "tree": 1, "bush": 1}            # each chunk is split CELLS x CELLS for the detailed models
 const DETAIL_RANGE := {"rock": 40.0, "tree": 45.0, "bush": 35.0}  # metres within which the detailed model is drawn
 
 var variants: Dictionary = {}   # kind -> Array of {"near": Mesh, "far": Mesh}
@@ -120,6 +120,15 @@ func _fill(wx: float, wz: float, reach: int) -> void:
 			mask[r * raster.cols + c] = 1
 
 
+## Whether a house or a viewpoint stands within `reach` metres.
+func stands_near(wx: float, wz: float, reach: float) -> bool:
+	for dx: float in [-reach, 0.0, reach]:
+		for dz: float in [-reach, 0.0, reach]:
+			if built.has(Vector2i(int((wx + dx - raster.x) / raster.res), int((wz + dz - raster.z) / raster.res))):
+				return true
+	return false
+
+
 func near_road(row: int, col: int) -> bool:
 	return beside[mini(row, raster.rows - 1) * raster.cols + mini(col, raster.cols - 1)] != 0
 
@@ -171,6 +180,8 @@ func build_chunk(key: Vector2i, origin: Vector3, size: float) -> Dictionary:
 				x = spot.x
 				z = spot.y
 				set_size = spot.z
+				if stands_near(x, z, 4.0):
+					continue
 				if kind == "tree":
 					var crowded := false
 					for other in stand_at:
@@ -238,7 +249,7 @@ func build_chunk(key: Vector2i, origin: Vector3, size: float) -> Dictionary:
 						squash = lerpf(0.75, 1.1, roll)
 						y -= 0.12 * s
 					var close := CloseLook.at(x, z)
-					if close > 0.5:
+					if close > 0.5 and raster.is_fine(int((z - raster.z) / raster.res), int((x - raster.x) / raster.res)):
 						# Where the ground has gullies and steps of its own, no slab hangs on a wall of earth.
 						if ny < 0.72 and s > 0.7:
 							continue

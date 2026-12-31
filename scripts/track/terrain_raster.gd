@@ -71,6 +71,15 @@ func height_at(wx: float, wz: float) -> float:
 	return lerpf(lerpf(h(r, c), h(r, c + 1), tc), lerpf(h(r + 1, c), h(r + 1, c + 1), tc), tr)
 
 
+## The same without the finer blocks: the plain ground between the samples.
+func plain_at(wx: float, wz: float) -> float:
+	var fc := clampf((wx - x) / res, 0.0, cols - 1.001)
+	var fr := clampf((wz - z) / res, 0.0, rows - 1.001)
+	var c := int(fc)
+	var r := int(fr)
+	return lerpf(lerpf(h(r, c), h(r, c + 1), fc - c), lerpf(h(r + 1, c), h(r + 1, c + 1), fc - c), fr - r)
+
+
 ## Whether the ground of a cell comes from a block.
 func is_fine(row: int, col: int) -> bool:
 	if fine_cols == 0 or row < 0 or col < 0 or row >= rows - 1 or col >= cols - 1:

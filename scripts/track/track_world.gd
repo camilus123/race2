@@ -185,9 +185,11 @@ func setup(track_id: String, sync := false) -> bool:
 		var files: Array = [track.info["terrain_near"]["file"]]
 		if cover != null:
 			files.append_array([track.info["ground"]["file"], track.info["cover"]["near"]["file"], track.info["cover"]["trees"]["file"], track.info["places"]])
+		if blocks is RoughGround:
+			files.append(String(close.info["rough_ground"]))
 		if green:
 			files.append(track.info.get("streets", {}).get("file", "track.json"))
-		first_kept = track.kept("start%d%s" % [forest.plants, forest.grown_name], files, [TerrainStreamer, TerrainRaster, GroundBlocks, GroundCover, Forest, OpenLand, CityGreen, Scatter, Places, Walls, RoadBuilder, Roadside], forest.made_from())
+		first_kept = track.kept("start%d%s%s" % [forest.plants, forest.grown_name, "rough" if blocks is RoughGround else ""], files, [TerrainStreamer, TerrainRaster, GroundBlocks, RoughGround, CloseLook, GroundCover, Forest, OpenLand, CityGreen, Scatter, Places, Walls, RoadBuilder, Roadside], forest.made_from())
 		first_job = WorkerThreadPool.add_task(func() -> void: first_known[0] = TrackData.load_kept(first_kept), true)
 	add_child(RoadBuilder.build(track, cover))
 	tunnels = Tunnels.open(track)
@@ -280,6 +282,9 @@ func setup(track_id: String, sync := false) -> bool:
 	streamer.synchronous = sync
 	add_child(streamer)
 	streamer.setup(track.near, near_mat, SWAP_RADIUS + 60.0)
+	if blocks is RoughGround and RoughGround.baking():
+		(blocks as RoughGround).bake(track, close)
+		get_tree().quit()
 	if blocks != null:
 		add_child(blocks)
 		if street:

@@ -3,7 +3,10 @@
 uniform vec4 close_range = vec4(0.0, 1.0, 1.0, 0.0);   // metres along the road from and to, metres to come and go in, 0: nowhere
 uniform sampler2D relief_tex : filter_linear_mipmap_anisotropic, repeat_enable;     // tools/textures/build_close_look.py
 uniform sampler2D worn_tex : filter_linear_mipmap_anisotropic, repeat_enable;
-uniform float town = 0.0;                              // 1: trenches, covers and drains as a street has them
+uniform float town_from = 1e9;                         // metres along the road: from there trenches, covers and drains as a street has them
+uniform sampler2D edge_tex : filter_linear, repeat_disable;     // for each metre whether the road really ends at its left edge and at its right one
+uniform bool has_edges = false;
+uniform float waves = 2.4;                             // how strong its bumps are before that
 
 float close_along(float y) {
 	return close_range.w * smoothstep(close_range.x - close_range.z, close_range.x, y) * (1.0 - smoothstep(close_range.y, close_range.y + close_range.z, y));
@@ -22,12 +25,13 @@ vec4 patch_at(vec2 q, vec2 half_size, float soft) {
 // and green (red to the right, green against the way of driving).
 void wear_road(vec2 m, float wide, float tracks, float dist, inout vec3 c, inout float rough, inout float metal, out vec2 push) {
 	push = vec2(0.0);
+	float town = step(town_from, m.y);
 	float fine = 1.0 - smoothstep(45.0, 130.0, dist);
 	float soft = clamp(fwidth(m.x) * 0.7, 0.0, 0.2);
 	vec4 a = texture(relief_tex, m / 8.0);
 	vec4 b = texture(relief_tex, m.yx / 21.0 + 0.37);        // the same turned over: its slopes swap places as well
 	vec2 bumps = (a.xy - 0.5) * 2.0 - (b.yx - 0.5) * 2.6;
-	push += bumps * mix(2.4, 1.1, town);
+	push += bumps * mix(waves, 1.1, town);
 	c *= 1.0 + (a.z - 0.5) * 0.20 + (b.z - 0.5) * 0.30;
 	// Long stretches laid in different years, one lane at a time, with a joint between.
 	float lane_no = floor(m.x / (wide * 0.5));
@@ -43,17 +47,20 @@ void wear_road(vec2 m, float wide, float tracks, float dist, inout vec3 c, inout
 	// Bleached and rubbed places.
 	c = mix(c, c * 1.22 + 0.006, smoothstep(0.55, 0.85, w.g * 0.6 + w2.g * 0.5) * 0.7);
 	// Cracks, where the road is old.
-	float old = smoothstep(0.42, 0.62, fbm2(m * vec2(0.11, 0.035) + 17.0));
-	float crack = max(a.w * old, w.b * (0.35 + 0.65 * old) * 0.8) * town;
-	c *= 1.0 - 0.55 * crack;
-	rough = mix(rough, 1.0, crack * 0.5);
+	if (town > 0.5) {                  // a country road has them in its own paint
+		float old = smoothstep(0.42, 0.62, fbm2(m * vec2(0.11, 0.035) + 17.0));
+		float crack = max(a.w * old, w.b * (0.35 + 0.65 * old) * 0.8);
+		c *= 1.0 - 0.55 * crack;
+		rough = mix(rough, 1.0, crack * 0.5);
+	}
 	// Oil that dripped between the wheels, most where cars wait.
 	float drips = max(w.r, w2.r * 0.8) * (1.0 - tracks * 0.7) * (0.45 + 0.55 * smoothstep(0.4, 0.7, noise(vec2(m.y * 0.03, 5.0))));
 	c *= 1.0 - 0.50 * drips;
 	rough = mix(rough, 0.42, drips * 0.6);
 	// Grit gathers by the edge.
 	float side = min(m.x, wide - m.x);
-	float grit = (1.0 - smoothstep(0.10, 0.75, side + (w.g - 0.5) * 0.5));
+	float ends = has_edges ? textureLod(edge_tex, vec2((m.y + 0.5) / float(textureSize(edge_tex, 0).x), m.x < wide * 0.5 ? 0.25 : 0.75), 0.0).r : 1.0;
+	float grit = ends * (1.0 - smoothstep(0.10, 0.75, side + (w.g - 0.5) * 0.5));
 	c = mix(c, vec3(0.115, 0.102, 0.083) * (0.6 + 0.8 * w2.g), grit * 0.55);
 	c = mix(c, vec3(0.20, 0.185, 0.16), max(w.a, w2.a) * grit * fine * 0.7);
 
@@ -124,9 +131,9 @@ void wear_road(vec2 m, float wide, float tracks, float dist, inout vec3 c, inout
 		float gully = floor(m.y / 22.0);
 		vec2 q = vec2(side - 0.27, m.y - (gully + 0.5) * 22.0 - 3.0 * hash(vec2(gully, 311.0)));
 		vec2 e = abs(q) - vec2(0.21, 0.25);
-		float grate = 1.0 - smoothstep(-0.01, 0.01 + soft, max(e.x, e.y));
+		float grate = step(0.9, ends) * (1.0 - smoothstep(-0.01, 0.01 + soft, max(e.x, e.y)));
 		float bars = smoothstep(0.35, 0.55, abs(fract(q.y * 11.0) - 0.5) * 2.0);
-		c *= 1.0 - 0.35 * (1.0 - smoothstep(0.0, 0.5, max(e.x, e.y)));
+		c *= 1.0 - 0.35 * step(0.9, ends) * (1.0 - smoothstep(0.0, 0.5, max(e.x, e.y)));
 		c = mix(c, mix(vec3(0.003), vec3(0.055, 0.050, 0.045), mix(0.5, bars, fine)), grate);
 		metal = mix(metal, bars, grate);
 	}

@@ -235,7 +235,7 @@ void fragment() {
 			vec4 wide_g = texture(grain_tex, q.yx / 11.0 + 0.4);
 			vec2 lean = made > 0.5 && made < 1.5 ? vec2(0.0) : (made < 0.5 ? near_g.rg : near_g.ba) - 0.5;
 			vec2 broad_lean = wide_g.gr - 0.5;               // walls are never quite even: seen along them by a low sun
-			vec2 tilt = lean * 2.2 * (1.0 - smoothstep(0.02, 0.09, most)) + broad_lean * 0.8 * (1.0 - smoothstep(0.08, 0.35, most));
+			vec2 tilt = lean * 1.6 * (1.0 - smoothstep(0.02, 0.09, most)) + broad_lean * 0.6 * (1.0 - smoothstep(0.08, 0.35, most));
 			// Rain runs down from the roof's edge and from both ends of every sill, and splashes up from the pavement.
 			vec4 dirt = texture(dirt_tex, vec2(x / 4.0 + set_of.w * 7.0, -y / 8.0));
 			vec4 dirt2 = texture(dirt_tex, vec2(x / 9.3, -y / 21.0) + set_of.w * 3.0);

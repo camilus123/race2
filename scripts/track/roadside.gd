@@ -50,7 +50,7 @@ static func rail_runs(track: TrackData) -> Array:
 				continue
 			var a := p + right * (edge + 5.0)
 			var b := p + right * (edge + 14.0)
-			if p.y - track.near.height_at(a.x, a.z) > 3.0 or p.y - track.near.height_at(b.x, b.z) > 7.0:
+			if p.y - track.near.plain_at(a.x, a.z) > 3.0 or p.y - track.near.plain_at(b.x, b.z) > 7.0:
 				need[i] = 1
 		# Close small gaps, then drop runs too short to be worth a rail.
 		var wide := need.duplicate()
@@ -193,7 +193,7 @@ static func build_houses(track: TrackData, scatter: Scatter) -> Node3D:
 			for cx: float in [-0.5, 0.0, 0.5]:
 				for cz: float in [-0.5, 0.0, 0.5]:
 					var q := centre + flat * (cx * size.x * 1.4) + right * (cz * size.z * 1.4)
-					var g := track.near.height_at(q.x, q.z)
+					var g := track.near.plain_at(q.x, q.z)
 					lo = minf(lo, g)
 					hi = maxf(hi, g)
 			if hi - lo > 1.8 or absf(hi - p.y) > 5.0 or lo - sea < 8.0:
@@ -214,6 +214,7 @@ static func build_houses(track: TrackData, scatter: Scatter) -> Node3D:
 			root.add_child(_house(house_xf, size, wall_mat, roofs[rng.randi() % roofs.size()], rng))
 			house_spots.append([house_xf, size])
 			scatter.block(centre.x, centre.z, int(ceil(size.x * 0.8 / scatter.raster.res)))
+			RoughGround.settle(Vector2(centre.x, centre.z), size.x * 0.5 + 7.0)
 			placed = true
 			if OS.get_cmdline_user_args().has("--list-houses"):
 				print("HOUSE at %d m, side %d" % [i * track.spacing, side])

@@ -227,7 +227,7 @@ void fragment() {
 			vec3 stony = textureGrad(stones_d, uv_s2, grad_s.xy, grad_s.zw).rgb;
 			float pebbles = smoothstep(0.35, 0.60, noise(wpos.xz * 0.55 + wpos.y * 0.4)) * (1.0 - 0.8 * smoothstep(0.25, 0.45, slope));      // stones lie together, between them is earth
 			float g = dot(stony, vec3(0.333));
-			vec3 earth = mix(vec3(0.200, 0.140, 0.088), vec3(0.275, 0.215, 0.150), mid) * mix(1.0, 0.40 + 2.2 * g, 0.35 + 0.65 * pebbles);
+			vec3 earth = mix(vec3(0.180, 0.126, 0.079), vec3(0.242, 0.187, 0.129), mid) * mix(1.0, 0.40 + 2.2 * g, 0.35 + 0.65 * pebbles);
 			earth = mix(earth, stony * vec3(1.05, 0.96, 0.84), 0.55 * smoothstep(0.45, 0.8, stands) * pebbles);
 			earth *= mix(1.0, 0.62, smoothstep(0.35, 0.9, soil));             // damp at the bottom of a gully
 			vec3 en = unpack(textureGrad(stones_n, uv_s2, grad_s.xy, grad_s.zw)) * vec3(vec2(0.35 + 0.65 * pebbles), 1.0);
