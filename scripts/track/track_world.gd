@@ -17,6 +17,7 @@ var forest: Forest
 var blocks: GroundBlocks      # the ground beside the road in detail, on tracks that ship it
 var places: Places           # the real buildings, car parks and streams beside the road, on tracks that list them
 var city: City               # the houses of a city, on tracks that have one
+var close: CloseLook         # the stretch drawn with all its wear, on tracks that name one
 var things: StreetThings     # lamps, signs, parked cars and the rest in its streets
 var synchronous := false
 
@@ -62,6 +63,7 @@ func setup(track_id: String, sync := false) -> bool:
 	var driven: Variant = track.scenery("traffic", {})
 	KnockableCar.wide_road = not (driven is Dictionary and float((driven as Dictionary).get("lane_share", 0.0)) > 0.0)
 	CarVisual.european = String(track.info.get("plates", "")) == "european"
+	close = CloseLook.open(track)
 	var arms: Variant = track.info.get("plate_arms", {})
 	CarVisual.plate_arms = arms if arms is Dictionary else {}
 	places = Places.open(track)
@@ -90,13 +92,15 @@ func setup(track_id: String, sync := false) -> bool:
 	var street := StreetGround.used(track)
 	var spare: Array = GroundCover.TEXTURES if cover == null else GroundCover.NOT_NEEDED + (GroundCover.OLD_TREES if grown else [])
 	if street:
-		var needed := ["leafy_grass_diff", "rocks_ground_01_diff", "rocks_ground_01_nor", "sparse_grass_diff"]
+		var needed := ["leafy_grass_diff", "rocks_ground_01_diff", "rocks_ground_01_nor", "sparse_grass_diff"] + (["sparse_grass_nor"] if close != null else [])
 		spare = spare.filter(func(t: String) -> bool: return not needed.has(t)) + (StreetGround.NOT_NEEDED if cover == null else [])
 		if green:                   # the bark and the ground under the trees are drawn with it
 			spare = spare.filter(func(t: String) -> bool: return t != "noise_mix")
 	else:
 		spare = spare + StreetGround.TEXTURES
-	Tex.preload_all(spare)
+	if close != null and not street:
+		spare = spare.filter(func(t: String) -> bool: return not t.begins_with("rocks_ground_01"))
+	Tex.preload_all(spare + CloseLook.spare(street))
 	scatter = Scatter.new()
 	scatter.begin(track)
 	var gap_job := -1
@@ -115,6 +119,8 @@ func setup(track_id: String, sync := false) -> bool:
 	elif not _load_fitted():
 		RoadBuilder.fit_terrain(track)
 		_save_fitted()
+	if blocks == null and cover == null:
+		blocks = RoughGround.make(track, close)
 	lap("fit terrain to road")
 	if places != null:
 		places.begin()
@@ -180,9 +186,11 @@ func setup(track_id: String, sync := false) -> bool:
 		var files: Array = [track.info["terrain_near"]["file"]]
 		if cover != null:
 			files.append_array([track.info["ground"]["file"], track.info["cover"]["near"]["file"], track.info["cover"]["trees"]["file"], track.info["places"]])
+		if blocks is RoughGround:
+			files.append(String(close.info["rough_ground"]))
 		if green:
 			files.append(track.info.get("streets", {}).get("file", "track.json"))
-		first_kept = track.kept("start%d%s" % [forest.plants, forest.grown_name], files, [TerrainStreamer, TerrainRaster, GroundBlocks, GroundCover, Forest, OpenLand, CityGreen, Scatter, Places, Walls, RoadBuilder, Roadside], forest.made_from())
+		first_kept = track.kept("start%d%s%s" % [forest.plants, forest.grown_name, "rough" if blocks is RoughGround else ""], files, [TerrainStreamer, TerrainRaster, GroundBlocks, RoughGround, CloseLook, GroundCover, Forest, OpenLand, CityGreen, Scatter, Places, Walls, RoadBuilder, Roadside], forest.made_from())
 		first_job = WorkerThreadPool.add_task(func() -> void: first_known[0] = TrackData.load_kept(first_kept), true)
 	add_child(RoadBuilder.build(track, cover))
 	tunnels = Tunnels.open(track)
@@ -275,6 +283,9 @@ func setup(track_id: String, sync := false) -> bool:
 	streamer.synchronous = sync
 	add_child(streamer)
 	streamer.setup(track.near, near_mat, SWAP_RADIUS + 60.0)
+	if blocks is RoughGround and RoughGround.baking():
+		(blocks as RoughGround).bake(track, close)
+		get_tree().quit()
 	if blocks != null:
 		add_child(blocks)
 		if street:
@@ -285,6 +296,11 @@ func setup(track_id: String, sync := false) -> bool:
 		elif cover != null:
 			_block_material = near_mat.duplicate()
 			_block_material.shader = load("res://shaders/terrain_alpine_blocks.gdshader")
+			blocks.show_with(_block_material)
+		else:
+			_block_material = near_mat.duplicate()
+			_block_material.shader = load("res://shaders/terrain_blocks.gdshader")
+			CloseLook.bind(_block_material, {"stones_d": "rocks_ground_01_diff", "stones_n": "rocks_ground_01_nor", "heights_tex": "stone_heights"})
 			blocks.show_with(_block_material)
 		lap("ground beside the road")
 	var first: Variant = null
@@ -420,7 +436,8 @@ func apply_graphics(s: Dictionary) -> void:
 	env.ssao_enabled = ao > 0
 	env.ssao_intensity = SkyEnv.CORNER_SHADE * float(track.info.get("corner_shade", 1.0))
 	if ao > 0:
-		RenderingServer.environment_set_ssao_quality(RenderingServer.ENV_SSAO_QUALITY_MEDIUM if ao == 1 else RenderingServer.ENV_SSAO_QUALITY_HIGH, ao == 1, 0.5, 2, 50.0, 300.0)
+		RenderingServer.environment_set_ssao_quality(RenderingServer.ENV_SSAO_QUALITY_MEDIUM if ao == 1 else RenderingServer.ENV_SSAO_QUALITY_HIGH, ao == 1 or close != null, 0.5, 2, 50.0, 300.0)
+	env.ssao_detail = 1.0 if close != null else 0.6          # sharper where small things meet the ground
 	env.ssil_enabled = bool(s["gfx_ssil"])
 	env.ssil_intensity = float(track.info.get("bounced_light", 1.0))
 	# Reflections in the puddles and on the wet road. Only worth their cost when it is wet.

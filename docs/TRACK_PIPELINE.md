@@ -202,6 +202,17 @@ Everything in the config's `game` block is copied into `track.json`. All of it i
 | `trees` | The set of trees and scrub in `data/trees/` to draw, `"coast"`. The trees stand where they would without this block and are as hard to hit; scrub and dry grass come on top and are only to look at |
 | `lean_deg` | Which way the wind has bent the trees, in degrees round the compass of the map |
 
+`close_look` (beside `scenery`, not in it) draws the road and what stands beside it with all its wear: relief, patches, cracks, oil, covers and drains on the road, dirt, drainpipes and shop displays on houses, rough ground beside the road. It costs about what the CHANGELOG says for each track, so a track has to ask for it. `--no-close-look` leaves it out.
+
+- `from`, `to`: metres along the road, for one stretch only. Without them it is the whole track.
+- `town_from`: from this metre on the road has manhole covers, drains and oil as in a town. Without it there are none.
+- `waves`: how strong the slow dips and bumps in the road's relief are, 2.4 unless given.
+- `edges`: a picture with one column for each metre and two rows, left and right: white where the road ends there, black where it goes on as another lane, so that no dirt gathers in the middle of a wide road.
+- `rough_ground`: a file that gives the ground up to 42 m from the road bumps, gullies and small slips, one point every half metre. The game writes it itself, in about three minutes: `--headless -- --drive-test --track=<id> --bake-rough`. Do that again whenever the terrain, the road or the houses of the track change. If the file is missing, the ground is worked out at every start.
+- `stones_every_m`, `trees_every_m`: groups of stones and single trees behind the verge, this far apart on average on each side.
+- `wire_fences`: posts with four wires, as `[from, to, side]`, side -1 for left and 1 for right.
+- `things`: a second file like the one of `things`, for what stands on the pavements. On Ljubljana `tools/trackbuilder/ljubljana/build_close_things.py` makes it.
+
 `scenery.traffic` for a narrow road:
 
 | Key | Meaning |

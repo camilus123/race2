@@ -12,6 +12,8 @@ const LEVELS := [[1, 95.0, 0.7], [2, 300.0, 2.5], [8, 1250.0, 6.0]]
 var count := 0
 var block := 32                 # quads along the side of a block
 var step := 0.5                 # metres between points
+var full_to: float = LEVELS[0][1]   # metres to which every point is drawn
+var levels: Array = LEVELS
 var _raster: TerrainRaster
 var _looks := PackedByteArray() # slope east, slope south, how far a point goes down in the coarsest version
 var _tiles := {}                # Vector2i -> Array of [index, x, z]
@@ -70,7 +72,7 @@ func show_with(material: ShaderMaterial) -> void:
 	material.set_shader_parameter("block_side", side)
 	material.set_shader_parameter("block_step", step)
 	var meshes: Array[ArrayMesh] = []
-	for level: Array in LEVELS:
+	for level: Array in levels:
 		meshes.append(_sheet(int(level[0]), float(level[2]), material))
 	var reach := TILE * block * step
 	for tile: Vector2i in _tiles:
@@ -86,7 +88,7 @@ func show_with(material: ShaderMaterial) -> void:
 		# All versions have the same box, so that one starts to show in the very frame the other stops.
 		var box := AABB(Vector3(-reach * 0.5, lo - middle.y - 9.0, -reach * 0.5), Vector3(reach, hi - lo + 18.0, reach))
 		var from := 0.0
-		for v in LEVELS.size():
+		for v in levels.size():
 			var mm := MultiMesh.new()
 			mm.transform_format = MultiMesh.TRANSFORM_3D
 			mm.use_custom_data = true
@@ -102,9 +104,9 @@ func show_with(material: ShaderMaterial) -> void:
 			mi.custom_aabb = box
 			mi.position = middle
 			mi.visibility_range_begin = from
-			mi.visibility_range_end = LEVELS[v][1]
-			from = LEVELS[v][1]
-			if v == LEVELS.size() - 1:
+			mi.visibility_range_end = full_to if v == 0 else float(levels[v][1])
+			from = mi.visibility_range_end
+			if v == levels.size() - 1:
 				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			add_child(mi)
 	_looks = PackedByteArray()

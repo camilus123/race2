@@ -158,6 +158,8 @@ static func build(track: TrackData, cover: GroundCover = null) -> Node3D:
 		cover.bind(road_mat)
 	else:
 		Tex.bind(road_mat, {"grass_d": "sparse_grass_diff", "macro_d": "aerial_grass_rock_diff"})
+	if cover == null:
+		CloseLook.bind_road(road_mat, street)
 	var wall_mat := concrete_material(0.60 if street else 0.40)       # steeper in a city: none on the slanting foot of a parapet
 
 	# The sections are worked out side by side on worker threads and put together here.

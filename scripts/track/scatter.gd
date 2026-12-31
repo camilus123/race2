@@ -14,7 +14,7 @@ const ROAD_CLEAR := 12.5   # metres from the centreline kept free of everything,
 # Scanned models (Poly Haven, CC0) in data/props/<name>/<name>.gltf: [name, size in metres, sink].
 # Sized by width. Every mesh in a file becomes its own variant.
 const MODELS := {"rock": [["rock_07", 2.2, 0.18], ["rock_09", 2.2, 0.18]]}
-const CELLS := {"rock": 1, "tree": 1, "bush": 1}            # each chunk is split CELLS x CELLS for the detailed models
+const CELLS := {"rock": 2, "tree": 1, "bush": 1}            # each chunk is split CELLS x CELLS for the detailed models
 const DETAIL_RANGE := {"rock": 40.0, "tree": 45.0, "bush": 35.0}  # metres within which the detailed model is drawn
 
 var variants: Dictionary = {}   # kind -> Array of {"near": Mesh, "far": Mesh}
@@ -120,6 +120,15 @@ func _fill(wx: float, wz: float, reach: int) -> void:
 			mask[r * raster.cols + c] = 1
 
 
+## Whether a house or a viewpoint stands within `reach` metres.
+func stands_near(wx: float, wz: float, reach: float) -> bool:
+	for dx: float in [-reach, 0.0, reach]:
+		for dz: float in [-reach, 0.0, reach]:
+			if built.has(Vector2i(int((wx + dx - raster.x) / raster.res), int((wz + dz - raster.z) / raster.res))):
+				return true
+	return false
+
+
 func near_road(row: int, col: int) -> bool:
 	return beside[mini(row, raster.rows - 1) * raster.cols + mini(col, raster.cols - 1)] != 0
 
@@ -153,13 +162,33 @@ func build_chunk(key: Vector2i, origin: Vector3, size: float) -> Dictionary:
 			for i in n * 5:                # OpenLand has its own; what comes after these must stay as it is
 				rng.randf()
 			continue
-		for i in n:
+		var close_by := CloseLook.spots_in(kind, origin, size)      # what the close stretch of the track has besides, from a dice of its own
+		var usual := rng
+		var stand_at := PackedVector2Array()                        # the trees so far: the extra ones keep away from them
+		for i in n + close_by.size():
+			if i == n:
+				rng = RandomNumberGenerator.new()
+				rng.seed = hash(key) + 5151
 			var x := origin.x + rng.randf() * size
 			var z := origin.z + rng.randf() * size
 			var roll := rng.randf()
 			var yaw := rng.randf() * TAU
 			var vary := rng.randf()
-			if blocked(x, z):
+			var set_size := 0.0
+			if i >= n:
+				var spot: Vector3 = close_by[i - n]
+				x = spot.x
+				z = spot.y
+				set_size = spot.z
+				if stands_near(x, z, 4.0):
+					continue
+				if kind == "tree":
+					var crowded := false
+					for other in stand_at:
+						crowded = crowded or other.distance_squared_to(Vector2(x, z)) < 49.0
+					if crowded:
+						continue
+			if blocked(x, z) and set_size == 0.0:
 				continue
 			var y := raster.height_at(x, z)
 			var h := y - sea_level
@@ -178,9 +207,9 @@ func build_chunk(key: Vector2i, origin: Vector3, size: float) -> Dictionary:
 					squash = lerpf(0.55, 0.9, roll)
 					col = Color(0.75 + vary * 0.4, 0.8 + roll * 0.35, 0.7 + vary * 0.3)
 				"tree":
-					if ny < 0.80 or h < 10.0 or _groves.get_noise_2d(x, z) + roll * 0.25 < 0.22:
+					if ny < 0.80 or h < 10.0 or (_groves.get_noise_2d(x, z) + roll * 0.25 < 0.22 and set_size == 0.0):
 						continue
-					s = lerpf(0.65, 1.55, vary)
+					s = lerpf(0.65, 1.55, vary) if set_size == 0.0 else set_size
 					col = Color(0.8 + roll * 0.3, 0.85 + vary * 0.25, 0.8)
 				"rock" when cover != null:
 					# Fallen stones lie on scree and at the foot of banks, never on a slope they would roll down.
@@ -192,6 +221,13 @@ func build_chunk(key: Vector2i, origin: Vector3, size: float) -> Dictionary:
 					squash = lerpf(0.65, 1.0, vary)
 					y -= s * (0.10 + 0.75 * sqrt(1.0 - ny * ny) / ny)      # its lower side must reach the ground too
 					col = Color(1.30, 1.33, 1.36) * (0.85 + 0.3 * vary)
+				"rock" when set_size > 0.0:
+					if ny < 0.66:
+						continue
+					s = set_size
+					squash = lerpf(0.65, 1.0, roll)
+					y -= s * 0.22
+					col = Color(0.85 + vary * 0.25, 0.85 + vary * 0.22, 0.85 + vary * 0.2)
 				"rock":
 					var steep := ny < 0.84 and ny > 0.5
 					var near_road := beside[clampi(int((z - raster.z) / raster.res), 0, raster.rows - 1) * raster.cols + clampi(int((x - raster.x) / raster.res), 0, raster.cols - 1)] != 0
@@ -212,6 +248,12 @@ func build_chunk(key: Vector2i, origin: Vector3, size: float) -> Dictionary:
 						s = lerpf(0.4, 2.2, vary * vary)
 						squash = lerpf(0.75, 1.1, roll)
 						y -= 0.12 * s
+					var close := CloseLook.at(x, z)
+					if close > 0.5 and raster.is_fine(int((z - raster.z) / raster.res), int((x - raster.x) / raster.res)):
+						# Where the ground has gullies and steps of its own, no slab hangs on a wall of earth.
+						if ny < 0.72 and s > 0.7:
+							continue
+						y -= s * 0.16
 					col = Color(0.85 + vary * 0.25, 0.85 + vary * 0.22, 0.85 + vary * 0.2)
 				"tuft":
 					# Tall grass grows in dense stands; elsewhere tufts are short and scattered.
@@ -239,6 +281,8 @@ func build_chunk(key: Vector2i, origin: Vector3, size: float) -> Dictionary:
 					pick = (absi(hash(key)) + [0, 1, 3][int(vary * 977.0) % 3]) % nvar
 				key_s = "%s:%d:%d:%d" % [kind, pick, mini(int(o.x / cell), cells - 1), mini(int(o.z / cell), cells - 1)]
 			if kind == "tree":
+				if not close_by.is_empty():
+					stand_at.append(Vector2(x, z))
 				# The trunk where a car would meet it, half a metre up (trunks lean).
 				var r0 := 0.3
 				var lean := Vector3.ZERO
@@ -262,6 +306,7 @@ func build_chunk(key: Vector2i, origin: Vector3, size: float) -> Dictionary:
 			var buf: PackedFloat32Array = bufs.get(key_s, PackedFloat32Array())
 			buf.append_array([b.x.x, b.y.x, b.z.x, o.x, b.x.y, b.y.y, b.z.y, o.y, b.x.z, b.y.z, b.z.z, o.z, col.r, col.g, col.b, 1.0])
 			bufs[key_s] = buf
+		rng = usual
 		if not unseen:
 			for key_s: String in bufs:
 				out[key_s] = bufs[key_s]

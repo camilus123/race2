@@ -1005,3 +1005,29 @@ Ljubljana after the second round of checks:
 - On clear days the snowy Alps stand out behind the city, with haze in the valley and fewer clouds low over the horizon. On most of Kajuhova houses and trees hide them.
 - Road markings are corrected after the aerial photo in about 15 places.
 - Snow on steep banks ends in a sharp, natural edge instead of blurry patches. The banks at the railway bridges are clean, and paths and lawns have straight edges.
+
+Trial against flat looks, on one street in Ljubljana (9,950 to 10,500 m) and one stretch of Cormorant Coast (5,950 to 6,600 m):
+
+- On both stretches the road has larger dips and bumps in its relief, patches, cracks and darker wheel tracks. Rain calms the relief, so a wet road does not look like choppy water.
+- In the street there are manhole covers, drains and oil stains. Plaster, concrete and lawns have a relief of their own, walls carry dirt and rain streaks, windows sit deeper in their frames, and downpipes run down the fronts. Shop windows have goods, posters and light behind them. 1,141 things stand along the pavements: benches, bins, bicycles, café tables with parasols, plant tubs, boards, weeds.
+- On the coast the ground beside the road has real bumps and gullies, bare soil, stones and rock that looks deep from close by, with taller grass, boulders, bushes, a few more trees and a wire fence.
+- Everywhere else the tracks are as before. A track asks for it with `close_look` in its `track.json` (see `docs/TRACK_PIPELINE.md`), and `--no-close-look` leaves it out.
+- At 3440x1440 on Ultra with FSR 4 and busy traffic, three runs each, frames a second on average before and after. Street in heavy rain at 23:00: 114, 123 and 123 before, 117, 117 and 116 after; at noon 149, 146 and 153 before, 151, 139 and 144 after. Coast in heavy rain at 23:00: 106, 109 and 110 before, 103, 105 and 104 after; at noon 117, 117 and 116 before, 111 three times after.
+- The graphics card needs about 0.1 ms more for the street and 0.45 to 0.5 ms more for the coast. Most of that on the coast is the bumpy ground and its plants.
+- The slowest hundredth on the coast in rain was 72, 82 and 86 before and 68, 88 and 81 after. In the street in rain it was 61, 66 and 65 before and 58, 63 and 55 after.
+- The goal of 120 in heavy rain is not met on the coast, neither before nor after, and only just missed in the street.
+- The automatic driver takes 8:44.727 on the coast and 6:31.431 in Ljubljana, as before.
+- Not done then: the rest of both tracks (see below), and people on the pavements. The goods behind the shop windows are the same few shapes in every shop. Judged from pictures and scripted drives, not by driving.
+
+The close look on the whole of Cormorant Coast and Ljubljana:
+
+- What the trial showed on one street and one stretch of coast now goes for both tracks from start to finish. Drains, covers and oil begin where the drive enters the town, at 6,070 m; the motorway before it has wear, patches and joints only.
+- 12,209 things stand along the streets of Ljubljana instead of 1,141 on one street.
+- On the coast there are bumps, gullies, bare soil and stones along the whole road, and 13 km of wire fence in 27 stretches, none behind a guard rail. The ground stays smooth on the beach, round houses and viewpoints and at bridges. Poles and guard rails stand where they stood.
+- At night the relief of the road is calmer. In the light of oncoming headlamps a dry road looked like choppy water.
+- No dirt gathers any more in the middle of a wide road where one lane runs beside another, and concrete walls and bridges have no oil stains.
+- The coast's rough ground is shipped as a file of 24 MB. Working it out at the first start took three minutes. The first start of the coast now takes about 15 s in all.
+- Frames a second on average at 3440x1440 on Ultra with FSR 4 and busy traffic, heavy rain at 23:00, two runs each, without and with the close look. Ljubljana at 900 m: 120 and 121, 123 and 122; at 7,300 m: 117 and 118, 118 and 117; at 10,600 m: 118 and 118, 119 and 118; at 12,000 m: 134 and 131, 132 and 133. Coast at 6,000 m: 113 and 112, 107 and 107; at 17,000 m: 114 and 114, 108 and 108.
+- Before the last savings the coast was also measured at 1,500 m: 120 and 120, 112 and 114; and at 10,700 m: 116 and 116, 110 and 110. The savings (fewer points in distant ground, stones in smaller groups, no work for cracks that are not shown) took the cost at 17,000 m from 0.65 ms to 0.5 ms.
+- The goal of 120 in heavy rain is still missed on the coast, with the close look and without it.
+- Not done: people on the pavements. The flat grass between the road and a guard rail above the sea is as before.

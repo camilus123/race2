@@ -18,6 +18,7 @@ uniform sampler2D slab_d : source_color, filter_linear_mipmap_anisotropic, repea
 uniform float tunnel_lit = 1.0;
 #elif !defined(ALPINE)
 uniform sampler2D grass_d : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D grass_n : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D macro_d : source_color, filter_linear_mipmap, repeat_enable;
 #endif
 uniform sampler2D mirror_tex : filter_linear, repeat_disable;   // the world as a mirror on the road shows it
@@ -33,6 +34,7 @@ const float MIRROR_REACH = 2.0;          // metres from the water to what it sho
 global uniform vec3 view_origin;
 global uniform float wetness;   // of the surface: 0 dry, 1 soaked
 global uniform float puddles;   // 0..1, how much water stands in the hollows
+global uniform float low_light; // 0 by day .. 1 when the sun is down or nearly so and lamps shine along the road
 global uniform float rain;      // 0..1, how hard it is raining now
 
 varying vec3 wpos;
@@ -46,6 +48,10 @@ varying flat float is_sett;
 #endif
 #ifdef STREET
 #include "res://shaders/street_light.gdshaderinc"
+uniform sampler2D slab_n : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
+#endif
+#ifndef ALPINE
+#include "res://shaders/road_wear.gdshaderinc"
 #endif
 #include "res://shaders/snow_road.gdshaderinc"
 
@@ -280,9 +286,23 @@ void fragment() {
 		}
 	}
 	}
+	vec2 push = vec2(0.0);
+#ifndef ALPINE
+	float close = close_along(UV.y);
+	if (close > 0.0 && length(VERTEX) < 240.0 && edge_uv.x > -0.01 && edge_uv.x < 1.01) {
+		close *= 1.0 - smoothstep(160.0, 240.0, length(VERTEX));
+		vec3 worn_c = asphalt;
+		float worn_rough = rough;
+		wear_road(m, wide, tracks, length(VERTEX), worn_c, worn_rough, metal, push);
+		asphalt = mix(asphalt, worn_c, close);
+		rough = mix(rough, worn_rough, close);
+		push *= close;
+	}
+#endif
 	vec3 c = asphalt;
 #ifdef STREET
 	if (use.a > 0.5) {
+		push = vec2(0.0);
 		// The rim is pavement here.
 		vec3 flags = texture(slab_d, m / 2.4).rgb;
 		c = mix(vec3(dot(flags, vec3(0.333))), flags, 0.35) * (0.70 + 0.3 * noise(m * 0.2));
@@ -349,12 +369,26 @@ void fragment() {
 		snow_on_road(c, m, across - wide * 0.5, lane, on_road, length(VERTEX), max(fwidth(across), fwidth(UV.y) * 0.6), 1.0, lying, bared, sunk, slope);
 #endif
 	}
-	ALBEDO = c;
 	vec3 nm = mix(texture(gravel_n, m / 2.2).rgb, mix(texture(asphalt_n, uv).rgb, texture(asphalt_n, uv2).rgb, pick), on_road);
 	if (is_sett > 0.5) {
 		nm = mix(nm, normalize(vec3(stone.z, -stone.w, 0.55)) * 0.5 + 0.5, on_road);
 	}
 	nm = mix(nm, vec3(0.5, 0.5, 1.0), verge * (1.0 - on_road));
+	// Water lies in the hollows and evens them out. Light from headlamps runs along the road and would make waves of them.
+	nm.xy += push * 0.5 * on_road * (1.0 - 0.80 * damp) * (1.0 - 0.86 * low_light);
+#if !defined(ALPINE) && !defined(STREET)
+	if (close > 0.0 && verge > 0.0 && length(VERTEX) < 160.0) {
+		// The verge is no table either: tufts, hollows and clods under the grass.
+		float how = close * verge * (1.0 - on_road) * (1.0 - smoothstep(60.0, 160.0, length(VERTEX)));
+		nm.xy += ((texture(grass_n, m / 3.3).xy - 0.5) * 0.9 + (texture(relief_tex, m / 4.7).xy - 0.5) * 3.0 + (texture(relief_tex, m / 13.0).xy - 0.5) * 2.4) * how;
+		c *= mix(1.0, 0.70 + 0.60 * texture(relief_tex, m / 4.7).z, how);
+	}
+#endif
+#ifdef STREET
+	if (use.a > 0.5 && close > 0.0) {
+		nm = mix(nm, texture(slab_n, m / 2.4).rgb, close);
+	}
+#endif
 	// Still water is flat, except for the rings where drops land.
 	vec3 water_n = vec3(0.5, 0.5, 1.0);
 	vec2 ring_sum = vec2(0.0);
@@ -371,6 +405,7 @@ void fragment() {
 		ring_sum *= 1.0 - smoothstep(20.0, 35.0, length(VERTEX));
 		water_n.xy += ring_sum * 0.14;
 	}
+	ALBEDO = c;
 	NORMAL_MAP = mix(mix(nm, vec3(0.5, 0.5, 1.0), max(damp * 0.35 * on_road, lying * 0.75)), water_n, puddle);
 	NORMAL_MAP_DEPTH = 0.8;
 	// The outer edge of the verge folds down under the terrain. Light it as level ground so it
