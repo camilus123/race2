@@ -182,6 +182,20 @@ def lidl(W, H):
     return im
 
 
+def offer(W, H, k):
+    """A discounter's poster of the week: blue with a yellow field and some goods, no words."""
+    im = field(W, H, (22, 84, 170))
+    d = ImageDraw.Draw(im)
+    r = np.random.default_rng(int(k) + 5)
+    d.ellipse([W * 0.12, H * 0.10, W * 0.80, H * 0.92], fill=(252, 216, 30, 255))
+    for i in range(6):
+        x, y, q = W * (0.24 + 0.09 * i), H * (0.45 + 0.2 * r.random()), H * (0.10 + 0.08 * r.random())
+        d.rounded_rectangle([x, y - q, x + W * 0.08, y + q * 0.8], W * 0.012, fill=(*[(206, 40, 44), (70, 140, 64), (244, 240, 230), (232, 130, 40), (120, 70, 44), (90, 160, 210)][int(r.integers(6))], 255))
+    d.rectangle([W * 0.80, H * 0.08, W * 0.96, H * 0.30], fill=(214, 34, 40, 255))
+    d.rectangle([0, 0, W - 1, H - 1], outline=(230, 232, 234, 255), width=max(H // 40, 1))
+    return im
+
+
 def mercator(W, H, text="Mercator"):
     im = field(W, H, (212, 24, 32))
     d = ImageDraw.Draw(im)
@@ -250,9 +264,10 @@ def fascia(W, H, brand):
         d.rectangle([0, H * 0.70, W, H * 0.80], fill=(212, 28, 38, 255))
         word(im, "MOL", W * 0.5, H * 0.38, W * 0.8, H * 0.46, (212, 28, 38))
         return im
-    im = field(W, H, (212, 26, 34)); d = d_(im)                                # Petrol: red, with a white foot
-    d.rectangle([0, H * 0.86, W, H], fill=(246, 246, 246, 255))
-    word(im, brand, W * 0.5, H * 0.45, W * 0.8, H * 0.44, WHITE)
+    im = field(W, H, (222, 40, 44)); d = d_(im)                                # Petrol: red, a thin white line, a blue foot; the name at one end
+    d.rectangle([0, H * 0.74, W, H * 0.79], fill=(246, 246, 246, 255))
+    d.rectangle([0, H * 0.79, W, H], fill=(34, 42, 150, 255))
+    word(im, brand, H * 0.8, H * 0.39, W * 0.8, H * 0.36, WHITE, "sans", 0.8, 0.0, "left")
     return im
 
 

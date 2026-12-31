@@ -174,7 +174,7 @@ class City:
         t[4, :3], t[4, 3] = k["frame"], k["blinds"]
         t[5, :3], t[5, 3] = k["roof"], k["roof_cover"]
         t[6] = k["lit"], k["warm"], k["margin"], k["pitch"]
-        t[7] = k.get("shop_light", 0.0), k.get("glass", 0.0), k["cornice"], 0
+        t[7] = k.get("shop_light", 0.0), k.get("glass", 0.0), k["cornice"], k.get("mirror", 0.0)       # mirror: panes with a coat in the second colour
         self.table.append(t)
         return len(self.table) - 1, h, g
 
@@ -439,7 +439,7 @@ def some_parts(groups):
         else:
             k["roof_cover"] = FELT if c.mean() < 150 else GRAVEL
         k["roof"] = roof_paint(np.clip(c, 2, 250)) if "roof" not in b["own"].get("look", {}) else lin(*b["own"]["look"]["roof"])
-        if k["class"] == "canopy":
+        if k["class"] == "canopy" or "open" in p:
             canopy(city, o, b, p, base)
             continue
         row, h, g = city.row(k, wall_top(p), b["floors"])
@@ -486,7 +486,7 @@ def walls(city, o, b, p, me, row, h, g, tree, parts, street_tree, big, line, nea
             off = LineString([a + nrm * 0.3 + t * 0.05, d + nrm * 0.3 - t * 0.05]) if L > 0.3 else LineString([a + nrm * 0.3, d + nrm * 0.3])
             beside = []
             for j in tree.query(off):
-                if j == me or parts[j][0]["look"]["class"] == "canopy":
+                if j == me or parts[j][0]["look"]["class"] == "canopy" or "open" in parts[j][1] or "foot" in parts[j][1]:
                     continue
                 for f, A, B, C in parts[j][1]["faces"]:
                     x = off.intersection(f)
@@ -514,6 +514,8 @@ def walls(city, o, b, p, me, row, h, g, tree, parts, street_tree, big, line, nea
                         y0, y1 = x[2] * e0[0] + x[3] * e0[1] + x[4], x[2] * e1[0] + x[3] * e1[1] + x[4]
                         if low0 is None or y0 + y1 > low0 + low1:
                             low0, low1 = y0, y1
+                if "foot" in p and (low0 is None or min(low0, low1) < p["foot"]):
+                    low0 = low1 = p["foot"]
                 if low0 is not None and z0 <= low0 + 0.12 and z1 <= low1 + 0.12:
                     continue
                 got.append([s0, s1, z0, z1, None if low0 is None else min(low0, low1)])
@@ -913,17 +915,18 @@ def chimney(city, o, e, n, z, high, size, way, k, r):
 def canopy(city, o, b, p, base):
     """An open roof on posts, as over petrol pumps and car ports."""
     q = shapely.geometry.polygon.orient(p["local"])
-    top = float(np.clip(p["wings"][0]["ridge"], 2.4, 6.5))
+    top = float(np.clip(p["wings"][0]["ridge"], 2.4, 6.5)) if "open" not in p else p["wings"][0]["ridge"]
     thick = 0.7 if q.area > 90 else 0.18
     k = b["look"]
-    if b.get("brand"):                               # a petrol station: the edge in its colours, with the name on every side
-        thick = 0.95
+    brand = p.get("open", b.get("brand"))
+    if brand:                                        # a petrol station: the edge in its colours, with the name on every side
+        thick = p.get("thick", 0.95)
         top = max(top, 4.8)
         c = np.array(q.simplify(0.3).exterior.coords)
         for a, d in zip(c[:-1], c[1:]):
             L = float(np.hypot(*(d - a)))
             if L > 1.0:
-                signs.hang(city, o, ["fascia", b["brand"]], (a + d) / 2, base + top - thick / 2 + 0.02, (d - a) / L, L + 0.10, thick + 0.06, 0.10, 0.9)
+                signs.hang(city, o, ["fascia", brand], (a + d) / 2, base + top - thick / 2 + 0.02, (d - a) / L, L + 0.10, thick + 0.06, 0.10, 0.9)
     row, *_ = city.row(dict(k, wall=FRAME_WHITE.copy() if q.area > 90 else GREY.copy(), roof_cover=FELT), top, 1)
     pts, tri = earcut(q)
     for z, up in ((base + top, 1.0), (base + top - thick, -1.0)):
@@ -939,6 +942,21 @@ def canopy(city, o, b, p, base):
         t = (d - a) / L
         quad(o, [(a[0], base + top - thick, -a[1]), (d[0], base + top - thick, -d[1]), (d[0], base + top, -d[1]), (a[0], base + top, -a[1])], np.array([t[1], 0.0, t[0]]),
              [(0, 0), (L, 0), (L, thick), (0, thick)], np.zeros((4, 2)), np.array([row, 0, -2.0, 0]))
+    if brand:                                        # lamps let into its underside, over the lanes at the pumps
+        x0, y0, x1, y1 = q.buffer(-1.5).bounds or (0, 0, 0, 0)
+        c = np.array(q.minimum_rotated_rectangle.exterior.coords)[:3]
+        t = (c[1] - c[0]) / max(np.hypot(*(c[1] - c[0])), 0.1)
+        for i in range(int((x1 - x0) // 4.5) + 1):
+            for j in range(int((y1 - y0) // 4.5) + 1):
+                e = (x0 + (x1 - x0) % 4.5 / 2 + i * 4.5, y0 + (y1 - y0) % 4.5 / 2 + j * 4.5)
+                if q.buffer(-1.2).contains(Point(e)):
+                    city.put(o, True, e[0], e[1], base + top - thick - 0.02, (0.9, 0.9, 0.06), t, lin(236, 240, 244), LAMP, light=1.0)
+    for e in p.get("posts", []):
+        e = np.array(e, float) - (city.ox, city.oy)
+        city.put(o, True, e[0], e[1], base + (top - thick) / 2 - 0.5, (0.42, 0.42, top - thick + 1.0), (1.0, 0.0), FRAME_METAL, METAL)
+        post(o, e, base - 0.5, base + top - thick, 0.42)
+    if "posts" in p:
+        return
     inner = q.buffer(-0.7)
     if inner.is_empty or inner.geom_type != "Polygon":
         return
@@ -1014,7 +1032,9 @@ def write(city, folder):
 
 def made_parts(b):
     """Outline and roof by hand, in place of what roofs.py measured: "parts": [{"outline": [[e, n], ...], "flat": height} or
-    {"outline", "ridges": [{"from", "to": [e, n], "high": the ridge over the building's ground, "pitch", "wide": from eave to eave}]}]."""
+    {"outline", "ridges": [{"from", "to": [e, n], "high": the ridge over the building's ground, "pitch", "wide": from eave to eave}]}].
+    A flat one may be "open": only a roof on posts, with the edge of that petrol brand or "" for none ("thick": how high the edge is, "posts": [[e, n], ...]);
+    or have a "foot": it begins at that height over the ground, as upper floors that stand out over a pavement."""
     b["parts"] = []
     first = next((np.array(p["ridges"][0][q], float) for p in b["own"]["parts"] if "ridges" in p for q in ("from",)), None)
     if first is not None:
@@ -1025,7 +1045,8 @@ def made_parts(b):
     for p in b["own"]["parts"]:
         poly = shapely.geometry.polygon.orient(Polygon(p["outline"]))
         if "flat" in p:
-            b["parts"].append({"poly": poly, "kind": "flat", "extras": [], "wings": [{"rect": (-300, -300, 300, 300), "planes": [(0.0, 0.0, p["flat"])], "pitch": 0.0, "hips": 0, "ridge": p["flat"], "along": 0}]})
+            b["parts"].append({"poly": poly, "kind": "flat", "extras": [], "wings": [{"rect": (-300, -300, 300, 300), "planes": [(0.0, 0.0, p["flat"])], "pitch": 0.0, "hips": 0, "ridge": p["flat"], "along": 0}],
+                               **{q: p[q] for q in ("open", "thick", "posts", "foot") if q in p}})
             continue
         wings = []
         for r in p["ridges"]:

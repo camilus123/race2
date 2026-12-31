@@ -18,6 +18,7 @@ varying flat vec4 second_of;   // second colour, where it goes
 varying flat vec4 frame_of;    // colour of the frames, share with blinds
 varying flat vec4 roof_of;     // colour, cover
 varying flat vec4 lamp_of;     // share lit, how warm, margin, bay
+varying flat float mirror;     // panes with a coat in the second colour, as on glass offices; 0: plain ones
 varying flat vec4 own;         // table's row, pattern, code, slope or number of the face
 varying vec4 on_wall;          // metres along and up, height of the top there, length
 
@@ -32,6 +33,7 @@ void vertex() {
 	frame_of = texelFetch(looks, at + ivec2(4, 0), 0);
 	roof_of = texelFetch(looks, at + ivec2(5, 0), 0);
 	lamp_of = texelFetch(looks, at + ivec2(6, 0), 0);
+	mirror = texelFetch(looks, at + ivec2(7, 0), 0).w;
 	if (CAMERA_VISIBLE_LAYERS == 12u && own.z >= 0.0 && UV.y < -0.2) {      // the puddles' mirror looks from below the road
 		VERTEX.y -= UV.y + 0.2;
 	}
@@ -473,6 +475,9 @@ void fragment() {
 						vec3 across = vec3(0.17, 0.16, 0.145) * (0.7 + 0.6 * texture(noise_tex, back.xz * 0.7 + 0.2).y);
 						float fresnel = 0.10 + 0.75 * pow(1.0 - clamp(dot(VIEW, pane_n), 0.0, 1.0), 4.0);
 						vec3 through_glass = mix(behind, across, fresnel * (1.0 - sees_sky));
+						if (mirror > 0.0) {
+							through_glass = mix(through_glass, second_of.rgb * (0.45 + 1.1 * texture(noise_tex, back.xy * 0.45 + 0.1).x), mirror * (1.0 - 0.75 * night));
+						}
 						inner = mix(frame_of.rgb, mix(through_glass, slat, blind), glass);
 						float clear = glass * (1.0 - blind);
 						i_rough = mix(0.55, 0.05, clear);

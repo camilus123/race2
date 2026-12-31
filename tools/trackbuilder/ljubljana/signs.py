@@ -3,8 +3,8 @@
 The names, colours and places come from places.json: data_raw/ljubljana/places/places.json where that is there, else the
 copy beside this file, which every build renews. A list of
   {"at", "off": metres along and beside the road, "e", "n": place on the map, "address", "name", "sign": what the sign says,
-   "second": a smaller line, "kind", "back", "ink": colours 0..255, "where": front, roof or none, "floor": ground, upper or whole}
-"places" in city.json changes one of them by hand, by its map id or its name: {"skip": true} where the sign is part of
+   "second": a smaller line, "kind", "back", "ink": colours 0..255, "where": front, roof, tower (on a post of its own, hangs on no wall) or none, "floor": ground, upper or whole}
+"places" in city.json changes one of them by hand, by its map id, its name, or name@metre where two have the same name: {"skip": true} where the sign is part of
 a front made by hand, or other values for any of the above.
 
 assign() is called before the walls are built and finds the wall for each: of the house the place is in, the face that
@@ -43,7 +43,7 @@ def listed(settings):
     for p in found:
         if p["sure"] < 0.8:
             p["second"] = None
-        for key in (p.get("osm"), p["name"]):
+        for key in (p.get("osm"), "%s@%d" % (p["name"], p["at"]), p["name"]):
             if key in by_hand:
                 p.update(by_hand[key])
                 met.add(key)
@@ -81,7 +81,7 @@ def assign(made, places, line, origin):
     walls = collections.defaultdict(list)
     houses = {b["id"]: b for b in made}
     for p in places:
-        p["how"] = "no sign wanted" if p["where"] == "none" else "made by hand" if p.get("skip") else None
+        p["how"] = "no sign wanted" if p["where"] == "none" else "on a post of its own" if p["where"] == "tower" else "made by hand" if p.get("skip") else None
         if p["how"]:
             continue
         q = Point(p["e"] - origin[0], p["n"] - origin[1])

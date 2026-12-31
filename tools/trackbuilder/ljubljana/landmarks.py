@@ -208,11 +208,13 @@ def wall_of(o, e, n, y0, y1, r, sides=8):
 
 
 def chimney(city, o, k, at, y):
-    """A tall chimney, thinner towards the top; "bands": the uppermost metres are painted red and white."""
+    """A tall chimney, thinner towards the top; "bands": the uppermost metres are painted red and white. After a picture of a real one:
+    "paint": [[from, to, colour], ...], "platforms": [[height, metres across, high of its rail], ...], "box": [from, to] a box up its side, and
+    "marks": [[picture, round it from the side to the south, height, wide, high], ...]."""
     high, r0 = k["high"], k["across"] / 2
     r1 = r0 * k.get("taper", 0.6)
     colour = lin(*k.get("colour", (176, 174, 168))) * BRIGHT
-    radius = lambda t: r1 + (r0 - r1) * (1 - t / high) ** 1.4
+    radius = lambda t: r1 + (r0 - r1) * max(1 - t / high, 0.0) ** 1.4
     n = k.get("bands", 0)
     paint = 0.36 * high if n else 0.0
     marks = [-2.0] + list(np.linspace(0, high - paint, 6))
@@ -221,8 +223,103 @@ def chimney(city, o, k, at, y):
         t0, t1 = high - paint + paint * i / n, high - paint + paint * (i + 1) / n
         turned(city, o, *at, [(y + t0, radius(t0) + 0.03), (y + t1, radius(t1) + 0.03)], (lin(182, 52, 42) if (n - i) % 2 else lin(228, 226, 220)) * BRIGHT, 20)
     turned(city, o, *at, [(y + high, r1 + 0.18), (y + high + 0.5, r1 + 0.18), (y + high + 0.5, r1 * 0.72), (y + high - 1.0, r1 * 0.70), (y + high - 1.0, 0.02)], lin(70, 68, 66), 20)
-    for t in np.arange(20, high - 4, 24):
+    for t0, t1, c in k.get("paint", []):
+        turned(city, o, *at, [(y + t0, radius(t0) + 0.04), (y + t1, radius(t1) + 0.04)], lin(*c) * BRIGHT, 20)
+    for t, wide, rail in k.get("platforms", []):
+        w = wide / 2
+        turned(city, o, *at, [(y + t - 0.5, radius(t) + 0.02), (y + t, w), (y + t + rail, w), (y + t + rail, w - 0.08), (y + t + 0.12, w - 0.1), (y + t + 0.12, radius(t))], lin(214, 216, 216) * BRIGHT, 20)
+    if "box" in k:
+        t0, t1 = k["box"]
+        city.put(o, True, at[0] + radius(t1) + 1.1, at[1], y + (t0 + t1) / 2, (1.0, 1.0, t1 - t0), (1.0, 0.0), lin(222, 224, 224) * BRIGHT, PAINT)
+        city.put(o, True, at[0] - radius(t0) - 0.5, at[1], y + t0 / 2, (0.7, 0.9, t0), (1.0, 0.0), lin(170, 174, 176) * BRIGHT, METAL)
+    import signs
+    for pic, turn, t, wide, tall in k.get("marks", []):
+        n = max(int(np.ceil(wide / 1.0)), 1)
+        for i in range(n):
+            a = -np.pi / 2 + turn + ((i + 0.5) / n - 0.5) * wide / radius(t)
+            out = np.array([np.cos(a), np.sin(a)])
+            signs.hang(city, o, pic, np.array(at) + out * (radius(t) + 0.05), y + t, np.array([-out[1], out[0]]), wide / n + 0.02, tall, 0.08, 0.0, 1.0, 0.0, (i / n, (i + 1) / n))
+    for t in np.arange(20, high - 4, 24) if "platforms" not in k else ():
         turned(city, o, *at, [(y + t, radius(t) + 0.05), (y + t, radius(t) + 0.9), (y + t + 0.15, radius(t) + 0.9), (y + t + 0.15, radius(t) + 0.05)], lin(96, 98, 98), 16)
+
+
+def tent(city, o, k, at, y):
+    """A white tent hall for sales: walls of boards or cloth, a cloth roof, one end with the door. "from", "to": its middle line, the door at "to"."""
+    from build_city import quad
+    here = np.array([city.ox, city.oy])
+    a, d = np.array(k["from"], float) - here, np.array(k["to"], float) - here
+    L, half, eave, top = float(np.hypot(*(d - a))), k["wide"] / 2, k["eave"], k["high"]
+    u = (d - a) / L
+    w = np.array([u[1], -u[0]])
+    c = [a + w * half, d + w * half, d - w * half, a - w * half]
+    y = max(float(city.ground.at(*[np.array([v]) for v in q])[0]) for q in c)
+    row, *_ = city.row(dict(o_look(), wall=lin(236, 238, 238) * BRIGHT, second=lin(236, 238, 238) * BRIGHT, frame=FRAME_WHITE.copy(), roof=lin(238, 240, 240) * BRIGHT, roof_cover=FELT, made=PLASTER), 3.0, 1)
+    own = np.array([row, 0, -2.0, 0])
+    flat = np.zeros((4, 2))
+    up = lambda q, h: (q[0], y + h, -q[1])
+    for p, q, n in ((c[0], c[1], w), (c[2], c[3], -w)):
+        quad(o, [up(p, -0.6), up(q, -0.6), up(q, eave), up(p, eave)], np.array([n[0], 0, -n[1]]), [(0, 0), (L, 0), (L, eave), (0, eave)], flat, own)
+        e0, e1 = p + n * 0.15, q + n * 0.15
+        m0, m1 = (a, d) if n is w else (d, a)
+        lean = np.array([n[0] * (top - eave), half, -n[1] * (top - eave)])
+        quad(o, [up(e0, eave - 0.06), up(e1, eave - 0.06), up(m1, top), up(m0, top)], lean / np.linalg.norm(lean), [(0, 0), (L, 0), (L, half), (0, half)], flat, own)
+        for i in range(int(L // 5) + 1):              # the frame shows through the cloth
+            m = p + (q - p) * min(i * 5.0 / L, 1.0)
+            city.put(o, True, *(m + n * 0.03), y + eave / 2, (0.12, 0.08, eave), u, lin(190, 194, 196) * BRIGHT, METAL)
+        for h in np.arange(0.35, eave, 0.35):
+            m = (p + q) / 2
+            city.put(o, False, *(m + n * 0.02), y + h, (L, 0.05, 0.03), u, lin(200, 204, 206) * BRIGHT, PAINT)
+        o.solid += [up(p, -0.6), up(q, eave), up(q, -0.6), up(p, -0.6), up(p, eave), up(q, eave)]
+    for m, p, q, n in ((d, c[1], c[2], u), (a, c[3], c[0], -u)):
+        for s, t in ((p, m), (m, q)):
+            h0, h1 = (eave, top) if s is p else (top, eave)
+            quad(o, [up(s, -0.6), up(t, -0.6), up(t, h1), up(s, h0)], np.array([n[0], 0, -n[1]]), [(0, 0), (half, 0), (half, h1), (0, h0)], flat, own)
+        o.solid += [up(p, -0.6), up(q, eave), up(q, -0.6), up(p, -0.6), up(p, eave), up(q, eave)]
+    m = d - w * half * 0.25
+    city.put(o, True, *(m + u * 0.03), y + 1.15, (2.2, 0.06, 2.3), -w, lin(26, 28, 32), METAL)
+    import signs
+    for pic, s, h, wide, high in k.get("signs", []):  # on the side towards the road
+        signs.hang(city, o, pic, a + u * s + w * half, y + h, u, wide, high, 0.05, 0.0, 0.0, 0.05)
+
+
+def umbrella(city, o, k, at, y):
+    """A concrete roof like an umbrella blown inside out, on one column: from low in the middle up to a level edge, in four curved
+    quarters. "corners": four [e, n] going round, "low", "high": over the ground; "edge": how thick it is there."""
+    from build_city import quad
+    here = np.array([city.ox, city.oy])
+    c = np.array(k["corners"], float) - here
+    if np.cross(c[1] - c[0], c[2] - c[1]) < 0:
+        c = c[::-1]
+    y = k.get("base", y)
+    mid, thick, n = c.mean(0), k.get("edge", 0.22), 6
+    pale, dark = lin(196, 194, 186) * BRIGHT, lin(104, 106, 106) * BRIGHT
+    rows = [city.row(dict(o_look(), wall=v, second=v, frame=v, roof=v, roof_cover=FELT), 3.0, 1)[0] for v in (dark, pale)]
+    for i in range(4):
+        a, e, d = (c[i - 1] + c[i]) / 2, c[i], (c[i] + c[(i + 1) % 4]) / 2          # the middle of an edge, a corner, the next edge
+
+        def p(s, t, off=0.0):
+            q = mid * (1 - s) * (1 - t) + a * s * (1 - t) + e * s * t + d * (1 - s) * t
+            h = k["low"] * (1 - s) * (1 - t) + k["high"] * (1 - (1 - s) * (1 - t))
+            return np.array([q[0], y + h + off, -q[1]])
+
+        for i0 in range(n):
+            for j0 in range(n):
+                s0, s1, t0, t1 = i0 / n, (i0 + 1) / n, j0 / n, (j0 + 1) / n
+                for row, off, way in ((rows[0], 0.0, 1), (rows[1], -thick, -1)):
+                    v = [p(s0, t0, off), p(s1, t0, off), p(s1, t1, off), p(s0, t1, off)]
+                    m = np.cross(v[1] - v[0], v[3] - v[0])
+                    m = m / np.linalg.norm(m)
+                    if m[1] * way < 0:
+                        v, m = v[::-1], -m
+                    quad(o, v, m, [(q[0], q[2]) for q in v], np.zeros((4, 2)), np.array([row, 0, -1.0 if way > 0 else -2.0, 0]))
+        q = p(0.55, 0.55, -thick - 0.12)              # a lamp under every quarter
+        city.put(o, True, q[0], -q[2], q[1], (0.6, 0.6, 0.12), (1.0, 0.0), lin(236, 240, 244), LAMP, light=1.0)
+    for a, d in zip(c, np.roll(c, -1, 0)):            # its thin edge, with a gutter of sheet
+        t = (d - a) / np.hypot(*(d - a))
+        m = (a + d) / 2
+        city.put(o, True, m[0] - t[1] * 0.04, m[1] + t[0] * 0.04, y + k["high"] - thick / 2, (float(np.hypot(*(d - a))), 0.10, thick + 0.06), t, pale * 0.9, PAINT)
+    turned(city, o, *mid, [(y - 0.5, 0.42), (y + k["low"] - 1.0, 0.46), (y + k["low"] - 0.15, 0.95)], pale, 12)
+    wall_of(o, *mid, y - 0.5, y + 3.0, 0.45, 6)
 
 
 def silo(city, o, k, at, y):
@@ -286,7 +383,7 @@ def shapes(city, listed):
     """All that is no building."""
     here = np.array([city.ox, city.oy])
     for k in listed:
-        at = np.array(k["at"], float) - here if "at" in k else (np.array(k["from"]) + np.array(k["to"])) / 2 - here
+        at = np.mean(k["corners"], 0) - here if "corners" in k else np.array(k["at"], float) - here if "at" in k else (np.array(k["from"]) + np.array(k["to"])) / 2 - here
         o = city.chunk(*at)
         o.road = min(o.road, city.line.distance(Point(at)))
         y = k["base"] if "base" in k else float(city.ground.at(*[np.array([v]) for v in at])[0])
@@ -418,7 +515,9 @@ def face(city, o, b, f):
       "sheets": [[from, to, foot, top, out at the foot, out at the top, colour, made of]]: slabs that may lean;
       "boxes": [[from, to, foot, top, from out, to out, colour, material, light at night]];
       "bars": [[x, y, x, y, thick, from out, to out, colour]]: straight pieces at any slope;
-      "signs": [[picture, middle, height of the middle, wide, high, out, light, cut out]], see sign_art.py."""
+      "signs": [[picture, middle, height of the middle, wide, high, out, light, cut out]], see sign_art.py;
+      "round": [[middle, out, metres across, foot, top, colour]]: round columns; they stop a car;
+      "solid": [[from, to, from out, to out]]: what stands before the wall and stops a car, 3 m high."""
     here = np.array([city.ox, city.oy])
     a, d = np.array(f["from"], float) - here, np.array(f["to"], float) - here
     L = float(np.hypot(*(d - a)))
@@ -446,6 +545,15 @@ def face(city, o, b, f):
         q = at((s0 + s1) / 2, (d0 + d1) / 2)
         small = max(s1 - s0, h1 - h0) < 0.9
         city.put(o, big and not small, q[0], q[1], y0 + (h0 + h1) / 2, (s1 - s0, abs(d1 - d0), h1 - h0), u, lin(*colour) * (BRIGHT if what in ("paint", "concrete") else 1.0), MATERIALS[what], 0.4, light[0] if light else 0.0)
+    for s0, d0, across, h0, h1, colour in f.get("round", []):
+        q = at(s0, d0)
+        turned(city, o, q[0], q[1], [(y0 + h0 - 0.4, across / 2), (y0 + h1, across / 2)], lin(*colour) * BRIGHT, 16)
+        wall_of(o, q[0], q[1], y0 - 0.5, y0 + 3.0, across / 2, 6)
+    for s0, s1, d0, d1 in f.get("solid", []):
+        q = [at(s0, d0), at(s0, d1), at(s1, d1), at(s1, d0)]
+        for p, t in zip(q, q[1:] + q[:1]):
+            v = [(p[0], y0 - 0.5, -p[1]), (t[0], y0 - 0.5, -t[1]), (t[0], y0 + 3.0, -t[1]), (p[0], y0 + 3.0, -p[1])]
+            o.solid += [v[0], v[2], v[1], v[0], v[3], v[2]]
     for x0, h0, x1, h1, thick, d0, d1, colour in f.get("bars", []):
         q = at((x0 + x1) / 2, (d0 + d1) / 2)
         bar(city, o, True, (q[0], y0 + (h0 + h1) / 2, q[1]), u, w, np.hypot(x1 - x0, h1 - h0) + thick * 0.8, thick, d1 - d0, np.arctan2(h1 - h0, x1 - x0), lin(*colour) * BRIGHT, PAINT)
