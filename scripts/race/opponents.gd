@@ -343,6 +343,7 @@ func _step(dt: float) -> void:
 	for dr in drivers:
 		if _tick % 60 == dr.number * 7:
 			dr.nerve = _nerve(dr)
+			_help(dr)
 		dr.think(_others)
 		dr.drive(dt)
 		if dr.finished < 0.0:
@@ -454,6 +455,25 @@ static func _speed_of(car: KnockableCar) -> Vector3:
 	return Vector3.ZERO if car.crashed and v.length_squared() < 16.0 else v
 
 
+## A car of the traffic that stands in the way of a racer for good is towed away: soon if the player does not see it,
+## later if it would vanish before the player's eyes.
+func _help(dr: RaceDriver) -> void:
+	if dr.held < 4.0:
+		return
+	var to := dr.car.global_position - player.global_position
+	var seen := to.length() < 25.0 or (to.length() < 220.0 and to.dot(-player.global_transform.basis.z) > 0.0)
+	if dr.held > (12.0 if seen else 4.0):
+		_clear_road(dr.d - 3.0, dr.d + 25.0)
+
+
+func _clear_road(from: float, to: float) -> void:
+	if traffic == null:
+		return
+	for o: RaceDriver.Other in _moving.values():
+		if o.d > from and o.d < to and absf(o.v) < 1.5 and is_instance_valid(o.who):
+			traffic.make_room(o.who.global_transform, Vector3(1.5, 1.0, 3.0))
+
+
 ## Back onto the road where it left it, or a little before, where nobody is in the way or about to be.
 func _put_back(dr: RaceDriver) -> void:
 	var at := clampf(dr.furthest, 8.0, _track.finish_dist + 20.0)
@@ -472,11 +492,7 @@ func _put_back(dr: RaceDriver) -> void:
 		at -= 8.0
 		if at < 8.0 or k == 24:
 			return              # nowhere yet: it asks again in the next step
-	# If something blocks the road there for good, it is cleared away.
-	if traffic != null:
-		for o: RaceDriver.Other in _moving.values():
-			if o.d > at and o.d < dr.furthest + 25.0 and absf(o.v) < 1.5 and is_instance_valid(o.who):
-				traffic.make_room(o.who.global_transform, Vector3(1.5, 1.0, 3.0))
+	_clear_road(at, dr.furthest + 25.0)
 	var xf := _track.frame_at(at, 0.35)
 	dr.put_back(xf.translated(xf.basis.x * line.line_at(at)))
 

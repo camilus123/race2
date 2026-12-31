@@ -16,6 +16,7 @@ var _next := 0.0
 var _off := {}                   # driver -> seconds with its middle beyond the edge of the road
 var _was_off := {}
 var _slow := {}                  # and all but standing
+var _told_hits := 0
 var _still := {}                # seconds each has been standing in one go
 var _hits := 0
 var _swaps := 0
@@ -106,6 +107,9 @@ func _physics_process(dt: float) -> void:
 				_tell_jam(dr)
 		else:
 			_still[dr] = 0.0
+	if main.crash_fx.hits > _told_hits and main._args.has("tell"):
+		_told_hits = main.crash_fx.hits
+		_tell_knock()
 	if int(_t * 120.0) % 60 == 0:
 		order = _field.standings("me").map(func(s: Opponents.Standing) -> String: return s.name)
 		for k in mini(order.size(), _order.size()):
@@ -123,6 +127,23 @@ func _physics_process(dt: float) -> void:
 			if _wait > 0.0:
 				return
 		_finish()
+
+
+## Which two have just run into each other: the nearest two of which one is a racer.
+func _tell_knock() -> void:
+	var least := INF
+	var said := ""
+	for dr in _everybody():
+		for o: RaceDriver.Other in _field._others:
+			if o.who == dr.car or absf(o.d - dr.d) > 12.0:
+				continue
+			var apart := maxf(absf(o.d - dr.d) - o.half_long - 2.2, absf(o.lat - dr.lat) - o.half_wide - 0.86)
+			if apart < least:
+				least = apart
+				var what := o.driver.name if o.driver != null else ("me" if o.who is Car else ("wreck" if (o.who as KnockableCar).crashed else "car"))
+				said = "%s at %.0f m, lat %.1f (road %.1f, line %.1f) %.1f m/s, may %.0f, way %.0f/%.1f, now %.1f/%.1f, reversing %.1f | %s %+.1f at %.1f, %.1f m/s" % [dr.name, dr.d, dr.lat,
+					main.track_world.track.width_at(dr.place_index()), dr.line.line_at(dr.d), dr.speed, dr.limit, dr.want_away, dr.want_share, dr.away, dr.share, dr.reversing, what, o.d - dr.d, o.lat, o.v]
+	print("   knock %.0f s: %s" % [_t, said])
 
 
 ## Who stands where, around a racer that has not got on for a while.
@@ -167,7 +188,9 @@ func _finish() -> void:
 	var km: float = main.race.dist / 1000.0 * n
 	_check("hardly anybody is put back", resets <= ceili(km / 40.0), "%d times in %.0f km" % [resets, km])
 	_check("they stay on the road", off < km * 0.25, "%.1f s beside it in %.0f km" % [off, km])
-	_check("nobody stands about", worst < 25.0, "%.0f s at most" % worst)
+	# On the narrow pass with cars coming the other way somebody has to wait now and then.
+	var most := 60.0 if main.track_world.track.stacked and main._args.has("with-traffic") else 25.0
+	_check("nobody stands about", worst < most, "%.0f s at most" % worst)
 	print("RACE TEST %s" % ("PASSED" if _failures == 0 else "FAILED (%d)" % _failures))
 	get_tree().quit(1 if _failures > 0 else 0)
 

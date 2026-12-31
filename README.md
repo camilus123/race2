@@ -19,6 +19,8 @@ There are two tracks: Cormorant Coast, 20 km of wide coast road, and Vršič Pas
 
 There are eight cars, from a gentle family saloon to an electric car of over 2000 horsepower. Car in the main menu goes through them: the one under the focus stands behind the menu, with its class, power, weight, driven wheels, 0-100 km/h, top speed and your best time in it on the track and weather that are set. A chooses it, B leaves everything as it was. The figures are those of the car in this game, measured on a flat dry road, not a real car's. The choice is remembered, and so is a colour for each car, picked under Car colour. Best times and ghosts are kept apart for each track, car and kind of weather. The names and the cars are made up.
 
+Race against others in the main menu starts a race over the whole track against one to seven computer drivers. They sit in the same cars that you can choose, picked so that they are about as quick on that track as yours, with the same engine, tyres and weight: how good they are (easy, normal, hard, very hard) only sets how much of the grip they dare to use. You start at the back of the grid. The list at the top left shows the order and the gaps in seconds, the small map where the others are. Traffic, weather and snow are as in the settings. With Keep the field together those far ahead of you ease off a little and those far behind try harder. Races do not count for the best times.
+
 On Vršič legs of the road lie above each other, and dropping down the slope to a leg further on does not count: the clock runs on, but progress starts again only where you left the road, or at most 25 m further. Go back, or press X or T.
 
 The terrain, texture and sound files are stored with Git LFS, so run `git lfs install` once before cloning.

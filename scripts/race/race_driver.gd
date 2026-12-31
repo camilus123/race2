@@ -51,6 +51,8 @@ var reversing := 0.0            # seconds left of backing away from something it
 
 var _hint := -1
 var _stuck := 0.0
+var held := 0.0                 # seconds for which it has hardly got on because of others
+var _clash := INF               # seconds until it would meet somebody head-on, on the way that was looked at last
 var _waits := 0.0               # seconds it has been standing behind something
 var _bold := 0.0                # seconds for which it still dares to go round over the edge of the road
 var _lost := 0.0                # seconds off the road
@@ -74,6 +76,7 @@ func start(at: Transform3D, along: float) -> void:
 	_stuck = 0.0
 	_lost = 0.0
 	_waits = 0.0
+	held = 0.0
 	_bold = 0.0
 	reversing = 0.0
 	_tick = number * 2
@@ -132,13 +135,14 @@ func think(others: Array[Other]) -> void:
 		return
 	var free := _pace_ahead(0.0)
 	var first := _worth(near, 0.0, 0.5)
-	var best := minf(first, free)
+	var best := minf(minf(first, free), _clash)
+	var head_on := _clash < INF
 	var best_away := 0.0
 	var best_share := want_share
 	if want_away == 0.0:
 		best += 0.8                 # it does not dither
 	var chosen := first
-	if first < free + 2.0:
+	if first < free + 2.0 or head_on:
 		var beside := _pace_ahead(1.0)
 		var places := PLACES
 		if _bold > 0.0:
@@ -146,7 +150,7 @@ func think(others: Array[Other]) -> void:
 			places = places + ([-more, 1.0 + more] as Array[float])
 		for p in places:
 			var gets := _worth(near, 1.0, p)
-			var good := minf(gets, beside) - 0.5 - 0.25 * absf(line.across(d + speed, p) - line.line_at(d + speed))
+			var good := minf(minf(gets, beside), _clash) - 0.5 - 0.25 * absf(line.across(d + speed, p) - line.line_at(d + speed))
 			if want_away == 1.0 and p == want_share:
 				good += 0.8
 			if good > best:
@@ -167,6 +171,10 @@ func think(others: Array[Other]) -> void:
 func _wait_or_back_off(near: Array[Other]) -> void:
 	const EVERY := THINK / 120.0
 	_bold = maxf(_bold - EVERY, 0.0)
+	if absf(speed) < 3.0 and stop_at == INF:
+		held += EVERY
+	elif speed > 6.0:
+		held = 0.0
 	if absf(speed) > 1.0 or limit > 3.0 or reversing > 0.0 or stop_at < INF:
 		_waits = 0.0
 		return
@@ -202,6 +210,7 @@ func _pace_ahead(how_far: float) -> float:
 ## The speed at which it can go on at a place across the road, with these others about.
 func _worth(near: Array[Other], how_far: float, which: float) -> float:
 	var most := 200.0
+	_clash = INF
 	var brakes := 6.0 * pace.grip
 	var mine := car.def.collision_size
 	var going := maxf(speed, 3.0)
@@ -247,7 +256,9 @@ func _worth(near: Array[Other], how_far: float, which: float) -> float:
 		if not hits:
 			continue
 		if o.v < -1.0:
-			# It comes the other way: the road there has to be left to it in good time.
+			# It comes the other way: the road there has to be left to it in good time, however slow that is.
+			if soon < 5.0:
+				_clash = minf(_clash, soon * 0.5)
 			if soon < 3.6:
 				most = minf(most, sqrt(maxf(2.0 * brakes * (room * 0.45 - 4.0), 0.0)))
 		else:
