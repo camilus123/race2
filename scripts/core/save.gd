@@ -45,6 +45,7 @@ const DEFAULTS := {
 	"motion_blur": true,
 	"traffic": true,
 	"traffic_amount": 1,
+	"giant_cat": false,          # a tabby bigger than an elephant stands beside the track
 	"minimap": true,
 	"rivals": 5,                 # in a race: how many computer drivers, how good they are (easy, normal, hard, very hard)
 	"rival_skill": 1,

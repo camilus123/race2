@@ -1068,6 +1068,17 @@ Ljubljana after the third round of checks:
 - Not done: cars still vanish at the ends of side roads 430 to 495 m ahead, a few pass the second light at Tivolska on red, and there is no "wrong way" message.
 - About 250 houses along the drive have whole, ordinary gable or hip roofs instead of cut-off gables, loose roof ends and walls sticking out above the roof.
 
+The giant CAT:
+
+- A tabby a little bigger than an elephant, 4 m at the shoulder, stands beside each track. It is off to begin with: Settings, Game, "Giant CAT beside the track" brings it in and takes it away, also in the middle of a drive.
+- On Cormorant Coast it stands 500 m after the start with the sea behind it, on Vršič in the meadow of a hairpin at 5.5 km, in Ljubljana on the grass at 10.3 km.
+- Its coat is a million hairs of their own, with stripes, rings and an M on the forehead. They move in the wind, stick together in the rain, take snow on the head and back, and glow at the edge against a low sun.
+- It is alive: it breathes, blinks, flicks its ears and moves its tail. When the car comes within 170 m, its eyes and then its head follow it. Its pupils are slits by day and wide at night, and its eyes shine green in the headlights.
+- It is solid: thrown at its legs from all round at 43 and 126 km/h, the car never got through on any track. There is room under its belly, though.
+- At 3440x1440 on Ultra it costs 2.8 ms a frame right beside it (118 instead of 177 frames a second), less further off and nothing where it is out of sight. Switched off, nothing of it is loaded or drawn.
+- It is made from nothing by `tools/catbuilder/`. New checks: `--cat-test`, `--cat-shots`, `--cat-find`.
+- Not done: it stays where it is and makes no sound.
+
 Races against computer drivers:
 
 - Race against others in the main menu: a race over the whole track against one to seven computer drivers, on all three tracks, with traffic, weather and snow as they are set. You start at the back of the grid.
