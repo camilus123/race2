@@ -16,6 +16,8 @@ func _run() -> void:
 	var many := 0
 	if world.forest != null:
 		world.forest._wait()
+		for k in world.forest._nx * world.forest._nz:       # all of them: by itself it knows only those near the start
+			world.forest.trees_of(Vector2i(k % world.forest._nx, k / world.forest._nx))
 		for piece in world.forest._trees:
 			var b: PackedFloat32Array = world.forest._trees[piece]
 			for i in range(0, b.size(), 16):
@@ -56,7 +58,7 @@ func _run() -> void:
 					for z in range(-2, 3):
 						for q: Vector2 in trees.get(c + Vector2i(x, z), []):
 							tree = minf(tree, q.distance_to(Vector2(o.x, o.z)))
-				if tree < 7.0:
+				if tree < 8.5:
 					continue
 				if world.scatter.stands_near(o.x, o.z, 6.0):
 					continue

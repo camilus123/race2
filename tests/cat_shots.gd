@@ -5,6 +5,7 @@ extends Node
 ## Each shot: a name, where the camera stands beside it (metres to its right, up, back; it looks towards -back), the
 ## place it looks at in the same measure, and the angle of view. --look=<left>,<up> holds the head that many degrees
 ## round; without it the head does as it likes. --cat-at=<metres>,<side>,<turn> puts it elsewhere.
+## --cost instead of pictures: what each of the shots costs the card with it and without it.
 ## --tour=<metres>,<side>,<turn>;... instead of --shots: puts it at each of these places in turn and takes a picture
 ## from the driver's height on the road, --back=<metres> before it.
 var main: Node
@@ -19,7 +20,12 @@ func _run() -> void:
 	main.controls.scripted = true
 	main.controls.handbrake = true
 	main.hud.visible = false
+	var began := Time.get_ticks_msec()
 	while Cat.here == null or not Cat.here.ready_to_show:
+		if Time.get_ticks_msec() - began > 90000:
+			push_error("CAT: it did not come within 90 s; has the track a place in data/cat/places.json?")
+			get_tree().quit(1)
+			return
 		await get_tree().process_frame
 	var cat := Cat.here
 	if args.has("look"):
@@ -50,6 +56,40 @@ func _run() -> void:
 			await RenderingServer.frame_post_draw
 			get_viewport().get_texture().get_image().save_jpg(String(args["cat-shots"]).path_join("tour_%s_%d.jpg" % [t.id, int(v[0])]), 0.9)
 			print("CAT tour %d" % int(v[0]))
+		get_tree().quit()
+		return
+	if args.has("cost"):           # what each of the shots costs the card with it and without it, ms, in turns
+		var port := get_viewport().get_viewport_rid()
+		RenderingServer.viewport_set_measure_render_time(port, true)
+		for shot in String(args["shots"]).split(";", false):
+			var v := shot.get_slice(":", 1).split_floats(",")
+			cam.fov = v[6]
+			cam.global_position = base * Vector3(v[0], v[1], v[2])
+			cam.look_at(base * Vector3(v[3], v[4], v[5]))
+			await get_tree().create_timer(3.0).timeout
+			var sum := [0.0, 0.0]
+			for turn in 6:
+				cat.visible = turn % 2 == 1
+				for k in 60:
+					await get_tree().process_frame
+				for k in 120:
+					await get_tree().process_frame
+					sum[turn % 2] += RenderingServer.viewport_get_measured_render_time_gpu(port) / 360.0
+			print("CAT cost %s: %.2f ms without, %.2f ms with it (%.0f and %.0f a second), hairs %.0f %%, graphics memory %d MB" % [shot.get_slice(":", 0), sum[0], sum[1], 1000.0 / sum[0], 1000.0 / sum[1], cat.share * 100.0, int(Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576.0)])
+		get_tree().quit()
+		return
+	if args.has("film"):           # --film=<pictures>,<seconds between them>: the first of the shots again and again, as it lives
+		var v := String(args.get("shots", "near:-9,2.2,-10,0,3,-1,45")).get_slice(";", 0).get_slice(":", 1).split_floats(",")
+		var many := String(args["film"]).split_floats(",")
+		cam.fov = v[6]
+		cam.global_position = base * Vector3(v[0], v[1], v[2])
+		cam.look_at(base * Vector3(v[3], v[4], v[5]))
+		await get_tree().create_timer(3.0).timeout
+		for k in int(many[0]):
+			await get_tree().create_timer(many[1]).timeout
+			await RenderingServer.frame_post_draw
+			get_viewport().get_texture().get_image().save_jpg(String(args["cat-shots"]).path_join("film_%02d.jpg" % k), 0.92)
+		print("CAT film done")
 		get_tree().quit()
 		return
 	for shot in String(args.get("shots", "near:-9,2.2,-10,0,3,-1,45")).split(";", false):

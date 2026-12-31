@@ -5,7 +5,7 @@ import numpy as np
 from numba import njit, prange
 
 # The head has its own frame: origin in the middle of the skull.
-HEAD = np.array([0.0, 30.6, -20.6])
+HEAD = np.array([0.0, 29.7, -20.3])
 EYE = np.array([2.08, 0.42, -2.72])       # of the right eye, in the head's frame
 EYE_R = 1.14
 # Where the tail runs, and how thick it is.
@@ -25,8 +25,8 @@ LEG_R = np.array([[4.0, 3.1, 2.25, 2.0], [4.0, 3.1, 2.25, 2.0], [5.4, 4.1, 2.05,
 PAWS = np.array([[3.75, 0.0, -14.0, 0.05], [-3.65, 0.0, -16.3, -0.05], [4.25, 0.0, 12.2, 0.08], [-4.25, 0.0, 8.1, -0.08]])     # x, y, z, turned out
 
 
-LONGER = 2.4
-LARGER = 0.12
+LONGER = 3.0
+LARGER = 0.19
 def stretch(p):
     """The body is modelled on short legs; this makes them longer. Hands back the places and how much the height is stretched there."""
     t = np.clip((p[:, 1] - 2.5) / 10.0, 0, 1); q = p.copy(); q[:, 1] += LONGER * t * t * (3 - 2 * t)
@@ -77,7 +77,7 @@ def paw(x, y, z, p):
     for i in range(4):
         u = i - 1.5
         tz = -1.05 + 0.42 * abs(u) ** 1.6
-        d = smin(d, ball(x, y, z, u * 1.12, 1.12, tz, 0.80, 1.12, 1.6), 0.34)
+        d = smin(d, ball(x, y, z, u * 1.12, 1.12, tz, 0.76, 1.12, 1.6), 0.20)
     return smax(d, -y, 0.25)
 
 
@@ -92,9 +92,9 @@ def ear(x, y, z, inner):
     x, z = c * x + s * z, -s * x + c * z
     a = -0.10; c = math.cos(a); s = math.sin(a)                 # leans forward
     y, z = c * y + s * z, -s * y + c * z
-    H = 5.0
+    H = 4.7
     v = min(max(y / H, 0.0), 1.0)
-    half = 2.35 * (1.0 - v ** 1.55) ** 0.80 + 0.03
+    half = 2.42 * (1.0 - v ** 1.9) ** 0.72 + 0.03
     deep = 1.55 * (1.0 - v) ** 0.75 + 0.05
     # A cup: half of an elliptic cone behind the opening.
     r = math.sqrt((x / half) ** 2 + (z / deep) ** 2)
@@ -116,7 +116,7 @@ def lid_gap(x, y, z):
     a = 0.27; c = math.cos(a); s = math.sin(a)                  # its outer corner lies higher
     u, y = c * u + s * y, -s * u + c * y
     if w > 0.0: return 9.0
-    u /= 0.90; y = (y + 0.06) / 0.80
+    u /= 0.82; y = (y + 0.07) / 0.68
     # Two arcs that meet in the corners: the upper one is the rounder.
     u += 0.02
     upper = math.sqrt(u * u + (y + 0.62) ** 2) - 1.31
@@ -143,19 +143,19 @@ def head(x, y, z):
     d = smax(d, -(math.sqrt((ex + 0.62) ** 2 + (ey + 0.10) ** 2 + (ez + 0.95) ** 2) - 0.62), 0.55)    # the hollow at the inner corner
     d = smin(d, e - (EYE_R + 0.15), 0.40)
     g = lid_gap(x, y, z)
-    d = smax(d, -max(g, ez + 0.1), 0.09) if e < 2.2 else d
+    d = smax(d, -max(g, ez + 0.1), 0.15) if e < 2.2 else d
     d = max(d, -(e - EYE_R - 0.005))
     # Muzzle: the pads the whiskers grow from, the chin, the lips.
     m = ball(x, y, z, 0.80, -1.80, -4.45, 1.12, 0.90, 1.30)
     m = smin(m, ball(x, y, z, 0.0, -1.3, -4.4, 0.95, 0.9, 1.35), 0.5)
-    chin = ball(x, y, z, 0, -2.72, -4.10, 0.98, 0.78, 1.18)
+    chin = ball(x, y, z, 0, -2.62, -4.02, 0.84, 0.66, 1.08)
     chin = smin(chin, ball(x, y, z, 0, -2.6, -2.8, 1.75, 0.95, 1.7), 0.8)
     m = smin(m, chin, 0.30)
     d = smin(d, m, 0.75)
     # The mouth: from under the nose down, then out to both sides and a little up at its ends.
     if z < -2.5:
-        fall = -1.62 - 0.70 * (1.0 - math.exp(-x * 1.9)) - 0.12 * x + 0.17 * max(x - 0.85, 0.0) ** 2 * 2.2
-        line = math.sqrt((y - (fall - 0.18)) ** 2 + max(x - 1.72, 0.0) ** 2) - 0.025
+        fall = -1.62 - 0.70 * (1.0 - math.exp(-x * 1.9)) - 0.17 * x + 0.05 * max(x - 0.85, 0.0) ** 2
+        line = math.sqrt((y - (fall - 0.18)) ** 2 + max(x - 1.50, 0.0) ** 2) - 0.025
         d = smax(d, -max(line, abs(d + 0.02) - 0.14), 0.13)
         slit = math.sqrt(x * x + max(abs(y + 1.62) - 0.26, 0.0) ** 2) - 0.025
         d = smax(d, -max(slit, abs(d) - 0.14), 0.12)
@@ -188,7 +188,7 @@ def body(x, y, z):
     d = smin(d, ball(ax, y, z, 3.9, 19.0, -10.6, 3.1, 6.6, 4.4), 2.6)          # shoulder blades
     d = smin(d, ball(ax, y, z, 3.8, 16.2, 10.6, 3.6, 6.6, 5.6), 2.6)           # thighs
     # The neck goes up from the breast, thick.
-    n = cone(x, y, z, np.array((0.0, 21.5, -11.2)), np.array((0.0, 28.6, -17.7)), 6.7, 4.9)
+    n = cone(x, y, z, np.array((0.0, 21.5, -11.2)), np.array((0.0, 27.9, -17.6)), 7.1, 5.7)
     d = smin(d, n, 4.0)
     for l in range(4):
         q = LEGS[l]; r = LEG_R[l]

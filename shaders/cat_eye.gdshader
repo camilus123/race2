@@ -37,11 +37,12 @@ void fragment() {
 	float rays = noise(vec2(a * 14.0, r * 3.0)) * 0.6 + noise(vec2(a * 37.0, r * 5.0)) * 0.4;
 	vec3 green = mix(vec3(0.40, 0.47, 0.13), vec3(0.23, 0.38, 0.15), smoothstep(0.25, 0.85, r));
 	green = mix(green, vec3(0.50, 0.44, 0.12), smoothstep(1.75, 1.0, h) * 0.55);
+	green = mix(vec3(dot(green, vec3(0.3, 0.6, 0.1))), green, 0.82) * 0.74;
 	green *= 0.62 + 0.75 * rays;
 	green *= mix(1.0, 0.18, smoothstep(0.80, 1.0, r));
 	vec3 c = mix(vec3(0.004), green, smoothstep(0.94, 1.10, h));
 	c = mix(c, vec3(0.05, 0.035, 0.03), smoothstep(0.98, 1.06, r));
-	c *= mix(0.30, 1.0, smoothstep(lid + 0.12, lid - 0.34, n.y));
+	c *= mix(0.22, 1.0, smoothstep(lid + 0.05, lid - 0.50, n.y));
 	ALBEDO = c;
 	ROUGHNESS = 0.04;
 	SPECULAR = 0.5;

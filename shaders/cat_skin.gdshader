@@ -47,12 +47,12 @@ void fragment() {
 		BACKLIGHT = vec3(0.35);
 	} else {
 		if (wet > 0.95) {                   // the nose is leather: small cobbles
-			float b = bump(at.xy * 19.0);
-			ALBEDO *= mix(0.72, 1.06, smoothstep(0.02, 0.35, b));
+			float b = bump(at.xy * 34.0);
+			ALBEDO *= mix(0.84, 1.03, smoothstep(0.02, 0.35, b));
 			float e = 0.006;
-			vec2 lean = vec2(bump((at.xy + vec2(e, 0.0)) * 19.0) - b, bump((at.xy + vec2(0.0, e)) * 19.0) - b);
+			vec2 lean = vec2(bump((at.xy + vec2(e, 0.0)) * 34.0) - b, bump((at.xy + vec2(0.0, e)) * 34.0) - b);
 			vec3 side = mat3(VIEW_MATRIX) * normalize(MODEL_MATRIX[0].xyz), up = mat3(VIEW_MATRIX) * normalize(MODEL_MATRIX[1].xyz);
-			NORMAL = normalize(NORMAL - (side * lean.x + up * lean.y) * 1.6);
+			NORMAL = normalize(NORMAL - (side * lean.x + up * lean.y) * 0.6);
 		}
 		float deep = smoothstep(0.1, 0.8, under);
 		ALBEDO *= mix(1.0, 0.75, deep) * mix(1.0, 0.6, wetness * deep);

@@ -1,1 +1,5 @@
-{"cormorant_coast": {}, "vrsic": {}, "ljubljana": {}}
+{
+	"cormorant_coast": {"at": 496, "side": 12.5, "turn": 150},
+	"vrsic": {"at": 5520, "side": 20.7, "turn": 150},
+	"ljubljana": {"at": 10288, "side": 15.4, "turn": 150}
+}

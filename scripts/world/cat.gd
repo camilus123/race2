@@ -103,7 +103,7 @@ func stand(main: Node, place: Dictionary) -> void:
 			under.append(land.call(o + b * (paw * SCALE)))
 		o.y = lerpf(under.min(), under.max(), 0.5)
 		for k in 4:
-			_feet[k] = (float(under[k]) - o.y) / SCALE - 0.12
+			_feet[k] = (float(under[k]) - o.y) / SCALE - 0.30
 		transform = Transform3D(b.scaled(Vector3.ONE * SCALE), o)
 	_solid()
 
@@ -328,6 +328,15 @@ func _exit_tree() -> void:
 	_file = {}
 	if here == self:
 		here = null
+
+
+## While the game is paused it holds still, also for the engine, which would smear what it thinks moves.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PAUSED and ready_to_show:
+		_was = _bones.duplicate()
+		for m in _looks:
+			m.set_shader_parameter("bones_was", _was)
+			m.set_shader_parameter("breath", Vector2(_breath, _breath))
 
 
 # ---------------------------------------------------------------- being alive

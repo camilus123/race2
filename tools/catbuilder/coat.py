@@ -5,8 +5,8 @@ import shape
 from shape import HEAD, EYE, EYE_R, TAIL, LEGS
 
 def rgb(*c): return (np.array(c) / 255.0) ** 2.2      # what a picture shows, as light
-AGOUTI = rgb(118, 97, 73); WARM = rgb(136, 105, 73); DARK = rgb(27, 20, 16); PALE = rgb(182, 159, 129); CREAM = rgb(222, 208, 188)
-RUFOUS = rgb(136, 98, 68); GREY = rgb(104, 88, 70); PINK = rgb(196, 128, 116); NOSE = rgb(150, 92, 78); LINER = rgb(26, 19, 17); PAD = rgb(70, 48, 44)
+AGOUTI = rgb(108, 91, 71); WARM = rgb(124, 98, 71); DARK = rgb(20, 16, 13); PALE = rgb(174, 151, 122); CREAM = rgb(222, 208, 188)
+RUFOUS = rgb(124, 91, 65); GREY = rgb(104, 88, 70); PINK = rgb(196, 128, 116); NOSE = rgb(134, 84, 69); LINER = rgb(26, 19, 17); PAD = rgb(70, 48, 44)
 
 
 def step(a, b, x):
@@ -88,7 +88,7 @@ def _ears(X, Y, Z):
         a = -0.34; c = np.cos(a); s = np.sin(a); x, y = c * x + s * y, -s * x + c * y
         a = 0.50; c = np.cos(a); s = np.sin(a); x, z = c * x + s * z, -s * x + c * z
         a = -0.10; c = np.cos(a); s = np.sin(a); y, z = c * y + s * z, -s * y + c * z
-        v = min(max(y / 5.0, 0.0), 1.0); half = 2.35 * (1 - v ** 1.55) ** 0.80 + 0.03; deep = 1.55 * (1 - v) ** 0.75 + 0.05
+        v = min(max(y / 4.7, 0.0), 1.0); half = 2.42 * (1 - v ** 1.9) ** 0.72 + 0.03; deep = 1.55 * (1 - v) ** 0.75 + 0.05
         r = np.sqrt((x / half) ** 2 + (z / deep) ** 2)
         out[0, i] = (r - 1) * min(half, deep) * 0.8 + 0.24          # below 0: in the hollow
         out[1, i] = y; out[2, i] = z + 0.25; out[3, i] = half - abs(x)
@@ -137,8 +137,8 @@ def colours(p, n, o):
     bend = 0.30 * (y - 19) * step(-4, 12, z) + 1.0 * mid + 0.55 * small + 1.5 * big
     s = np.sin((z + bend) * 2 * np.pi / 2.45)
     whole = 0.10 + 0.32 * noise(p * [1, 0.35, 1], 0.42, 6)
-    flank = step(0.05, 0.62, s + whole) * step(11.0, 14.6, y + small) * (1 - 0.6 * under)
-    flank *= 0.90 - 0.22 * step(-0.2, 0.7, noise(p, 0.55, 8))
+    flank = step(0.10, 0.52, s + whole) * step(8.8, 12.2, y + small) * (1 - 0.5 * under)
+    flank *= 0.97 - 0.20 * step(-0.2, 0.7, noise(p, 0.55, 8))
     # The spine is dark all along.
     spine = lines(p[:, 0] + 0.35 * mid, 0.95, 0.75) * step(0.5, 0.85, n[:, 1])
     trunk = np.maximum(flank, spine * 0.9)
@@ -164,8 +164,8 @@ def colours(p, n, o):
     f = mix(f, RUFOUS, step(0.95, 0.35, X) * step(-3.2, -4.4, Z) * step(-1.0, -0.4, Y) * 0.8)
     f = mix(f, PALE, step(-1.4, -2.6, Y + 0.3 * small) * step(-3.5, 1.0, Z) * 0.75)                    # throat
     pads = np.exp(-(((X - 0.75) / 1.05) ** 2 + ((Y + 1.75) / 0.72) ** 2) ** 1.5) * step(-3.0, -4.0, Z)
-    chin = step(-2.15, -2.5, Y) * step(-2.0, -3.6, Z) * step(1.9, 0.9, X)
-    f = mix(f, CREAM, np.clip(np.maximum(pads, chin), 0, 1) * 0.95)
+    chin = step(-2.15, -2.5, Y) * step(-2.0, -3.6, Z) * step(1.5, 0.6, X)
+    f = mix(f, CREAM, np.clip(np.maximum(pads * 0.95, chin * 0.80), 0, 1))
     e = np.sqrt((X - EYE[0]) ** 2 + (Y - EYE[1]) ** 2 + (Z - EYE[2]) ** 2); g = _gap(X, Y, Z); g = np.where(g > 8, 9, g)
     facing = step(-0.9, -1.8, Z)
     f = mix(f, CREAM, step(0.62, 0.28, np.abs(g - 0.42) + 0.25 * step(0.2, -0.6, Y - EYE[1]) * 0 + jag * 0.6) * facing * 0.42 * step(-2.2, 1.0, 1.6 - X + 1.2 * step(0.4, -0.3, Y)))    # pale round the eye
@@ -190,7 +190,7 @@ def colours(p, n, o):
             dx = X - (0.62 + 0.27 * k + 0.08 * r_); dy = Y - (yy + 0.05 * k)
             m = np.maximum(m, step(0.085, 0.03, np.sqrt(dx * dx + dy * dy)) * step(-3.6, -4.2, Z) * 0.75)
     f = mix(f, DARK, np.clip(m, 0, 1) * 0.94)
-    back = mix(np.broadcast_to(GREY, p.shape), DARK, 0.25 + 0.6 * step(0.5, 0.1, o['ear_edge']) * 0.8 + 0.3 * step(3.4, 4.6, o['ear_v']))
+    back = mix(np.broadcast_to(GREY, p.shape), DARK, 0.18 + 0.25 * step(0.5, 0.1, o['ear_edge']) + 0.3 * step(3.4, 4.6, o['ear_v']))
     f = mix(f, back, o['ear'] * (1 - o['ear_in']))
     f = mix(f, mix(np.broadcast_to(CREAM, p.shape), PALE, 0.5 + 0.5 * mid), o['ear_in'])
     c = mix(c, f, o['head'])
@@ -209,11 +209,11 @@ def length(p, n, o):
     L = L * (1 - o['leg']) + np.interp(y, [0, 2, 4, 8, 13], [0.34, 0.42, 0.62, 0.95, 1.4]) * o['leg']
     L = L * (1 - o['tail']) + 1.55 * o['tail']
     d = np.sqrt((h ** 2 * [1, 1, 1]).sum(1)); from_nose = np.linalg.norm(h - [0, -1.0, -5.6], axis=1)
-    H = np.interp(from_nose, [0, 0.8, 2.2, 4, 6.0, 8], [0.09, 0.14, 0.30, 0.52, 1.25, 1.9])
+    H = np.interp(from_nose, [0, 0.8, 2.2, 4, 6.0, 8], [0.09, 0.15, 0.34, 0.62, 1.25, 1.65])
     H = np.where(h[:, 1] > 1.0, np.minimum(H, 0.62 + 0.10 * np.maximum(h[:, 2], 0)), H)
     H = H * (0.42 + 0.58 * step(0.15, 1.0, np.linalg.norm(np.stack([np.abs(h[:, 0]), h[:, 1], h[:, 2]], 1) - EYE, axis=1) - EYE_R))          # short round the eyes
-    H = H * (1 - o['ear']) + (0.30 + 0.12 * step(0.5, 0.1, o['ear_edge'])) * o['ear']
-    H = np.where(o['ear_in'] > 0, np.where(o['ear_edge'] < 0.8, 1.15, 0.7) * step(4.6, 1.5, o['ear_v']) + 0.15, H)
+    H = H * (1 - o['ear']) + (0.32 + 0.22 * step(0.5, 0.1, o['ear_edge'])) * o['ear']
+    H = np.where(o['ear_in'] > 0, np.where(o['ear_edge'] < 1.1, 1.55, 0.7) * step(4.6, 1.5, o['ear_v']) + 0.15, H)
     return L * (1 - o['head']) + H * o['head']
 
 

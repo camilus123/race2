@@ -20,6 +20,7 @@ varying vec3 skin;                 // and the way the skin under it faces
 varying float up_hair;             // 0 root, 1 tip
 varying vec3 tint;
 varying float flake;
+varying float gloss;               // how much this one shines when wet
 
 vec3 linear(vec3 c) { return pow(c, vec3(2.2)); }
 
@@ -45,7 +46,7 @@ void vertex() {
 		NORMAL = vec3(0.0, 1.0, 0.0);
 		along = skin = NORMAL;
 		tint = vec3(0.0);
-		up_hair = flake = 0.0;
+		up_hair = flake = gloss = 0.0;
 	} else {
 		vec4 mid = texelFetch(mid_tex, at, 0);
 		vec4 tip = texelFetch(tip_tex, at, 0);
@@ -67,6 +68,16 @@ void vertex() {
 		d = normalize(d + n * max(0.07 - sinks, 0.0));
 		vec3 d0 = normalize(d + n * (0.75 - 0.4 * soaked));
 		vec3 place = p + L * (d0 * t + (d - d0) * t * t);
+		// Long hairs lie in loose tufts, and wet ones stick together in them.
+		float held = max(soaked * 0.62, 0.30 * smoothstep(0.9, 2.0, L));
+		if (held > 0.01) {
+			const float TUFT = 1.15;
+			vec3 cell = floor(root.xyz / TUFT);
+			vec3 to = (cell + 0.5 + 0.35 * sin(cell.yzx * 12.9 + cell.zxy * 7.7)) * TUFT - root.xyz;
+			vec3 sn = normalize(sk.rgb * 2.0 - 1.0);
+			place += mat3(m) * (to - sn * dot(to, sn)) * held * t;
+		}
+		gloss = mid.a * tip.a;
 		vec3 run = normalize(d0 + (d - d0) * 2.0 * t);
 		vec3 rv = look * run / size;
 		vec3 v = (MODELVIEW_MATRIX * vec4(place, 1.0)).xyz;
@@ -117,12 +128,12 @@ void light() {
 	// Two highlights that run round the hairs: a pale one from their outside, a wider one that has been through them.
 	vec3 H = normalize(LIGHT + VIEW);
 	float a1 = dot(normalize(T + S * 0.10), H), a2 = dot(normalize(T - S * 0.16), H);
-	float shine = pow(sqrt(max(1.0 - a1 * a1, 0.0)), mix(70.0, 160.0, wetness));
+	float shine = pow(sqrt(max(1.0 - a1 * a1, 0.0)), mix(70.0, 120.0, wetness));
 	float glow = pow(sqrt(max(1.0 - a2 * a2, 0.0)), 18.0);
 	float front = smoothstep(-0.15, 0.35, nl);
-	SPECULAR_LIGHT += c * deep * front * (shine * mix(0.055, 0.30, wetness) + glow * 0.22 * ALBEDO);
+	SPECULAR_LIGHT += c * deep * front * (shine * mix(0.055, 0.02 + 0.22 * gloss * gloss, wetness) + glow * 0.22 * ALBEDO);
 	// Against the light the thin edge of the coat lights up.
 	float behind = pow(clamp(dot(-LIGHT, VIEW), 0.0, 1.0), 3.0);
 	float edge = pow(1.0 - clamp(dot(S, VIEW), 0.0, 1.0), 2.5);
-	SPECULAR_LIGHT += c * up_hair * behind * edge * sl * (ALBEDO * 2.2 + 0.10);
+	SPECULAR_LIGHT += c * up_hair * behind * edge * sl * (ALBEDO * 3.2 + 0.16);
 }
