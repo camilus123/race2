@@ -844,7 +844,7 @@ Snow and new clouds:
 - At 3440x1440 on Ultra with FSR 4 snow and the new clouds cost nothing that can be measured. Against the version with the longer tree shadows, in heavy rain at night: 115 frames a second on Vršič and was 116, 113 on the coast as before (mean of three runs each); at 18:00 on Vršič 116 and was 117. Snow on Vršič runs at 129.
 - Not done: the cars carry no snow. The scripted driver slides off Vršič once in a snowstorm. Judged from pictures and scripted drives, not by driving, and the sounds not at all by ear.
 
-Ljubljana, the road and the ground (a draft: lamps and signs are still to come):
+Ljubljana, the road and the ground:
 
 - A third track right across the city, 15.7 km: motorway from the south-east through the Debeli hrib and Golovec tunnels and the Strmec gallery, then Zaloška, Kajuhova, Šmartinska, Masarykova, Tivolska and Celovška.
 - The road carries the real one's white lines, arrows, stop lines, crossings and hatched areas, lane for lane, as an aerial photo shows them, and the yellow of bus lanes. Lanes are worn where the wheels run.
@@ -1061,3 +1061,9 @@ Ljubljana after the third round of checks:
 - 453 asphalt blotches in lawns and verges are grass, and a gap between a house and a wall where a car got stuck is fenced off.
 - All tracks: changing to overcast or between depths of snow in free driving no longer stops the picture for about 0.08 s; the slowest frame is now about 0.02 s.
 - Not done: changing to or from heavy rain or a snowstorm still takes about 0.1 s, and so does the first snow. Scraping the bridge wall at 11.5 km can still jolt the car at one spot.
+- Cars whose lane ends get over in time, also from a standstill. None stays stuck in front of the player before the finish.
+- If one stops between two lanes, the cars behind find a way round, over the kerb if need be. The longest wait fell from almost ten minutes to about one.
+- At the Zaloška and Tivolska junctions cars stop at red and go at green, and no longer cross right in front of the player. The light before the corner into Kajuhova shows green.
+- Lorries only pull out round something when there is time to get back before anybody comes.
+- Not done: cars still vanish at the ends of side roads 430 to 495 m ahead, a few pass the second light at Tivolska on red, and there is no "wrong way" message.
+- About 250 houses along the drive have whole, ordinary gable or hip roofs instead of cut-off gables, loose roof ends and walls sticking out above the roof.

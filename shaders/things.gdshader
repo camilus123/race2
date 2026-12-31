@@ -15,6 +15,7 @@ uniform float night = 0.0;
 uniform float clock = 0.0;              // seconds, for the traffic lights
 uniform float cycle = 80.0;
 uniform vec4 held = vec4(0.0);           // x, z of the player, metres around within which the way of the drive has green, second the cycle stands at there
+uniform vec2 turn = vec2(-1.0, 0.0);     // the junction where those across are let over at the moment: its share of the cycle, and the second it is at
 
 varying flat vec4 own;
 varying flat float what;
@@ -75,7 +76,7 @@ void fragment() {
 	} else if (k == 5.0) {                              // a traffic light
 		vec2 q = vec2(fract(UV.x), UV.y);
 		float lens = floor(UV.x);
-		float lit = lamp_lit(lens, distance(stands, held.xy) < held.z ? held.w : mod(clock + own.x * cycle, cycle), own.y);
+		float lit = lamp_lit(lens, abs(own.x - turn.x) < 0.002 ? turn.y : distance(stands, held.xy) < held.z ? held.w : mod(clock + own.x * cycle, cycle), own.y);
 		vec3 light = lens == 1.0 ? vec3(1.0, 0.50, 0.03) : lens == 2.0 || lens == 4.0 ? vec3(0.03, 1.0, 0.42) : vec3(1.0, 0.035, 0.02);
 		float shape = 1.0;
 		if (lens == 3.0 || lens == 4.0) {               // a figure, standing or walking

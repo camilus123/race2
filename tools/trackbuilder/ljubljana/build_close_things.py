@@ -22,7 +22,8 @@ ROAD, PATH, SLAB, LAWN, KERB, RED, YARD, NONE = 0, 2, 3, 5, 10, 16, 19, 255
 CHUNK = 88.0
 TOWN = (6040, 15740)                                # metres along the drive: before it there are no pavements
 NOT_HERE = ((-4686.5, -5674.5, 8.0),                # steps of a house, which the ground does not have
-            (-3695.5, -5573.5, 3.0))                # under a house that stands on posts
+            (-3695.5, -5573.5, 3.0),                # under a house that stands on posts
+            (-2556.9, -6579.2, 1.0))                # a step in the ground at the foot of a wall
 PART = 500                                          # metres worked on at a time
 rnd = np.random.default_rng(1130)
 

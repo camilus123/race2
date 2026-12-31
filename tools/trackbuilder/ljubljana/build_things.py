@@ -204,6 +204,40 @@ class Things:
         t = unit(g[b] - g[a])
         return t * way
 
+    def lanes_with_lights(self):
+        """For each light that the traffic of lanes.json meets, whether it waits there while the drive has green. It does
+        only where it is about to cross the lanes of the drive, and at the light behind such a place; all others along
+        the drive, the opposite way and the roads from them have green together with it."""
+        L = json.load(open(os.path.join(GAME, "lanes.json"), encoding="utf-8"))
+        R, roads = self.P.R, []
+        for k, road in enumerate(L["roads"]):
+            line = np.column_stack([road["x"], -np.array(road["z"])]) if k else R.p
+            t = np.gradient(line, axis=0)
+            roads.append((cKDTree(line), line, t / np.maximum(np.hypot(*t.T), 1e-6)[:, None], L["step"] if k else 1.0, road["lanes"]))
+        nexts = lambda road: {lane["next"][0] for lane in road["lanes"] if lane.get("next")}
+        ours = {0} | nexts(L["roads"][0]) | {k for k, road in enumerate(L["roads"]) if 0 in nexts(road)}
+        waits = {}                                                # road -> where its traffic crosses that of the drive
+        for a, _, m, b, _, n, *_ in L["crossings"]:
+            if (a in ours) != (b in ours):
+                waits.setdefault(b if a in ours else a, []).append(n if a in ours else m)
+
+        def phase(p, t, as_is):
+            found = None
+            for k, (tree, line, along, step, lanes) in enumerate(roads):
+                far, i = tree.query(p)
+                if far > 14 or along[i] @ t < .8:
+                    continue
+                lat = (p - line[i]) @ right_of(along[i])
+                m = i * step
+                near = [np.interp(m, lane["from"] + np.arange(len(lane["lat"])) * L["step"], lane["lat"]) for lane in lanes if lane["from"] - 15 < m < lane["to"] + 15]
+                if not near or lat < min(near) - 4 or lat > max(near) + 4:
+                    continue
+                before = any(0 < at - m < 40 for at in waits.get(k, []))
+                behind = any(0 < m - at < 60 for at in waits.get(k, []))
+                found = max(found or 0, int(before and as_is == 1 or behind))
+            return as_is if found is None else found
+        return phase
+
     def traffic_lights(self):
         P = self.P
         nodes = [(t, g[0]) for k, t, g in P.items if k == "n" and "traffic_signals" in (t.get("highway", ""), t.get("crossing", "")) and P.tree.query(g[0])[0] < 420]
@@ -212,6 +246,7 @@ class Things:
         for a, b in cKDTree(spots).query_pairs(34):
             group[group == group[b]] = group[a]
         count = {"traffic": 0, "walkers": 0}
+        with_lanes = self.lanes_with_lights()
         for j in np.unique(group):
             mine = np.flatnonzero(group == j)
             mid = spots[mine].mean(0)
@@ -242,7 +277,7 @@ class Things:
                 axis = heads[0][1]
             offset = (float(s[0]) / 13.0) % CYCLE if abs(off[0]) < 70 else float(self.dice.random() * CYCLE)
             for p, t, tags, crossing, one in heads:
-                phase = 0 if abs(t @ axis) > .7 else 1
+                phase = with_lanes(p, t, 0 if abs(t @ axis) > .7 else 1)
                 own = P.nearest_way(p, None, 9)
                 ours = abs(P.by_drive(p[None])[1][0]) < P.R.w[int(P.by_drive(p[None])[0][0])] / 2 + 1 and abs(t @ P.R.t[int(P.by_drive(p[None])[0][0])]) > .8
                 width = float(P.R.w[int(P.by_drive(p[None])[0][0])]) if ours else way_width(tags)[0]

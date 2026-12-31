@@ -33,6 +33,7 @@ var info: Dictionary
 var clock := 0.0
 var cycle := 80.0
 var _player_at := Vector3.INF
+var turn := Vector2(-1.0, 0.0)     # the junction near the player where the traffic lets those across over: its share of the cycle, and the second it is at
 var counts := {}                   # kind -> how many, for the tests
 var items: Array = []              # what falls over, for Breakables
 var places := {}                   # kind -> where each stands, and what a car does to it; only for the tests
@@ -466,8 +467,15 @@ func _put_signals() -> void:
 ## What the traffic light with this number shows now: "red", "red_amber", "green" or "amber".
 func colour_of(k: int) -> String:
 	var across := signals[k * 8 + 6] > 0.5
+	if absf(signals[k * 8 + 5] / cycle - turn.x) < 0.002:
+		return colour_at(turn.y, across)
 	var held := Vector2(signals[k * 8] - _player_at.x, signals[k * 8 + 2] - _player_at.z).length() < HELD.x
-	var u := fposmod((HELD.y if held else clock + signals[k * 8 + 5]) - (SECOND if across else 0.0), cycle)
+	return colour_at(HELD.y if held else clock + signals[k * 8 + 5], across)
+
+
+## What a light shows at a second of the cycle.
+func colour_at(second: float, across: bool) -> String:
+	var u := fposmod(second - (SECOND if across else 0.0), cycle)
 	var green: float = GREEN[1 if across else 0]
 	return "green" if u < green else "amber" if u < green + AMBER else "red_amber" if u > cycle - 1.5 else "red"
 
@@ -880,6 +888,7 @@ func _each_frame(dt: float) -> void:
 		_player_at = KnockableCar.player.global_position
 	for m in _blinks:
 		m.set_shader_parameter("clock", clock)
+		m.set_shader_parameter("turn", turn)
 		m.set_shader_parameter("held", Vector4(_player_at.x, _player_at.z, HELD.x, HELD.y))
 	if _shining > 0.0 and not _lights.is_empty():
 		var cam := get_viewport().get_camera_3d()

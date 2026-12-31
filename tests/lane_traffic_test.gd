@@ -3,7 +3,7 @@ extends Node
 ## traffic, a pass at 200 km/h, and the player and wrecks standing in every kind of place.
 ##   godot --headless --path . --fixed-fps 120 -- --traffic-test --track=ljubljana
 ## `--map=<file.json>` instead writes down where the cars are around some places, to be drawn onto the aerial photo.
-## `--part=long,fast,stand,wreck,queue,ends` runs only some of it, `--part=sides` what stands close beside the lanes, `--part=ground` whether the ground is where the wheels are, `--place=3` or `--place=3-6` only those places of the standing ones,
+## `--part=long,fast,stand,wreck,queue,ends,merge,lights` runs only some of it, `--part=sides` what stands close beside the lanes, `--part=ground` whether the ground is where the wheels are, `--place=3` or `--place=3-6` only those places of the standing ones,
 ## `--seed=7` throws the dice differently, `--tell` says what those did who end up in each other.
 
 var main: Node
@@ -266,7 +266,9 @@ func _stand() -> void:
 ## The player stands in the middle of a lane, as somebody would who has stopped to look: [what, metre, lane]
 const STOPS := [
 	["in the tunnel, inner lane", 2420.0, "D"], ["in the tunnel, middle lane", 2420.0, "E"], ["in the tunnel, outer lane", 2420.0, "C"], ["at the Zaloška junction, left", 7495.0, "H"], ["at the Zaloška junction, right", 7495.0, "G"],
-	["behind the Zaloška junction", 7540.0, "G"], ["in Kajuhova", 9300.0, "J"], ["in Šmartinska", 10800.0, "N"], ["before the station", 11440.0, "Q"], ["by the station", 11974.0, "Q"], ["in Tivolska", 12500.0, "Q"], ["in Tivolska further on", 12640.0, "Q"], ["in Celovška", 14600.0, "T"]]
+	["behind the Zaloška junction", 7540.0, "G"], ["in Kajuhova", 9300.0, "J"], ["in Šmartinska", 10800.0, "N"], ["before the station", 11440.0, "Q"], ["by the station", 11974.0, "Q"], ["in Tivolska", 12500.0, "Q"], ["in Tivolska further on", 12640.0, "Q"], ["in Celovška", 14600.0, "T"],
+	# Between two lanes, metres right of the road's line instead of a lane.
+	["between the lanes in the first tunnel", 400.0, 0.0], ["between the lanes in the Zaloška junction", 6100.0, 1.5], ["between the lanes in Kajuhova", 9200.0, 0.0], ["before the corner by the station", 11370.0, 3.0], ["between the lanes by the station", 11990.0, 1.5]]
 
 
 ## Everybody near a metre of a road, and what stands there.
@@ -293,7 +295,7 @@ func _queue() -> void:
 			continue
 		var u: float = STOPS[k][1]
 		_clear()
-		var at := traffic._place(q, u, traffic._lane(q, STOPS[k][2], u).at(u))
+		var at := traffic._place(q, u, STOPS[k][2] if STOPS[k][2] is float else traffic._lane(q, STOPS[k][2], u).at(u))
 		main.track_world.streamer.prime(at)
 		car.freeze = false
 		car.reset_to(Transform3D(Basis.looking_at(q.along[int(u)], Vector3.UP), at + Vector3.UP * 0.1))
@@ -381,6 +383,90 @@ func _ends() -> void:
 				else:
 					last.erase(dr)
 		_say(through == 0 and nearest > 500.0, "nobody vanishes in view %s" % case[0], "%d gone in all, %d of them in view: %s; %d drove through the wall at the end" % [gone, seen.size(), " ".join(seen), through])
+	car.freeze = false
+
+
+## Somebody stands at the very end of a lane with the player right behind: does it get over into the lane beside it?
+func _merge() -> void:
+	var car: Car = main.car
+	for q in traffic.roads:
+		for lane in q.lanes:
+			if lane.over_by == INF:
+				continue
+			_clear()
+			var u := maxf(lane.over_by - 22.0, lane.from + 2.0)
+			var at := traffic._place(q, u, lane.at(u))
+			main.track_world.streamer.prime(at)
+			car.freeze = false
+			car.reset_to(Transform3D(Basis.looking_at(q.along[int(u)], Vector3.UP), at + Vector3.UP * 0.1))
+			car.freeze = true
+			traffic.reset()
+			var dr: LaneTraffic.LaneDriver = null
+			var over := -1.0
+			for tick in 120 * 90:
+				await get_tree().physics_frame
+				if tick % 4 == 0 and tick > 240:
+					_watch()
+				if tick == 239:
+					for d in traffic.drivers:
+						var o := d as LaneTraffic.LaneDriver
+						if dr == null and o.active and o.d >= 0.0 and o.road == q and absf(o.s - u) > 150.0 and not o.car.crashed:
+							dr = o
+					if dr != null:
+						dr.lane = lane
+						dr.u = lane.over_by - dr.half - 0.5
+						dr.speed = 0.0
+						dr.off = 0.0
+						dr.lat = lane.at(dr.u)
+						dr.to_lane = null
+						dr.round_until = -1.0
+						traffic._note(dr)
+				if dr != null and over < 0.0 and dr.lane != lane and absf(dr.off) < 1.0:
+					over = tick / 120.0 - 2.0
+			_say(dr != null and over >= 0.0 and over < 60.0 and _crashed.is_empty(), "end of lane %s of %s, %.0f m" % [lane.name, q.name, lane.to], "over into the next after %.0f s, crashed %s, %d overlaps%s" % [over, _crashed.values(), _overlaps.size(), _some(_overlaps)])
+	car.freeze = false
+
+
+## The player stands before each junction whose lights the traffic minds: who passes them on red, and does everybody get his turn?
+func _lights() -> void:
+	var car: Car = main.car
+	var q := traffic.roads[0]
+	for j in traffic._junctions:
+		_clear()
+		var u := j.u - 90.0
+		main.track_world.streamer.prime(q.points[int(u)])
+		car.freeze = false
+		car.reset_to(Transform3D(Basis.looking_at(q.along[int(u)], Vector3.UP), q.points[int(u)] + q.right[int(u)] * _kerb(u) + Vector3.UP * 0.1))
+		car.freeze = true
+		traffic.reset()
+		var which := traffic._junctions.find(j)
+		var before := {}
+		var stands := {}
+		var past := [0, 0]
+		var red := 0
+		var longest := 0.0
+		for tick in 120 * 200:
+			await get_tree().physics_frame
+			if tick % 4 != 0:
+				continue
+			_watch()
+			for d in traffic.drivers:
+				var dr := d as LaneTraffic.LaneDriver
+				if not dr.active or dr.d < 0.0 or dr.car.crashed or not dr.car.visible:
+					before.erase(dr)
+					continue
+				stands[dr] = float(stands.get(dr, 0.0)) + 4.0 / 120.0 if dr.speed < 0.3 else 0.0
+				longest = maxf(longest, stands[dr])
+				for stop: Array in dr.lane.stops:
+					if stop[1] != which:
+						continue
+					var way := float(stop[0]) - dr.u - dr.half
+					var key := [dr, stop[2]]
+					if way < 0.0 and way > -3.0 and float(before.get(key, -1.0)) >= 0.0:
+						past[1 if stop[2] else 0] += 1
+						red += 1 if traffic._shows[1 if stop[2] else 0] == 2 else 0
+					before[key] = way
+		_say(red == 0 and past[0] > 5 and past[1] > 2 and longest < 60.0 and _crashed.is_empty() and _overlaps.is_empty(), "lights at %.0f m" % j.u, "%d of the drive's way and %d from across passed in 200 s, %d of them on red, longest stand %.0f s, crashed %s, %d overlaps%s" % [past[0], past[1], red, longest, _crashed.values(), _overlaps.size(), _some(_overlaps)])
 	car.freeze = false
 
 
@@ -620,7 +706,7 @@ func _run() -> void:
 	traffic._near_first = false      # with --traffic-near all start just ahead of the player, and nobody could come from behind and pass
 	main.controls.scripted = true
 	main.controls.handbrake = true
-	var parts := PackedStringArray(["long", "fast", "stand", "wreck", "queue", "ends"])
+	var parts := PackedStringArray(["long", "fast", "stand", "wreck", "queue", "ends", "merge", "lights"])
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--seed="):
 			traffic._rng.seed = int(a.get_slice("=", 1))
@@ -642,6 +728,10 @@ func _run() -> void:
 		await _long()
 	if "ends" in parts:
 		await _ends()
+	if "merge" in parts:
+		await _merge()
+	if "lights" in parts:
+		await _lights()
 	if "cost" in parts:
 		await _cost()
 	if "sides" in parts:

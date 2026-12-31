@@ -22,6 +22,7 @@ const GAP := 2.5                # metres between bumpers at a standstill
 const STAND_OFF := 8.5          # and to a thing that does not drive
 const MARGIN := 0.3             # metres to the side that count as being in the way
 const BESIDE := 0.45            # metres kept to a thing somebody drives round
+const LIGHTS_FROM := 430.0      # metres from the player within which the lights of a junction are minded; nearer than StreetThings.HELD
 
 
 class Lane:
@@ -34,7 +35,9 @@ class Lane:
 	var wide := 3.5
 	var next: Array = []        # [road, lane, metre] where it goes on as a lane of another road
 	var crosses: Array = []     # [which crossing, metre, whether it is the first of its two lanes]
+	var stops: Array = []       # [metre, which of _junctions, whether across the player's way]: traffic lights minded there
 	var usable := true          # not a bus lane or a pocket for turning
+	var over_by := INF          # where it ends: the last metre at which one can still move over to another lane
 
 	func at(u: float) -> float:
 		var f := clampf((u - first) / step, 0.0, lat.size() - 1.001)
@@ -74,6 +77,10 @@ class LaneDriver:
 	var to_lane: Lane           # the one it is indicating for
 	var wait := 0.0             # seconds until it moves over
 	var must := false           # its lane ends
+	var held := 0.0             # seconds it has stood there without getting over
+	var red := false            # a traffic light holds it up
+	var pulls := false          # moving over from a standstill: as sharply as past something that stands
+	var verge := false          # drives round something beside the lanes, over a kerb or the grass
 	var think := 0.0            # seconds until it next looks at the other lanes
 	var waited := 0.0           # the same, since it last got away
 	var asks := INF             # metres right of the stream's road of the strip it waits to be let into
@@ -109,10 +116,21 @@ class LaneDriver:
 	var braking := false
 
 
+## A junction whose traffic lights let those across over when some wait and the player is not about to come.
+class Junction:
+	var share := 0.0            # its lights' share of the cycle, by which they are known
+	var at := Vector3.ZERO      # the light the player's way has
+	var u := 0.0                # and its metre along the drive
+	var second := 10.0          # of the cycle; it rests at StreetThings.HELD.y, where the player's way has green
+	var rest := 60.0            # seconds since it last came to rest
+	var idle := 0.0             # seconds nobody has come from across
+
+
 ## Something in the way that no driver here steers: the player, a wreck.
 class Thing:
 	var who: Node3D
 	var road: Road
+	var on: Array = []          # all the roads it stands on, the same list for each of them
 	var u := 0.0
 	var s := 0.0
 	var lo := 0.0
@@ -129,6 +147,11 @@ var _beside := PackedFloat32Array()
 var _every := 50.0
 var _shared: Array = [[], []]   # stretches where the opposite lanes lie on the same surface, for each stream
 var _crossings: Array = []      # [road, lane name, metre, road, lane name, metre, how long they are too close]
+var _junctions: Array[Junction] = []
+var _lights_read := false
+var _tended := -1               # the junction near the player
+var _shows := [0, 0]            # what its lights show the player's way and those across: 0 green, 1 amber, 2 red
+var _stood := 0.0               # seconds the player has not moved
 var _order: Array = []          # all drivers as they were last in order: then little is left to sort
 var _streams: Array = [[], []]
 var _things: Array = [[], []]
@@ -155,6 +178,8 @@ func setup(track_data: TrackData, player: Node3D, sky_env: SkyEnv) -> void:
 	amounts = own.get("amounts", [[5, 4], [8, 7], [13, 10]])
 	bend_grip = own.get("bend_grip", 2.6)
 	_read_lanes(Data.load_json(track.folder.path_join(String(own["lanes"]))))
+	if StreetThings.instance != null and not StreetThings.instance.signals.is_empty():
+		_read_lights(StreetThings.instance)
 	var kinds := KnockableCar.variants(true)
 	if kinds.is_empty() or roads.size() < 2:
 		return
@@ -267,6 +292,27 @@ func _read_lanes(doc: Dictionary) -> void:
 	for q in roads:
 		for lane in q.lanes:
 			lane.crosses.sort_custom(func(a: Array, b: Array) -> bool: return a[1] < b[1])
+	for q in roads:
+		for lane in q.lanes:
+			if lane.usable and lane.next.is_empty() and lane.to < q.last() - 60.0:
+				lane.over_by = _last_way_over(q, lane)
+
+
+## Where a lane ends: the last metre from which there is a lane beside it that goes on, with some road left to swing over.
+func _last_way_over(q: Road, lane: Lane) -> float:
+	var u := lane.to
+	while u > lane.from:
+		for other in q.lanes:
+			if other == lane or not other.usable or u < other.from + 8.0 or u > other.to - (45.0 if other.next.is_empty() else 95.0):
+				continue
+			var aside := absf(other.at(u) - lane.at(u))
+			if aside < 1.5 or aside > 5.2 or (other.next.is_empty() and other.to < lane.to + 60.0):
+				continue
+			if [lane, other].any(func(l: Lane) -> bool: return l.crosses.any(func(c: Array) -> bool: return u > float(c[1]) - 24.0 and u < float(c[1]) + 12.0 + float(_crossings[c[0]][6]))):
+				continue
+			return minf(u, lane.to - 14.0)
+		u -= 2.0
+	return lane.to
 
 
 ## How far beyond the joint a side road's lanes and those the stream goes on in still run into each other.
@@ -504,6 +550,9 @@ func _enter(dr: LaneDriver, me: Array, my_speed: float, fill: bool) -> bool:
 		dr.want_off = 0.0
 		dr.to_lane = null
 		dr.must = false
+		dr.pulls = false
+		dr.held = 0.0
+		dr.verge = false
 		dr.stuck = 0.0
 		dr.round_until = -1.0
 		dr.over = false
@@ -580,6 +629,7 @@ func _add_thing(who: Node3D, size: Vector3, velocity: Vector3, needs := 0.0) -> 
 	var drives := needs > 0.0
 	var pos := who.global_position
 	var fore := -who.global_basis.z
+	var on: Array = []
 	for q in roads:
 		if drives and q.number != 1 - _side_of(who):
 			continue
@@ -612,6 +662,8 @@ func _add_thing(who: Node3D, size: Vector3, velocity: Vector3, needs := 0.0) -> 
 		var thing := Thing.new()
 		thing.who = who
 		thing.road = q
+		thing.on = on
+		on.append(q)
 		thing.u = u
 		thing.s = u + q.shift
 		thing.half = (c * size.z + n * size.x) * 0.5
@@ -622,6 +674,12 @@ func _add_thing(who: Node3D, size: Vector3, velocity: Vector3, needs := 0.0) -> 
 		thing.drives = drives
 		thing.needs = needs
 		_things[q.stream].append(thing)
+
+
+## Whether a thing is seen from another road of the stream though it stands on the driver's own too: that one counts,
+## for beyond the joint the metres to the side are not the same on the two.
+static func _twice(dr: LaneDriver, thing: Thing) -> bool:
+	return thing.road != dr.road and dr.road in thing.on
 
 
 ## The stream a driver's car belongs to.
@@ -676,7 +734,7 @@ func _look(dr: LaneDriver, order: Array, place: int, look: float) -> void:
 			dr.leader_gap = gap
 			dr.leader_still = o.car.crashed
 	for thing: Thing in _things[dr.road.stream]:
-		if thing.who == dr.car:
+		if thing.who == dr.car or _twice(dr, thing):
 			continue
 		var gap := thing.s - dr.s - thing.half - dr.half
 		if gap < -(thing.half + dr.half) or gap > look or not _together(dr.road, dr.s, thing.road, thing.s):
@@ -734,12 +792,15 @@ func _free(dr: LaneDriver, order: Array, lo: float, hi: float, hurry: float, pas
 				continue
 		if absf(o.s - dr.s) > 160.0 or not _together(dr.road, dr.s, o.road, o.s):
 			continue
+		# Who comes up behind on the road this one has left, and does not leave it too.
+		if o.road != dr.road and dr.road.leaves and dr.s > dr.road.joint + dr.road.clear and (o.lane.next.is_empty() or int(o.lane.next[0]) != dr.road.number):
+			continue
 		if not _room(dr, o.s - dr.s, o.half, o.speed, hurry):
 			return false
 	if past_things:
 		return true
 	for thing: Thing in _things[dr.road.stream]:
-		if thing.who == dr.car or thing.hi + MARGIN < lo or thing.lo - MARGIN > hi or not _together(dr.road, dr.s, thing.road, thing.s):
+		if thing.who == dr.car or _twice(dr, thing) or thing.hi + MARGIN < lo or thing.lo - MARGIN > hi or not _together(dr.road, dr.s, thing.road, thing.s):
 			continue
 		if not _room(dr, thing.s - dr.s, thing.half, thing.v, 1.0):
 			return false
@@ -781,7 +842,7 @@ func _neighbour(dr: LaneDriver, side: float) -> Lane:
 
 func _consider(dr: LaneDriver, order: Array, want: float) -> void:
 	var left := _left_of_lane(dr, dr.lane)
-	dr.must = left < maxf(260.0, dr.speed * 11.0) and dr.lane.to < dr.road.last() - 60.0
+	dr.must = dr.lane.over_by - dr.u < maxf(320.0, dr.speed * 14.0)
 	# Not across the tip where its lane parts from the others, nor in a crossing it has been given the way over.
 	if dr.to_lane != null or _at_crossing(dr, dr.lane) or (not dr.lane.next.is_empty() and dr.lane.to - dr.u < 80.0 + dr.speed * 6.0):
 		return
@@ -836,7 +897,7 @@ func _move_over(dr: LaneDriver, order: Array, dt: float) -> void:
 	if dr.wait > 0.0:
 		return
 	var lane := dr.to_lane
-	if _at_crossing(dr, dr.lane) or _at_crossing(dr, lane) or dr.u > lane.to - (30.0 if lane.next.is_empty() else 40.0 + dr.speed * 3.0) or (not dr.lane.next.is_empty() and dr.lane.to - dr.u < 40.0 + dr.speed * 3.0) or (dr.wait < -2.0 and not dr.must) or dr.speed < 0.5:
+	if _at_crossing(dr, dr.lane) or _at_crossing(dr, lane) or dr.u > lane.to - (30.0 if lane.next.is_empty() else 40.0 + dr.speed * 3.0) or (not dr.lane.next.is_empty() and dr.lane.to - dr.u < 40.0 + dr.speed * 3.0) or (not dr.must and (dr.wait < -2.0 or dr.speed < 0.5)):
 		dr.to_lane = null
 		return
 	var middle := lane.at(dr.u) + dr.road.side
@@ -845,6 +906,8 @@ func _move_over(dr: LaneDriver, order: Array, dt: float) -> void:
 		dr.lane = lane
 		dr.off = dr.lat - lane.at(dr.u)
 		dr.to_lane = null
+		dr.pulls = dr.speed < 3.0
+		dr.held = 0.0
 		dr.think = 2.5
 
 
@@ -854,7 +917,8 @@ func _go_round(dr: LaneDriver, order: Array) -> void:
 	var stream := dr.road.stream
 	var near := INF
 	for thing: Thing in _things[stream]:
-		if absf(thing.v) < 1.0 and not thing.drives and thing.s > dr.s and thing.s - dr.s < (55.0 if dr.short else 36.0) and _together(dr.road, dr.s, thing.road, thing.s) and thing.hi > dr.lo and thing.lo < dr.hi:
+		var on := _drift(dr, thing.road, thing.u)
+		if absf(thing.v) < 1.0 and not thing.drives and not _twice(dr, thing) and thing.s > dr.s and thing.s - dr.s < (55.0 if dr.short else 36.0) and _together(dr.road, dr.s, thing.road, thing.s) and thing.hi + MARGIN > dr.lo + on and thing.lo - MARGIN < dr.hi + on:
 			near = minf(near, thing.s - thing.half)
 	if near == INF:
 		return
@@ -863,7 +927,7 @@ func _go_round(dr: LaneDriver, order: Array) -> void:
 	var end := near
 	for again in 4:
 		for thing: Thing in _things[stream]:
-			if thing not in row and not thing.drives and thing.who != dr.car and _together(dr.road, dr.s, thing.road, thing.s) and thing.s + thing.half > dr.s and thing.s - thing.half < end + 9.0:
+			if thing not in row and not thing.drives and not _twice(dr, thing) and thing.who != dr.car and _together(dr.road, dr.s, thing.road, thing.s) and thing.s + thing.half > dr.s and thing.s - thing.half < end + 9.0:
 				row.append(thing)
 				end = maxf(end, thing.s + thing.half)
 	var side := dr.road.side
@@ -871,8 +935,14 @@ func _go_round(dr: LaneDriver, order: Array) -> void:
 	for at: float in [near - side * 0.0 - dr.road.shift, end - dr.road.shift]:
 		var e := _edges(dr.road, clampf(at, 0.0, dr.road.last()))
 		edge = Vector4(maxf(edge.x, e.x), minf(edge.y, e.y), maxf(edge.z, e.z), 0.0)
-	var need := dr.wide * 0.5 + BESIDE
-	var spots: Array = [dr.lane.at(dr.u)]
+	# Whoever has waited for a while makes do with less room, and then drives over the kerb where nothing stands there.
+	var more := 0.0 if dr.waited < 6.0 else 1.6 if dr.waited < 14.0 else 3.4
+	# In a bend a long car reaches further out than its middle.
+	var bent := 0.0
+	for u in range(int(near - dr.road.shift) - 4, int(end - dr.road.shift) + 5, 2):
+		bent = maxf(bent, absf(dr.road.bend[clampi(u, 0, dr.road.bend.size() - 1)]))
+	var need := dr.wide * 0.5 + (BESIDE if dr.waited < 14.0 else 0.35) + minf(bent * dr.half * dr.half * 0.5, 0.5)
+	var spots: Array = [dr.lane.at(dr.u), dr.lane.at(end - dr.road.shift)]
 	for thing: Thing in row:
 		spots.append(thing.lo - side - need)
 		spots.append(thing.hi - side + need)
@@ -881,13 +951,15 @@ func _go_round(dr: LaneDriver, order: Array) -> void:
 	var asks := INF
 	var swing := 0.0
 	var crosses := false
+	var beside := false
 	for lat: float in spots:
-		if lat - dr.wide * 0.5 < edge.x or lat + dr.wide * 0.5 > edge.y:
+		var out := maxf(edge.x - lat + dr.wide * 0.5, lat + dr.wide * 0.5 - edge.y)
+		if out > more:
 			continue
 		if row.any(func(t: Thing) -> bool: return t.lo - side - need + 0.02 < lat and t.hi - side + need - 0.02 > lat):
 			continue
 		var over := lat - dr.wide * 0.5 < edge.z          # on the side of those who come the other way
-		var cost := absf(lat - dr.lat) + (4.0 if over else 0.0)
+		var cost := absf(lat - dr.lat) + (4.0 if over else 0.0) + (3.0 if out > 0.0 else 0.0)
 		if cost >= best:
 			continue
 		if not _free(dr, order, minf(lat, dr.lat) + side - dr.wide * 0.5 - 0.35, maxf(lat, dr.lat) + side + dr.wide * 0.5 + 0.35, 0.3, true):
@@ -897,15 +969,67 @@ func _go_round(dr: LaneDriver, order: Array) -> void:
 			continue
 		if over and not _nobody_comes(dr, end - dr.road.shift):
 			continue
+		if out > 0.0 and not (_nobody_beside(dr, lat, near - dr.road.shift, end - dr.road.shift) and _open_ground(dr, lat, end - dr.road.shift)):
+			continue
 		best = cost
+		beside = out > 0.0
 		swing = lat
 		crosses = over
 	dr.asks = asks if best == INF and dr.waited > 4.0 else INF
 	if best < INF:
 		dr.over = crosses
+		dr.verge = beside
 		dr.swing = swing
 		dr.round_until = end + dr.half + 1.5
 		dr.stuck = 0.0
+
+
+## Where another road parts or joins, its cars do not look out for those who come over from this one: whether none is
+## there or gets there before the place is left again.
+func _nobody_beside(dr: LaneDriver, lat: float, near: float, end: float) -> bool:
+	var spots := PackedVector3Array()
+	for u: float in [near - 6.0, near, (near + end) * 0.5, end, end + 5.0]:
+		spots.append(_place(dr.road, clampf(u, 0.0, dr.road.last()), lat))
+	for o: LaneDriver in _streams[dr.road.stream]:
+		if o == dr or o.road == dr.road:
+			continue
+		var reach := 8.0 + o.half + o.speed * 9.0
+		if o.car.global_position.distance_to(spots[2]) > reach + 20.0:
+			continue
+		var way := -o.half - 3.0
+		while way < reach:
+			var at := _place(o.road, clampf(o.u + way, 0.0, o.road.last()), o.lane.at(o.u + way))
+			for spot in spots:
+				if at.distance_squared_to(spot) < 3.4 * 3.4:
+					return false
+			way += 3.0
+	return true
+
+
+## Whether a car can drive beside the lanes there: level ground with nothing on it.
+func _open_ground(dr: LaneDriver, lat: float, end: float) -> bool:
+	var space := get_world_3d().direct_space_state
+	var ask := PhysicsShapeQueryParameters3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(dr.wide + 0.2, 0.9, 3.2)
+	ask.shape = box
+	ask.collision_mask = 1
+	var u := dr.u + 3.0
+	while u < end + dr.half + 3.0:
+		var at := clampf(u, 0.0, dr.road.last())
+		var pos := _place(dr.road, at, lat)
+		for aside: float in [-0.45, 0.45]:
+			var foot := pos + dr.road.right[int(at)] * dr.wide * aside
+			var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(foot + Vector3.UP * 1.5, foot + Vector3.DOWN * 1.5, Breakables.GROUND))
+			if hit.is_empty() or absf(hit["position"].y - foot.y) > 0.4:
+				return false
+		ask.transform = Transform3D(Basis.looking_at(dr.road.along[int(at)], Vector3.UP), pos + Vector3.UP * 0.95)
+		for hit: Dictionary in space.intersect_shape(ask, 8):
+			var what: CollisionObject3D = hit["collider"]
+			if what != dr.car and what != target and not (what is KnockableCar) and what.collision_layer & Breakables.GROUND == 0:
+				return false
+		u += 3.0
+	return true
 
 
 ## Left and right end of what one may drive on at a metre, and where the side for the own direction begins.
@@ -935,9 +1059,15 @@ func _edges(q: Road, u: float) -> Vector4:
 func _nobody_comes(dr: LaneDriver, end: float) -> bool:
 	var here := dr.car.global_position
 	var there := _place(dr.road, clampf(end, 0.0, dr.road.last()), 0.0)
+	var needs := end + dr.half + 10.5 - dr.u            # metres until it is back on its side
 	for o: LaneDriver in _streams[1 - dr.road.stream]:
 		var p := o.car.global_position
 		var reach := 24.0 + o.speed * lerpf(7.0, 3.5, clampf(dr.waited / 8.0, 0.0, 1.0))        # in the end they have to let it through
+		# Two who stand for the same thing would wait for each other for ever: whoever has waited longer goes first.
+		if o.speed < 0.1 and o.stands > 1.5 and o.waited < dr.waited - 1.0 and minf(p.distance_to(here), p.distance_to(there)) > 9.0 + o.half + dr.half:
+			continue
+		# And they must be able to stop before the place where it gets back, which is further on for a lorry.
+		reach = maxf(reach, (needs + o.half + dr.half + 6.0) * clampf(o.speed / 3.0, 0.6, 1.0) + o.speed * 1.2 + o.speed * o.speed / 7.0)
 		# Gone is only who has driven past the one that waits, not just past what stands in its way.
 		if (p.distance_to(here) < reach or p.distance_to(there) < reach) and (p - here).dot(-o.car.global_basis.z) < o.half + dr.half + 3.0:
 			return false
@@ -969,7 +1099,7 @@ func _mind_crossings(dr: LaneDriver, all: Array) -> void:
 				way = minf(way, there)
 				last = there
 			k += 1
-		if bits == 0 or way > 25.0 + dr.speed * 4.0:
+		if bits == 0 or way > 25.0 + dr.speed * 4.0 or (dr.red and way > 0.0):
 			continue
 		var has := dr.mark & bits == bits
 		if has and way > 1.0 and dr.speed < 1.0:
@@ -982,7 +1112,7 @@ func _mind_crossings(dr: LaneDriver, all: Array) -> void:
 						if o.mark & bits & (1 << int(crosses[n][0])) and _is_first(o, crosses[n][0]) != bool(crosses[n][2]):
 							has = false
 			# Not into it if the queue behind it leaves no room.
-			if has and dr.leader_gap < last + 10.0 + dr.half * 2.0 and dr.leader_v < 2.0:
+			if has and dr.leader_gap < last + 10.0 + dr.half * 2.0 and dr.leader_v < 2.0 and not (dr.leader_still and dr.round_until >= 0.0):
 				has = false
 				dr.short = dr.leader_still
 			if way <= -2.5:
@@ -1010,6 +1140,124 @@ func _is_first(dr: LaneDriver, k: int) -> bool:
 	return false
 
 
+# ---------------------------------------------------------------- traffic lights
+
+## Finds the junctions where a stream crosses the player's way at a light. Everywhere else the lights that the traffic
+## meets have green while the player is near, see StreetThings.
+func _read_lights(things: StreetThings) -> void:
+	_lights_read = true
+	# Only the junctions with a crossing in them are looked at closely: a town has hundreds of lights.
+	var near := {}
+	for c: Array in _crossings:
+		var at := _place(c[0], c[2], 0.0)
+		for k in things.signals.size() / 8:
+			if things.signals[k * 8 + 6] > 0.5 and Vector2(things.signals[k * 8] - at.x, things.signals[k * 8 + 2] - at.z).length_squared() < 60.0 * 60.0:
+				near[things.signals[k * 8 + 5]] = true
+	var met: Array = []          # [road, metre, light]
+	for k in things.signals.size() / 8:
+		var o := k * 8
+		if not near.has(things.signals[o + 5]):
+			continue
+		var at := Vector3(things.signals[o], things.signals[o + 1], things.signals[o + 2])
+		for q in roads:
+			var u := _metre(q, at, -1.0)
+			var off := at - q.points[int(u)]
+			var along := q.along[int(u)]
+			if Vector2(off.x, off.z).length() > 14.0 or absf(off.y) > 5.0 or along.x * things.signals[o + 3] + along.z * things.signals[o + 4] < 0.8:
+				continue
+			var lat := _lateral(q, u, at)
+			if q.lanes.any(func(l: Lane) -> bool: return u > l.from - 15.0 and u < l.to + 15.0 and absf(l.at(u) - lat) < 6.0):
+				met.append([q, u, k])
+	var crossed := func(q: Road, u: float) -> bool:
+		return _crossings.any(func(c: Array) -> bool: return (c[0] == q and c[2] > u and c[2] < u + 40.0) or (c[3] == q and c[5] > u and c[5] < u + 40.0))
+	for across: bool in [true, false]:
+		for m: Array in met:
+			var o := int(m[2]) * 8
+			var q: Road = m[0]
+			if (things.signals[o + 6] > 0.5) != across or (across and not crossed.call(q, m[1])):
+				continue
+			var share := things.signals[o + 5] / things.cycle
+			var which := -1
+			for n in _junctions.size():
+				if absf(_junctions[n].share - share) < 0.001:
+					which = n
+			if which < 0:
+				if not across:
+					continue
+				var j := Junction.new()
+				j.share = share
+				which = _junctions.size()
+				_junctions.append(j)
+			if not across and q.number == 0:
+				_junctions[which].u = m[1]
+				_junctions[which].at = q.points[int(m[1])]
+			for r in roads:
+				for lane in r.lanes:
+					if r == q and m[1] > lane.from - 1.0 and m[1] < lane.to + 1.0:
+						lane.stops.append([m[1], which, across])
+					elif not lane.next.is_empty() and roads[int(lane.next[0])] == q and _lane(q, lane.next[1], m[1]) == _lane(q, lane.next[1], lane.next[2]):
+						lane.stops.append([float(m[1]) + lane.to - float(lane.next[2]), which, across])
+
+
+## Lets those across over: once some wait there, and only while the player has gone by, stands, or is still far off.
+func _tend_lights(things: StreetThings, me: float, my_speed: float, dt: float) -> void:
+	_stood = _stood + dt if absf(my_speed) < 0.5 else 0.0
+	var near := -1
+	for n in _junctions.size():
+		if _junctions[n].at.distance_squared_to(target.global_position) < LIGHTS_FROM * LIGHTS_FROM:
+			near = n
+	if near != _tended and _tended >= 0:
+		_junctions[_tended].second = StreetThings.HELD.y
+		_junctions[_tended].rest = 60.0
+		things.turn = Vector2(-1.0, 0.0)
+	_tended = near
+	if near < 0:
+		return
+	var j := _junctions[near]
+	var ahead := j.u - me
+	var may := _stood > 3.0 or ahead < -6.0 or ahead > maxf(150.0, my_speed * 16.0)
+	var waits := false
+	for d in drivers:
+		var dr := d as LaneDriver
+		if dr.active and dr.d >= 0.0 and not dr.car.crashed:
+			for stop: Array in dr.lane.stops:
+				if stop[1] == near and stop[2] and float(stop[0]) - dr.u > 0.0 and float(stop[0]) - dr.u < 60.0:
+					waits = true
+	j.idle = 0.0 if waits else j.idle + dt
+	var turns := StreetThings.SECOND           # when those across get their green
+	if j.second == StreetThings.HELD.y:
+		j.rest += dt
+		if waits and may and j.rest > 15.0:
+			j.second = StreetThings.GREEN[0]
+	else:
+		j.second += dt
+		var over: float = turns + StreetThings.GREEN[1]
+		if j.second > turns and j.second < over and (not may or (j.second > turns + 6.0 and j.idle > 4.0) or j.second > turns + 20.0):
+			j.second = over
+		elif j.second >= things.cycle:
+			j.second = StreetThings.HELD.y
+			j.rest = 0.0
+	things.turn = Vector2(j.share, j.second)
+	for side in 2:
+		_shows[side] = {"green": 0, "amber": 1}.get(things.colour_at(j.second, side == 1), 2)
+
+
+## Stops before a light that is not green, unless it is too late for that.
+func _mind_lights(dr: LaneDriver) -> void:
+	dr.red = false
+	if _tended < 0:
+		return
+	for stop: Array in dr.lane.stops:
+		var shows: int = _shows[1 if stop[2] else 0]
+		if stop[1] != _tended or shows == 0:
+			continue
+		var way: float = float(stop[0]) - dr.u - dr.half - 1.0
+		if way < -1.5 or way > 25.0 + dr.speed * 5.0 or (shows == 1 and way < dr.speed * dr.speed / 7.0):
+			continue
+		dr.red = true
+		dr.limit = minf(dr.limit, _safe(way, 0.0, 3.0))
+
+
 # ---------------------------------------------------------------- driving
 
 func _physics_process(dt: float) -> void:
@@ -1022,6 +1270,9 @@ func _step(dt: float) -> void:
 	if not enabled or target == null or track == null or drivers.is_empty():
 		return
 	_tick += 1
+	var things := StreetThings.instance
+	if not _lights_read and things != null and not things.signals.is_empty():
+		_read_lights(things)
 	_hint = track.nearest_index(target.global_position, _hint)
 	if track.points[_hint].distance_squared_to(target.global_position) > 60.0 * 60.0:
 		_hint = track.nearest_index(target.global_position)
@@ -1044,6 +1295,8 @@ func _step(dt: float) -> void:
 		if dr.active and dr.d >= 0.0 and dr.over and not dr.car.crashed:
 			_add_thing(dr.car, dr.car.def.collision_size, -dr.car.global_basis.z * dr.speed, maxf(dr.round_until + 9.0 - dr.s, 3.0) if dr.round_until >= 0.0 else 7.0)
 
+	if _tick % 12 == 0 and not _junctions.is_empty() and things != null:
+		_tend_lights(things, me[0], velocity.length(), dt * 12.0)
 	# Who drives, in order along each stream.
 	var all: Array = []
 	var standing := 0
@@ -1065,10 +1318,11 @@ func _step(dt: float) -> void:
 			if (before > AHEAD + 60.0 or before < -BEHIND - 30.0 or (dr.dir < 0 and before < -BEHIND * 0.75)) and dr.car.global_position.distance_squared_to(target.global_position) > 250.0 * 250.0:
 				dr.d = -1.0
 				_park(dr.car)
-			elif dr.stands > 1.0 and dr.dir > 0 and before < 0.0:
-				standing += 1
-				# The end of a line that does not move is thinned out where the player does not see it.
-				if dr.stands > 45.0 and standing > 5 and before < -60.0 and not _in_view(dr.car.global_position):
+			elif dr.stands > 1.0:
+				if dr.dir > 0 and before < 0.0:
+					standing += 1
+				# A line that does not move is thinned out from its end, where the player does not see it.
+				if dr.stands > 40.0 and dr.car.global_position.distance_squared_to(target.global_position) > 60.0 * 60.0 and not _in_view(dr.car.global_position):
 					dr.d = -1.0
 					_park(dr.car)
 		if dr.d < 0.0:
@@ -1184,6 +1438,7 @@ func _drive(dr: LaneDriver, order: Array, place: int, all: Array, since: float) 
 	var i := clampi(int(dr.u), 0, road.points.size() - 2)
 	var want := minf(road.fastest[i] * dr.keen, dr.most) * pace
 	_look(dr, order, place, 25.0 + dr.speed * 5.0)
+	_mind_lights(dr)
 	_mind_crossings(dr, all)
 	dr.honk_wait -= since
 	# A lane that ends: slower towards its end, and no further than that.
@@ -1191,6 +1446,12 @@ func _drive(dr: LaneDriver, order: Array, place: int, all: Array, since: float) 
 	var runs_out := dr.lane.to > road.last() - 60.0          # not the lane but the road as we know it
 	if left < 400.0 and (not runs_out or dr.car.global_position.distance_squared_to(target.global_position) < 200.0 * 200.0):
 		dr.limit = minf(dr.limit, maxf(_safe(left - dr.half - 4.0, 0.0, 2.5), 0.0))
+	# Whoever has not got over by then waits where there is still road enough to swing into the other lane.
+	var way := dr.lane.over_by - dr.u
+	if way > -3.0 and way < 400.0 and dr.held < 4.0:
+		dr.limit = minf(dr.limit, _safe(way, 0.0, 2.5))
+		if way < 3.0 and dr.speed < 0.1:
+			dr.held += since                # somebody beside it all the time: then on past them, to the very end
 	dr.think -= since
 	if dr.think <= 0.0:
 		dr.think = 0.25 + dr.caution * 0.1
@@ -1205,6 +1466,7 @@ func _drive(dr: LaneDriver, order: Array, place: int, all: Array, since: float) 
 		dr.asks = INF
 	if dr.round_until < 0.0:
 		dr.over = dr.over and absf(dr.off) > 0.6        # still on its way back
+		dr.verge = dr.verge and absf(dr.off) > 0.6
 		dr.stuck = dr.stuck + since if dr.leader_still and dr.leader_gap < (45.0 if dr.short else 22.0) and dr.speed < 2.0 and dr.recover <= 0.0 else minf(dr.stuck, 0.0)
 		if dr.stuck > 1.5:
 			dr.stuck = 0.8 + dr.caution * 0.4
@@ -1232,8 +1494,11 @@ func _drive(dr: LaneDriver, order: Array, place: int, all: Array, since: float) 
 			want = minf(want, 2.5)
 	else:
 		dr.want_off = 0.0
-		if dr.over:
+		if dr.over or dr.verge:
 			want = minf(want, 4.5)
+		if dr.pulls:
+			dr.pulls = absf(dr.off) > 0.8
+			want = minf(want, 5.0)
 	if dr.recover > 0.0:
 		dr.recover -= since
 		want = minf(want, 3.5 if dr.askew < 0.35 else 0.7)
@@ -1246,7 +1511,7 @@ func _drive(dr: LaneDriver, order: Array, place: int, all: Array, since: float) 
 		dr.car.visual.set_braking(brake)
 	# Sideways as fast as the car can point across the road.
 	var aside := dr.want_off - dr.off
-	var tight := dr.round_until >= 0.0 or dr.over
+	var tight := dr.round_until >= 0.0 or dr.over or dr.verge or dr.pulls
 	var want_slide := clampf(aside * (1.8 if tight else 0.9), -1.0, 1.0) * minf(1.7, dr.speed * (0.5 if tight else 0.16))
 	dr.slide = move_toward(dr.slide, want_slide, 2.2 * since)
 	dr.off += dr.slide * dt
@@ -1340,7 +1605,7 @@ func _pose_car(dr: LaneDriver, dark: bool, dt: float) -> void:
 	var lat := dr.lat + dr.blown
 	var pos := road.points[i].lerp(road.points[i + 1], f) + right * lat + Vector3.UP * (lat * tan(bank))
 	# Beside our own road the heights are good to a hand or two: near the player the car stands on the ground there is.
-	if road.number > 0 and (_tick + dr.slot) % 8 < 2 and car.global_position.distance_squared_to(target.global_position) < 200.0 * 200.0:
+	if (road.number > 0 or dr.verge) and (_tick + dr.slot) % 8 < 2 and car.global_position.distance_squared_to(target.global_position) < 200.0 * 200.0:
 		var hit := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(pos + Vector3.UP * 1.2, pos + Vector3.DOWN * 1.2, Breakables.GROUND))
 		var off: float = hit["position"].y - pos.y if not hit.is_empty() else 0.0
 		dr.lift_to = off if absf(off) < 0.5 else 0.0
