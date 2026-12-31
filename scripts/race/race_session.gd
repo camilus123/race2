@@ -19,6 +19,9 @@ var off_course_m := OFF_COURSE_M
 var off_course_height_m := OFF_COURSE_HEIGHT_M
 var rejoin_ahead_m := REJOIN_AHEAD_M
 var beyond_edge_m := -1.0         # where a road changes its width a lot: so far beyond its edge instead of off_course_m
+var verge_m := -1.0               # up to so far beyond the edge the run goes on for verge_s: a corner cut over the grass
+var verge_s := 0.0
+var _on_verge := 0.0              # seconds beside the road so far
 var _seek_tick := 0
 
 var state := State.IDLE
@@ -49,6 +52,9 @@ func begin(t: TrackData, c: Car, reference: Dictionary) -> void:
 	off_course_height_m = rules.get("off_course_height_m", OFF_COURSE_HEIGHT_M)
 	rejoin_ahead_m = rules.get("rejoin_ahead_m", REJOIN_AHEAD_M)
 	beyond_edge_m = rules.get("off_course_beyond_edge_m", -1.0)
+	verge_m = rules.get("verge_m", -1.0)
+	verge_s = rules.get("verge_s", 0.0)
+	_on_verge = 0.0
 	reference_splits = reference.get("splits", [])
 	reference_time = reference.get("time", 0.0)
 	splits = []
@@ -89,7 +95,7 @@ func _physics_process(dt: float) -> void:
 		return
 	time += dt
 	last_delta_age += dt
-	_track_progress()
+	_track_progress(dt)
 
 	if _tick % GHOST_EVERY == 0:
 		var xf := car.global_transform
@@ -115,7 +121,7 @@ func _physics_process(dt: float) -> void:
 
 ## Progress only counts while the car is on or beside the road, and it cannot jump ahead,
 ## so cutting across country never skips part of the course.
-func _track_progress() -> void:
+func _track_progress(dt: float) -> void:
 	var pos := car.global_position
 	if _idx < 0:
 		_idx = track.nearest_index(pos)
@@ -128,7 +134,13 @@ func _track_progress() -> void:
 		if d < best_d:
 			best_d = d
 			best = i
-	off_course = best_d > _limit(best) * _limit(best) or absf(track.points[best].y - pos.y) > off_course_height_m
+	var level := absf(track.points[best].y - pos.y) <= off_course_height_m
+	off_course = best_d > _limit(best) * _limit(best) or not level
+	if not off_course:
+		_on_verge = 0.0
+	elif verge_m > 0.0 and level and _on_verge < verge_s and sqrt(best_d) <= track.width_at(best) * 0.5 + verge_m:
+		_on_verge += dt
+		off_course = false
 	if not off_course:
 		cut = false
 	else:

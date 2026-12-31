@@ -56,6 +56,12 @@
   [15500, "right", [[["Kranj", "Karavanke"], "green", 0, "A2", ""], [["Maribor", "Celje"], "green", 90, "A1", ""]]]
  ],
  "bars_note": "the foot of an exit: metres where its slip road begins",
+ "walls_reach_note": "[metre, right of the middle]: where the wall of a bridge over the drive ends; a retaining wall that begins within 6 m goes on to it",
+ "under_bridges_note": "[from, to]: metres under a bridge over the drive, where no lamp post may stand; the bridges have lamps of their own",
+ "under_bridges": [[9008, 9038], [11486, 11534]],
+ "walls_reach": [[11533, -7.07], [11533, 6.93]],
+ "fences_note": "[[east, north], [east, north]], metres from the origin: short fences across gaps between a house and a wall in which a car gets stuck",
+ "fences": [[[413.25, 5400.2], [417.35, 5400.2]], [[415.4, 5418.0], [416.8, 5418.6]]],
  "exits": [4454, 5770],
  "limits": [[30, 130], [150, 100], [600, 100], [790, 80], [2530, 100], [3290, 130], [5790, 60], [5985, 50], [6190, 60], [11395, 50], [12880, 60]],
  "columns_note": "round poster columns: [metre, right of the middle]",

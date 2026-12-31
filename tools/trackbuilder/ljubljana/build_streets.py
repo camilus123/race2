@@ -626,6 +626,16 @@ def layers():
             got[k] = v
             if len(hits):
                 s.setdefault("hits", []).append(hits)
+    from bare_spots import find
+    spots, kept = find(got, blocks, g.x0, g.y1, BLOCK, photo_ground(g.info, g.terrain)["rgb"],
+                       [R.p[m] + R.right[m] * off for m, off in g.cfg.get("grass_spots", [])])
+    for q, kind, _ in spots:
+        b = q.bounds
+        for kx in range(int((b[0] - g.x0) // (16 * BLOCK)), int((b[2] - g.x0) // (16 * BLOCK)) + 1):
+            for ky in range(int((g.y1 - b[3]) // (16 * BLOCK)), int((g.y1 - b[1]) // (16 * BLOCK)) + 1):
+                if (kx, ky) in got:
+                    got[kx, ky].append((kind, [q]))
+    print(f"  {len(spots)} bare spots in the grass made grass; left as they are: " + ", ".join(f"{len(v)} {k}" for k, v in kept.items()), flush=True)
     low = [s["kerb_low"]] if len(s["kerb_low"]) else []
     low += s.get("hits", [])
     from build_paint import read
@@ -699,10 +709,14 @@ def main():
         built = shapely.union_all(shapely.box(G.x0 + c * size, G.y1 - (r + 1) * size, G.x0 + (c + 1) * size, G.y1 - r * size))
         more = {}
         for v, n, k, t in extras(G, K, pickle.load(open(os.path.join(WORK, "layers.pkl"), "rb"))["high"], built):
-            mid = (v.min(0) + v.max(0)) / 2
-            key = (int((mid[0] - G.x0) // TILE), int((G.y1 - mid[1]) // TILE))
-            x0, y1 = G.x0 + key[0] * TILE, G.y1 - key[1] * TILE
-            more.setdefault(key, []).append((np.column_stack([v[:, 0] - x0, v[:, 2], y1 - v[:, 1]]), np.column_stack([n[:, 0], n[:, 2], -n[:, 1]]), k, t[:, ::-1]))
+            # Every triangle goes into the square its middle lies in: the game makes ground solid square by square, and only near the car.
+            mid = v[t].mean(1)
+            where = np.column_stack([(mid[:, 0] - G.x0) // TILE, (G.y1 - mid[:, 1]) // TILE]).astype(int)
+            for kx, ky in np.unique(where, axis=0):
+                part = t[(where == (kx, ky)).all(1)]
+                own, back = np.unique(part, return_inverse=True)
+                x0, y1, a, b = G.x0 + kx * TILE, G.y1 - ky * TILE, v[own], n[own]
+                more.setdefault((int(kx), int(ky)), []).append((np.column_stack([a[:, 0] - x0, a[:, 2], y1 - a[:, 1]]), np.column_stack([b[:, 0], b[:, 2], -b[:, 1]]), k[own], back.reshape(-1, 3)[:, ::-1]))
         have = {m[0]: j for j, m in enumerate(made)}
         shapely.prepare(G.roof)
         for strip, _, side in G.behind:
@@ -714,6 +728,12 @@ def main():
                     s = G.on_road(np.column_stack([x[m], y[m]]))[0]
                     at = np.clip(s.round().astype(int), 0, G.R.n - 1)
                     v[m, 1] = np.minimum(v[m, 1], G.R.z[at] + side * G.R.tilt[at] * G.R.w[at] / 2 - .1)
+        for a, b, near, far in G.cfg.get("wall_foot", []):    # a bank that stands out in front of a wall would throw a car up
+            for (kx, ky), v, *_ in made:
+                s, off, _ = G.on_road(np.column_stack([v[:, 0] + G.x0 + kx * TILE, G.y1 - ky * TILE - v[:, 2]]))
+                at = np.clip(s.round().astype(int), 0, G.R.n - 1)
+                m = (s >= a) & (s <= b) & (off >= near) & (off <= far)
+                v[m, 1] = np.minimum(v[m, 1], (G.R.z[at] + np.sign(off) * G.R.tilt[at] * G.R.w[at] / 2 + .02)[m])
         for (kx, ky), v, n, look, *_ in made:                 # the paving goes on beyond a bridge's edge, the shelter does not
             m = np.flatnonzero((look[:, 0] == K["concrete"]) & (look[:, 1] > 0))
             if len(m):

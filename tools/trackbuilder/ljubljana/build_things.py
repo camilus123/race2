@@ -180,6 +180,13 @@ class Things:
                 if self.lamp(p + right_of(t) * (w["width"] / 2 + .8)) is not None:
                     tree = at()
         print(f"  lamps: {mapped} from the map, {along - mapped} added along the drive, {len(self.lamps) - along} in side streets")
+        for k in range(len(self.put_list) - 1, -1, -1):          # no post through a bridge; taken out last, so that no other lamp moves
+            q = np.array(self.put_list[k][1:3])
+            s, off, _ = P.by_drive(q[None])
+            if self.put_list[k][0].startswith("lamp") and abs(off[0]) < 15 and any(a <= s[0] <= b for a, b in self.cfg.get("under_bridges", [])):
+                self.lamps.pop(min(range(len(self.lamps)), key=lambda i: np.hypot(*(np.array(self.lamps[i][:2]) - q))))
+                self.put_list.pop(k)
+                self.missed("lamp under a bridge")
 
     # ------------------------------------------------------------ traffic lights
     def way_at(self, p):

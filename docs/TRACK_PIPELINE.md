@@ -174,6 +174,7 @@ Everything in the config's `game` block is copied into `track.json`. All of it i
 | `snow` | true: the three kinds of snowfall and the Snow on the ground setting can be chosen here. Left out, they are not in the menu, and a player who comes from a track with snow drives under a clear sky |
 | `pier_from_m` | Shorter bridges have no piers |
 | `race` | `rejoin_ahead_m` how far past the furthest point reached progress may go on, `off_course_m` and `off_course_height_m` how far from the road it stops |
+| `race.verge_m`, `race.verge_s` | Beside the road, up to so many metres beyond its edge, progress goes on for so many seconds before it stops, so that a corner cut over the grass does not cost the run. Left out: no such time |
 | `race.off_course_beyond_edge_m` | In place of `off_course_m` where the road's width changes a lot: progress stops this far beyond its edge |
 | `streets` | The files of a town's ground, see "A town" above. With them the road has no painted lines of its own making and no verge |
 | `things` | The files of what stands in a town's streets, see "A town" above. Vehicles can ask `StreetThings.signal_ahead(place, way, within)` what the next traffic light shows |

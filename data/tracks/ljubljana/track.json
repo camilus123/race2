@@ -1,10 +1,4 @@
 {
- "close_look": {
-  "things": "close_things.bin",
-  "edges": "close_edges.png",
-  "town_from": 6070,
-  "waves": 1.0
- },
  "id": "ljubljana",
  "name": "Ljubljana",
  "made_by": "tools/trackbuilder/ljubljana/build.py; do not edit by hand",
@@ -3264,7 +3258,9 @@
   "rejoin_ahead_m": 70,
   "off_course_m": 14,
   "off_course_beyond_edge_m": 2.5,
-  "off_course_height_m": 4
+  "off_course_height_m": 4,
+  "verge_m": 12,
+  "verge_s": 8
  },
  "shade_light": 0.55,
  "low_clear": 0.85,
@@ -3318,5 +3314,11 @@
    "most": 1.6,
    "bytes": 27594864
   }
+ },
+ "close_look": {
+  "things": "close_things.bin",
+  "edges": "close_edges.png",
+  "town_from": 6070,
+  "waves": 1.0
  }
 }

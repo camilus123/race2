@@ -208,6 +208,12 @@ class Baked:
                 continue
             if t.get("wall") == "noise_barrier":
                 b = "noise barrier"
+            for m, off in T.cfg.get("walls_reach", []) if b == "retaining_wall" else []:      # a wall that ends short of a bridge's goes on to it
+                q = P.R.p[int(m)] + P.R.right[int(m)] * off
+                if np.hypot(*(g[0] - q)) < 6:
+                    g = np.vstack([q, g])
+                elif np.hypot(*(g[-1] - q)) < 6:
+                    g = np.vstack([g, q])
             line = LineString(g)
             step = 4.0 if b == "noise barrier" else 2.5
             pts = [g[0]]
@@ -239,6 +245,10 @@ class Baked:
                 self.wall(P, pts, z, ok, high or 1.0 + (code % 6) * .18, .14, (grey, grey * .98, grey * .93), "")
             n = int(ok.sum())
             count[b] = count.get(b, 0) + n * step
+        for a, b in T.cfg.get("fences", []):                     # by hand: across a gap between house and wall in which a car gets stuck
+            a, b = np.array(a, float), np.array(b, float)
+            pts = a + (b - a) * np.linspace(0, 1, max(int(round(np.hypot(*(b - a)) / 2.5)), 1) + 1)[:, None]
+            self.fence(pts, P.ground(pts)[0], np.ones(len(pts) - 1, bool), "bars", 1.6, 0)
         print("  metres:", {k: int(v) for k, v in count.items()})
 
     def add(self, m, clear=False):

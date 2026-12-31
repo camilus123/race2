@@ -1055,3 +1055,9 @@ Ljubljana after the third round of checks:
 - What the wind carries looks like leaves, also at night under the lamps, on all tracks. It used to be black rectangles.
 - Snow on parked cars has the light of the street lamps, so a car keeps its colour as one comes near. Grass in lit snow is no longer yellow.
 - The road in galleries no longer looks like rippled water in the light of a car.
+- Cutting a corner over the grass no longer ends the run. Up to 12 m beside the road one has 8 seconds to come back (`race.verge_m` and `race.verge_s` in `track.json`); leaving the course for good still ends it. The other tracks are as before.
+- The walls under the bridges are solid from end to end. Touching the edge at 11.5 km at 120 km/h gives less than 1 g instead of 22 g.
+- No more lamp posts through the two railway bridges, and the edge line runs on past the motorway exit.
+- 453 asphalt blotches in lawns and verges are grass, and a gap between a house and a wall where a car got stuck is fenced off.
+- All tracks: changing to overcast or between depths of snow in free driving no longer stops the picture for about 0.08 s; the slowest frame is now about 0.02 s.
+- Not done: changing to or from heavy rain or a snowstorm still takes about 0.1 s, and so does the first snow. Scraping the bridge wall at 11.5 km can still jolt the car at one spot.
