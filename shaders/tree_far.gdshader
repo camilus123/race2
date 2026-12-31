@@ -47,6 +47,7 @@ uniform float shade_band = 12.0;      // metres
 uniform bool knows_length = false;    // the red of its colour is how many metres long the tree's shadow can get
 
 const float SIDES = 8.0;
+const vec3 DEPTH_DOT = vec3(0.05, 0.025, 0.012);        // how much of a picture one look at its depth takes in, one look after the other
 const vec3 RISE = vec3(-0.2094, 0.3840, 0.9774);       // how high the camera stood: -12, 22 and 56 degrees
 const vec2 SIZE = vec2(0.52, 1.04);   // of a picture, in heights of the tree
 const float DEEP = 0.40;              // depth runs from -DEEP to DEEP
@@ -55,7 +56,7 @@ varying vec4 card_all;                // across in the picture, down in the one 
 #define card card_all.xyz
 varying flat vec4 places;             // the two sides, the two heights
 varying flat vec4 between;            // how far towards the second of each; thins and edges of this model
-varying flat vec4 turns;              // cos and sin of how far the two sides are turned to face the viewer
+varying flat vec4 turns;              // cos and sin of how far the two sides are turned to face the viewer. With DEEP_TURN of the first only, then the tangent of how high the viewer stands
 varying flat vec4 wide_m;             // two axes of the model in the world over their length squared
 #ifdef SHADE
 varying flat vec4 mine;               // the tree's tint, and its model
@@ -68,7 +69,13 @@ varying vec4 on_it_all;               // the place on the card as in_crown has i
 varying flat vec3 toward;             // to the viewer, one unit of depth in the sizes of in_crown
 varying flat vec3 to_light;           // on the picture: right, down, and towards the viewer
 #endif
+#ifdef DEEP_TURN
+// Each picture is drawn as it looks from where the viewer is, by the depth it holds: two next to each other then show the
+// same boughs in the same places, and can give way to each other gently.
+const vec2 TURN_OVER = vec2(0.07, 0.09);
+#else
 const vec2 TURN_OVER = vec2(0.015, 0.03);      // half of the stretch over which one picture gives way to the next, round the tree and in height: at once, two at a time look like a ghost
+#endif
 #ifdef MIRROR
 uniform vec3 mirror_eye = vec3(0.0, -1e6, 0.0);        // where the mirror's camera is; no other sees these trees
 uniform vec4 water = vec4(0.0, 1.0, 0.0, -1e6);        // the mirror's plane
@@ -193,6 +200,9 @@ void vertex() {
 		card = vec3(0.5 + (UV.x - 0.5) * wide, 0.5 - along * cos(RISE[int(places.z)]) / SIZE.y, 0.5 - along * cos(RISE[int(places.w)]) / SIZE.y);
 		float part = fract(turn) * TAU / SIDES;
 		turns = vec4(cos(part), sin(part), cos(part - TAU / SIDES), sin(part - TAU / SIDES));
+#if defined(DEEP_TURN) && !defined(MIRROR)
+		turns.z = tan(clamp(high, -0.5, 1.1));
+#endif
 		wide_m = vec4(m[0].xz / dot(m[0].xyz, m[0].xyz), m[2].xz / dot(m[2].xyz, m[2].xyz));
 #ifndef SHADE
 		lets_here = vec4(lets[k], dense[k]);
@@ -261,6 +271,28 @@ void fragment() {
 		second = lessThan(vec2(leaf_turn(leaf_at + 3.0)), between.xy);
 	}
 	vec2 uv = vec2(card.x, second.y ? card.z : card.y);
+#ifdef DEEP_TURN
+	float leans = second.y ? RISE[int(places.w)] : RISE[int(places.z)];
+	const vec2 ONE_SIDE = vec2(cos(TAU / SIDES), sin(TAU / SIDES));
+	vec2 turned_by = second.x ? vec2(turns.x * ONE_SIDE.x + turns.y * ONE_SIDE.y, turns.y * ONE_SIDE.x - turns.x * ONE_SIDE.y) : turns.xy;
+	vec2 leaning = vec2(cos(leans), sin(leans));
+	float across = (card.x - 0.5) * SIZE.x;
+	float upward = (0.5 - uv.y) * SIZE.y;        // on the picture, as one at that height sees the card
+	vec2 seen_at = vec2(across, upward);
+	float out_of = 0.0;                          // how far in front of the trunk what is seen there stands
+	vec2 whose = vec2(second.x ? places.y : places.x, second.y ? places.w : places.z);
+	for (int i = 0; i < 3; i++) {
+		// Coarse at first, so that it does not end up at the far side of a gap.
+		vec2 look_at = clamp(vec2(0.5 + seen_at.x / SIZE.x, 0.5 - seen_at.y / SIZE.y), vec2(0.02), vec2(0.98));
+		float held = (textureGrad(relief, on_sheet(mine.w, whose, look_at), dx * 2.0 + vec2(DEPTH_DOT[i], 0.0) / sheet_cells(), dy * 2.0 + vec2(0.0, DEPTH_DOT[i]) / sheet_cells()).a * 2.0 - 1.0) * DEEP;
+		out_of = clamp(held * leaning.x - seen_at.y * leaning.y, -0.45, 0.45);
+		seen_at = vec2((across - out_of * turned_by.y) / turned_by.x, upward + out_of * (turns.z * leaning.x - leaning.y));
+	}
+	uv = vec2(0.5 + seen_at.x / SIZE.x, 0.5 - seen_at.y / SIZE.y);
+	if (uv.x < 0.004 || uv.x > 0.996) {
+		discard;
+	}
+#endif
 	if (uv.y < 0.004 || uv.y > 0.996) {
 		discard;
 	}
@@ -278,16 +310,23 @@ void fragment() {
 	// The boughs in front of others shade them. Two steps from here towards the light: is something there nearer to
 	// the viewer than the ray is?
 	covered = 0.0;
+	vec3 lit_from = to_light;
+#ifdef DEEP_TURN
+	lit_from.x = to_light.x * turned_by.x - to_light.z * turned_by.y / SIZE.x;
+	lit_from.z = to_light.x * SIZE.x * turned_by.y + to_light.z * turned_by.x;
+#endif
 	if (rest.w > 0.0) {
 		for (int i = 0; i < 2; i++) {
 			float far_on = i == 0 ? 0.03 : 0.075;       // heights of the tree
-			float there = textureGrad(relief, on_sheet(mine.w, which, clamp(on_it + to_light.xy * far_on, 0.004, 0.996)), dx, dy).a;
-			covered = max(covered, smoothstep(0.0, 0.05, (there - facing.a) * 2.0 * DEEP - to_light.z * far_on));
+			float there = textureGrad(relief, on_sheet(mine.w, which, clamp(on_it + lit_from.xy * far_on, 0.004, 0.996)), dx, dy).a;
+			covered = max(covered, smoothstep(0.0, 0.05, (there - facing.a) * 2.0 * DEEP - lit_from.z * far_on));
 		}
 	}
 	vec2 t = second.x ? turns.zw : turns.xy;
 #endif
+#if !defined(DEEP_TURN) || defined(MIRROR)
 	n.xz = vec2(n.x * t.x - n.z * t.y, n.x * t.y + n.z * t.x);
+#endif
 	vec3 to = vec3(wide_m.x * n.x + wide_m.z * n.z, n.y * rest.x, wide_m.y * n.x + wide_m.w * n.z);
 	float leaf = smoothstep(1.02, 1.15, colour.g / max(colour.r, 0.001));      // or bark
 	if (by_leaves > 0.0) {
@@ -305,6 +344,9 @@ void fragment() {
 	float rise = second.y ? RISE[int(places.w)] : RISE[int(places.z)];
 #endif
 	deep = mix((deep - (on_card.y - 0.5) * sin(rise)) * cos(rise), deep, leaf);
+#if defined(DEEP_TURN) && !defined(MIRROR)
+	deep += out_of * (turned_by.x - 1.0) - seen_at.x * turned_by.y;
+#endif
 	LIGHT_VERTEX = VERTEX - normalize(VERTEX) * (deep * rest.z);
 	in_crown = on_card + toward * deep;
 	thin = between.z;

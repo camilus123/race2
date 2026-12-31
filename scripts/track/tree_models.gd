@@ -366,6 +366,8 @@ func _far(colour: String, relief: String, kind: String) -> ShaderMaterial:
 	var m := ShaderMaterial.new()
 	if trees.any(func(t: Dictionary) -> bool: return t.has("broad")):
 		kind += "\n#define BROAD"
+	if info.get("deep_turn", false):
+		kind += "\n#define DEEP_TURN"
 	m.shader = _shader("tree_far", kind)
 	m.set_shader_parameter("picture", picture(colour))
 	m.set_shader_parameter("relief", picture(relief))

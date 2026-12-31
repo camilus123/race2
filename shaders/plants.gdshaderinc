@@ -19,3 +19,9 @@ bool hidden(vec2 share, vec2 pixel) {
 	float dither = fract(52.9829189 * fract(dot(pixel, vec2(0.06711056, 0.00583715))));
 	return dither < 1.0 - share.x || dither >= share.y;
 }
+
+// The same with other dots in every frame, which an upscaler that averages over frames melts into an even mix.
+bool hidden_now(vec2 share, vec2 pixel, float turn) {
+	float dither = fract(52.9829189 * fract(dot(pixel, vec2(0.06711056, 0.00583715))) + turn);
+	return dither < 1.0 - share.x || dither >= share.y;
+}

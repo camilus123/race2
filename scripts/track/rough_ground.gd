@@ -20,8 +20,11 @@ static func make(track: TrackData, look: CloseLook) -> RoughGround:
 		return null
 	var g := RoughGround.new()
 	g.name = "RoughGround"
-	g.full_to = 60.0
-	g.levels = [[1, 60.0, 0.7], [2, 125.0, 2.0], [4, 330.0, 3.0], [8, 1250.0, 6.0]]      # bumps, no rock faces: a lot fewer points will do
+	# Each version is seen up to that far from the middle of its batch, whose corners are up to 50 m nearer. By then its
+	# points have long sunk into the shape of the next one.
+	g.full_to = 150.0
+	g.levels = [[1, 150.0, 0.7], [2, 260.0, 2.0], [4, 460.0, 3.0], [8, 1250.0, 6.0]]
+	g.melts = PackedVector2Array([Vector2(45.0, 95.0), Vector2(120.0, 205.0), Vector2(240.0, 400.0)])
 	g._raster = track.near
 	var known := [] if baking() else _read(_path(track, look))
 	if known.is_empty():

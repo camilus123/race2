@@ -48,12 +48,12 @@ TREES = {
 # Cormorant Coast's. They are low and up to three times as wide as they are tall, stand in the open and are few: models
 # reach further before the pictures take over, and these are half as fine. `wide` in trees.json: how much wider than
 # tall one unit of the model is drawn, so that every crown fits into its picture.
-OPEN = dict(kind="cypress", dense=0.0, leaf=[0.70, 0.78, 0.62], sky_deep=0.85, pale=1.0, full_to=1.0, pace=0.85, grow=0.425, picture_from=5.0, starts=[0, 1.5, 3.0], shade=0.60, thin=0.25, thin_far=0.45, edge=0.5, bend=0.69, boughs=0.10, lets=[0.0] * 6, deep_far=0.9,
+OPEN = dict(kind="cypress", dense=0.0, leaf=[0.70, 0.78, 0.62], sky_deep=0.85, pale=1.0, full_to=1.0, pace=0.4, grow=0.425, picture_from=10.0, starts=[0, 1.5, 3.0, 5.5], shade=0.60, thin=0.25, thin_far=0.45, edge=0.5, bend=0.69, boughs=0.10, lets=[0.0] * 6, deep_far=0.9,
             bark=dict(tint=[0.95, 0.90, 0.86], rough=1.0, patches=0.35))
 OLD = dict(OPEN, bend=0.60, boughs=0.05, bark=dict(tint=[1.15, 1.10, 1.04], rough=1.0, patches=0.25))
-PINE = dict(OPEN, kind="pine", grow=0.45, leaf=[0.50, 0.58, 0.42], bend=1.06, picture_from=4.6, starts=[0, 1.2, 2.4], thin=0.30, thin_far=0.6, bark=dict(tint=[0.88, 0.74, 0.66], rough=1.0, patches=0.25))
+PINE = dict(OPEN, kind="pine", grow=0.45, leaf=[0.50, 0.58, 0.42], bend=1.06, picture_from=9.0, starts=[0, 1.2, 2.4, 5.0], thin=0.30, thin_far=0.6, bark=dict(tint=[0.88, 0.74, 0.66], rough=1.0, patches=0.25))
 OAK = dict(OPEN, kind="oak", bend=0.50, boughs=0.07, grow=0.44, leaf=[0.60, 0.68, 0.55], thin=0.32, thin_far=0.6, bark=dict(tint=[0.82, 0.80, 0.77], rough=0.8, patches=0.45))
-GUM = dict(OPEN, kind="gum", grow=0.49, leaf=[0.42, 0.47, 0.30], bend=1.36, picture_from=5.0, starts=[0, 1.2, 2.4], thin=0.50, thin_far=0.9, bark=dict(tint=[1.35, 1.20, 1.0], rough=0.25, patches=0.2, streaks=0.55, peel=0.85))
+GUM = dict(OPEN, kind="gum", grow=0.49, leaf=[0.42, 0.47, 0.30], bend=1.36, picture_from=9.0, starts=[0, 1.2, 2.4, 5.0], thin=0.50, thin_far=0.9, bark=dict(tint=[1.35, 1.20, 1.0], rough=0.25, patches=0.2, streaks=0.55, peel=0.85))
 COAST = {
     "cypress": dict(OPEN, lets=[0.261, -0.089, -0.03, 0.227, 0.231, -0.028], thin_far=0.60, deep_far=1.11), "cypress_b": dict(OPEN, lets=[0.22, -0.063, -0.056, 0.143, 0.173, -0.01], thin_far=0.58, deep_far=1.14), "cypress_c": dict(OPEN, lets=[0.145, -0.076, 0.2, 0.337, 0.249, -0.041], thin_far=0.34, deep_far=1.17),
     "cypress_old": dict(OLD, lets=[0.26, -0.176, 0.26, 0.271, 0.356, 0.166], thin_far=0.10, deep_far=1.13), "cypress_old_b": dict(OLD, lets=[0.5, 0.129, -0.304, -0.118, 0.398, 0.162], thin_far=0.36, deep_far=1.24),
@@ -64,7 +64,7 @@ COAST = {
 }
 
 # A Central European city's, see city_grow.py. Street trees stay models a little longer than those of a forest.
-LEAFY = dict(SPRUCE, kind="lime", leaf=[1.45, 1.32, 1.10], sky_deep=0.8, deep_far=0.87, pale=1.0, lets=[-0.036, -0.186, 0.136, 0.144, -0.055, -0.07], thin=1.05, thin_far=2.0, grow=0.47, full_to=0.8, picture_from=2.3, starts=[0, 1.0, 1.6], bend=0.10, boughs=0.60,
+LEAFY = dict(SPRUCE, kind="lime", leaf=[1.45, 1.32, 1.10], sky_deep=0.8, deep_far=0.87, pale=1.0, lets=[-0.036, -0.186, 0.136, 0.144, -0.055, -0.07], thin=1.05, thin_far=2.0, grow=0.47, full_to=0.8, pace=0.5, picture_from=5.0, starts=[0, 1.0, 1.6, 2.8], bend=0.10, boughs=0.60,
              bark=dict(tint=[0.86, 0.84, 0.80], rough=0.9, patches=0.35, moss=0.35, foot=0.35))
 CITY = {
     "lime": dict(LEAFY), "lime_b": dict(LEAFY),
@@ -72,8 +72,8 @@ CITY = {
     "chestnut": dict(LEAFY, kind="chestnut", leaf=[1.35, 1.25, 1.05], thin=0.85, thin_far=1.6),
     "maple": dict(LEAFY, kind="maple", leaf=[1.45, 1.30, 1.05]),
     "birch": dict(LEAFY, kind="birch", leaf=[1.10, 1.02, 0.85], bend=0.17, boughs=0.9, shade=0.34, edge=0.45, bark=dict(tint=[2.1, 2.1, 2.05], rough=0.2, patches=0.9, streaks=0.4, foot=0.3)),
-    "column": dict(LEAFY, kind="column", bend=0.13, boughs=0.4), "young": dict(LEAFY, kind="young", bend=0.13, picture_from=2.6, starts=[0, 1.1, 1.8]),
-    "shrub": dict(LEAFY, kind="shrub", leaf=[1.05, 0.98, 0.80], bend=0.12, picture_from=2.4),
+    "column": dict(LEAFY, kind="column", bend=0.13, boughs=0.4), "young": dict(LEAFY, kind="young", bend=0.13, picture_from=5.0, starts=[0, 1.1, 1.8, 3.0]),
+    "shrub": dict(LEAFY, kind="shrub", leaf=[1.05, 0.98, 0.80], bend=0.12),
     "wood": dict(TREES["beech"], kind="wood"), "spruce_full": dict(TREES["spruce_full"]), "spruce_old": dict(TREES["spruce_old"]),
 }
 
@@ -97,6 +97,7 @@ if SET == "coast":
     OUT = os.path.join(OUT, "coast")
     CELL, LARGER, ACROSS, DOWN = (128, 256), 4, 2, 8
     HEAD = dict(
+        deep_turn=True,           # the pictures turn with the viewer by the depth they hold, and share the screen for longer
         shade_to=3.2,             # heights away to which twigs throw the shadow; without it as in tree_models.gd
         sway=dict(haste=3.2, rock=0.64, needles=9.0, metres=1))       # as the trees moved that stood there before, large or small
 if SET == "city":
@@ -104,6 +105,7 @@ if SET == "city":
     import city_twigs
     TREES, GROWN, CELLS = CITY, city_grow.all_trees, city_twigs.CELLS
     OUT = os.path.join(OUT, "city")
+    HEAD = dict(deep_turn=True)
     CELL, LARGER = (192, 384), 4          # even, for the pictures of broad trees
 ENGINE = flag("engine", '"' + os.path.join(ROOT, ".tools", "concept-engine", "editor", "godot.windows.editor.x86_64.console.exe") + '"')
 
@@ -204,13 +206,9 @@ def models():
         q = TREES[t.name]
         leaves, bark, _ = trees_mesh.build(t, crop, trees_twigs.COLUMNS)
         trees_mesh.write_glb(os.path.join(OUT, t.name + ".glb"), t.name, [leaves, bark])
-        def left(part, keep):
-            return int((part["rank"][part["tri"][:, 0]] < keep * (1 + FADE)).sum())
-        def keep_at(away):
-            return min(1.0, (q["full_to"] / max(away, 0.01)) ** q["pace"])
         if t.wide != 1.0:
             q = dict(q, wide=round(float(t.wide), 4), broad=bool(t.wide > 1.6))
-        meshes = [dict(starts=s, leaves=left(leaves, keep_at(s * 0.97)), bark=left(bark, keep_at(s * 0.97))) for s in q["starts"]]
+        meshes = levels(q, leaves, bark)
         shade = dict(keep=q["shade"], leaves=left(leaves, q["shade"]), bark=left(bark, -0.5))       # of the wood only the trunk: the leaves hide the shadow of the rest
         e = dict(name=t.name, file=t.name + ".glb", row=row, height_m=t.height, meshes=meshes, shade=shade,
                  widest=[round(w, 4) for w in trees_mesh.widest([leaves, bark])])
@@ -228,12 +226,24 @@ def models():
     json.dump(dict(head, **HEAD, trees=listed), open(os.path.join(OUT, "trees.json"), "w"), indent=1)
 
 
+def left(part, keep):
+    """How many triangles of a part are there with that share of its twigs."""
+    return int((part["rank"][part["tri"][:, 0]] < keep * (1 + FADE)).sum())
+
+
+def levels(q, leaves, bark):
+    """The meshes of a tree: at which distance each starts, and with how much of the tree."""
+    keep = lambda away: min(1.0, (q["full_to"] / max(away, 0.01)) ** q["pace"])
+    return [dict(starts=s, leaves=left(leaves, keep(s * 0.97)), bark=left(bark, keep(s * 0.97))) for s in q["starts"]]
+
+
 def values():
-    """Only those of TREES that the game reads as they are, for trees that are there already."""
+    """Only those of TREES that the game reads as they are, and where levels change, for trees that are there already."""
     path = os.path.join(OUT, "trees.json")
     d = json.load(open(path))
     for e in d["trees"]:
-        e.update({k: TREES[e["name"]][k] for k in PLAIN})
+        e.update({k: TREES[e["name"]][k] for k in PLAIN if k in TREES[e["name"]]})
+        e["meshes"] = levels(TREES[e["name"]], *trees_mesh.ranks(os.path.join(OUT, e["file"])))
     d = dict({k: d[k] for k in ("comment", "sheet")}, **HEAD, trees=d["trees"])
     json.dump(d, open(path, "w"), indent=1)
 
