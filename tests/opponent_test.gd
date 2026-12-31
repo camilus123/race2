@@ -53,6 +53,8 @@ func _go() -> void:
 		print("   %s %.1f s%s" % [id, _field._times[id], "  *" if absf(_field._times[id] / own - 1.0) <= Opponents.CLOSE else ""])
 	for dr in _field.drivers:
 		print("   %-10s %-18s predicted %.1f s" % [dr.name, dr.car.def.id, _predicted(dr)])
+	var behind: Array = _field.standings("me")
+	_check("the player starts last", behind[-1].name == "me", "%d of %d" % [behind.map(func(q: Opponents.Standing) -> String: return q.name).find("me") + 1, behind.size()])
 	_check("the grid is clear", _apart() > 3.0, "nearest two %.1f m apart" % _apart())
 
 

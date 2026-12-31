@@ -183,6 +183,12 @@ Traffic is checked for keeping apart from walls, rails, trees and, on a narrow r
 .\.tools\concept-engine\editor\godot.windows.editor.x86_64.console.exe --path . --quit-after 4 -- --timing
 ```
 
+A race against computer drivers, with one of them in your car too: whether all get to the finish, stay on the road, get stuck or have to be put back (`--rivals=`, `--rival-skill=<0-3>`, `--race-to=<metres>`, `--with-traffic`, `--tell` for every jam and knock):
+
+```powershell
+.\.tools\concept-engine\editor\godot.windows.editor.x86_64.console.exe --headless --path . --fixed-fps 120 --quit-after 250000 -- --race-test --track=vrsic
+```
+
 The choice of car: with gamepad, keyboard and mouse, colours, times and ghosts on both tracks in every order, a save from before there was a choice, and cars from the mods folder, good and broken. Drawn (`--path . --` without `--headless --fixed-fps 60`) it also prints how long each change takes and checks that every view of the world smooths its edges alike; `--only-pick` stops after that. `--drive-test --through-cars` turns the car into all the others and back before it drives.
 
 ```powershell

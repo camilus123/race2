@@ -56,6 +56,7 @@ var _hints := {}
 var _hint := -1
 var _tick := 0
 var _task := -1
+var _busy := -1                 # work for getting the field ready that is still going on
 var _asked_grip := -1.0
 var _rng := RandomNumberGenerator.new()
 
@@ -131,10 +132,11 @@ func prepare(cars: Array[Dictionary], own: CarDefinition, own_paint: Color, how_
 
 ## Waits for work on another processor core without stopping the picture.
 func _elsewhere(work: Callable) -> void:
-	var task := WorkerThreadPool.add_task(work, true, "the field")
-	while not WorkerThreadPool.is_task_completed(task):
+	_busy = WorkerThreadPool.add_task(work, true, "the field")
+	while not WorkerThreadPool.is_task_completed(_busy):
 		await get_tree().process_frame
-	WorkerThreadPool.wait_for_task_completion(task)
+	WorkerThreadPool.wait_for_task_completion(_busy)
+	_busy = -1
 
 
 func _plan(defs: Dictionary) -> void:
@@ -237,6 +239,9 @@ func _hold(dr: RaceDriver) -> void:
 func _exit_tree() -> void:
 	Car.rivals.clear()
 	_wait_for_pace()
+	if _busy >= 0:             # the game is closed, or the track changed, in the middle of it
+		WorkerThreadPool.wait_for_task_completion(_busy)
+		_busy = -1
 
 
 func _notification(what: int) -> void:
@@ -518,7 +523,8 @@ func standings(player_name: String) -> Array[Standing]:
 	me.name = player_name
 	me.car_name = player.def.display_name
 	me.paint = player.visual.paint_material.albedo_color
-	me.at = race.dist
+	# The race counts from the start line; on the grid behind it the car itself tells.
+	me.at = _me.d if race.dist <= _track.start_dist + 1.0 else race.dist
 	me.time = race.time if race.state == RaceSession.State.FINISHED else -1.0
 	me.gap = 0.0
 	out.append(me)

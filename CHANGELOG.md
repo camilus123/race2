@@ -1067,3 +1067,15 @@ Ljubljana after the third round of checks:
 - Lorries only pull out round something when there is time to get back before anybody comes.
 - Not done: cars still vanish at the ends of side roads 430 to 495 m ahead, a few pass the second light at Tivolska on red, and there is no "wrong way" message.
 - About 250 houses along the drive have whole, ordinary gable or hip roofs instead of cut-off gables, loose roof ends and walls sticking out above the roof.
+
+Races against computer drivers:
+
+- Race against others in the main menu: a race over the whole track against one to seven computer drivers, on all three tracks, with traffic, weather and snow as they are set. You start at the back of the grid.
+- The others drive cars you can choose too, about as quick on that track as yours, with the same engine, tyres and weight and no help. Easy, normal, hard and very hard set how much of the grip they use. Normal is about as quick as the best times driven so far with the Corsaire T4.
+- They follow a racing line, brake in time, overtake where there is room, keep right for oncoming cars, and slow down for rain and snow. If they get stuck they back off and go round, or are put back on the road.
+- On screen: your place, the order with the gaps in seconds, and the others on the small map. At the end there is a list of results.
+- Keep the field together (on by default): those far ahead of you ease off a little, those far behind try harder.
+- The three nearest opponents can be heard. How that sounds has only been measured, not listened to.
+- A car that blocks the road for an opponent for good is taken away: after 4 s if you cannot see it, after 12 s if you can.
+- New check `--race-test`: a whole race with a computer driver in your car as well. Without traffic, in rain and in snow, nobody was put back on the road in the last runs, except with the Velebit Burja on very hard, the fastest car, where it happened 3 times in one race.
+- Not done: championships and other kinds of races. Races do not count for the best times. In traffic on Vršič the opponents still queue at times: up to 42 s of standing in a race of 13 minutes.
