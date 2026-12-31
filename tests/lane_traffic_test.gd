@@ -746,8 +746,8 @@ func _strip() -> void:
 						over[dr] = "%s %s %d m by %.2f m" % [dr.kind["name"], dr.road.name, dr.u, -room]
 				if dr.road == road and dr.u > at + 8.0 and dr.u < at + 25.0:
 					passed[dr] = true
-		var open: bool = case[4]
-		_say(over.is_empty() and _overlaps.is_empty() and _crashed.is_empty() and lanes.size() > 0 and (passed.size() > 0 if open else passed.is_empty()), "nobody drives over the strip in Zaloška, something in %s" % case[0], "%d went past, over the strip %s, nearest to it %.2f m from the edge of the lane, crashed %s, %d overlaps%s" % [passed.size(), over.values(), least, _crashed.values(), _overlaps.size(), _some(_overlaps)])
+		var open: bool = case[4]       # with both lanes shut whoever has waited may go round over the kerb, or nobody gets past
+		_say(over.is_empty() and _overlaps.is_empty() and _crashed.is_empty() and lanes.size() > 0 and (passed.size() > 0 or not open), "nobody drives over the strip in Zaloška, something in %s" % case[0], "%d went past, over the strip %s, nearest to it %.2f m from the edge of the lane, crashed %s, %d overlaps%s" % [passed.size(), over.values(), least, _crashed.values(), _overlaps.size(), _some(_overlaps)])
 		for b in wrecks:
 			b.queue_free()
 		await get_tree().physics_frame
@@ -898,6 +898,7 @@ func _count() -> void:
 		traffic.amount = setting
 		traffic.reset()
 		var kinds := {}
+		var lost := {}
 		var looks := 0
 		var most := 0
 		var on_road := 0
@@ -917,6 +918,11 @@ func _count() -> void:
 			for one in traffic.drivers:
 				if one.active and one.d >= 0.0 and one.car.visible:
 					on_road += 1
+					var away: float = one.car.global_position.distance_to(xf.origin)
+					if not traffic._belongs(one, one.road, one.u) and (one.dir > 0 or away > 120.0) and not traffic._in_view(one.car.global_position):
+						lost["%s at %s %d m" % [one.kind["name"], one.road.name, one.u]] = true
+					if traffic._within.has(one.kind["name"]) and d < traffic._within[one.kind["name"]][0][0] - 950.0:
+						lost["%s at %s %d m" % [one.kind["name"], one.road.name, one.u]] = true
 					if one.car.global_position.distance_to(xf.origin) < 300.0:
 						here += 1
 						kinds[one.kind["name"]] = kinds.get(one.kind["name"], 0) + 1
@@ -927,6 +933,8 @@ func _count() -> void:
 			all += kinds[kind]
 			said.append("%s %.1f" % [kind, kinds[kind] / float(looks)])
 		print("LANE TRAFFIC COUNT, setting %d: %.1f within 300 m, at most %d, %.1f on the road altogether; %s" % [setting, all / float(looks), most, on_road / float(looks), ", ".join(said)])
+		if not traffic._within.is_empty():
+			_say(lost.is_empty(), "those who keep to a part of the drive stay there", "%d %s" % [lost.size(), lost.keys().slice(0, 6)])
 	car.freeze = false
 
 

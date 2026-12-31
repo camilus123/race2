@@ -150,6 +150,7 @@ var _strip: Array = [[], []]    # stretches with a raised strip between the two 
 var _shared: Array = [[], []]   # stretches where the opposite lanes lie on the same surface, for each stream
 var _crossings: Array = []      # [road, lane name, metre, road, lane name, metre, how long they are too close]
 var _lights: StreetThings       # whose traffic lights are minded
+var _within := {}               # kinds that keep to a part of the drive: name -> for each stream the metres they may be on
 var _order: Array = []          # all drivers as they were last in order: then little is left to sort
 var _streams: Array = [[], []]
 var _things: Array = [[], []]
@@ -179,6 +180,10 @@ func setup(track_data: TrackData, player: Node3D, sky_env: SkyEnv) -> void:
 	_read_lanes(Data.load_json(track.folder.path_join(String(own["lanes"]))))
 	if StreetThings.instance != null and not StreetThings.instance.signals.is_empty():
 		_read_lights(StreetThings.instance)
+	var within: Dictionary = own.get("within", {})
+	for name: String in within:
+		var part: Array = within[name]
+		_within[name] = [[float(part[0]), float(part[1])], [_opposite(part[1]), _opposite(part[0])]]
 	var kinds := KnockableCar.variants(true)
 	var busy: Array = []         # who comes on top of that at the highest setting
 	for one: Array in own.get("busiest", []):
@@ -498,6 +503,29 @@ func _before(dr: LaneDriver, me: Array) -> float:
 	return dr.s - me[0] if dr.dir > 0 else me[1] - dr.s
 
 
+## Whether somebody who keeps to a part of the drive could come now: ahead of the player, and if it comes towards the
+## player, then only while the player is on that part too, so that they meet there.
+func _may_come(dr: LaneDriver, me: Array) -> bool:
+	if not _within.has(dr.kind["name"]):
+		return true
+	var part: Array = _within[dr.kind["name"]][0]
+	return me[0] < part[1] and me[0] + (ENTER.y if dr.dir > 0 else 0.0) > part[0]
+
+
+## Whether a place on a road belongs to the part of the drive a kind keeps to. A road that parts or joins counts with
+## the place where it does.
+func _belongs(dr: LaneDriver, q: Road, u: float) -> bool:
+	if not _within.has(dr.kind["name"]):
+		return true
+	var part: Array = _within[dr.kind["name"]][q.stream]
+	var s := u + q.shift
+	if q.number > 1:
+		var meets: float = q.shift + (q.lanes[0].first if q.leaves else q.lanes[0].to)
+		if meets < part[0] or meets > part[1]:
+			return false
+	return s >= part[0] and s <= part[1]
+
+
 ## Looks for a free place for a driver and puts it there. fill: anywhere around the player, for the start of a run.
 func _enter(dr: LaneDriver, me: Array, my_speed: float, fill: bool) -> bool:
 	var stream := 0 if dr.dir > 0 else 1
@@ -526,7 +554,7 @@ func _enter(dr: LaneDriver, me: Array, my_speed: float, fill: bool) -> bool:
 				continue
 			var u := s - q.shift
 			for lane in q.lanes:
-				if lane.usable and u > lane.from + 5.0 and u < lane.to - 5.0 and (not lane.next.is_empty() or lane.to - u > 300.0):
+				if lane.usable and _belongs(dr, q, u) and u > lane.from + 5.0 and u < lane.to - 5.0 and (not lane.next.is_empty() or lane.to - u > 300.0):
 					found.append([q, lane, u])
 		if found.is_empty():
 			continue
@@ -1506,6 +1534,9 @@ func _step(dt: float) -> void:
 			if (before > AHEAD + 60.0 or before < -BEHIND - 30.0 or (dr.dir < 0 and before < -BEHIND * 0.75)) and dr.car.global_position.distance_squared_to(target.global_position) > 250.0 * 250.0:
 				dr.d = -1.0
 				_park(dr.car)
+			elif not _belongs(dr, dr.road, dr.u) and dr.car.global_position.distance_squared_to(target.global_position) > 120.0 * 120.0 and not _in_view(dr.car.global_position):
+				dr.d = -1.0         # a city bus that has left the city
+				_park(dr.car)
 			elif dr.stands > 1.0:
 				if dr.dir > 0 and before < 0.0:
 					standing += 4 if many else 1
@@ -1513,6 +1544,11 @@ func _step(dt: float) -> void:
 				if dr.stands > (40.0 if _lights == null else 100.0) and dr.car.global_position.distance_squared_to(target.global_position) > 60.0 * 60.0 and not _in_view(dr.car.global_position):
 					dr.d = -1.0
 					_park(dr.car)
+		if dr.d < 0.0 and not _may_come(dr, me):
+			if dr.car.visible:
+				_park(dr.car)
+			dr.gone = 60
+			continue
 		if dr.d < 0.0:
 			tries += 1
 			if tries > (1 if many else 2) and not fill or not _enter(dr, me, my_speed, fill):

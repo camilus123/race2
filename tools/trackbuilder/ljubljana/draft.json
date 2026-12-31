@@ -59,7 +59,7 @@
     "shade_light": 0.55, "low_clear": 0.85,
     "city": {"file": "city.bin"},
     "sounds": {"file": "sounds.json"},
-    "scenery": {"sea": false, "houses": false, "rails": false, "traffic": {"lanes": "lanes.json", "amounts": [[5, 4], [8, 7], [23, 18]], "busiest": [["hatch", 6], ["saloon", 5], ["city", 4], ["estate", 3], ["offroader", 1], ["van", 4], ["lorry", 3], ["citybus", 3]], "bend_grip": 2.6}, "plants": [], "furniture": []}
+    "scenery": {"sea": false, "houses": false, "rails": false, "traffic": {"lanes": "lanes.json", "amounts": [[5, 4], [8, 7], [23, 18]], "busiest": [["hatch", 6], ["saloon", 5], ["city", 4], ["estate", 3], ["offroader", 1], ["van", 4], ["lorry", 3], ["citybus", 3]], "within": {"citybus": [5920, 16500]}, "bend_grip": 2.6}, "plants": [], "furniture": []}
   },
   "added_by_others": ["lanes", "cover", "places", "green", "things", "close_look"],
   "attribution": [

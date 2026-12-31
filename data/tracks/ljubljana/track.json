@@ -3679,6 +3679,7 @@
      3
     ]
    ],
+   "within": {"citybus": [5920, 16500]},
    "bend_grip": 2.6
   },
   "plants": [],
