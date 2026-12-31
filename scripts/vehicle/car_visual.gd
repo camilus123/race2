@@ -10,6 +10,10 @@ var wheel_spinners: Array[Node3D] = []
 var paint_material := StandardMaterial3D.new()
 
 var _coat: ShaderMaterial       # the paint of a car with a model of its own
+static var snow_falls := 0.0    # how hard it snows and how much lies, for the snow on the cars that are driven
+static var snow_lies := 0.0
+var snow_on := 0.0              # how much this one carries, 0 to 1. Those that stand by the road have a coat of another kind.
+var _snow_shown := 0.0
 var _own_paint := Color.TRANSPARENT      # the paint the car comes in, and how much metal is in that (below zero: go by the colour)
 var _own_metal := -1.0
 var _tail: Material
@@ -156,6 +160,46 @@ func build(def: CarDefinition, extras := true) -> void:
 		_build_extras(def)
 	set_lights(false)
 	set_braking(false)
+
+
+## The most snow that stays on a car that is driven: some of what lay on it before it set off, more while it snows.
+static func most_snow() -> float:
+	return clampf(maxf(0.45 * snow_lies, 0.8 * smoothstep(0.0, 0.5, snow_falls)), 0.0, 1.0)
+
+
+## Snow gathers over minutes and goes within one under a roof. `roof`: how far inside a tunnel the car is, 0 to 1.
+func gather_snow(dt: float, roof: float) -> void:
+	var most := most_snow() * (1.0 - roof)
+	if snow_on < most:
+		snow_on = minf(snow_on + dt * (0.002 + 0.012 * snow_falls), most)
+	else:
+		snow_on = maxf(snow_on - dt * 0.02, most)
+	_show_snow()
+
+
+func set_snow(amount: float) -> void:
+	snow_on = amount
+	_show_snow()
+
+
+## Handed on in small steps, so that hardly any frame has something to do.
+func _show_snow() -> void:
+	var now := snappedf(snow_on, 0.01)
+	if now == _snow_shown:
+		return
+	_snow_shown = now
+	for mi in _snowy_parts():
+		mi.set_instance_shader_parameter("coat", now)
+
+
+## What has paint and can hold snow: not the wheels.
+func _snowy_parts() -> Array[MeshInstance3D]:
+	var out: Array[MeshInstance3D] = []
+	for l: Array in _levels:
+		var mi := l[0] as MeshInstance3D
+		if mi.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY:
+			out.append(mi)
+	return out
 
 
 func set_paint(color: Color) -> void:

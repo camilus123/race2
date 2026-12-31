@@ -183,6 +183,19 @@ func _add_shade(of: String) -> void:
 	_levels.append([shade, null, _shades[of][1]])
 
 
+## Tells the coat of snow on a parked one where its cabin is: half its width, its top, and from where to where it
+## reaches. What is in there stays free of snow.
+func show_cabin() -> void:
+	for level: int in _with_inside:
+		var box := AABB()
+		for s: Array in _model.nodes[_with_inside[level]]:
+			if s[0] == "glass":
+				for p: Vector3 in s[1][Mesh.ARRAY_VERTEX]:
+					box = box.expand(p) if box.has_volume() or box.size != Vector3.ZERO else AABB(p, Vector3.ONE * 0.001)
+		if box.size != Vector3.ZERO:
+			(_levels[level][0] as MeshInstance3D).set_instance_shader_parameter("cabin", Vector4(box.end.x, box.end.y, box.position.z, box.end.z))
+
+
 func set_paint(color: Color) -> void:
 	paint_material.albedo_color = color       # what flies off in a crash asks for it
 	for p: Array in _painted:

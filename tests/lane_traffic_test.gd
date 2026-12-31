@@ -617,6 +617,7 @@ func _run() -> void:
 	t = main.track_world.track
 	traffic = main.traffic
 	traffic.amount = 2
+	traffic._near_first = false      # with --traffic-near all start just ahead of the player, and nobody could come from behind and pass
 	main.controls.scripted = true
 	main.controls.handbrake = true
 	var parts := PackedStringArray(["long", "fast", "stand", "wreck", "queue", "ends"])

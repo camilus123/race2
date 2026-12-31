@@ -104,7 +104,8 @@ func _multi(mesh: Mesh, count: int, colours: bool) -> MultiMesh:
 
 ## Draws the things a crash shows for the first time (cracked glass, the smoke puff) and one of the other
 ## vehicles once, small and under the car, so that the graphics card prepares them now and not in the middle of a crash.
-func warm_up(visual: CarVisual, extra: Array[Material] = []) -> void:
+## coat: the snow on parked cars, if there can be any. Without it they stayed away for a second when snow first lay.
+func warm_up(visual: CarVisual, extra: Array[Material] = [], coat: Material = null) -> void:
 	if DisplayServer.get_name() == "headless" or visual == null:
 		return
 	var holder := Node3D.new()
@@ -125,7 +126,7 @@ func warm_up(visual: CarVisual, extra: Array[Material] = []) -> void:
 	# One of the other vehicles with everything it can show: whole and dark, and lit with broken windows.
 	for kind: Dictionary in KnockableCar.variants():
 		if FleetVisual.has_model(kind["def"]):
-			for k in 2:
+			for k in (2 if coat == null else 3):
 				var other := FleetVisual.new()
 				holder.add_child(other)
 				other.build(kind["def"])
@@ -133,6 +134,9 @@ func warm_up(visual: CarVisual, extra: Array[Material] = []) -> void:
 				other.beams_allowed = false
 				other.set_lights(k == 1)
 				other.set_cracked(k == 1)
+				if k == 2:
+					for it: MeshInstance3D in other.find_children("*", "MeshInstance3D", true, false):
+						it.material_overlay = coat
 			break
 	for k in 6:
 		await get_tree().process_frame

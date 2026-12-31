@@ -1039,3 +1039,11 @@ Trees, bushes and what stands on the pavements, after the second round of checks
 - Snow lies on the city's trees in clumps instead of streaks, and hedges are denser, with proper ends.
 - What stands on the pavements keeps out of all traffic lanes and off the edges of walls.
 - `build.py` makes the things on the pavements too (`build_close_things`).
+
+Cars in snow, and the camera under bridges:
+
+- Snow on the windscreens of parked cars no longer flickers, and none lies on their seats any more. Parked cars no longer go missing for a moment when snow lies for the first time.
+- Cars on the move gather a light coat of snow on roof, bonnet and boot while it snows, and lose it in tunnels. The windows stay clear.
+- The far camera no longer jumps up onto the railway when the car is put back on the road under the station bridge in Ljubljana.
+- New check `--camera-test`: all cameras under every bridge and in every tunnel.
+- `--traffic-test` for Ljubljana ignores `--traffic-near`, which left nobody to come from behind.

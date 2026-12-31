@@ -77,7 +77,7 @@ var _looks := {}                   # kind -> [material, material of what is clea
 var _long_look: ShaderMaterial
 var _clear_look: ShaderMaterial
 var _wire_look: ShaderMaterial
-var _snow_look: ShaderMaterial       # the coat of snow on the parked cars that are real
+static var _snow_look: ShaderMaterial       # the coat of snow on the parked cars that are real
 var _snowed := false
 var _car_at := PackedVector3Array()      # where each stands
 var _to_take: Array = []
@@ -745,18 +745,25 @@ func _leave(k: int) -> void:
 	_draw_car(k, true)
 
 
+static func snow_look() -> ShaderMaterial:
+	if _snow_look == null:
+		_snow_look = ShaderMaterial.new()
+		_snow_look.shader = load("res://shaders/car_snow.gdshader")
+		_snow_look.render_priority = 1      # after the glass under it: both are see-through, and their order was left to chance
+		Tex.bind(_snow_look, {"noise_tex": "noise_mix"})
+	return _snow_look
+
+
 ## Snow lies on the real parked cars as it does on the drawn ones. Without snow there is no coat, and it costs nothing.
 func _snow_on(on: bool) -> void:
 	_snowed = on
-	if on and _snow_look == null:
-		_snow_look = ShaderMaterial.new()
-		_snow_look.shader = load("res://shaders/car_snow.gdshader")
-		Tex.bind(_snow_look, {"noise_tex": "noise_mix"})
 	for name: String in _pool:
 		for one: KnockableCar in _pool[name]:
+			if on and one.visual is FleetVisual:
+				(one.visual as FleetVisual).show_cabin()
 			for it: MeshInstance3D in one.visual.find_children("*", "MeshInstance3D", true, false):
 				if it.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY and it != one.visual.contact_shadow:
-					it.material_overlay = _snow_look if on else null
+					it.material_overlay = snow_look() if on else null
 
 
 ## The whole square is handed over anew. To change one alone, the engine would fetch the square back from the graphics card

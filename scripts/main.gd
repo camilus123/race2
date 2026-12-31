@@ -18,6 +18,7 @@ extends Node3D
 ##                      dropping down a slope between two legs is not progress, then exit
 ##   --track-switch-test  changes the track in the menu and back again with a gamepad, then exit
 ##   --car-choice-test  chooses cars and colours in the menu, and checks times and ghosts stay apart, then exit
+##   --camera-test      checks the cameras where the road has a roof over it, then exit
 ##   --rejoin-test      checks the car can drive back onto the road, then exit
 ##   --car-cost=<seconds>  with --drive-test: what each part of the car costs to draw (tests/car_cost.gd)
 ##   --bench=<seconds>  with --drive-test in a window: print frame rates, then exit
@@ -92,6 +93,7 @@ var _mouse_idle := 99.0
 var _fixed_time := -1.0
 var _booting := false
 var _weather_set := false
+var _snowed_car: CarVisual       # the car that has got its first snow of this drive
 
 
 func _ready() -> void:
@@ -105,8 +107,8 @@ func _ready() -> void:
 	var track_id := ""
 	if args.has("autotest") or args.has("handling-test") or args.has("car-test") or args.has("weather-test") or args.has("sound-test") or args.has("sound-record") or args.has("upscaler-test"):
 		track_id = "test"
-	_testing = _testing or args.has("fast-test") or args.has("handling-test") or args.has("place-record") or args.has("ride-record") or args.has("upscaler-test") or args.has("sound-record") or args.has("sound-test") or args.has("weather-test") or args.has("snow-test") or args.has("menu-pad-test") or args.has("traffic-test") or args.has("autotest") or args.has("drive-test") or args.has("rejoin-test") or args.has("crash-test") or args.has("knock-test") or args.has("terrain-test") or args.has("ghost-test") or args.has("car-test") or args.has("car-shots") or args.has("street-shots") or args.has("city-test") or args.has("things-test") or args.has("things-check") or args.has("screenshot")
-	var sync_world := (args.has("car-choice-test") or args.has("leg-test") or args.has("track-switch-test") or args.has("traffic-test") or args.has("drive-test") or args.has("snow-test") or args.has("rejoin-test") or args.has("crash-test") or args.has("knock-test") or args.has("terrain-test") or args.has("ghost-test") or args.has("things-test") or args.has("things-check")) and not args.has("bench") and not args.has("car-cost")
+	_testing = _testing or args.has("fast-test") or args.has("handling-test") or args.has("place-record") or args.has("ride-record") or args.has("upscaler-test") or args.has("sound-record") or args.has("sound-test") or args.has("weather-test") or args.has("snow-test") or args.has("menu-pad-test") or args.has("traffic-test") or args.has("autotest") or args.has("drive-test") or args.has("rejoin-test") or args.has("crash-test") or args.has("knock-test") or args.has("terrain-test") or args.has("ghost-test") or args.has("camera-test") or args.has("car-test") or args.has("car-shots") or args.has("street-shots") or args.has("city-test") or args.has("things-test") or args.has("things-check") or args.has("screenshot")
+	var sync_world := (args.has("car-choice-test") or args.has("leg-test") or args.has("track-switch-test") or args.has("traffic-test") or args.has("drive-test") or args.has("snow-test") or args.has("camera-test") or args.has("rejoin-test") or args.has("crash-test") or args.has("knock-test") or args.has("terrain-test") or args.has("ghost-test") or args.has("things-test") or args.has("things-check")) and not args.has("bench") and not args.has("car-cost")
 	var switched := _next_track != ""
 	if switched:
 		# Back in the menu on another track: what the command line asked for has been done.
@@ -324,7 +326,7 @@ func _ready() -> void:
 	menu.car_picked.connect(change_car)
 	menu.set_car(car.def)
 	_name_board()
-	if track_world != null and track_world.track.scenery("traffic", true) and (args.has("with-traffic") or not (args.has("autotest") or args.has("drive-test") or args.has("snow-test") or args.has("rejoin-test") or args.has("crash-test") or args.has("knock-test") or args.has("terrain-test") or args.has("ghost-test"))):
+	if track_world != null and track_world.track.scenery("traffic", true) and (args.has("with-traffic") or not (args.has("autotest") or args.has("drive-test") or args.has("snow-test") or args.has("camera-test") or args.has("rejoin-test") or args.has("crash-test") or args.has("knock-test") or args.has("terrain-test") or args.has("ghost-test"))):
 		traffic = LaneTraffic.suited(track_world.track)
 		world.add_child(traffic)
 		traffic.setup(track_world.track, car, track_world.sky)
@@ -367,7 +369,7 @@ func _ready() -> void:
 	var first_use: Array[Material] = []
 	if tyre_fx.smoke_material != null:
 		first_use.append(tyre_fx.smoke_material)
-	crash_fx.warm_up.call_deferred(car.visual, first_use)
+	crash_fx.warm_up.call_deferred(car.visual, first_use, StreetThings.snow_look() if weather != null and weather.has_snow else null)
 	Save.apply_settings()
 	Save.settings_changed.connect(_apply_world_settings)
 	_fixed_time = float(args.get("time", -1.0))
@@ -427,7 +429,7 @@ func _ready() -> void:
 		dents_ahead.car = car
 		add_child(dents_ahead)
 
-	var free := track_world == null or args.has("sound-test") or args.has("snow-test") or args.has("place-record") or args.has("ride-record") or args.has("street-shots") or args.has("city-test") or args.has("things-test") or args.has("things-check") or args.has("leg-test") or args.has("mirror-test") or args.has("traffic-test") or args.has("free") or args.has("at") or args.has("fast-test") or args.has("handling-test") or args.has("autotest") or args.has("rejoin-test") or args.has("crash-test") or args.has("knock-test") or args.has("terrain-test") or args.has("car-test") or args.has("car-shots") or args.has("dent-time-test")
+	var free := track_world == null or args.has("sound-test") or args.has("snow-test") or args.has("camera-test") or args.has("place-record") or args.has("ride-record") or args.has("street-shots") or args.has("city-test") or args.has("things-test") or args.has("things-check") or args.has("leg-test") or args.has("mirror-test") or args.has("traffic-test") or args.has("free") or args.has("at") or args.has("fast-test") or args.has("handling-test") or args.has("autotest") or args.has("rejoin-test") or args.has("crash-test") or args.has("knock-test") or args.has("terrain-test") or args.has("car-test") or args.has("car-shots") or args.has("dent-time-test")
 	if args.has("drive-test"):
 		_enter_free()
 		if args.has("through-cars"):       # it must drive the same after having been every other car
@@ -464,6 +466,8 @@ func _ready() -> void:
 			add_child(rec)
 		elif args.has("place-record") or args.has("ride-record"):
 			_add_test("res://tests/ride_record.gd" if args.has("ride-record") else "res://tests/place_record.gd")
+		elif args.has("camera-test"):
+			_add_test("res://tests/camera_test.gd")
 		elif args.has("rejoin-test"):
 			_add_test("res://tests/rejoin_test.gd")
 		elif args.has("crash-test"):
@@ -645,6 +649,8 @@ func _load_rival() -> void:
 func _follow_weather() -> void:
 	if weather == null:
 		return
+	CarVisual.snow_falls = weather.snowing
+	CarVisual.snow_lies = weather.snow_lies
 	weather.running = mode == Mode.FREE or (mode == Mode.RACE and race.state == RaceSession.State.RACING)
 	if car_audio != null:
 		car_audio.wet = weather.wetness
@@ -931,6 +937,19 @@ func _back_on_the_road() -> void:
 	camera.snap()
 
 
+## In the menu the car stands clean. It sets off with what the snow on the ground left on it, and gathers more as it drives.
+func _snow_on_car(dt: float) -> void:
+	if mode == Mode.MENU:
+		_snowed_car = null
+		car.visual.set_snow(0.0)
+	elif _snowed_car != car.visual:
+		_snowed_car = car.visual
+		KnockableCar.snow_anew()
+		car.visual.set_snow(minf(CarVisual.most_snow(), 0.45 * CarVisual.snow_lies))
+	elif not get_tree().paused:
+		car.visual.gather_snow(dt, Tunnels.depth_at(car.global_position))
+
+
 func _process(dt: float) -> void:
 	if mode == Mode.RACE:
 		_follow_wind_setting()
@@ -941,6 +960,7 @@ func _process(dt: float) -> void:
 	hud.camera_name = camera.mode_name()
 	var glare := minf(weather.snow_lies * 1.35, 1.0) * lerpf(0.55, 1.0, track_world.sky.daylight()) if weather != null and track_world != null else 0.0      # white land, by day and in the headlights
 	CarVisual.beam_share = 1.0 - 0.9 * glare
+	_snow_on_car(dt)
 	hud.glare = glare
 	if track_world != null:
 		car.visual.set_lights(track_world.sky.lamps_needed() or Tunnels.depth_at(car.global_position) > 0.0)

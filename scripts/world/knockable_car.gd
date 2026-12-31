@@ -6,6 +6,7 @@ extends RigidBody3D
 
 const WAKE_AT := 16.0       # metres from the player at which it becomes a real body
 const SLEEP_AT := 70.0
+const SNOW_EVERY := 60       # physics steps between two looks at the snow on it
 const SIMPLE_FROM := FleetVisual.FAR + 8.0      # from the player and the camera both: a little more than where only the far version shows
 
 static var all: Array[KnockableCar] = []
@@ -31,6 +32,8 @@ static var _variants: Array = []
 static var _next_variant := 0
 var _belly := 0.0               # metres its body ends higher up while it drives; see raise_belly
 var _belly_up := false
+var _snow_in := -1               # physics steps until the snow on it is looked at again; below zero: never, it is parked
+var _snowed := false             # it has got its first snow
 var _held := Vector3.ZERO       # the velocity it was last told to hold
 
 
@@ -134,6 +137,7 @@ static func create(def: CarDefinition, paint: Color, moving: bool, style := "sal
 	if FleetVisual.has_model(def):
 		var fleet := FleetVisual.new()
 		fleet.driven = moving
+		car._snow_in = 0 if moving else -1
 		fleet.wheels = wheels
 		fleet.black_bumpers = black_bumpers
 		car.visual = fleet
@@ -282,6 +286,26 @@ func _physics_process(dt: float) -> void:
 	Perf.end("other cars", t0)
 
 
+## For the start of a drive: all that are driven have their first snow again, for the weather as it is now.
+static func snow_anew() -> void:
+	for car in all:
+		if car._snow_in >= 0:
+			car._snowed = false
+			car._snow_in = 0
+
+
+## The snow on one that is driven, looked at twice a second. It comes onto the road with some on it already.
+func _carry_snow(dt: float) -> void:
+	_snow_in = SNOW_EVERY - 1
+	if not _snowed:
+		_snowed = true
+		var dice := posmod(hash(get_instance_id()), 1000)
+		visual.set_snow(CarVisual.most_snow() * (0.55 + 0.45 * dice / 1000.0))
+		_snow_in = dice % SNOW_EVERY
+	elif CarVisual.snow_falls > 0.0 or CarVisual.snow_lies > 0.0 or visual.snow_on > 0.0:
+		visual.gather_snow(dt * SNOW_EVERY, Tunnels.depth_at(global_position))
+
+
 func _step(_dt: float) -> void:
 	if crashed:
 		_set_belly(false)
@@ -290,6 +314,10 @@ func _step(_dt: float) -> void:
 	var d := global_position.distance_to(player.global_position)
 	if visual is FleetVisual and visible:
 		(visual as FleetVisual).set_simple(d > SIMPLE_FROM and global_position.distance_squared_to(_eye()) > SIMPLE_FROM * SIMPLE_FROM)
+	if _snow_in > 0:
+		_snow_in -= 1
+	elif _snow_in == 0:
+		_carry_snow(_dt)
 	if _unseen > 0:
 		# A glancing crash can be over within one step, and then the engine reports no contact at all:
 		# without this it had no sparks and left no dents.

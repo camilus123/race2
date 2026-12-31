@@ -15,6 +15,8 @@ var _slope := Vector3.ZERO  # how much the ground under the car climbs per metre
 
 const CLEAR_OF_BODY := 0.2 # metres a camera fixed to the car keeps in front of its nose or behind its tail
 const CLEARANCE := 0.55    # metres kept between the camera and the ground
+const ROOF := 15.0         # metres above the car that are searched for a bridge
+const UNDER_ROOF := 0.4    # metres kept below one
 const SLOPE_RATE := 3.0    # how fast it tilts with the road: slow enough to leave out bumps
 const STEEPEST := 0.3
 
@@ -106,7 +108,9 @@ func _update(dt: float) -> void:
 		want = want.slerp(hv.normalized(), float(m.get("velocity_bias", 0.35)))
 	if _dir.dot(want) < -0.98:
 		_dir = _dir.rotated(Vector3.UP, 0.2)
-	_dir = _dir.slerp(want, 1.0 - exp(-dt * float(m.get("stiffness", 5.0)))).normalized()
+	var share := 1.0 - exp(-dt * float(m.get("stiffness", 5.0)))
+	# Between two directions that are all but the same the engine finds no axis to turn about, and complains.
+	_dir = (_dir.lerp(want, share) if _dir.dot(want) > 0.99999 else _dir.slerp(want, share)).normalized()
 
 	_follow_slope(dt)
 	var d := -_dir if look_back else _dir
@@ -123,6 +127,8 @@ func _update(dt: float) -> void:
 	# On a slope the ground can rise to where the camera wants to be. Go up over it, quickly, and
 	# come back down gently once it is clear.
 	var need := 0.0
+	var room := INF             # how far it can go up
+	var roofed := false
 	var indoors := Tunnels.depth_at(xf.origin) > 0.0
 	if is_inside_tree() and not indoors:
 		var space := get_world_3d().direct_space_state
@@ -130,7 +136,18 @@ func _update(dt: float) -> void:
 		# camera is in the open and only has to keep off the ground right under it. (Looking for
 		# ground from high above would take a bridge or a road overhead for it.)
 		var blocked := space.intersect_ray(PhysicsRayQueryParameters3D.create(pivot, pos, Breakables.GROUND))
-		var from := Vector3(pos.x, maxf(pivot.y, pos.y) + 15.0, pos.z) if not blocked.is_empty() else pos + Vector3.UP * 1.5
+		# Under a bridge it looks no higher than the bridge, or it would find the top of it and stand up there.
+		var from := pos + Vector3.UP * 1.5
+		var over := space.intersect_ray(PhysicsRayQueryParameters3D.create(pivot, pivot + Vector3.UP * ROOF, Breakables.GROUND))
+		if not over.is_empty():
+			roofed = true
+			room = maxf(float(over.position.y) - UNDER_ROOF - pos.y, 0.0)
+		if not blocked.is_empty():
+			from.y = minf(maxf(pivot.y, pos.y) + ROOF, pos.y + room)
+		else:
+			var top := space.intersect_ray(PhysicsRayQueryParameters3D.create(pos, from, Breakables.GROUND))
+			if not top.is_empty():
+				from.y = float(top.position.y) - 0.05
 		var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(from, pos + Vector3.DOWN * CLEARANCE, Breakables.GROUND))
 		if not hit.is_empty():
 			need = maxf(0.0, float(hit.position.y) + CLEARANCE - pos.y)
@@ -141,10 +158,12 @@ func _update(dt: float) -> void:
 			if space.intersect_ray(PhysicsRayQueryParameters3D.create(pivot, pos + Vector3.UP * need, Breakables.GROUND)).is_empty():
 				break
 			need += 0.4
+		need = minf(need, room)
 	_lift = need if (need > _lift or dt >= 1.0) else lerpf(_lift, need, 1.0 - exp(-dt * 3.0))
+	_lift = minf(_lift, room)
 	global_position = pos + Vector3.UP * _lift
-	if indoors and is_inside_tree():
-		# In a tunnel there is no going up: it comes closer until the wall is behind it.
+	if (indoors or roofed) and is_inside_tree():
+		# In a tunnel or under a bridge there is no going up: it comes closer until the wall is behind it.
 		var to := global_position - pivot
 		var wall := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(pivot, pivot + to.normalized() * (to.length() + 0.6), Breakables.GROUND))
 		if not wall.is_empty():
