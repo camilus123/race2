@@ -2,6 +2,7 @@ extends Node
 ## Throws the car at walls of houses beside the road and checks that it stays outside:
 ##   godot --headless --path . --fixed-fps 120 -- --city-test --track=ljubljana
 ## Only the houses count: trees, parked cars and the things in the streets are taken out of the way first.
+##   --bridges slides it along the walls under the bridges instead, see bridge_test.gd
 ##   --with-things leaves them in: then the car may be thrown up by one, over a low roof too, but never into a house.
 
 const SPEEDS := [70.0, 40.0, 70.0, 15.0]
@@ -36,6 +37,13 @@ func _ready() -> void:
 		_clear_streets()
 		await get_tree().physics_frame
 		await get_tree().physics_frame
+	if main._args.has("bridges"):           # the bridges over the road instead of the houses
+		if not main._args.has("with-things"):
+			_clear_streets()
+		var under: Node = load("res://tests/bridge_test.gd").new()
+		under.main = main
+		add_child(under)
+		return
 	var at := 200.0
 	while at < t.length - 200.0:
 		var i := t.index_at(at)

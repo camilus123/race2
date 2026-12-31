@@ -19,7 +19,8 @@ import triangle
 from elevation import open_source
 from map_shapes import CARS, GRID, WORK, Ribbon, load, clean
 
-KINDS = ["road", "paint", "path", "slab", "gravel", "lawn", "rough", "field", "ballast", "water", "kerb", "concrete", "park", "forest", "court", "yellow", "red", "steel", "sleeper", "yard", "mark", "old_kerb", "gutter"]
+KINDS = ["road", "paint", "path", "slab", "gravel", "lawn", "rough", "field", "ballast", "water", "kerb", "concrete", "park", "forest", "court", "yellow", "red", "steel", "sleeper", "yard", "mark", "old_kerb", "gutter",
+         "oldconcrete", "stone", "tiles", "girder", "plate", "board"]        # the bridges after photographs
 K = {k: i for i, k in enumerate(KINDS)}
 BLOCK, TILE = 16, 64
 KERB, KERB_W = 0.12, 0.16
@@ -64,7 +65,8 @@ class Ground:
         beds = os.path.join(WORK, "scan_beds.npy")
         if lay or not os.path.exists(beds):
             from beds import laid
-            np.save(beds + ".new.npy", laid(self.evened(np.load(even)), self.x0, self.y1, R.p))
+            from bridge_looks import terrace
+            np.save(beds + ".new.npy", terrace(laid(self.evened(np.load(even)), self.x0, self.y1, R.p), self))
             os.replace(beds + ".new.npy", beds)
         self.s = np.load(beds, mmap_mode="r")
         self.tree = cKDTree(R.p)
@@ -571,6 +573,7 @@ def layers_of(key):
 def layers():
     """Everything the pieces are cut from: shapes in their order, and which blocks are built."""
     from paint_beside import beside, cycle_signs
+    from bridge_looks import aprons
     g = Ground(lay=True)
     R = g.R
     s = pickle.load(open(os.path.join(WORK, "shapes.pkl"), "rb"))
@@ -636,7 +639,7 @@ def layers():
         give["edging"] = [q for q in give["edging"] if not any(q is v for v in there)]
         give["cycle_line"] += there
     # Under a bridge nothing grows: paved slopes.
-    give["apron"] = [q for a, b, what, *_ in g.info["covered"] if what == "under" for q in shapely.get_parts(shapely.make_valid(R.polygon(a, b, 8.0))) if q.geom_type == "Polygon"]
+    give["apron"] = [q for a, b, what, *_ in g.info["covered"] if what == "under" for v in aprons(g, a, b) for q in shapely.get_parts(shapely.make_valid(v)) if q.geom_type == "Polygon"]
     over = [R.polygon(a, b, 14.0) for a, b, what, *_ in g.info["covered"] if what == "under"]
     give["roof"] = [LineString(q["line"]).buffer(q["width"] / 2 + 1.5, cap_style="flat") for q in s["bridges"] if len(q["line"]) > 1]
     give["roof"] = [v for v in give["roof"] if any(v.intersects(o) for o in over)]
@@ -767,6 +770,15 @@ def main():
             m = np.flatnonzero((look[:, 0] == K["concrete"]) & (look[:, 1] > 0))
             if len(m):
                 look[m, 1] = shapely.contains_xy(G.roof, v[m, 0] + G.x0 + kx * TILE, G.y1 - ky * TILE - v[m, 2])
+            for shape, top, thick, paved in G.under:          # walks that go on below a deck are as dry as the banks, and those have a surface of their own
+                x, y = v[:, 0] + G.x0 + kx * TILE, G.y1 - ky * TILE - v[:, 2]
+                m = np.flatnonzero(shapely.contains_xy(shape, x, y))
+                m = m[v[m, 1] < top(np.column_stack([x[m], y[m]])) - thick] if len(m) else m
+                look[m, 1] = 1.0
+                m = np.flatnonzero((look[:, 0] == K["concrete"]) & shapely.contains_xy(shape.buffer(4.0), x, y))
+                if len(m):                                    # slabs lie in rows along the road, courses of stone go by the height above it
+                    s, off, i = G.on_road(np.column_stack([x[m], y[m]]))
+                    look[m, 0] = K[paved] + np.clip((np.abs(off) - G.R.w[i] / 2 if paved == "tiles" else v[m, 1] - G.R.z[i]) / 10, -.45, .45)
         for key, parts in more.items():
             m = made[have[key]] if key in have else (key, np.zeros((0, 3)), np.zeros((0, 3)), np.zeros((0, 2)), np.zeros((0, 3), int), {})
             at = np.cumsum([len(m[1])] + [len(p[0]) for p in parts])

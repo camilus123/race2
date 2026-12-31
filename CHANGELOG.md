@@ -1109,6 +1109,12 @@ Ljubljana after the third round of checks:
 - Standing cars keep pointing along their lane where it leads across the road, instead of turning straight. Buses and lorries no longer drive beside somebody where the lanes are too close together or the corner is too tight for it.
 - Speed in heavy rain at 23:00, Ultra, 3440x1440, highest traffic, mean of two runs: from 7,300 m 120 frames a second (before 124.5), from 10,600 m 118.5 (121.5), from 13,300 m 121 (130.5). The slowest hundredth of the frames is slower too, most of all from 13,300 m: 67.5 frames a second instead of 85.5.
 - Not done: buses do not stop at bus stops. The green light of the cars does not blink before amber. Nine traffic lights and eight lights for people on foot are left out for want of room. Nobody walks over the crossings.
+- **The railway bridge over Kajuhova at 9.0 km looks like the real one.** After street photos: a long flat deck of dark, streaked concrete on two rows of slanted legs, banks paved with slabs up to the legs, the footpath behind them, a thin railing and the railway's wires above, where solid pale walls stood.
+- **The underpass at 11.5 km is an old railway underpass and no longer a smooth grey tube.** Its walls are brown stone with brick above, dark steel girders carry the ceiling, small yellowish lamps burn along both walls by day too, and a grey riveted parapet and two red and white height boards hang over the entrance. Stone walls lead in and out on both sides.
+- **Scraping along the wall no longer stops the car dead.** Until now a car that slid along the wall at 11.5 km hit an edge at the entrance and stood still at once, at any speed. In a new test that slides it along both sides of both bridges, both ways, at 58, 119 and 180 km/h, it never gets stuck, thrown up or behind a wall in 144 runs. The hardest jolt along the road is 37 g for one 120th of a second, where the walls begin and end; before it was several hundred.
+- No streaks of rain hang below the ceiling of the underpass at 11.5 km.
+- New check: `--city-test --bridges --track=ljubljana`, or `--bridges=11472` for one bridge.
+- Not done: the narrow slits of light in the ceiling at 11.5 km and the graffiti. The number of legs, the lamps' places and the walls' height outside are judged from photos. A car slides along an unseen wall just before the legs at 9.0 km, so it cannot drive between them. The road bridge at 4.8 km still has corners on its left side at which a scraping car stops dead.
 
 The giant CAT:
 

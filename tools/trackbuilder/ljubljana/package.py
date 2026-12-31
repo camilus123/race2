@@ -48,6 +48,7 @@ def main():
              "checkpoints": gates,
              "bridges": [[a, b, ""] for a, b, *_ in info["bridges"]],
              "covered": [q for q in info["covered"] if q[2] != "tunnel"], "tunnels": tunnels, "bridge_lamps": json.load(open(os.path.join(OUT, "bridge_lamps.json"))),
+             "bridge_guards": json.load(open(os.path.join(OUT, "bridge_guards.json"))),
              "origin": info["origin"], "centerline": "centerline.json", **terrain,
              "streets": {"file": "streets.bin", "paint": "paint.bin", "wear": "wear.png", "kinds": "kinds.png", "grown": "grown.png", "tint": "photo_tint.jpg"}, "skyline": {"file": "skyline.bin", **cfg.get("skyline", {})},
              "attribution": cfg["attribution"], **{k: v for k, v in cfg["game"].items() if k != "checkpoints"}}
