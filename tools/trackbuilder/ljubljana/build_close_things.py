@@ -231,13 +231,14 @@ class Whole:
                 q = q[(own[q[:, 0], 2] >= 0) & (np.floor(own[q[:, 0], 2] / 16384) % 8 == 1)]     # a wall with shop windows, see city.gdshader
                 shops.append(v[q][:, :, [0, 2]])
         self.solid, self.shops = np.concatenate(W), np.concatenate(shops)
+        self.columns = []
         self.taken = []
         for k, x, z, _, r in json.load(open(os.path.join(DRAFT, "street_places.json"), encoding="utf-8"))["places"]:
             if k != "lamp head":
                 self.taken.append((x, z, 3.6 if k == "shelter" else max(min(r, 2.6), .35)))
         g = np.load(os.path.join(DRAFT, "green_trees.npz"))
         self.taken += [(x, -y, .45) for x, y in zip(g["x"], g["y"])]
-        L = json.load(open(os.path.join(GAME, "lanes.json"), encoding="utf-8"))
+        L = self.lanes = json.load(open(os.path.join(GAME, "lanes.json"), encoding="utf-8"))
         for road in L["roads"]:                                 # the traffic's lanes, also where they cross a yard
             line = np.column_stack([road["x"], road["z"]]).astype(float) if "x" in road else self.line     # the drive itself
             t = np.gradient(line, axis=0)
@@ -537,8 +538,10 @@ class Put:
                     continue
                 roll = rnd.random()
                 wait = rnd.uniform(5, 13)
-                if columns < 2 and i > 200 * (columns + 1) and self.free(p + w * .5, .85) and not {1, 20} & G.around(p, 4.5):
-                    self.put("column", p + w * .5, w, tuple(np.array([1016.5, 8.5, 479, 239]) / 2048), 1.0)
+                q = p + w * .5
+                if columns < 1 and i > 200 and all(np.hypot(*(q - v)) > 300 for v in self.all.columns) and self.free(q, .85) and not {1, 20} & G.around(p, 4.5):
+                    self.put("column", q, w, tuple(np.array([1016.5 + 160 * (len(self.all.columns) % 3), 8.5, 159, 239]) / 2048), 1.0)    # two of the six posters
+                    self.all.columns.append(q)
                     columns += 1
                     continue
                 if roll < .24:
@@ -555,8 +558,8 @@ class Put:
                         self.put("bench", q, w, keep=1.0)
                 elif roll < .80:
                     for u in range(rnd.integers(3, 7)):
-                        q = p + t * u * .95 + w * .35
-                        if self.free(q, .4):
+                        q = p + t * u * .95 + w * .75                      # a bike is 1.8 m long, and people walk behind it
+                        if self.free(q, .4) and self.free(q + w * 1.6, .5) and not {1, 20} & G.around(q, 3.0):
                             self.put("bike_stand", q, t, keep=.0)
                             if rnd.random() < .55:
                                 self.put("bike", q + t * .16, w * rnd.choice((-1, 1)), (*self.paint(), 0), 0)
@@ -587,7 +590,21 @@ class Put:
                     out[s, i] = 0 if sum(k in (ROAD, 1, 20, YARD, 12) for k in at) >= 2 else 1
         k = np.ones(7) / 7
         out = np.array([np.convolve(np.pad(o, 3, "edge"), k, "valid") for o in out])
-        Image.fromarray(np.round(np.clip(out * 1.6 - .6, 0, 1) * 255).astype(np.uint8)).save(os.path.join(GAME, "close_edges.png"), optimize=True)
+        # Green: how far from the middle two lanes meet, -6 to 6 m, where the asphalt has its joint. Blue: whether they do.
+        joint, meets = np.zeros(n), np.zeros(n)
+        lanes = next(r for r in self.all.lanes["roads"] if "x" not in r)["lanes"]
+        for i in range(n):
+            now = sorted((np.interp(i, np.linspace(l["from"], l["to"], len(l["lat"])), l["lat"]), l["wide"] / 2) for l in lanes if l["from"] <= i <= l["to"])
+            at = [(a + ra + b - rb) / 2 for (a, ra), (b, rb) in zip(now, now[1:]) if abs(b - rb - a - ra) < .8]
+            at = [v for v in at if abs(v) < 5.5]
+            if at:
+                before = joint[i - 1] if i and meets[i - 1] else 0.0
+                joint[i], meets[i] = min(at, key=lambda v: abs(v - before)), 1
+        jump = np.r_[True, (np.abs(np.diff(joint)) > .25) | (np.diff(meets) != 0)]
+        meets *= np.convolve(np.pad(jump, 2), np.ones(5), "valid") == 0
+        rgb = np.stack([np.clip(out * 1.6 - .6, 0, 1), np.tile(joint / 12 + .5, (2, 1)), np.tile(meets, (2, 1))], axis=2)
+        print(f"  lanes meet along {meets.mean() * 100:.0f} % of the drive")
+        Image.fromarray(np.round(rgb * 255).astype(np.uint8)).save(os.path.join(GAME, "close_edges.png"), optimize=True)
         print(f"  close_edges.png: the road ends at its left edge along {out[0].mean() * 100:.0f} %, at its right along {out[1].mean() * 100:.0f} %")
 
     # ------------------------------------------------------------ out

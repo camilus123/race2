@@ -367,7 +367,12 @@ void fragment() {
 		n = normalize(n * 0.72 - normalize(VERTEX) * 0.40 + vec3((r.xy * 2.0 - 1.0) * 0.35, 0.0));
 	}
 	ALBEDO = c * (1.0 - 0.18 * wetness);
+	vec3 lamps = lamps_here;
 	if (snow > 0.0) {
+		if (grass) {                // no brighter and no yellower than the snow it stands in, see street_light_on_snow()
+			float around = 0.85 * snow_on_ground(slope_w.y, 0.4);
+			lamps = mix(lamps, dot(lamps, vec3(0.40)) * vec3(1.0, 0.88, 0.74) * LAMP_SNOW, around);
+		}
 		// Grass is half buried: white at the foot, and its tips stand out of the snow.
 		float white = grass ? snow_on_ground(slope_w.y, 0.4) * mix(0.95, 0.35, UV.y)
 				: snow_on_plant(mix(-0.30, 0.50, (up_w - snow_lies.x) / (snow_lies.y - snow_lies.x)), COLOR.a);
@@ -377,7 +382,7 @@ void fragment() {
 		ALBEDO = mix(in_winter(ALBEDO), SNOW_COLOUR, white);
 		through *= 1.0 - white;
 	}
-	EMISSION = ALBEDO * lamps_here;
+	EMISSION = ALBEDO * lamps;
 	NORMAL = n;
 	own_shade = 0.0;
 	openness = COLOR.a;

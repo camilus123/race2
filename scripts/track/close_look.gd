@@ -147,7 +147,9 @@ static func bind_road(m: ShaderMaterial, town: bool) -> void:
 	m.set_shader_parameter("town_from", float(instance.info.get("town_from", 1e9)))
 	if instance.info.has("edges"):
 		var path := Data.resolve(instance._track.folder.path_join(String(instance.info["edges"])))
-		m.set_shader_parameter("edge_tex", ImageTexture.create_from_image(Image.load_from_file(ProjectSettings.globalize_path(path))))
+		var img := Image.load_from_file(ProjectSettings.globalize_path(path))
+		m.set_shader_parameter("edge_tex", ImageTexture.create_from_image(img))
+		m.set_shader_parameter("has_joints", img.get_format() != Image.FORMAT_L8)
 		m.set_shader_parameter("has_edges", true)
 	m.set_shader_parameter("waves", float(instance.info.get("waves", 2.4)))
 	Tex.bind(m, {"relief_tex": "road_relief", "worn_tex": "road_wear"})

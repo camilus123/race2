@@ -120,8 +120,9 @@ void fragment() {
 	float wet = smoothstep(0.0, 0.7, wetness) * smoothstep(-0.2, 0.6, N.y);
 	c *= 1.0 - 0.22 * wet;
 	rough = mix(rough, min(rough, 0.25), wet * 0.8);
+	float lies = 0.0;
 	if (snow > 0.0 && k != 5.0) {
-		float lies = smoothstep(0.40, 0.75, N.y + dirt * 0.10) * smoothstep(0.1, 0.55, snow);
+		lies = smoothstep(0.40, 0.75, N.y + dirt * 0.10) * smoothstep(0.1, 0.55, snow);
 		c = mix(c, SNOW_COLOUR, lies);
 		rough = mix(rough, 0.85, lies);
 		metal *= 1.0 - lies;
@@ -131,5 +132,9 @@ void fragment() {
 	ROUGHNESS = rough;
 	SPECULAR = shine;
 	METALLIC = metal;
-	EMISSION = glow + c * street_light(wpos, N, baked ? 0.0 : high);
+	vec3 lamps = street_light(wpos, N, baked ? 0.0 : high);
+	if (lies > 0.0 && (baked || high < 5.0)) {          // the same light as on the snow around it
+		lamps = mix(lamps, street_light_on_snow(wpos, N, 1.0), lies);
+	}
+	EMISSION = glow + c * lamps;
 }

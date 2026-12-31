@@ -99,6 +99,9 @@ void fragment() {
 	float off_left = wide * 0.5 - across;           // metres to the left of the middle
 	vec4 use = texture(wear_tex, vec2((UV.y + 0.5) / float(textureSize(wear_tex, 0).x), (10.5 - off_left) / 21.0));
 	float roofed = use.b;
+	float under_roof = roofed;
+#else
+	float under_roof = 0.0;
 #endif
 	// Asphalt: fine texture plus slow patches, darker wheel tracks in each lane.
 	// Two copies of the texture at different angles and sizes, swapped in irregular patches, so the
@@ -375,7 +378,7 @@ void fragment() {
 	}
 	nm = mix(nm, vec3(0.5, 0.5, 1.0), verge * (1.0 - on_road));
 	// Water lies in the hollows and evens them out. Light from headlamps runs along the road and would make waves of them.
-	nm.xy += push * 0.5 * on_road * (1.0 - 0.80 * damp) * (1.0 - 0.86 * low_light);
+	nm.xy += push * 0.5 * on_road * (1.0 - 0.80 * damp) * (1.0 - 0.86 * max(low_light, under_roof));
 #if !defined(ALPINE) && !defined(STREET)
 	if (close > 0.0 && verge > 0.0 && length(VERTEX) < 160.0) {
 		// The verge is no table either: tufts, hollows and clods under the grass.

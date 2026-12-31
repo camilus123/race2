@@ -54,8 +54,10 @@ class Model:
         lo, hi = p + n * r0, q + n * r1
         i = np.arange(sides)
         v = np.stack([lo[i], hi[i + 1], hi[i], lo[i], lo[i + 1], hi[i + 1]], 1).reshape(-1, 3)
-        m = np.stack([n[i], n[i + 1], n[i], n[i], n[i + 1], n[i + 1]], 1).reshape(-1, 3)
         long = np.linalg.norm(q - p)
+        n = n + w * (r0 - r1) / max(long, 1e-9)                          # a cone looks up as well
+        n = n / np.linalg.norm(n, axis=1)[:, None]
+        m = np.stack([n[i], n[i + 1], n[i], n[i], n[i + 1], n[i + 1]], 1).reshape(-1, 3)
         u = np.stack([t[i] * r0, t[i + 1] * r0, t[i] * r0, t[i] * r0, t[i + 1] * r0, t[i + 1] * r0], 1).reshape(-1)
         h = np.tile([0, long, long, 0, 0, long], sides)
         order = np.arange(len(v)).reshape(-1, 3)

@@ -59,7 +59,7 @@ var _spray_look: StandardMaterial3D
 var _spray_mesh: QuadMesh
 var _leaves: GPUParticles3D       # leaves and dry grass on the wind
 var _leaf_mat: ParticleProcessMaterial
-var _leaf_look: StandardMaterial3D
+var _leaf_look: ShaderMaterial
 var _sheets: GPUParticles3D       # spray torn along the ground by a gale in the rain
 var _sheet_mat: ParticleProcessMaterial
 var _others := {}             # KnockableCar -> its spray emitter
@@ -171,15 +171,11 @@ func setup(sky_env: SkyEnv, player: Car) -> void:
 
 	# What the wind carries: leaves and bits of dry grass low across the road, more of them and
 	# faster in the gusts, and in hard rain sheets of spray torn along the ground.
-	var leaf_look := StandardMaterial3D.new()
-	_leaf_look = leaf_look
-	leaf_look.shading_mode = BaseMaterial3D.SHADING_MODE_PER_VERTEX
-	leaf_look.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
-	leaf_look.vertex_color_use_as_albedo = true
-	leaf_look.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_leaf_look = ShaderMaterial.new()
+	_leaf_look.shader = load("res://shaders/leaf_air.gdshader")
 	var leaf := QuadMesh.new()
 	leaf.size = Vector2(0.09, 0.045)
-	leaf.material = leaf_look
+	leaf.material = _leaf_look
 	var tints := Gradient.new()
 	tints.set_color(0, Color(0.42, 0.36, 0.16))
 	tints.add_point(0.5, Color(0.30, 0.34, 0.13))
@@ -646,7 +642,7 @@ func _work(dt: float) -> void:
 	# Leaves take the light of the day: dull under rain cloud, dark at night.
 	# Not so dark that street lamps and headlights could not show them.
 	var leaf_light := maxf(day / 0.6 * lerpf(1.0, 0.5, overcast), 0.45)
-	_leaf_look.albedo_color = Color(leaf_light, leaf_light, leaf_light)
+	_leaf_look.set_shader_parameter("bright", leaf_light)
 
 
 func _physics_process(dt: float) -> void:

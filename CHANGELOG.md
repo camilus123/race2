@@ -1047,3 +1047,11 @@ Cars in snow, and the camera under bridges:
 - The far camera no longer jumps up onto the railway when the car is put back on the road under the station bridge in Ljubljana.
 - New check `--camera-test`: all cameras under every bridge and in every tunnel.
 - `--traffic-test` for Ljubljana ignores `--traffic-near`, which left nobody to come from behind.
+
+Ljubljana after the third round of checks:
+
+- The dark joint in the asphalt runs along the lane lines, not down the middle of a lane, and covers no longer lie under a line.
+- 15 poster columns instead of 42, with three sets of posters, never near each other. Bicycles stand further from the kerb.
+- What the wind carries looks like leaves, also at night under the lamps, on all tracks. It used to be black rectangles.
+- Snow on parked cars has the light of the street lamps, so a car keeps its colour as one comes near. Grass in lit snow is no longer yellow.
+- The road in galleries no longer looks like rippled water in the light of a car.

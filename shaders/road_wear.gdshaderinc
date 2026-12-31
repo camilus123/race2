@@ -6,6 +6,7 @@ uniform sampler2D worn_tex : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform float town_from = 1e9;                         // metres along the road: from there trenches, covers and drains as a street has them
 uniform sampler2D edge_tex : filter_linear, repeat_disable;     // for each metre whether the road really ends at its left edge and at its right one
 uniform bool has_edges = false;
+uniform bool has_joints = false;                       // its green says where two lanes meet, -6 to 6 m from the middle, its blue whether they do
 uniform float waves = 2.4;                             // how strong its bumps are before that
 
 float close_along(float y) {
@@ -21,6 +22,15 @@ vec4 patch_at(vec2 q, vec2 half_size, float soft) {
 	return vec4(1.0 - smoothstep(-0.02 - soft, 0.02 + soft, e), edge, way * edge);
 }
 
+// Where the joint between two lanes lies, in metres from the left edge, and whether there is one.
+vec2 joint_at(float y, float wide) {
+	if (!has_joints) {
+		return vec2(wide * 0.5, 1.0);
+	}
+	vec2 j = textureLod(edge_tex, vec2((y + 0.5) / float(textureSize(edge_tex, 0).x), 0.5), 0.0).gb;
+	return vec2(wide * 0.5 + (j.x - 0.5) * 12.0, smoothstep(0.6, 1.0, j.y));
+}
+
 // m: metres across from the left edge and along. tracks: how much of a wheel track. push: added to the normal map's red
 // and green (red to the right, green against the way of driving).
 void wear_road(vec2 m, float wide, float tracks, float dist, inout vec3 c, inout float rough, inout float metal, out vec2 push) {
@@ -34,11 +44,12 @@ void wear_road(vec2 m, float wide, float tracks, float dist, inout vec3 c, inout
 	push += bumps * mix(waves, 1.1, town);
 	c *= 1.0 + (a.z - 0.5) * 0.20 + (b.z - 0.5) * 0.30;
 	// Long stretches laid in different years, one lane at a time, with a joint between.
-	float lane_no = floor(m.x / (wide * 0.5));
+	vec2 seam = joint_at(m.y, wide);
+	float lane_no = seam.y > 0.0 ? step(seam.x, m.x) : 0.0;
 	float year = noise(vec2(floor((m.y + lane_no * 31.0) / 74.0), lane_no * 7.0 + 3.0) * 1.7 + 0.5);
 	c *= mix(1.0, 0.78 + 0.44 * year, 0.55 + 0.45 * town);
-	float joint = (1.0 - smoothstep(0.02, 0.05 + soft, abs(m.x - wide * 0.5 + 0.16 * (noise(vec2(m.y * 0.35, 2.0)) - 0.5)))) * smoothstep(0.35, 0.55, noise(vec2(m.y * 0.06, 9.0)));
-	c *= 1.0 - 0.45 * joint;
+	float joint = (1.0 - smoothstep(0.02, 0.05 + soft, abs(m.x - seam.x + (has_joints ? 0.07 : 0.16) * (noise(vec2(m.y * 0.35, 2.0)) - 0.5)))) * seam.y * smoothstep(0.35, 0.55, noise(vec2(m.y * 0.06, 9.0)));
+	c *= 1.0 - (has_joints ? 0.32 : 0.45) * joint;
 	// Wheel tracks: polished and dark, pressed a little into the road. In between it stays pale and rough.
 	c *= 1.06 - (0.15 + 0.10 * town) * tracks;
 	rough *= 1.0 - 0.16 * tracks;
@@ -112,6 +123,10 @@ void wear_road(vec2 m, float wide, float tracks, float dist, inout vec3 c, inout
 		if (hash(id) > 0.35) {
 			float lane = wide / max(floor(wide / 3.2 + 0.5), 1.0);
 			vec2 at = vec2((floor(hash(id + vec2(0.0, 1.0)) * (wide / lane)) + 0.5) * lane + 0.5 * (hash(id + vec2(0.0, 2.0)) - 0.5), (seg + 0.15 + 0.7 * hash(id + vec2(0.0, 3.0))) * 27.0);
+			if (has_joints) {               // in the middle of a lane, not under its line
+				vec2 j = joint_at(at.y, wide);
+				at.x = j.x + (hash(id + vec2(0.0, 1.0)) > 0.5 ? 1.7 : -1.7) + 0.6 * (hash(id + vec2(0.0, 2.0)) - 0.5);
+			}
 			vec2 q = m - at;
 			float rad = length(q);
 			vec4 collar = patch_at(q, vec2(0.52), soft);
