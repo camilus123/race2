@@ -568,7 +568,7 @@ class Put:
                     wait += 6
                 else:
                     q = p + w * .1
-                    if self.free(q, .4):
+                    if self.free(q, 1.3):                                      # not in among the posts of a crossing
                         self.put("planter", q, w, keep=.7)
 
     # ------------------------------------------------------------ where the road ends
