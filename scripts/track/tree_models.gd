@@ -297,6 +297,18 @@ static func _leaf(t: Dictionary) -> Vector3:
 	return Vector3(c[0], c[1], c[2])
 
 
+## At what height its leaves begin, in heights of the tree.
+static func _leaves_from(t: Dictionary) -> float:
+	var wide: Array = t.get("widest", [])
+	var most := 0.0
+	for w: float in wide:
+		most = maxf(most, w)
+	for k in wide.size():
+		if float(wide[k]) > most * 0.35:
+			return float(k) / wide.size()
+	return 0.0
+
+
 ## The round body that way_through() in shaders/tree_light.gdshaderinc takes the crown for: the curve that fits its
 ## outline best, without the bare trunk below.
 static func _form(t: Dictionary) -> Vector3:
@@ -321,6 +333,7 @@ func _bark(t: Dictionary) -> ShaderMaterial:
 	var m := _material(t, _shader("tree_bark"))
 	Tex.bind(m, {"bark": "pine_bark_diff", "bark_relief": "pine_bark_nor", "patches": "noise_mix"})
 	m.set_shader_parameter("crown_form", _form(t))
+	m.set_shader_parameter("crown_from", _leaves_from(t))
 	var b: Dictionary = t["bark"]
 	m.set_shader_parameter("bark_tint", Vector3(b["tint"][0], b["tint"][1], b["tint"][2]))
 	m.set_shader_parameter("bark_rough", b["rough"])
@@ -358,7 +371,7 @@ func _far(colour: String, relief: String, kind: String) -> ShaderMaterial:
 	m.set_shader_parameter("relief", picture(relief))
 	var broad := for_all(0.0)
 	var each := {}                  # one number for every model there may be
-	for what: String in ["picture_from", "bends", "bobs", "thins", "edges", "pales", "dense"]:
+	for what: String in ["picture_from", "bends", "bobs", "thins", "edges", "pales", "dense", "froms"]:
 		each[what] = for_all(0.0)
 	var forms := PackedVector3Array()
 	forms.resize(MOST)
@@ -367,7 +380,7 @@ func _far(colour: String, relief: String, kind: String) -> ShaderMaterial:
 	var leaves := PackedVector4Array()
 	leaves.resize(MOST)
 	for t: Dictionary in trees:
-		for p: Array in [["picture_from", t["picture_from"]], ["bends", t["bend"]], ["bobs", t.get("boughs", 1.0)], ["thins", t["thin_far"]], ["edges", t.get("edge", 0.5)], ["pales", t.get("pale", 1.0)], ["dense", t.get("dense", 0.0)]]:
+		for p: Array in [["picture_from", t["picture_from"]], ["bends", t["bend"]], ["bobs", t.get("boughs", 1.0)], ["thins", t["thin_far"]], ["edges", t.get("edge", 0.5)], ["pales", t.get("pale", 1.0)], ["dense", t.get("dense", 0.0)], ["froms", _leaves_from(t)]]:
 			each[p[0]][int(t["row"])] = p[1]
 		forms[int(t["row"])] = _form(t)
 		broad[int(t["row"])] = 1.0 if t.get("broad", false) else 0.0

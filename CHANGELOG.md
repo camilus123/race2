@@ -1031,3 +1031,11 @@ The close look on the whole of Cormorant Coast and Ljubljana:
 - Before the last savings the coast was also measured at 1,500 m: 120 and 120, 112 and 114; and at 10,700 m: 116 and 116, 110 and 110. The savings (fewer points in distant ground, stones in smaller groups, no work for cracks that are not shown) took the cost at 17,000 m from 0.65 ms to 0.5 ms.
 - The goal of 120 in heavy rain is still missed on the coast, with the close look and without it.
 - Not done: people on the pavements. The flat grass between the road and a guard rail above the sea is as before.
+
+Trees, bushes and what stands on the pavements, after the second round of checks:
+
+- Tree trunks no longer jump from light to dark, or change shape, as one drives up to them. On Cormorant Coast and Vršič too, near and distant trunks now match.
+- In Ljubljana trees, bushes and hedges keep clear of walls, noise walls, fences, houses and parked vehicles. More than 4,000 were in the way before.
+- Snow lies on the city's trees in clumps instead of streaks, and hedges are denser, with proper ends.
+- What stands on the pavements keeps out of all traffic lanes and off the edges of walls.
+- `build.py` makes the things on the pavements too (`build_close_things`).

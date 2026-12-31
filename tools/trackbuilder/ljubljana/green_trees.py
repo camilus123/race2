@@ -94,8 +94,17 @@ def noise_walls(fences):
     return shapely.STRtree([shapely.LineString(g) for g, _ in own]), np.array([h for _, h in own])
 
 
+def barriers(fences, solid):
+    """The walls of the map (or its fences) as one shape, and how high each may be: for what keeps clear of them by its own radius."""
+    own = [(g, number(t.get("height"), 0) or (2.0 if solid else 1.8)) for g, t in fences if len(g) > 1 and (t.get("barrier") != "fence") == solid]
+    return shapely.STRtree([shapely.LineString(g) for g, _ in own]), np.array([h for _, h in own])
+
+
+VEHICLES = ("parked car", "lorry_box", "trailer", "semi", "coach", "coach_bus")
+
+
 def from_noise_wall(walls, x, y, most=16.0):
-    """For each place: metres to the nearest noise wall (99: none near), its height, and the nearest place on it."""
+    """For each place: metres to the nearest of the walls (99: none near), its height, and the nearest place on it."""
     tree, high = walls
     d, h, foot = np.full(len(x), 99.0), np.zeros(len(x)), np.column_stack([x, y]).astype(float)
     if len(high) and len(x):
@@ -159,8 +168,11 @@ class Clear:
         sign = np.array([str(k).startswith(("sign_", "signal_")) and k != "sign_bars" for k in kind], bool)
         m = lamp | board | sign
         self.shown = at[m], np.where(lamp, top - room, np.where(board, .5, top - 1.2))[m] + ground[m], np.where(lamp, top + room, top + .3)[m] + ground[m], np.where(sign, .6, room)[m]
+        m = np.isin(kind, VEHICLES)
+        self.parked = at[m], ground[m] - 1, top[m] + ground[m] + .1, np.minimum(room[m], 2.4)
         self.paved = away(paved(D, G), G.res)
-        self.noise = noise_walls(map_things()["fences"])
+        fences = map_things()["fences"]
+        self.noise, self.walls, self.fences = noise_walls(fences), barriers(fences, True), barriers(fences, False)
         self.near = cKDTree(R.p[~under])
         self.near_z = R.z[~under]
 
@@ -197,7 +209,8 @@ class Clear:
         r, c = self.G.cell(x, y)
         high = self.house_tall[r, c].astype(float)
         noise, noise_high, _ = from_noise_wall(self.noise, x, y)
-        for gap, lo, hi in ((noise - NOISE_CLEAR, np.full(len(x), -1.0), noise_high + .5), (road - .5, zr - z - 1.0, zr - z + 4.75), (lanes - .1, np.full(len(x), -1.0), np.full(len(x), 4.1)), (house - .45, np.full(len(x), -1.0), high), (rail - 2.7, np.full(len(x), -1.0), np.full(len(x), 8.5))):
+        wall, wall_high, _ = from_noise_wall(self.walls, x, y)
+        for gap, lo, hi in ((wall - .25, np.full(len(x), -1.0), wall_high + .2), (noise - NOISE_CLEAR, np.full(len(x), -1.0), noise_high + .5), (road - .5, zr - z - 1.0, zr - z + 4.75), (lanes - .1, np.full(len(x), -1.0), np.full(len(x), 4.1)), (house - .45, np.full(len(x), -1.0), high), (rail - 2.7, np.full(len(x), -1.0), np.full(len(x), 8.5))):
             near = np.nonzero(gap < 12)[0]
             for k in range(50):
                 at = (k + .5) / 50 * tall[near]
@@ -207,7 +220,7 @@ class Clear:
                 m = share > .14               # the trunk is dealt with elsewhere
                 i, share = i[m], share[m]
                 out[i] = np.minimum(out[i], 2 * np.maximum(gap[i], 0) / share)
-        at, low, high, room = self.shown
+        at, low, high, room = (np.concatenate(q) for q in zip(self.shown, self.parked))
         if len(at) and len(x):
             by = cKDTree(np.column_stack([x, y])).query_ball_point(at, 10 + room, workers=4)
             j = np.repeat(np.arange(len(at)), [len(q) for q in by])
@@ -239,6 +252,11 @@ class Clear:
         left |= np.hypot(*(p - p0).T) > most
         p[left] = p0[left]
         return p[:, 0], p[:, 1], left
+
+
+def trunk(diam, row, profiles):
+    """How thick a tree is at its foot: half of it, with the roots."""
+    return np.maximum(.0165 * 1.6 * diam / (2 * profiles.max(1)[row]), .08)
 
 
 @numba.njit(cache=False)
@@ -470,7 +488,7 @@ def main():
         row[i] = np.array([ix(k) for k in others])[fit.argmin(1)]
     diam = np.clip(diam, .60 * native[row] * tall, 1.36 * native[row] * tall)
     # Out of the way. A tree of the map a little inside a lane is moved out of it, others are not there.
-    x, y, stuck = C.beside(X, Y, .1 + .012 * tall)
+    x, y, stuck = C.beside(X, Y, np.maximum(.1 + .012 * tall, trunk(diam, row, profiles) + .02))
     say(int(((x != X) | (y != Y)).sum()), "moved out of what stands in the streets")
     X, Y = x, y
     # Out of the noise walls, each to its own side.
@@ -481,6 +499,16 @@ def main():
     X, Y = X.copy(), Y.copy()
     X[m], Y[m] = (foot[m] + v * NOISE_TREE).T
     say(int(m.sum()), "moved away from noise walls")
+    # And out of all other walls and fences, by the trunk's own radius and a little more.
+    thick = trunk(diam, row, profiles)
+    for which, what, more in ((C.walls, "walls", .30), (C.fences, "fences", .15)):
+        d, _, foot = from_noise_wall(which, X, Y, 3.0)
+        need = thick + more
+        m = d < need
+        v = np.column_stack([X, Y])[m] - foot[m]
+        v = np.where(d[m, None] > .02, v / np.maximum(d[m, None], .02), (1.0, 0.0))
+        X[m], Y[m] = (foot[m] + v * need[m, None]).T
+        say(int(m.sum()), "moved out of", what)
     p = np.column_stack([X, Y])
     keep = np.ones(len(X), bool)
     def drop(m, why):
@@ -493,6 +521,11 @@ def main():
     drop(lane < .35, "on other roads")
     drop(house < .7, "in houses")
     drop(from_noise_wall(C.noise, X, Y)[0] < NOISE_CLEAR, "at noise walls")
+    drop(from_noise_wall(C.walls, X, Y, 3.0)[0] < thick + .1, "still in walls")
+    drop(from_noise_wall(C.fences, X, Y, 3.0)[0] < thick + .03, "still in fences")
+    x, y, stuck = C.beside(X, Y, thick + .01)
+    drop(stuck | (x != X) | (y != Y), "between a wall and what stands in the streets")
+    drop(C.house[G.cell(X, Y)] / 20.0 < thick + .3, "too near a house for its trunk")
     drop(rail < 3.0, "on rails")
     drop((C.deck[r, c] > 0), "under or on bridges")
     drop((C.water[r, c] > 0) & (np.arange(len(X)) >= n0), "in water")

@@ -15,7 +15,7 @@ const WIDER := 32.0               # and of grass further off, which needs no suc
 const PUT_UP := 350               # microseconds a frame spent putting up what has grown
 const DOTS := 256                 # of a cell's map of what grows there, along each side
 const COLOURS := 33
-enum Low { BUSH, BUSH_2, HEDGE, FERN }
+enum Low { BUSH, BUSH_2, HEDGE, FERN, HEDGE_END }
 enum Grows { NOTHING, LAWN, ROUGH, FIELD, WOOD }
 const SNOW_LIES := Vector2(0.45, 1.70)       # see snow_lies in low_plants.gd: bushes stay as green as the trees above them
 const SNOW_CATCHES := 0.20         # and see shaders/tree_leaves.gdshader
@@ -219,11 +219,11 @@ func _bush_row(cell: Vector2i) -> Dictionary:
 		var wide := _low[p + 5] * 0.02
 		var own := _low[p + 7]
 		var light := 0.86 + 0.28 * ((own * 57 + k * 13) % 256) / 255.0
-		var name: String = ["bush0", "bush1", "hedge", "fern"][_low[p + 6]]
+		var name: String = ["bush0", "bush1", "hedge", "fern", "hedge_end"][_low[p + 6]]
 		var buf: PackedFloat32Array = out.get(name, PackedFloat32Array())
-		if _low[p + 6] == Low.HEDGE:
+		if _low[p + 6] == Low.HEDGE or _low[p + 6] == Low.HEDGE_END:
 			# A metre of hedge: along its line it follows the ground, across it stands upright.
-			var a := own * PI / 256.0
+			var a := own * (PI if _low[p + 6] == Low.HEDGE else TAU) / 256.0
 			var way := Vector2(cos(a), sin(a))
 			var rise := _raster.height_at(x + way.x * 0.5, z + way.y * 0.5) - _raster.height_at(x - way.x * 0.5, z - way.y * 0.5)
 			buf.append_array([way.x, 0.0, -way.y * wide, x, clampf(rise, -1.0, 1.0), tall, 0.0, _raster.height_at(x, z) - 0.05, way.y, 0.0, way.x * wide, z, light, light, light, 1.0])
@@ -364,6 +364,9 @@ func _low_models() -> void:
 			_put("hedge", _hedge(2, near), 0.0, LOW_FULL + 6.0)
 			_put("hedge-", _hedge(1, mid), LOW_FULL - 6.0, LOW_HALF + 13.0)
 			_put("hedge~", _hedge(0, far), LOW_HALF - 13.0, LOW_TO)
+			_put("hedge_end", _hedge_end(110, 0.27, near), 0.0, LOW_FULL + 6.0)
+			_put("hedge_end-", _hedge_end(44, 0.38, mid), LOW_FULL - 6.0, LOW_HALF + 13.0)
+			_put("hedge_end~", _hedge_end(12, 0.62, far), LOW_HALF - 13.0, LOW_TO)
 			_put("hedge#", _hedge(-1, dark), 0.0, 110.0)
 			continue
 		for b: Array in [["bush0", [LowPlants.Twig.BUSH], 11], ["bush1", [LowPlants.Twig.BILBERRY, LowPlants.Twig.BEECH_3], 23]]:       # the city's sheet has a hedge's twig in the place of the bilberry's
@@ -441,8 +444,8 @@ func _hedge(detail: int, mat: Material) -> ArrayMesh:
 			m.colours.append(Color(0.030, 0.046, 0.018, 0.35))
 	if detail < 0:
 		return m.done(mat)
-	var many: int = [16, 58, 150][detail]
-	var long: float = [0.62, 0.36, 0.235][detail]
+	var many: int = [22, 95, 270][detail]
+	var long: float = [0.62, 0.36, 0.26][detail]
 	for k in many:
 		# Both sides and the top, each spot as likely as the next.
 		var u := (fposmod(k * 0.6180339887, 1.0) - 0.5) * 1.06
@@ -457,6 +460,21 @@ func _hedge(detail: int, mat: Material) -> ArrayMesh:
 			at = Vector3(u, 0.97, ((w - 2.0) / 0.7 - 0.5) * 0.92)
 			out = Vector3(rng.randf_range(-0.7, 0.7), 0.9, rng.randf_range(-0.7, 0.7))
 		out = out.normalized()
+		var size := long * rng.randf_range(0.8, 1.2)
+		var light := rng.randf_range(0.80, 1.14)
+		var open := clampf(0.42 + 0.6 * at.y, 0.4, 1.0)
+		m.twig(LowPlants.Twig.BILBERRY if k % 3 else LowPlants.Twig.BUSH, at - out * size * 0.72, out, size, rng.randf() * TAU, Color(light * 0.92, light * 0.90, light * 0.86), open * 0.5, open, 1, 0.0, 1.2)
+	return m.done(mat)
+
+
+## Twigs for the end of a hedge, over the bare core of its last metre.
+func _hedge_end(many: int, long: float, mat: Material) -> ArrayMesh:
+	var m := LowPlants.new()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 91
+	for k in many:
+		var at := Vector3(0.52, (k + 0.5) / many * 0.94 + 0.02, (fposmod(k * 0.6180339887, 1.0) - 0.5) * 0.90)
+		var out := Vector3(0.75, rng.randf_range(0.2, 1.0), rng.randf_range(-0.7, 0.7)).normalized()
 		var size := long * rng.randf_range(0.8, 1.2)
 		var light := rng.randf_range(0.80, 1.14)
 		var open := clampf(0.42 + 0.6 * at.y, 0.4, 1.0)

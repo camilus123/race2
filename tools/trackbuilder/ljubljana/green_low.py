@@ -7,12 +7,13 @@ grows on every quarter of a metre near the road, and the ground's own colour the
 from green_ground import *
 import functools
 from green_seen import Seen
-from green_trees import NOISE_CLEAR, Clear, ON_RAILS, from_noise_wall, map_things, number, rnd, say
+from green_trees import NOISE_CLEAR, VEHICLES, Clear, ON_RAILS, from_noise_wall, map_things, number, rnd, say
 from scipy.spatial import cKDTree
 
 CELL = 64
 LOW_WITHIN, GRASS_WITHIN = 290.0, 78.0
-BUSH, BUSH_2, HEDGE, FERN = range(4)
+TWIGS = .66                    # the half of a bush's width that counts, over how far its outermost twigs reach
+BUSH, BUSH_2, HEDGE, FERN, HEDGE_END = range(5)
 LAWN, ROUGH, FIELD, WOOD = 1, 2, 3, 4
 TEXTURES = os.path.join(GAME, "..", "..", "textures")
 
@@ -177,16 +178,15 @@ def main():
     room = np.minimum.reduce([road - .7, lane - .15, house - .1, rail - 2.2])
     small = q[:, 4] != HEDGE
     # Nor over a pavement, and no bush through a wall. A hedge at a pavement's edge is cut back to it.
-    solid = [g for g, t in M["fences"] if len(g) > 1 and t.get("barrier") != "fence"]
-    walls = shapely.STRtree(shapely.linestrings(np.concatenate(solid), indices=np.repeat(np.arange(len(solid)), [len(g) for g in solid])))
-    i, d = walls.query_nearest(shapely.points(q[:, :2]), max_distance=6, return_distance=True, all_matches=False)
-    wall = np.full(len(q), 9.0)
-    wall[i[0]] = d
+    # Its outermost twigs reach further than the half of its width that stands above: a wall would cut them off.
+    wall, fence = (from_noise_wall(which, q[:, 0], q[:, 1], 6.0)[0] for which in (C.walls, C.fences))
+    wall, front = (wall - .2) * TWIGS, (house - .1) * TWIGS
+    fence = fence - .1
     side = C.at(C.paved, q[:, 0], q[:, 1]) - .2
-    say("bushes over a pavement", int((small & (side < half)).sum()), "through a wall", int((small & (wall - .2 < half)).sum()))
+    say("bushes over a pavement", int((small & (side < half)).sum()), "through a wall", int((small & (wall < half)).sum()), "a fence", int((small & (fence < half)).sum()), "a house", int((small & (front < half)).sum()))
     noise = from_noise_wall(C.noise, q[:, 0], q[:, 1])[0]
-    say("low plants nearer than", NOISE_CLEAR, "m to a noise wall", int((noise - NOISE_CLEAR < half).sum()))
-    room = np.minimum(np.where(small, np.minimum.reduce([room, side, wall - .2]), room), noise - NOISE_CLEAR)
+    say("low plants nearer than", NOISE_CLEAR, "m to a noise wall", int(((noise - NOISE_CLEAR) * TWIGS < half).sum()))
+    room = np.minimum(np.where(small, np.minimum.reduce([room, side, wall, fence, front]), room), (noise - NOISE_CLEAR) * TWIGS)
     m = ~small & (side < half)
     q[m, 3] = np.maximum(2 * side[m], .55)
     half[m] = q[m, 3] / 2
@@ -200,9 +200,10 @@ def main():
     ok = (room > np.where(small, .35, half)) & (q[:, 3] > .55) & (C.deck[r, c] == 0) & (C.water[r, c] == 0) & (near.query(q[:, :2])[0] < LOW_WITHIN)
     kind, at, thing_room = C.things
     m = ~np.isin(kind, ON_RAILS + ("lamp head",))
-    for near_it, own in zip(cKDTree(q[:, :2]).query_ball_point(at[m], thing_room[m] + 2.4), np.column_stack([at, thing_room])[m]):
+    whole = np.where(np.isin(kind, VEHICLES), 1.0, .8)
+    for near_it, own in zip(cKDTree(q[:, :2]).query_ball_point(at[m], thing_room[m] + 2.4), np.column_stack([at, thing_room, whole])[m]):
         near_it = np.asarray(near_it, int)
-        ok[near_it[np.hypot(*(q[near_it, :2] - own[:2]).T) < own[2] + half[near_it] * less[near_it] * .8]] = False
+        ok[near_it[np.hypot(*(q[near_it, :2] - own[:2]).T) < own[2] + half[near_it] * less[near_it] * own[3]]] = False
     mouths = np.array([[m["place"][0], -m["place"][2]] for t in D.info["tunnels"] for m in t["mouths"]])
     ok &= (cKDTree(mouths).query(q[:, :2])[0] > 9) & ~C.front(q[:, 0], q[:, 1])
     q = q[ok]
@@ -215,6 +216,7 @@ def main():
     there[~leafy] = S.plants(*q[~leafy, :4].T, GRASS_WITHIN)
     say("of", np.bincount(q[:, 4].astype(int)), "low plants nobody sees", np.bincount(q[~there, 4].astype(int)))
     q = q[there]
+    q = np.concatenate([q, hedge_ends(q[q[:, 4] == HEDGE])])
     write_low(os.path.join(GAME, "green_low.bin"), D, q)
     say(len(q), "low plants:", np.bincount(q[:, 4].astype(int)), f"{os.path.getsize(os.path.join(GAME, 'green_low.bin')) / 1e6:.2f} MB")
     grass(D, C, near, kind_at, scrub, S)
@@ -224,10 +226,24 @@ def main():
     json.dump(info, open(f, "w", encoding="utf-8", newline="\n"), ensure_ascii=False, indent=1)
 
 
+def hedge_ends(h):
+    """Twigs for the bare end of every hedge: one more plant for each metre that has no next one, `own` 256 for a whole turn."""
+    near = cKDTree(h[:, :2])
+    out = []
+    for back in (0, 1):
+        turn = h[:, 5] / 256 * np.pi + back * np.pi
+        nxt = near.query_ball_point(h[:, :2] + np.column_stack([np.cos(turn), -np.sin(turn)]), .62)
+        m = np.array([all(j == i for j in q) for i, q in enumerate(nxt)], bool)
+        e = h[m].copy()
+        e[:, 4], e[:, 5] = HEDGE_END, turn[m] / (2 * np.pi) * 256 % 256
+        out.append(e)
+    return np.concatenate(out)
+
+
 def write_low(f, D, q):
     """"GREL", version 1, how many cells of 64 m there are; for each, from west to east and north to south, the number of its first plant, and
     one more; then 8 bytes a plant: metres east and south in the cell * 1024, height and width / 0.02 m, which plant, and a number
-    of its own: for a hedge which way it runs, 256 for half a turn."""
+    of its own: for a hedge which way it runs, 256 for half a turn, and for the end of one which way it looks, 256 for a whole turn."""
     nx, nz = (D.m["cols"] - 1) // 32, (D.m["rows"] - 1) // 32
     e, s = q[:, 0] - D.x0, D.y1 - q[:, 1]
     cx, cz = (e / CELL).astype(int), (s / CELL).astype(int)

@@ -34,10 +34,13 @@ void vertex() {
 	float keep = fixed_keep > 0.0 ? fixed_keep : keep_at(away, full_to, fewer_by);
 	model_share = 1.0 - as_picture(away, tall, picture_from, picture_band);
 	twigs_gone = as_picture(away, tall, shade_from, shade_band);
+	float behind = 0.0;
 	float whole = CUSTOM0.w < 0.0 ? 1.0 : left_of(CUSTOM0.w, keep);
 	if (by_leaves > 0.0 && model_share < 1.0) {
-		// The trunk stays until its picture has long been there.
-		whole *= CUSTOM0.w < 0.0 ? step(0.05, model_share) : smoothstep(0.05, 0.4, model_share);
+		// The trunk stays whole until its picture is there as a whole, but steps behind it: the card stands in the
+		// middle of the trunk, and half of that would show in front of the leaves on it.
+		whole *= CUSTOM0.w < 0.0 ? step(0.001, model_share) : smoothstep(0.05, 0.4, model_share);
+		behind = smoothstep(1.0, 0.85, model_share) * 0.03 * tall;
 		model_share = 1.0;
 	}
 	VERTEX = CUSTOM0.xyz + (VERTEX - CUSTOM0.xyz) * whole;
@@ -45,6 +48,10 @@ void vertex() {
 	slender = tall / length(MODEL_MATRIX[0].xyz);
 	in_crown = mat3(MODEL_MATRIX) * VERTEX * vec3(slender, 1.0, slender) / tall;
 	VERTEX = tree_sway(VERTEX, MODEL_MATRIX, distance(foot.xz, view_origin.xz), TIME);
+	if (behind > 0.0) {
+		vec2 off = normalize(foot.xz - view_origin.xz) * behind;
+		VERTEX += vec3(dot(MODEL_MATRIX[0].xz, off), 0.0, dot(MODEL_MATRIX[2].xz, off)) / vec3(dot(MODEL_MATRIX[0].xyz, MODEL_MATRIX[0].xyz), 1.0, dot(MODEL_MATRIX[2].xyz, MODEL_MATRIX[2].xyz));
+	}
 	NORMAL = normalize(NORMAL);
 	lamps_here = vec3(0.0);
 	if (street_light_on > 0.0) {

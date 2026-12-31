@@ -1,5 +1,10 @@
 {
- "close_look": {"things": "close_things.bin", "edges": "close_edges.png", "town_from": 6070, "waves": 1.0},
+ "close_look": {
+  "things": "close_things.bin",
+  "edges": "close_edges.png",
+  "town_from": 6070,
+  "waves": 1.0
+ },
  "id": "ljubljana",
  "name": "Ljubljana",
  "made_by": "tools/trackbuilder/ljubljana/build.py; do not edit by hand",

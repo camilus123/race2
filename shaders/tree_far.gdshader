@@ -57,8 +57,9 @@ varying flat vec4 places;             // the two sides, the two heights
 varying flat vec4 between;            // how far towards the second of each; thins and edges of this model
 varying flat vec4 turns;              // cos and sin of how far the two sides are turned to face the viewer
 varying flat vec4 wide_m;             // two axes of the model in the world over their length squared
+#ifdef SHADE
 varying flat vec4 mine;               // the tree's tint, and its model
-#ifndef SHADE
+#else
 varying flat vec4 leaf_here;          // of leaves[]
 varying vec4 on_it_all;               // the place on the card as in_crown has it, and the light of the white street lamps
 #define on_card on_it_all.xyz
@@ -289,11 +290,23 @@ void fragment() {
 	n.xz = vec2(n.x * t.x - n.z * t.y, n.x * t.y + n.z * t.x);
 	vec3 to = vec3(wide_m.x * n.x + wide_m.z * n.z, n.y * rest.x, wide_m.y * n.x + wide_m.w * n.z);
 	float leaf = smoothstep(1.02, 1.15, colour.g / max(colour.r, 0.001));      // or bark
+	if (by_leaves > 0.0) {
+		leaf *= smoothstep(0.66, 0.54, colour.b / max(colour.g, 0.001));      // the green growth on it is greyer than any leaf
+	}
 	ALBEDO = colour.rgb * mine.rgb * mix(vec3(1.0), leaf_here.rgb, leaf) * (1.0 - 0.18 * wetness);
 	// What a dot of the picture averages faces the viewer less than what one sees of the model.
 	NORMAL = normalize(normalize((VIEW_MATRIX * vec4(to, 0.0)).xyz) - normalize(VERTEX) * 0.05);
-	LIGHT_VERTEX = VERTEX - normalize(VERTEX) * ((facing.a * 2.0 - 1.0) * DEEP * rest.z);
-	in_crown = on_card + toward * ((facing.a * 2.0 - 1.0) * DEEP);
+	float deep = (facing.a * 2.0 - 1.0) * DEEP;
+	// The depth was taken from above or below, so that of an upright trunk runs from its foot to its top. The crown's light
+	// was fitted with that in it, the trunk stands where the model's does.
+#ifdef MIRROR
+	float rise = RISE[int(places.z)];
+#else
+	float rise = second.y ? RISE[int(places.w)] : RISE[int(places.z)];
+#endif
+	deep = mix((deep - (on_card.y - 0.5) * sin(rise)) * cos(rise), deep, leaf);
+	LIGHT_VERTEX = VERTEX - normalize(VERTEX) * (deep * rest.z);
+	in_crown = on_card + toward * deep;
 	thin = between.z;
 	through = 0.74 * mix(0.55, 1.0, open) * leaf;
 	if (snow > 0.0) {
@@ -304,16 +317,20 @@ void fragment() {
 			// Leaf by leaf the snow on a broad crown, whose picture is drawn wider than it was taken, looked like dashes: it
 			// lies on whole boughs instead.
 			vec2 dot_size = max(abs(dx), abs(dy)) * vec2(textureSize(relief, 0));
-			vec3 bough = textureLod(relief, uv, max(log2(max(max(dot_size.x, dot_size.y), 1e-4)), 4.0)).xyz * 2.0 - 1.0;
+			float lod = max(log2(max(max(dot_size.x, dot_size.y), 1e-4)), 4.0);
+			vec2 step_down = vec2(0.0, exp2(lod) * 0.8 / float(textureSize(relief, 0).y));
+			vec3 bough = (textureLod(relief, uv - step_down, lod).xyz + textureLod(relief, uv, lod).xyz + textureLod(relief, uv + step_down, lod).xyz) * (2.0 / 3.0) - 1.0;
 			sky = mix(open, clamp(length(bough), 0.05, 1.0), 0.8);
 			up = mix(up, normalize(vec3(length(bough.xz) * length(wide_m.xy), bough.y * rest.x, 0.0) + 1e-5).y, 0.8);
+			// And its edge is that of clumps of leaves, as wide as they are high however wide this tree is.
+			up += (leaf_turn(vec2((card.x - 0.5) * SIZE.x / crown_here.w, on_card.y) + mine.xy * 9.0) - 0.5) * 0.7;
 		}
 #endif
 		float white = snow_on_plant(up, sky + snow_catches);
 		ALBEDO = mix(in_winter(ALBEDO), SNOW_COLOUR, white);
 		through *= (1.0 - white) * (1.0 - 0.6 * snow);
 	}
-	AO = sky_share(open, leaf_here.a) * mix(1.0, mix(0.85, 1.0, smoothstep(0.25, 0.8, open)), dense_here);
+	AO = mix(open, sky_share(open, leaf_here.a) * mix(1.0, mix(0.85, 1.0, smoothstep(0.25, 0.8, open)), dense_here), leaf);       // bark as on the model
 	AO_LIGHT_AFFECT = mix(0.3, 0.4, leaf);
 	if (street_light_on > 0.0) {
 		EMISSION = ALBEDO * lamps_on_leaves(vec2(lamps_warm, lamps_white), on_card.y / rest.x) * mix(0.25, 1.0, open);

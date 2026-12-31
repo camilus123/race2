@@ -96,6 +96,10 @@ func _run_up(xf: Transform3D, kind: String) -> Variant:
 			var over := way.cross(Vector3.UP) * side
 			var ray := PhysicsRayQueryParameters3D.create(a + over, xf.origin + way * beyond + over + Vector3.UP * 0.8, 1, [_car.get_rid()])
 			ok = ok and space.intersect_ray(ray).is_empty()
+			ray.from.y -= 0.4                 # and something low, a plant tub, say
+			ray.to.y -= 0.4
+			ray.to += way * 0.6
+			ok = ok and space.intersect_ray(ray).is_empty()
 		# Parked cars become solid only near the player, so the rays do not see them.
 		for k in _things.car_spots.size() / 11:
 			var to := Vector3(_things.car_spots[k * 11], 0.0, _things.car_spots[k * 11 + 2]) - Vector3(xf.origin.x, 0.0, xf.origin.z)
@@ -183,6 +187,22 @@ func _physics_process(dt: float) -> void:
 		_next()
 
 
+const LOW: Array[String] = ["weed_a", "weed_b", "weed_c", "bike", "bike_stand", "bin", "bench", "pot", "planter", "a_board", "crates", "wheelie", "cafe_table", "cafe_chair", "bollard"]
+
+
+## Whether there are walls of houses on nearly every side of a point: it is inside one.
+func _walled_in(space: PhysicsDirectSpaceState3D, p: Vector3) -> bool:
+	var hits := 0
+	for k in 12:
+		var from := p + Vector3.UP * 0.5
+		var q := PhysicsRayQueryParameters3D.create(from, from + Vector3.FORWARD.rotated(Vector3.UP, TAU * (k + 0.5) / 12.0) * 25.0, 1, [_car.get_rid()])
+		q.hit_back_faces = true
+		var hit := space.intersect_ray(q)
+		if not hit.is_empty() and hit["collider"].get_parent() is City:
+			hits += 1
+	return hits == 12
+
+
 ## Everything that stands near the road, seen by the game itself: rays down to the ground, and up for a roof.
 func _check() -> void:
 	var space := _car.get_world_3d().direct_space_state
@@ -232,7 +252,8 @@ func _check() -> void:
 			var tries := 0
 			while not over.is_empty() and tries < 6:
 				if over["collider"].get_parent() is City:
-					said = "in a house"
+					if not e[0].begins_with("weed") and (not e[0] in LOW or _walled_in(space, p)):       # what is low may stand under eaves and awnings
+						said = "in a house"
 					break
 				tries += 1
 				up.from = over["position"] + Vector3.UP * 0.05

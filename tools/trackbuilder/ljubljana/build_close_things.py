@@ -21,6 +21,8 @@ S = 8.0                                             # pixels a metre of the map 
 ROAD, PATH, SLAB, LAWN, KERB, RED, YARD, NONE = 0, 2, 3, 5, 10, 16, 19, 255
 CHUNK = 88.0
 TOWN = (6040, 15740)                                # metres along the drive: before it there are no pavements
+NOT_HERE = ((-4686.5, -5674.5, 8.0),                # steps of a house, which the ground does not have
+            (-3695.5, -5573.5, 3.0))                # under a house that stands on posts
 PART = 500                                          # metres worked on at a time
 rnd = np.random.default_rng(1130)
 
@@ -235,6 +237,17 @@ class Whole:
                 self.taken.append((x, z, 3.6 if k == "shelter" else max(min(r, 2.6), .35)))
         g = np.load(os.path.join(DRAFT, "green_trees.npz"))
         self.taken += [(x, -y, .45) for x, y in zip(g["x"], g["y"])]
+        L = json.load(open(os.path.join(GAME, "lanes.json"), encoding="utf-8"))
+        for road in L["roads"]:                                 # the traffic's lanes, also where they cross a yard
+            line = np.column_stack([road["x"], road["z"]]).astype(float) if "x" in road else self.line     # the drive itself
+            t = np.gradient(line, axis=0)
+            t /= np.maximum(np.linalg.norm(t, axis=1), 1e-6)[:, None]
+            for lane in road["lanes"]:
+                m = np.arange(lane["from"], lane["to"] + .5, 1.0)
+                lat = np.interp(m, np.linspace(lane["from"], lane["to"], len(lane["lat"])), lane["lat"])
+                k = m / L["step"] if "x" in road else m
+                at = lambda v: np.interp(k, np.arange(len(v)), v)
+                self.taken += list(zip(at(line[:, 0]) - at(t[:, 1]) * lat, at(line[:, 1]) + at(t[:, 0]) * lat, np.full(len(m), lane["wide"] * .5 + .1)))
 
 
 class Ground:
@@ -342,6 +355,13 @@ class Ground:
         i = ((np.asarray(p) - self.lo) * S).astype(int)
         return float(self.high[i[1], i[0]])
 
+    def step(self, p, r=.4):
+        """How far the ground goes up or down within so many metres: at the top of a retaining wall, for one."""
+        i, k = ((np.asarray(p) - self.lo) * S).astype(int), int(np.ceil(r * S))
+        at = np.s_[max(i[1] - k, 0):i[1] + k + 1, max(i[0] - k, 0):i[0] + k + 1]
+        part = self.high[at][self.kind[at] != NONE]             # there is none under the houses
+        return float(np.ptp(part)) if len(part) else 9.0
+
 
 class Put:
     def __init__(self):
@@ -350,6 +370,7 @@ class Put:
         self.rows = []
         self.n = {}
         self.cafes = 0
+        self.steep = 0                                          # left out, on the edge of a drop
 
     def part(self, a, b):
         self.G = Ground(self.all, a, b)
@@ -374,6 +395,9 @@ class Put:
         return True
 
     def put(self, kind, p, f, own=(0, 0, 0, 0), keep=.3, scale=1.0):
+        if self.G.step(p) > .25 or any((p[0] - x) ** 2 + (p[1] - z) ** 2 < r * r for x, z, r in NOT_HERE):
+            self.steep += 1
+            return
         self.rows.append((kind, float(p[0]), self.G.height(p), float(p[1]), f, own, scale))
         if keep:
             self.G.take(p[0], p[1], keep)

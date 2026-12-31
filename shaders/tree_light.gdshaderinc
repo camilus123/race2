@@ -79,14 +79,25 @@ float before_card() {
 
 // How far the light has come through the crown to this spot, in heights of the tree. The crown is taken for a round body
 // whose width squared at a height y is crown_form.x + crown_form.y * y + crown_form.z * y * y.
-float way_through(vec3 to_light) {
+float way_from(vec3 at, vec3 to_light) {
 	vec4 f = crown_here;
 	vec2 l = to_light.xz * f.w;
 	float a = max(dot(l, l) - f.z * to_light.y * to_light.y, 0.001);
-	float b = dot(in_crown.xz, l) - (0.5 * f.y + f.z * in_crown.y) * to_light.y;
-	float c = dot(in_crown.xz, in_crown.xz) - f.x - (f.y + f.z * in_crown.y) * in_crown.y;
+	float b = dot(at.xz, l) - (0.5 * f.y + f.z * at.y) * to_light.y;
+	float c = dot(at.xz, at.xz) - f.x - (f.y + f.z * at.y) * at.y;
 	float w = sqrt(max(b * b - a * c, 0.0));
 	return clamp((w - b - max(-w - b, 0.0)) / a, 0.0, 0.6);
+}
+
+float way_through(vec3 to_light) {
+	return way_from(in_crown, to_light);
+}
+
+// How far the crown shades a spot on the bark, 0 to 1. That round body reaches down to the ground, the leaves only to the
+// height `from`: below it the light comes in from the side.
+float crown_over(vec3 to_light, float from) {
+	vec3 way = to_light * vec3(crown_here.w, 1.0, crown_here.w);
+	return smoothstep(0.0, 0.10, way_from(in_crown + way * (max(from - in_crown.y, 0.0) / max(to_light.y, 0.05)), to_light));
 }
 
 float crown_lets(float side, vec3 to_light, float with) {
@@ -106,11 +117,18 @@ float crown_lets(float side, vec3 to_light, float with) {
 // what the leaves in front would leave of it, and about what the old trees gave back.
 const float FROM_LAMP = 0.5;
 
+#ifdef THIN_VARIES
+uniform float froms[16];              // crown_from of each model
+varying flat vec4 mine;               // the tree's tint, and its model
+#define crown_from froms[int(mine.w + 0.5)]
+#endif
+
 #ifdef WOOD
+uniform float crown_from = 0.0;       // at what height its leaves begin
 void light() {
 	float lit = ATTENUATION;
 	if (LIGHT_IS_DIRECTIONAL) {
-		lit *= 1.0 - 0.9 * own_shade * smoothstep(0.0, 0.10, way_through(mat3(INV_VIEW_MATRIX) * LIGHT));
+		lit *= 1.0 - 0.9 * own_shade * crown_over(mat3(INV_VIEW_MATRIX) * LIGHT, crown_from);
 	}
 	DIFFUSE_LIGHT += lit * max(dot(NORMAL, LIGHT), 0.0) * LIGHT_COLOR / PI;
 	float shine = pow(max(dot(NORMAL, normalize(VIEW + LIGHT)), 0.0), mix(8.0, 40.0, wetness));
@@ -138,7 +156,7 @@ void light() {
 		// shades is not made darker still.
 		float share = crown_lets(side, mat3(INV_VIEW_MATRIX) * LIGHT, dot(VIEW, LIGHT));
 #ifdef THIN_VARIES
-		share = mix(1.0 - 0.9 * smoothstep(0.0, 0.10, way_through(mat3(INV_VIEW_MATRIX) * LIGHT)), share, smoothstep(0.0, 0.1, through));
+		share = mix(1.0 - 0.9 * crown_over(mat3(INV_VIEW_MATRIX) * LIGHT, crown_from), share, smoothstep(0.0, 0.1, through));
 #endif
 		lit = min(lit, max(share, lit - own_shade * (1.0 - share)));
 	} else if (!LIGHT_IS_DIRECTIONAL) {

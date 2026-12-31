@@ -2,7 +2,7 @@
 
     python -X utf8 tools/trackbuilder/ljubljana/green_check.py"""
 from green_ground import *
-from green_trees import Clear, ON_RAILS, SETS
+from green_trees import NOISE_CLEAR, VEHICLES, Clear, ON_RAILS, SETS, from_noise_wall, trunk
 from scipy.spatial import cKDTree
 
 
@@ -15,6 +15,39 @@ def read():
     r = np.frombuffer(b, np.dtype([("x", "<u2"), ("z", "<u2"), ("y", "<u2"), ("tall", "u1"), ("wide", "u1"), ("row", "u1"), ("own", "u1"), ("dark", "u1"), ("free", "u1")]), first[-1], 20 + n * 8)
     piece = np.repeat(np.arange(n), np.diff(first))
     return piece % nx * 256 + r["x"] / 256, piece // nx * 256 + r["z"] / 256, base[piece] + r["y"] / 100, r["tall"] * .2, r["wide"] * .1, r["row"]
+
+
+def read_low(D):
+    """Hedges, bushes and ferns of green_low.bin: metres east and south, height, width, kind."""
+    b = open(os.path.join(GAME, "green_low.bin"), "rb").read()
+    n, nx = struct.unpack("<I", b[8:12])[0], (D.m["cols"] - 1) // 32
+    first = np.frombuffer(b, "<u4", n + 1, 12)
+    r = np.frombuffer(b, np.dtype([("x", "<u2"), ("z", "<u2"), ("tall", "u1"), ("wide", "u1"), ("kind", "u1"), ("own", "u1")]), first[-1], 16 + n * 4)
+    cell = np.repeat(np.arange(n), np.diff(first))
+    return cell % nx * 64 + r["x"] / 1024, cell // nx * 64 + r["z"] / 1024, r["tall"] * .02, r["wide"] * .02, r["kind"]
+
+
+def beside_walls(D, C, X, Y, y, tall, row, wide, P):
+    """How many trunks, boughs and bushes stand in walls, noise walls, fences, houses and parked vehicles."""
+    from green_low import HEDGE, HEDGE_END, TWIGS
+    peak, thick = P.max(1), trunk(wide, row, P)
+    e, s, low_tall, low_wide, kind = (q[read_low(D)[4] != HEDGE_END] for q in read_low(D))
+    U, V, small = D.x0 + e, D.y1 - s, kind != HEDGE
+    reach = np.where(small, low_wide * .56 / TWIGS, low_wide / 2)
+    things, at, room = C.things
+    m = np.isin(things, VEHICLES)
+    cars, cars_room = cKDTree(at[m]), np.minimum(room[m], 2.4)
+    for name, which, more in (("noise walls", C.noise, NOISE_CLEAR), ("other walls", C.walls, 0), ("fences", C.fences, 0)):
+        d, high, _ = from_noise_wall(which, X, Y)
+        bough = np.zeros(len(X), bool)
+        for k in range(50):
+            bough |= ((k + .5) / 50 * tall < high) & (P[row, k] > .14 * peak[row]) & (P[row, k] * wide / (2 * peak[row]) > np.maximum(d - more, 0) + .02)
+        f = from_noise_wall(which, U, V)[0]
+        print("%s: trunks nearer than %.1f m: %d, trees with boughs so near: %d, bushes: %d, metres of hedge: %d" % (name, more, (d < more + thick).sum(), bough.sum(), (small & (f - more < reach * (.66 if which is C.fences else 1))).sum(), (~small & (f - more < reach)).sum()))
+    d, f = C.at(C.house, X, Y), C.at(C.house, U, V)
+    print("houses: trunks %d, bushes %d, metres of hedge %d" % ((d < thick).sum(), (small & (f < reach)).sum(), (~small & (f < reach)).sum()))
+    near = lambda x, y, r: int(((lambda q: q[0] < cars_room[np.minimum(q[1], len(cars_room) - 1)] + r[:, None])(cars.query(np.column_stack([x, y]), k=4))).any(1).sum())
+    print("parked vehicles: trunks %d, bushes %d" % (near(X, Y, thick), near(U[small], V[small], low_wide[small] * .5)))
 
 
 def main():
@@ -57,6 +90,7 @@ def main():
     foot = np.stack([D.height(X + np.cos(a) * .0165 * scale, Y + np.sin(a) * .0165 * scale) for a in np.arange(8) * np.pi / 4])
     print("the trunk's end above the ground anywhere round it, most: %.2f m" % (y - .03 * tall - foot.min(0)).max())
 
+    beside_walls(D, C, X, Y, y, tall, row, wide, P)
     # What stands in the streets: no trunk in it, no bough before a lamp, a board or a sign.
     kind, at, room = C.things
     m = ~np.isin(kind, ON_RAILS + ("lamp head",))
