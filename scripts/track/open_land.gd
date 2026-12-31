@@ -19,15 +19,15 @@ const LOW_STEP := 2.0              # metres between the places a bush may stand
 # A bush, and a tuft of grass, is one and the same thing at every distance: from LOW_THIN metres on it has fewer and fewer
 # twigs, which grow for the others, see `thinning` in LowPlants. Its meshes only leave out what has gone by then: [metres to
 # which it is drawn, share of the twigs it has].
-const LOW_THIN := Vector4(22.0, 1.275, 0.13, 0.5)
-const LOW_MESHES := [[44.0, 1.0], [110.0, 0.47], [LOW_ALONE, 0.146]]
-const LOW_ALONE := 185.0           # from here on one bush in three stands for all of them
-const LOW_GO := Vector2(105.0, 172.0)       # metres over which the other two shrink away
-const LOW_SHADE := Vector2(75.0, 105.0)     # and over which the shadows of all end
-const LAWN_THIN := Vector4(14.0, 0.658, 0.55, 0.63)
-const LAWN_MESHES := [[22.0, 1.0], [36.0, 0.84], [LAWN_TO, 0.63]]
-const LAWN_GO := Vector2(26.0, 60.0)        # every other tuft
-const LAWN_TO := 78.0
+const LOW_THIN := Vector4(17.0, 1.275, 0.13, 0.5)
+const LOW_MESHES := [[27.0, 1.0], [60.0, 0.63], [LOW_ALONE, 0.23]]
+const LOW_ALONE := 142.0           # from here on one bush in three stands for all of them
+const LOW_GO := Vector2(68.0, 129.0)       # metres over which the other two shrink away
+const LOW_SHADE := Vector2(60.0, 85.0)     # and over which the shadows of all end
+const LAWN_THIN := Vector4(11.0, 0.658, 0.44, 0.63)
+const LAWN_MESHES := [[16.0, 1.0], [32.0, 0.88], [LAWN_TO, 0.56]]
+const LAWN_GO := Vector2(18.0, 46.0)        # every other tuft
+const LAWN_TO := 72.0
 const LOW_WIDER := Vector2(1.55, 1.12)      # how much wider and taller the one in three gets
 const LOW_BUSHES := [["coyote", [CoastTwig.COYOTE], 11], ["sage", [CoastTwig.SAGE], 23], ["lupine", [CoastTwig.LUPINE, CoastTwig.SAGE], 37]]
 const HERBS_TO := 95.0             # stalks and mats
@@ -644,8 +644,8 @@ func _low_models() -> void:
 		m.set_shader_parameter("fewer", Vector4(LAWN_GO.x, LAWN_GO.y, 1.0, 1.0))
 		m.set_shader_parameter("others", 0.5)
 		var share: float = LAWN_MESHES[k][1]
-		_put("grass" + NAMES[k], LowPlants.grass(3, 18, 2, 0.0076, 0.44, m, share), from, to)
-		_put("tall" + NAMES[k], LowPlants.grass(9, 17, 3 if k == 0 else 2, 0.0063, 0.30, m, share), from, to)
+		_put("grass" + NAMES[k], LowPlants.grass(3, 18, 1 if last else 2, 0.0076, 0.44, m, share), from, to)
+		_put("tall" + NAMES[k], LowPlants.grass(9, 17, [3, 2, 1][k], 0.0063, 0.30, m, share), from, to)
 		from = to
 	var clumps: ShaderMaterial = give.call("GRASS", BEND, 0.35, 0.0, CLUMPS_TO - 35.0, 35.0, Vector4(14.0, 0.5, 0.3, 0.6))
 	_put("clump", LowPlants.grass(17, 34, 3, 0.0070, 0.55, clumps), 0.0, CLUMPS_TO)

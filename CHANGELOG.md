@@ -1078,3 +1078,13 @@ The giant CAT:
 - At 3440x1440 on Ultra it costs 2.8 ms a frame right beside it (118 instead of 177 frames a second), less further off and nothing where it is out of sight. Switched off, nothing of it is loaded or drawn.
 - It is made from nothing by `tools/catbuilder/`. New checks: `--cat-test`, `--cat-shots`, `--cat-find`.
 - Not done: it stays where it is and makes no sound.
+
+
+## Changes with distance that nobody should see (2026-12-31)
+
+- The coast's ground, plants and trees changed shape and colour a few metres in front of the car. Each now comes from one source at every distance.
+- Ground beside the road (`rough_ground.gd`, `terrain.gdshaderinc`): every point sinks little by little into the shape of the next coarser version before that one takes over, and up to 150 m away its colour and light come from the finest points, whichever version is drawn. Rock, earth and grass no longer appear as one gets closer.
+- Bushes and grass (`low_plants.gd`, `open_land.gd`): the same twigs and blades from near to far. With distance some shrink away one by one and the others grow for them (`thinning`). Grass reaches 72 m instead of 62. No more dots.
+- Trees stay models for 9 to 10 of their heights instead of 5. The pictures further off turn with the viewer by the depth they hold (`deep_turn` in `trees.json`) and no longer jump from one side to the next.
+- Ljubljana's street and bank trees stay models for 5 heights instead of 2.3, and their pictures turn too. Its bushes, hedges, lawns and forest trees still change as before: left for later. Vrsic is as it was.
+- `build_trees.py --only=values` also works out where the levels of a tree change.
