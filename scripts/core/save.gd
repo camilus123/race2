@@ -45,6 +45,7 @@ const DEFAULTS := {
 	"motion_blur": true,
 	"traffic": true,
 	"traffic_amount": 1,
+	"giant_cat": false,          # a tabby bigger than an elephant stands beside the track
 	"minimap": true,
 	"flashes": true,
 	"gfx_shadows": 3,
