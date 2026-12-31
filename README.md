@@ -47,6 +47,8 @@ A name can be typed from the pad: the Keyboard button next to a name field opens
 
 Sound has a volume for the whole game and one each for the engine, effects (tyres, crashes, traffic, splashes), weather and surroundings, and the menu and race sounds, under Settings, Audio. There is no music.
 
+Settings, Game, "Giant CAT beside the track" puts a tabby a little bigger than an elephant beside each track: 500 m after the start on Cormorant Coast, in the meadow of a hairpin at 5.5 km on Vršič, on the grass at 10.3 km in Ljubljana. It is off to begin with, and while it is off nothing of it is loaded or drawn.
+
 Settings, best times and ghosts are saved in `%APPDATA%\Godot\app_userdata\Race2` (`settings.json`, `scores.json`, `ghosts\`). Best times are kept as a top ten per track and car, with separate boards and ghosts for a dry road, a wet road, falling snow on a bare road, each amount of snow on the ground and changing weather, and for each of these another for runs in which the Wind setting pushes the car harder than the weather itself does.
 
 ## Upscaling
@@ -177,6 +179,8 @@ Traffic is checked for keeping apart from walls, rails, trees and, on a narrow r
 .\.tools\concept-engine\editor\godot.windows.editor.x86_64.console.exe --headless --path . --fixed-fps 120 -- --weather-test
 # snow on the road: ruts only where wheels went, still there on coming back, new snow at a new start; deep snow holds the car back, its own ruts less; the sides of a rut lead the wheel; nothing of it without snow
 .\.tools\concept-engine\editor\godot.windows.editor.x86_64.console.exe --headless --path . --fixed-fps 120 -- --snow-test --track=vrsic
+# the giant CAT: the switch brings it in and takes it away, its paws are on the ground, a car thrown at its legs from all round does not get through
+.\.tools\concept-engine\editor\godot.windows.editor.x86_64.console.exe --headless --path . --fixed-fps 120 -- --cat-test --track=vrsic
 # how long each start-up step takes (add --no-cache to work out again what is kept in user://cache: the ground, road distances and what stands around the start, and on Vršič trees and walls)
 .\.tools\concept-engine\editor\godot.windows.editor.x86_64.console.exe --path . --quit-after 4 -- --timing
 ```
@@ -222,6 +226,7 @@ See [docs/TRACK_PIPELINE.md](docs/TRACK_PIPELINE.md).
 | `tools/soundbuilder/` | Makes the sounds (Python with numpy and scipy): `python tools/soundbuilder/build_sounds.py [car engines rain wind thunder splash place mountain city ui]` |
 | `tools/carbuilder/` | Makes the cars' models (Python in Blender), see its [README](tools/carbuilder/README.md) |
 | `tools/signbuilder/` | Draws a track's road signs: `python tools/signbuilder/build_signs.py data/tracks/<id>` |
+| `tools/catbuilder/` | Makes the giant CAT (Python with numpy, scipy and numba): `python tools/catbuilder/build.py` writes `data/cat/cat.bin`, `python tools/catbuilder/preview.py <folder> [ref face side close]` draws it without the game |
 | `tools/package/` | Makes the packaged Windows game |
 
 ## License

@@ -19,6 +19,7 @@ Example: to retune the car, copy `data/cars/saloon_t4/car.json` to `mods/cars/sa
 | `cars/<id>/car.json` | Mass, centre of mass, wheels, suspension, tyre grip and slide behaviour, engine torque curve, gear ratios, shift points, drive split, brakes, steering, aero, default paint. `paint_metal` (0 to 1) says how much metal is in that paint; without it greys are silver and colours have none |
 | `tracks/<id>/` | A whole track package (see `docs/TRACK_PIPELINE.md` for the format and the build tool) |
 | `cameras/default.json` | Camera modes: distance, height, stiffness, FOV and FOV kick |
+| `cat/places.json` | Where the giant CAT stands on each track: `at` metres along the road, `side` metres to the right of its middle (negative: left), `turn` degrees it is turned from the way the road goes. A track that is not in it has no CAT |
 | `input/default_bindings.json` | Key and pad bindings, deadzones, steering curve, rumble strength |
 
 Units are SI: metres, kilograms, newtons, N/m for springs, N·s/m for dampers, rpm, degrees where the name ends in `_deg`. The car's origin is on the ground under its centre, forward is -Z, up is +Y.

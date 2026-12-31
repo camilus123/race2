@@ -7,8 +7,8 @@ extends Node3D
 
 const SCALE := 0.142            # metres for each of its centimetres: 4 m at the shoulder
 const EACH := 256               # hairs in one instance
-const FULL_TO := 13.0           # metres up to which every hair is drawn
-const LEAST := 0.035            # share of them that is drawn far away
+const FULL_TO := 24.0           # metres up to which every hair is drawn
+const LEAST := 0.06            # share of them that is drawn far away
 const FAR := 2600.0             # beyond this it is not drawn
 const SEES := 170.0             # metres at which it notices the car
 const BONES := 21
