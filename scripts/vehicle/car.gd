@@ -128,6 +128,15 @@ func setup(definition: CarDefinition, input: CarInput, look: CarVisual = null) -
 		visual.build(def)
 
 	wheels.clear()
+	_xf = Transform3D.IDENTITY           # nothing of the last step of the car before it
+	_going = Vector3.ZERO
+	_turning = Vector3.ZERO
+	_weight = 0.0
+	_com = Vector3.ZERO
+	_pushes.clear()
+	_drag.clear()
+	_twists.clear()
+	_spin = Vector3.INF
 	_most_power = 0.0
 	power_now = 0.0
 	throttle_now = 0.0
