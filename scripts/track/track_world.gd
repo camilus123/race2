@@ -71,6 +71,7 @@ func setup(track_id: String, sync := false) -> bool:
 	sky.ground_level = float(track.info.get("ground_level", 0.0))
 	sky.latitude = float(track.info.get("latitude", sky.latitude))
 	sky.shade_light = float(track.info.get("shade_light", 0.0))
+	sky.low_clear = float(track.info.get("low_clear", 0.0))
 	add_child(sky)
 	var skyline := Skyline.open(track, sky)
 	if skyline != null:
@@ -520,7 +521,8 @@ func _process(_dt: float) -> void:
 	if city != null:
 		city.set_night(1.0 - smoothstep(0.15, 0.55, sky.daylight()))
 	if things != null:
-		things.set_night(1.0 - smoothstep(0.15, 0.55, sky.daylight()))
+		things.set_night(1.0 - smoothstep(0.15, 0.55, sky.daylight()), false, sky.snow_lies)
+		sky.lamps_near = things.lit_here
 	if tunnels != null:
 		tunnels.set_night(1.0 - smoothstep(0.15, 0.55, sky.daylight()))
 	if focus == null:

@@ -8,6 +8,9 @@ const THICK := 0.000034         # share of the light lost each metre in fair wea
 const GONE := 0.00075           # fog of the near land from which on nothing is seen of the mountains
 
 var sky: SkyEnv
+var thick := THICK               # "haze" of the track: how much of the light is lost each metre on a fair day
+var blue := 0.0                 # "blue": how blue the air before them is by day; 0 = the colour of the horizon
+var low := 0.0                  # "low_haze": how much of the near land's fog lies before the lower slopes; 0: haze is the same at all heights
 var _mat: ShaderMaterial
 var _pieces: Array = []
 var _job := -1
@@ -23,6 +26,10 @@ static func open(track: TrackData, sky_env: SkyEnv) -> Skyline:
 	s._mat = ShaderMaterial.new()
 	s._mat.shader = load("res://shaders/skyline.gdshader")
 	s._mat.set_shader_parameter("noise_tex", sky_env.noise_texture)
+	s.thick = float(info.get("haze", THICK))
+	s.blue = float(info.get("blue", 0.0))
+	s.low = float(info.get("low_haze", 0.0))
+	s._mat.set_shader_parameter("old_snow", float(info.get("old_snow", 0.0)))
 	var path := Data.resolve(track.folder.path_join(String(info["file"])))
 	s._job = WorkerThreadPool.add_task(s._read.bind(path))
 	return s
@@ -84,9 +91,13 @@ func _process(_dt: float) -> void:
 	if not visible:
 		return
 	_mat.set_shader_parameter("clear", clear)
-	_mat.set_shader_parameter("thick", THICK * maxf(fog / sky.base_fog, 0.5))
+	# Under a closed sky and at night the air is as thick as it always was: only a fair day is clear.
+	var fair := (1.0 - sky.overcast) * smoothstep(-8.0, 2.0, sky.sun_elevation)
+	_mat.set_shader_parameter("thick", lerpf(THICK, thick, fair) * maxf(fog / sky.base_fog, 0.5))
+	_mat.set_shader_parameter("low_thick", fog * low * fair)
 	var c := sky.environment.fog_light_color.srgb_to_linear() * sky.environment.fog_light_energy
-	_mat.set_shader_parameter("haze_colour", Vector3(c.r, c.g, c.b))
+	var air := Vector3(c.r, c.g, c.b)
+	_mat.set_shader_parameter("haze_colour", air * Vector3.ONE.lerp(Vector3(0.42, 0.66, 1.0), blue * (1.0 - sky.overcast)))
 
 
 func _finish() -> void:

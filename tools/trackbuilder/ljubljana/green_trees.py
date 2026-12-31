@@ -84,6 +84,28 @@ def things(D):
 ON_RAILS = ("railcar_end", "railcar_mid", "coach", "engine", "wagon_box", "wagon_tank", "wagon_flat")       # they keep to the rails, and the plants keep clear of those
 
 
+NOISE_CLEAR = 1.5             # metres every bough and bush keeps from a noise wall, as far up as the wall goes
+NOISE_TREE = 3.5              # and so far off a tree nearer than that is moved, on its own side
+
+
+def noise_walls(fences):
+    """The noise walls of the map as one shape, and how high each may be: thing_lines.py builds them from the same lines."""
+    own = [(g, max(number(t.get("height"), 0), 3.0)) for g, t in fences if len(g) > 1 and t.get("wall") == "noise_barrier"]
+    return shapely.STRtree([shapely.LineString(g) for g, _ in own]), np.array([h for _, h in own])
+
+
+def from_noise_wall(walls, x, y, most=16.0):
+    """For each place: metres to the nearest noise wall (99: none near), its height, and the nearest place on it."""
+    tree, high = walls
+    d, h, foot = np.full(len(x), 99.0), np.zeros(len(x)), np.column_stack([x, y]).astype(float)
+    if len(high) and len(x):
+        p = shapely.points(foot)
+        (i, k), far = tree.query_nearest(p, max_distance=most, return_distance=True, all_matches=False)
+        l = tree.geometries[k]
+        d[i], h[i], foot[i] = far, high[k], shapely.get_coordinates(shapely.line_interpolate_point(l, shapely.line_locate_point(l, p[i])))
+    return d, h, foot
+
+
 class Clear:
     """How far it is to what no plant may touch."""
 
@@ -138,6 +160,7 @@ class Clear:
         m = lamp | board | sign
         self.shown = at[m], np.where(lamp, top - room, np.where(board, .5, top - 1.2))[m] + ground[m], np.where(lamp, top + room, top + .3)[m] + ground[m], np.where(sign, .6, room)[m]
         self.paved = away(paved(D, G), G.res)
+        self.noise = noise_walls(map_things()["fences"])
         self.near = cKDTree(R.p[~under])
         self.near_z = R.z[~under]
 
@@ -173,7 +196,8 @@ class Clear:
         zr = self.near_z[self.near.query(np.column_stack([x, y]), workers=4)[1]]
         r, c = self.G.cell(x, y)
         high = self.house_tall[r, c].astype(float)
-        for gap, lo, hi in ((road - .5, zr - z - 1.0, zr - z + 4.75), (lanes - .1, np.full(len(x), -1.0), np.full(len(x), 4.1)), (house - .45, np.full(len(x), -1.0), high), (rail - 2.7, np.full(len(x), -1.0), np.full(len(x), 8.5))):
+        noise, noise_high, _ = from_noise_wall(self.noise, x, y)
+        for gap, lo, hi in ((noise - NOISE_CLEAR, np.full(len(x), -1.0), noise_high + .5), (road - .5, zr - z - 1.0, zr - z + 4.75), (lanes - .1, np.full(len(x), -1.0), np.full(len(x), 4.1)), (house - .45, np.full(len(x), -1.0), high), (rail - 2.7, np.full(len(x), -1.0), np.full(len(x), 8.5))):
             near = np.nonzero(gap < 12)[0]
             for k in range(50):
                 at = (k + .5) / 50 * tall[near]
@@ -449,6 +473,14 @@ def main():
     x, y, stuck = C.beside(X, Y, .1 + .012 * tall)
     say(int(((x != X) | (y != Y)).sum()), "moved out of what stands in the streets")
     X, Y = x, y
+    # Out of the noise walls, each to its own side.
+    d, _, foot = from_noise_wall(C.noise, X, Y)
+    m = d < NOISE_TREE
+    v = np.column_stack([X, Y])[m] - foot[m]
+    v = np.where(d[m, None] > .05, v / np.maximum(d[m, None], .05), (1.0, 0.0))
+    X, Y = X.copy(), Y.copy()
+    X[m], Y[m] = (foot[m] + v * NOISE_TREE).T
+    say(int(m.sum()), "moved away from noise walls")
     p = np.column_stack([X, Y])
     keep = np.ones(len(X), bool)
     def drop(m, why):
@@ -460,6 +492,7 @@ def main():
     drop(road < .9, "on the driven road")
     drop(lane < .35, "on other roads")
     drop(house < .7, "in houses")
+    drop(from_noise_wall(C.noise, X, Y)[0] < NOISE_CLEAR, "at noise walls")
     drop(rail < 3.0, "on rails")
     drop((C.deck[r, c] > 0), "under or on bridges")
     drop((C.water[r, c] > 0) & (np.arange(len(X)) >= n0), "in water")

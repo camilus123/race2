@@ -33,6 +33,7 @@ struct Surface {
 	vec3 bump;       // a normal map's value
 	float rough;
 	float soft;      // 0 paved, 1 grown: how rain and snow treat it
+	float white;     // how much of it is snow
 };
 
 struct Place {
@@ -55,6 +56,7 @@ Surface surface(int kind, Place p) {
 	s.bump = vec3(0.5, 0.5, 1.0);
 	s.rough = 0.88;
 	s.soft = 0.0;
+	s.white = 0.0;
 	float near = 1.0 - smoothstep(25.0, 90.0, p.d);
 	if (kind == ROAD || kind == PATH || kind == YARD || kind == PARK || kind == RED || kind == COURT || kind == PAINT || kind == MARK || kind == YELLOW) {
 		vec3 a = look(asphalt_d, p, kind == PATH || kind == RED ? 2.1 : 3.1);
@@ -176,7 +178,10 @@ int on_slope(int kind, vec3 up, float mid) {
 	if (kind == BALLAST) {
 		return up.y < 0.82 ? CONCRETE : BALLAST;      // the slope under a railway bridge is paved
 	}
-	return (kind == PATH || kind == YARD || kind == SLAB || kind == RED || kind == PARK || kind == COURT) && up.y < 0.94 + 0.06 * (mid - 0.5) ? ROUGH : kind;
+	if (kind == PATH || kind == RED) {
+		return up.y < 0.80 ? ROUGH : kind;           // laid along a bank it leans a little, and its edge stays straight
+	}
+	return (kind == YARD || kind == SLAB || kind == PARK || kind == COURT) && up.y < 0.94 + 0.06 * (mid - 0.5) ? ROUGH : kind;
 }
 
 // The photo's own light and dark, green and brown, laid over the surface.
@@ -202,6 +207,17 @@ float weathered(inout Surface s, Place p, vec3 up, float sheltered, bool driven)
 		float rag = clamp(p.mid * 0.6 + noise(p.at * 1.7) * 0.4, 0.0, 1.0);
 		float white = snow_on_ground(up.y, rag) * out_in * smoothstep(0.15, 0.45, up.y);       // none on what is as steep as a wall
 		vec3 clean = SNOW_COLOUR * (0.92 + 0.12 * p.big);
+		float leans = 1.0 - up.y;
+		float bank = driven ? 0.0 : smoothstep(0.05, 0.14, leans);
+		if (bank > 0.0) {
+			// On a bank snow holds or slides off whole: its edge is sharp and ragged, never a veil. Grass holds it on steeper
+			// ground than concrete does. Far off the edge is as wide as a pixel, or it would glitter.
+			float torn = p.mid * 0.30 + noise(p.at * 0.9 + 3.1) * 0.25 + noise(p.at * 3.7) * 0.25 + noise(p.at * 11.0) * 0.20;
+			float holds = snow * 1.3 - torn * 0.55 - mix(smoothstep(0.16, 0.42, leans), smoothstep(0.30, 0.62, leans), s.soft) * 1.35;
+			float blur = 0.03 + clamp((length(p.dx) + length(p.dy)) * 0.6, 0.0, 0.22);
+			white = mix(white, out_in * smoothstep(0.10 - blur, 0.10 + blur, holds), bank);
+			clean *= 1.0 - 0.16 * bank * (1.0 - smoothstep(0.10, 0.30, holds));       // thin at its edge
+		}
 		if (driven) {
 			// Trodden here and there by the traffic, and otherwise the snow of the driven road, see snow_on_road().
 			float buried = smoothstep(0.06, 0.12, snow_depth);
@@ -211,7 +227,7 @@ float weathered(inout Surface s, Place p, vec3 up, float sheltered, bool driven)
 			float worn = mix(wide_spots * 0.25 + noise(p.at * 1.9) * 0.35 + noise(p.at * 7.0) * 0.4, wide_spots * 0.6 + noise(p.at * 1.3) * 0.25 + noise(p.at * 6.0) * 0.15, buried);
 			float sunk = smoothstep(mix(0.62, 0.40, buried), mix(0.80, 0.70, buried), worn) * 0.85;
 			white = out_in * smoothstep(0.0, 0.25, snow * 1.3 * out_in - ragged * mix(0.68, 0.40, buried) - sunk * mix(1.05, 0.72, smoothstep(0.02, 0.12, snow_depth)));
-			clean = SNOW_COLOUR * mix(mix(0.84, 0.95, buried) * (0.94 + 0.12 * ragged), mix(0.62, 0.74, buried) * (0.86 + 0.24 * ragged), smoothstep(0.15, 0.7, sunk));
+			clean = SNOW_COLOUR * mix(mix(0.84, 0.95, buried) * (0.94 + 0.12 * ragged), mix(0.62, 0.85, buried) * (mix(0.86, 0.90, buried) + mix(0.24, 0.16, buried) * ragged), smoothstep(0.15, 0.7, sunk));
 		}
 		if (s.soft > 0.5) {
 			s.colour = mix(s.colour, in_winter(s.colour), out_in);
@@ -226,6 +242,7 @@ float weathered(inout Surface s, Place p, vec3 up, float sheltered, bool driven)
 			s.bump.xy += vec2(here - noise((p.at + vec2(0.03, 0.0)) * 13.0), noise((p.at + vec2(0.0, 0.03)) * 13.0) - here) * 0.28 * lumps;
 		}
 		puddle *= 1.0 - white;
+		s.white = white;
 	}
 	return puddle;
 }

@@ -293,10 +293,10 @@ def make(key):
     if not left.is_empty:
         s, off, _ = G.on_road(np.array([[x0 + 32, y1 - 32]]))
         regions.append(("yard" if G.town_at[int(s[0])] else "rough", left))
-    # Lines: edges of the kinds, a point every 3 m on them, and every 2 m where pieces and the grid outside meet.
+    # Lines: edges of the kinds, a point every 3 m on them (every metre up the paved banks under bridges), and every 2 m where pieces and the grid outside meet.
     lines = []
     for label, g in regions:
-        lines += [shapely.segmentize(q, 3.0) for q in flat_parts(shapely.boundary(g))]
+        lines += [shapely.segmentize(q, 1.0 if label == "apron" else 3.0) for q in flat_parts(shapely.boundary(g))]
     ring = [np.array(q.coords) for c in cells for q in [c.exterior]]
     rim = []
     for c in flat_parts(shapely.boundary(zone)):
@@ -479,16 +479,17 @@ def outer(p):
     return map_coordinates(OUTER, [np.clip(r, 0, OUTER.shape[0] - 1), np.clip(c, 0, OUTER.shape[1] - 1)], order=1).astype(float)
 
 
-SHAPES = GREEN = None
+SHAPES = GREEN = STEEP = None
 BIG = 256
 
 
 def setup_layers():
-    global G, SHAPES, GREEN
+    global G, SHAPES, GREEN, STEEP
     G = Ground()
     SHAPES = pickle.load(open(os.path.join(WORK, "layer_input.pkl"), "rb"))
     SHAPES = {k: (v, shapely.STRtree(v)) for k, v in SHAPES.items()}
     GREEN = np.load(os.path.join(WORK, "green.npy"), mmap_mode="r")
+    STEEP = np.load(os.path.join(WORK, "steep.npy"), mmap_mode="r")
 
 
 def layers_of(key):
@@ -529,9 +530,27 @@ def layers_of(key):
     mark = minus(plus(both_of(U("white"), bays), U("cycle_line")), cars, whole, kerb, park, water, house)
     slabs = clean(shapely.union_all([areas(house)]).buffer(1.5, join_style="mitre", mitre_limit=1.5))
     green = green_near(GREEN, G.x0 - 1, G.y1 + 1, box)
-    order = [("under", U("under")), ("ribbon", ribbon), ("cap", U("cap")), ("paint", white), ("road", cars), ("kerb", kerb), ("mark", mark), ("apron", aprons), ("water", water), ("ballast", U("ballast")), ("lawn", island),
+    steep = green_near(STEEP, G.x0, G.y1, wide)
+    # What is steep under a bridge over the drive is paved with concrete, also where the map's road or path runs on over it.
+    order = [("under", U("under")), ("ribbon", ribbon), ("cap", U("cap")), ("apron", minus(both_of(steep, U("roof")), whole)), ("paint", white), ("road", cars), ("kerb", kerb), ("mark", mark), ("apron", aprons), ("water", water), ("ballast", U("ballast")), ("lawn", island),
              ("lawn", lawn), ("park", park), ("bay", bays), ("red", U("cycle")), ("slab", U("slab")), ("path", pave), ("gravel", U("gravel")), ("court", U("court")), ("yard", house), ("forest", U("forest")), ("rough", rough),
              ("field", U("farm")), ("lawn", both_of(green, town)), ("rough", green), ("slab", both_of(slabs, town))]
+    # What nothing is known of is asphalt in town. But no bank is: there grass grows. And a narrow strip of it belongs
+    # to what lies beside it, or a dark ragged ribbon would run between a pavement and its lawn.
+    known = plus(*[v for k, v in order if k not in ("lawn", "rough", "slab")], lawn, island, rough, U("slab"), slabs)
+    grown = green_near(GREEN, G.x0 - 1, G.y1 + 1, wide)
+    rest = minus(both_of(town, wide), known, grown)
+    bank = both_of(rest, steep)
+    rest = minus(rest, bank)
+    thin = minus(rest, clean(rest.buffer(-1.75).buffer(1.95).simplify(.06)))
+    walks, turf = plus(pave, U("cycle")).buffer(.05), plus(lawn, island, grown, bank).buffer(.05)
+    for q in shapely.get_parts(thin):
+        if q.area < .05:
+            continue
+        a, b = (q.boundary.intersection(v).length / q.length for v in (walks, turf))
+        if max(a, b) > .25:
+            order.append(("lawn" if b > .15 else "path", q))
+    order.append(("lawn", bank))
     out = []
     for name, v in order:
         out.append((name, [q for q in shapely.get_parts(both_of(v, box)) if q.area > .002]))
@@ -589,11 +608,16 @@ def layers():
     give["cycle_line"] = s["cycle_line"] + cycle_signs(s, zone)
     # Under a bridge nothing grows: paved slopes.
     give["apron"] = [q for a, b, what, *_ in g.info["covered"] if what == "under" for q in shapely.get_parts(shapely.make_valid(R.polygon(a, b, 8.0))) if q.geom_type == "Polygon"]
+    over = [R.polygon(a, b, 14.0) for a, b, what, *_ in g.info["covered"] if what == "under"]
+    give["roof"] = [LineString(q["line"]).buffer(q["width"] / 2 + 1.5, cap_style="flat") for q in s["bridges"] if len(q["line"]) > 1]
+    give["roof"] = [v for v in give["roof"] if any(v.intersects(o) for o in over)]
     give["cross"] = [LineString(c[0]) for c in s["crossings"]]
     pickle.dump(give, open(os.path.join(WORK, "layer_input.pkl"), "wb"))
     from map_shapes import photo_ground
     from scipy.ndimage import uniform_filter
     np.save(os.path.join(WORK, "green.npy"), uniform_filter((photo_ground(g.info, g.terrain)["green"] > 110).astype(np.float32), 3))
+    gy, gx = np.gradient(gaussian_filter(np.asarray(g.s, np.float32), 1.5))
+    np.save(os.path.join(WORK, "steep.npy"), uniform_filter((np.hypot(gx, gy) > .36).astype(np.float32), 5))
     keys = sorted({(int(x // 16), int(y // 16)) for y, x in np.argwhere(blocks)})
     print(f"  {blocks.sum()} blocks of 16 m, in {len(keys)} squares", flush=True)
     with Pool(4, setup_layers) as pool:
@@ -690,14 +714,7 @@ def main():
                     s = G.on_road(np.column_stack([x[m], y[m]]))[0]
                     at = np.clip(s.round().astype(int), 0, G.R.n - 1)
                     v[m, 1] = np.minimum(v[m, 1], G.R.z[at] + side * G.R.tilt[at] * G.R.w[at] / 2 - .1)
-        around = G.roof.buffer(1.5)
-        shapely.prepare(around)
         for (kx, ky), v, n, look, *_ in made:                 # the paving goes on beyond a bridge's edge, the shelter does not
-            # The map's road runs on over the bank under its own bridge: what is steep there is paved with concrete.
-            steep = np.flatnonzero((n[:, 1] < .93) & np.isin(look[:, 0], [K[q] for q in ("road", "paint", "yellow", "mark", "path", "red", "slab", "yard")]))
-            if len(steep):
-                steep = steep[shapely.contains_xy(around, v[steep, 0] + G.x0 + kx * TILE, G.y1 - ky * TILE - v[steep, 2])]
-                look[steep] = K["concrete"], 1.0
             m = np.flatnonzero((look[:, 0] == K["concrete"]) & (look[:, 1] > 0))
             if len(m):
                 look[m, 1] = shapely.contains_xy(G.roof, v[m, 0] + G.x0 + kx * TILE, G.y1 - ky * TILE - v[m, 2])

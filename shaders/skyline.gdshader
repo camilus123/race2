@@ -6,7 +6,9 @@ render_mode fog_disabled, shadows_disabled, depth_prepass_alpha, diffuse_lambert
 
 uniform vec3 haze_colour = vec3(0.6, 0.7, 0.85);
 uniform float thick = 0.000040;      // how much of the light is lost each metre
+uniform float low_thick = 0.0;       // the same for what stands low: haze lies in the valleys and the summits rise out of it; 0: as above
 uniform float clear = 1.0;           // 0: nothing is seen that far
+uniform float old_snow = 0.0;        // metres above the sea from which last winter's snow lies on them; 0: only in the gullies of the summits
 uniform sampler2D noise_tex : filter_linear_mipmap, repeat_enable;
 
 const float EARTH = 7.4e6;           // radius in metres, with the usual bending of light
@@ -41,9 +43,17 @@ void fragment() {
 	c = mix(c, vec3(0.38, 0.37, 0.34) * (0.8 + b * 0.4), max(smoothstep(1750.0, 2050.0, high + steep * 500.0), smoothstep(0.36, 0.50, steep + rag * 0.2) * smoothstep(900.0, 1300.0, high)));
 	// Old snow in the gullies of the summits.
 	c = mix(c, vec3(0.80, 0.84, 0.90), smoothstep(0.62, 0.72, b + (place.y - 2200.0) * 0.0002) * smoothstep(1950.0, 2250.0, place.y) * smoothstep(0.55, 0.3, steep) * 0.8);
+	if (old_snow > 0.0) {
+		// It lies in patches first and closes further up; walls stay bare, and it keeps longer on the north side.
+		float reach = (place.y - old_snow) / 450.0 + (b - 0.5) * 1.6 + (a - 0.5) * 0.8 - n.z * 0.5;
+		c = mix(c, vec3(0.80, 0.84, 0.90), smoothstep(0.0, 0.5, reach) * smoothstep(0.62, 0.38, steep));
+	}
 	float lies = snow_on_ground(mix(n.y, 1.0, 0.45), b) * mix(0.45, 1.0, smoothstep(1300.0, 1750.0, high));
 	c = mix(in_winter(c), SNOW_COLOUR, lies);
 	float through = exp(-away * thick);
+	if (low_thick > 0.0) {
+		through = mix(exp(-away * low_thick), through, smoothstep(450.0, 1500.0, place.y + (a - 0.5) * 300.0));
+	}
 	ALBEDO = c * through;
 	EMISSION = haze_colour * (1.0 - through);
 	NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);

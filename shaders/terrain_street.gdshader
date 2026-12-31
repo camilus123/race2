@@ -121,5 +121,5 @@ void fragment() {
 	NORMAL = normalize((VIEW_MATRIX * vec4(N, 0.0)).xyz);
 	ROUGHNESS = s.rough;
 	SPECULAR = mix(mix(0.3, 0.05, s.soft), 0.55, puddle);
-	EMISSION = s.colour * street_light(wpos, normalize(wnrm), 0.0);
+	EMISSION = s.colour * (s.white > 0.0 ? street_light_on_snow(wpos, N, s.white) : street_light(wpos, normalize(wnrm), 0.0));
 }

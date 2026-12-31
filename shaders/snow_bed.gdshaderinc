@@ -86,6 +86,6 @@ void fragment() {
 	AO = 1.0 - 0.45 * sunk * smoothstep(0.02, 0.12, snow_depth);
 	AO_LIGHT_AFFECT = 0.7;
 #ifdef STREET
-	EMISSION = c * street_light(wpos, vec3(0.0, 1.0, 0.0), 0.0);
+	EMISSION = c * street_light_on_snow(wpos, (INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz, lying) * (1.0 - 0.45 * sunk * smoothstep(0.02, 0.12, snow_depth));
 #endif
 }

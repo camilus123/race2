@@ -25,6 +25,7 @@ uniform sampler2D map_b : filter_linear, repeat_disable;
 uniform float map_blend = 0.0;
 uniform vec4 shift_a = vec4(0.0, 0.0, 0.0, 1500.0);   // xyz: metres the clouds moved since the picture was drawn, w: their height above the eye
 uniform vec4 shift_b = vec4(0.0, 0.0, 0.0, 1500.0);
+uniform float low_clear = 0.0;   // how much thinner the clouds right above the horizon are, for tracks with mountains there
 uniform float cirrus = 0.0;      // how much ice cloud there is high up
 uniform float gloom = 0.0;       // 0..1, rain darkens the cloud base
 uniform float flash = 0.0;       // lightning lights the clouds from inside
@@ -84,6 +85,7 @@ void sky() {
 		float heaped = 1.0 - smoothstep(0.3, 0.6, overcast);
 		vec2 uv = d.xz / mix(d.y + 0.11, (1.0 + d.y) / 2.7, heaped);
 		float grain = texture(noise_tex, uv * 0.9 + cloud_offset * 9.0).r * 0.6 + texture(noise_tex, uv * 2.9 + cloud_offset * 29.0 + vec2(0.17, 0.43)).r * 0.4;
+		m *= 1.0 - low_clear * (1.0 - smoothstep(0.045, 0.13, d.y));
 		float a = clamp(m.a + (grain - 0.5) * mix(0.85, 0.5, heaped) * m.a * (1.0 - m.a) * 4.0, 0.0, 1.0);
 		m *= a / max(m.a, 1e-4);
 		float far = m.b / max(a, 1e-4);

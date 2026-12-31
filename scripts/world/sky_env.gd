@@ -41,6 +41,8 @@ const LATITUDE := 36.3
 var latitude := LATITUDE          # degrees north, which sets how high the sun climbs
 var shade_light := 0.0        # light that pale rock all round throws into the shade by day; 0 = none, only the sky's
 var ground_level := 0.0       # metres above the sea the clouds are measured from, for tracks in the mountains
+var lamps_near := 0.0         # 0..1, how brightly street lamps light the place: there the moon hardly counts
+var low_clear := 0.0          # how much of the fair-weather clouds right above the horizon is left out; 0 = none
 var cloud_drift := Vector2.ZERO
 var flash := 0.0              # lightning, 0..1
 var flash_dir := Vector3(1, 0.2, 0)
@@ -174,7 +176,9 @@ func _apply() -> void:
 		# Moonlight from a fixed high angle once the sun is gone.
 		sun.basis = Basis.looking_at(-MOON, Vector3.UP)
 		sun.light_color = Color(0.55, 0.66, 1.0).lerp(Color(0.72, 0.78, 0.95), snow_lies)      # snow shows how blue it is
-		sun.light_energy = 0.5 * night * lerpf(1.0, 0.6, overcast)
+		# An eye used to street lamps sees next to nothing of it. On dry ground it does no harm, but on snow its shadows
+		# stood there as yellow stains, and on wet streets as blue ones.
+		sun.light_energy = 0.5 * night * lerpf(1.0, 0.6, overcast) * (1.0 - 0.85 * lamps_near * maxf(minf(snow_lies * 2.0, 1.0), smoothstep(0.1, 0.6, murk)))
 	sun.shadow_opacity = 1.0 - 0.55 * minf(snowing * 2.5, 1.0) * overcast      # through snow clouds light comes from everywhere
 	RenderingServer.global_shader_parameter_set("light_from", sun.basis.z)
 	var zenith: Color = _ramp(ZENITH, e)
@@ -211,6 +215,7 @@ func _apply() -> void:
 	sky_material.set_shader_parameter("moon_dir", MOON)
 	sky_material.set_shader_parameter("moon_power", night * (1.0 - overcast * 0.9) if sun_e <= 0.001 else 0.0)
 	sky_material.set_shader_parameter("cirrus", 0.55 * (1.0 - smoothstep(0.0, 0.5, overcast)))
+	sky_material.set_shader_parameter("low_clear", low_clear * (1.0 - smoothstep(0.1, 0.5, overcast)))
 	sky_material.set_shader_parameter("gloom", murk)
 	sky_material.set_shader_parameter("flash", flash)
 	sky_material.set_shader_parameter("flash_dir", flash_dir)

@@ -27,6 +27,9 @@ SOLID = {"s": .12, "e": .2, "t": .3, "y": .12}
 Image.MAX_IMAGE_PIXELS = None
 
 
+exact = set()                                           # numbers of the lines that stay as given ("!" in paint.txt)
+
+
 def read():
     out = []
     for raw in open(os.path.join(HERE, "paint.txt"), encoding="utf-8"):
@@ -37,7 +40,9 @@ def read():
             p = np.array([[float(v) for v in q.split(":")] for q in w[2:]])
             if (np.diff(p[:, 0]) <= 0).any():
                 raise SystemExit("paint.txt: metres must grow: " + raw)
-            out.append((w[0], w[1], p))
+            if w[1][-1] == "!":
+                exact.add(len(out))
+            out.append((w[0], w[1].rstrip("!"), p))
         elif w[0] == "A":
             out.append(("A", float(w[1]), [q.split("@") for q in w[2:]]))
         else:
@@ -103,7 +108,7 @@ def even(v, reach):
 
 def join(items):
     """Lines that go on in another style (solid, then dashed) belong together: lists of the numbers of their items."""
-    lines = [i for i, q in enumerate(items) if q[0] == "L" and q[1] != "yk"]
+    lines = [i for i, q in enumerate(items) if q[0] == "L" and q[1] != "yk" and i not in exact]
     after, before = {}, set()
     for i in lines:
         m, o = items[i][2][-1]
@@ -141,6 +146,10 @@ def laid(items, R, covered):
         line = wide * (1 - swing) + short * swing
         for i, q in zip(chain, got):
             out[i] = (q[0], np.interp(q[0], at, line))
+    for i in exact:
+        p = items[i][2]
+        m = np.arange(np.ceil(p[0, 0]), p[-1, 0] + .5)
+        out[i] = (m, even(np.interp(m, p[:, 0], p[:, 1]), 2.0))
     return out
 
 
@@ -326,8 +335,16 @@ def main():
                     F.poly(q + [a, float(off)])
         elif kind == "H":
             q = p.reshape(-1, 3)
+
+            def border(v, k):
+                """The edge at metre v: the line laid along it, so that no bar ends short of its line or beyond it."""
+                e = np.interp(v, q[:, 0], q[:, k])
+                near = [np.interp(v, *paths[j]) for j in paths if items[j][1] in SOLID and paths[j][0][0] - 1 <= v <= paths[j][0][-1] + 1]
+                near = min(near, key=lambda o: abs(o - e), default=e)
+                return near if abs(near - e) < .6 else e
+
             for c in np.arange(q[0, 0], q[-1, 0] + 2, 1.9 if q[0, 0] > 6100 else 3.4):
-                u, l = np.interp(c, q[:, 0], q[:, 1]), np.interp(c, q[:, 0], q[:, 2])
+                u, l = border(c, 1), border(c, 2)
                 lean = (u - l) * (.7 if q[0, 0] > 6100 else 1.0)
                 wide = .55 if q[0, 0] > 6100 else .8
                 if u - l < .8:                          # between two lines this close nobody paints bars
@@ -335,7 +352,7 @@ def main():
                 a0, a1 = (c - lean / 2, c + lean / 2)
                 if a1 + wide > q[-1, 0] + 1:
                     continue
-                F.poly([(a0, u), (a0 + wide, u), (a1 + wide, l), (a1, l)])
+                F.poly([(v, border(v, k)) for v, k in ((a0, 1), (a0 + wide, 1), (a1 + wide, 2), (a1, 2))])
         elif kind == "Y":
             for turn in (1, -1):
                 F.poly([(p[0] - 2, p[1] + turn * .95 + .06), (p[0] - 1.8, p[1] + turn * .95 + .06), (p[0] + 2, p[1] - turn * .95 - .06), (p[0] + 1.8, p[1] - turn * .95 - .06)], True)

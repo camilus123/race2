@@ -3218,7 +3218,11 @@
   "tint": "photo_tint.jpg"
  },
  "skyline": {
-  "file": "skyline.bin"
+  "file": "skyline.bin",
+  "haze": 1.5e-05,
+  "blue": 0.8,
+  "low_haze": 0.45,
+  "old_snow": 1750
  },
  "attribution": [
   "Road geometry (c) OpenStreetMap contributors, ODbL 1.0",
@@ -3230,6 +3234,7 @@
  "loading_text": "Loading the city...",
  "ground_level": 300,
  "latitude": 46.05,
+ "night_shadows_to": 220,
  "plates": "european",
  "plate_arms": {
   "ljubljana": 14,
@@ -3256,7 +3261,7 @@
   "off_course_height_m": 4
  },
  "shade_light": 0.55,
- "night_shadows_to": 220,
+ "low_clear": 0.85,
  "city": {
   "file": "city.bin"
  },

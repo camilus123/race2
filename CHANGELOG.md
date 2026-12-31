@@ -1001,3 +1001,7 @@ Ljubljana after the second round of checks:
 - The station forecourt has paving, planters, young trees, benches, kiosks, bicycle stands, a taxi rank and city buses. Its layout is partly guessed.
 - Roofs near the road follow the laser scan more closely: no more spikes, half gables or openings between two roof heights. Tiled roofs have the warm red of the aerial photo instead of pale pink.
 - The lettering on the railway station and the bus station is softly lit at night. The tower at 14.6 km is white, and street lamps no longer go through eaves.
+- Snow under street lamps looks like night: ruts, headlights and the pools of light can be seen, and yellow stains are gone.
+- On clear days the snowy Alps stand out behind the city, with haze in the valley and fewer clouds low over the horizon. On most of Kajuhova houses and trees hide them.
+- Road markings are corrected after the aerial photo in about 15 places.
+- Snow on steep banks ends in a sharp, natural edge instead of blurry patches. The banks at the railway bridges are clean, and paths and lawns have straight edges.

@@ -56,5 +56,5 @@ void fragment() {
 	ROUGHNESS = s.rough;
 	METALLIC = kind == STEEL ? 0.6 : 0.0;
 	SPECULAR = mix(mix(0.32, 0.05, s.soft), 0.6, puddle);     // blades hide the glare of a low sun from each other
-	EMISSION = s.colour * street_light(wpos, normalize(wnrm), upright ? 1.0 : 0.0) * (1.0 - dry);
+	EMISSION = s.colour * (s.white > 0.0 ? street_light_on_snow(wpos, N, s.white) : street_light(wpos, normalize(wnrm), upright ? 1.0 : 0.0)) * (1.0 - dry);
 }

@@ -7,7 +7,7 @@ grows on every quarter of a metre near the road, and the ground's own colour the
 from green_ground import *
 import functools
 from green_seen import Seen
-from green_trees import Clear, ON_RAILS, map_things, number, rnd, say
+from green_trees import NOISE_CLEAR, Clear, ON_RAILS, from_noise_wall, map_things, number, rnd, say
 from scipy.spatial import cKDTree
 
 CELL = 64
@@ -184,7 +184,9 @@ def main():
     wall[i[0]] = d
     side = C.at(C.paved, q[:, 0], q[:, 1]) - .2
     say("bushes over a pavement", int((small & (side < half)).sum()), "through a wall", int((small & (wall - .2 < half)).sum()))
-    room = np.where(small, np.minimum.reduce([room, side, wall - .2]), room)
+    noise = from_noise_wall(C.noise, q[:, 0], q[:, 1])[0]
+    say("low plants nearer than", NOISE_CLEAR, "m to a noise wall", int((noise - NOISE_CLEAR < half).sum()))
+    room = np.minimum(np.where(small, np.minimum.reduce([room, side, wall - .2]), room), noise - NOISE_CLEAR)
     m = ~small & (side < half)
     q[m, 3] = np.maximum(2 * side[m], .55)
     half[m] = q[m, 3] / 2

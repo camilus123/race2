@@ -399,7 +399,11 @@ void fragment() {
 #ifdef STREET
 	// Far down a tunnel, beyond the reach of its lamps' real lights.
 	EMISSION += c * vec3(1.0, 0.92, 0.79) * 0.55 * roofed * tunnel_lit * smoothstep(100.0, 160.0, length(VERTEX));
-	EMISSION += ALBEDO * street_light(wpos, vec3(0.0, 1.0, 0.0), 0.0) * (1.0 - roofed);
+	if (open_snow > 0.0) {
+		EMISSION += ALBEDO * street_light_on_snow(wpos, (INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz, lying) * (1.0 - roofed) * (1.0 - 0.45 * sunk * smoothstep(0.02, 0.12, snow_depth));
+	} else {
+		EMISSION += ALBEDO * street_light(wpos, vec3(0.0, 1.0, 0.0), 0.0) * (1.0 - roofed);
+	}
 #endif
 	METALLIC = metal * on_road * 0.8 * (1.0 - lying);
 	AO = mix(1.0, mix(0.42, 1.0, cavity), on_road * (1.0 - lying)) * (1.0 - 0.45 * sunk * smoothstep(0.02, 0.12, snow_depth));

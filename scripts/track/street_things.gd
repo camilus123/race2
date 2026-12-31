@@ -19,6 +19,7 @@ const REAL_WITHIN := 24.0          # metres within which they are real cars that
 const REAL := {"saloon": 5, "hatch": 8, "estate": 5, "city": 5, "offroader": 2, "van": 2, "camper": 1}
 const LIGHTS := 10
 const LIGHT_TO := 62.0
+const SNOW_DIM := 0.60           # the lamps in a snowed-in street, as a camera has them that closes down for all the white
 const CELL := 32.0
 const NO_SHADOW := ["rail_arm", "bike", "bike_stand", "dock", "lamp_wall", "bollard"]
 const GREEN := [38.0, 31.0]        # seconds of green for the way of the drive and for the one across; as in things.gdshader
@@ -59,6 +60,9 @@ var _at_spot := {}                 # number of a car -> the real one in its plac
 var _lamps: PackedFloat32Array
 var _lamp_grid := {}
 var _lights: Array[OmniLight3D] = []
+var lit_here := 0.0               # 0..1, how brightly lamps light the place where the camera is
+var _lit_at := Vector3.INF
+var _white := 0.0                 # how much snow lies
 var _night := -1.0
 var _wait := 0.0
 var _tested := OS.get_cmdline_user_args().has("--things-test") or OS.get_cmdline_user_args().has("--things-check")
@@ -801,6 +805,12 @@ func _light_up(p: Vector3) -> void:
 				if d < LIGHT_TO:
 					near.append([d, k])
 	near.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
+	var sum := 0.0
+	for one: Array in near:
+		sum += 1.0 - float(one[0]) / LIGHT_TO
+	var lit := smoothstep(0.2, 1.4, sum)
+	lit_here = lit if p.distance_to(_lit_at) > 40.0 else move_toward(lit_here, lit, 0.4 * get_process_delta_time())
+	_lit_at = p
 	var edge: float = near[LIGHTS][0] if near.size() > LIGHTS else LIGHT_TO
 	for n in LIGHTS:
 		var l := _lights[n]
@@ -811,16 +821,18 @@ func _light_up(p: Vector3) -> void:
 		l.position = Vector3(_lamps[k * 8], _lamps[k * 8 + 1] - 0.15, _lamps[k * 8 + 2])
 		l.light_color = Color(0.86, 0.93, 1.0) if _lamps[k * 8 + 6] > 0.5 else Color(1.0, 0.70, 0.40)
 		l.light_specular = lerpf(2.0, 12.0, smoothstep(12.0, 34.0, near[n][0]))      # one right above flashed on the car's own boot
-		l.light_energy = 0.16 * _lamps[k * 8 + 5] * _shining * (1.0 - smoothstep(edge * 0.6, edge, near[n][0]))
+		l.light_energy = 0.16 * _lamps[k * 8 + 5] * _shining * lerpf(1.0, 0.4, _white) * (1.0 - smoothstep(edge * 0.6, edge, near[n][0]))
 
 
 ## 0 by day, 1 at night.
-func set_night(amount: float, anyway := false) -> void:
-	if absf(amount - _night) < 0.004 and not anyway:
+func set_night(amount: float, anyway := false, white := 0.0) -> void:
+	white = minf(white * 2.0, 1.0)
+	if absf(amount - _night) < 0.004 and absf(white - _white) < 0.004 and not anyway:
 		return
 	_night = amount
+	_white = white
 	_shining = smoothstep(0.2, 0.7, amount)
-	RenderingServer.global_shader_parameter_set("street_light_on", _shining)
+	RenderingServer.global_shader_parameter_set("street_light_on", _shining * lerpf(1.0, SNOW_DIM, white))
 	for m in _materials:
 		m.set_shader_parameter("night", amount)
 
@@ -843,6 +855,7 @@ func _each_frame(dt: float) -> void:
 		if cam != null:
 			_light_up(cam.global_position)
 	elif not _lights.is_empty() and _lights[0].visible:
+		lit_here = 0.0
 		for l in _lights:
 			l.visible = false
 
