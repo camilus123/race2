@@ -204,6 +204,15 @@ static func build(track: TrackData, cover: GroundCover = null) -> Node3D:
 	return root
 
 
+## How many columns the lanes are drawn with. In a tight bend the outer edge is far longer than the inner one, and in a
+## piece of road made of just two triangles all that is painted on it would jump at the seam between them.
+static func _columns(track: TrackData, start: int, end: int) -> int:
+	var most := 0.0                  # how far apart that seam is torn along the road, in metres
+	for i in range(start, end):
+		most = maxf(most, track.tangent(i).angle_to(track.tangent(i + 1)) * track.width_at(i) * 0.25)
+	return clampi(ceili(most / 0.02), 1, 16)
+
+
 ## One section of the road: arrays of its surface, of the walls of bridges in it, and what cars drive on.
 static func _section(track: TrackData, start: int, end: int, own_widths: bool, paint: Dictionary, centre_line: float, street := false) -> Array:
 	var st := SurfaceTool.new()
@@ -216,6 +225,8 @@ static func _section(track: TrackData, start: int, end: int, own_widths: bool, p
 	var faces := PackedVector3Array()
 	var prev: Array = []
 	var prev_right := Vector3.ZERO
+	var lanes := _columns(track, start, end)
+	var wide_row := 7 + lanes
 	for i in range(start, end + 1):
 		var p := track.points[i]
 		var t := track.tangent(i)
@@ -255,6 +266,13 @@ static func _section(track: TrackData, start: int, end: int, own_widths: bool, p
 				st.set_uv(Vector2(us[k], v))
 				st.set_uv2(Vector2(w, fold[k]))
 				st.add_vertex(row[k])
+				if k == 3:
+					for c in range(1, lanes):
+						var over := float(c) / lanes
+						st.set_color(marks)
+						st.set_uv(Vector2(w * over, v))
+						st.set_uv2(Vector2(w, 0.0))
+						st.add_vertex(l.lerp(r, over))
 		else:
 			var sl := l - right * sw - Vector3.UP * drop
 			var sr := r + right * sw - Vector3.UP * drop
@@ -265,13 +283,18 @@ static func _section(track: TrackData, start: int, end: int, own_widths: bool, p
 			for k in 8:
 				st.set_uv(Vector2(us[k], v))
 				st.add_vertex(row[k])
+				if k == 3:
+					for c in range(1, lanes):
+						st.set_uv(Vector2(float(c) / lanes, v))
+						st.add_vertex(l.lerp(r, float(c) / lanes))
 		if i > start:
-			var base := (i - start - 1) * 8
-			for k in 7:
+			var base := (i - start - 1) * wide_row
+			for k in wide_row - 1:
 				var a := base + k
-				var b := base + k + 8
+				var b := base + k + wide_row
 				st.add_index(a); st.add_index(b); st.add_index(b + 1)
 				st.add_index(a); st.add_index(b + 1); st.add_index(a + 1)
+			for k in 7:
 				faces.append_array([prev[k], row[k], row[k + 1], prev[k], row[k + 1], prev[k + 1]])
 				# Sections that only touch leave a gap just there that a wheel's ray can fall through.
 				for lap: Array in ([[prev, row]] if street and i == start + 1 else []) + ([[row, prev]] if street and i == end else []):

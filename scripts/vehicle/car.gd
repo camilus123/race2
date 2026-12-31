@@ -35,6 +35,7 @@ var impact := 0.0
 var grounded_wheels := 0
 var surface_grip := 1.0       # the weather's share: 1 on a dry road, less in the wet
 var surface_slide := 1.0      # how much more grip is lost once sliding on a wet road
+var snow: SnowBed             # the snow on the road, where there can be any
 var manual := false           # the driver changes gear (the Gearbox setting)
 var boost := 0.0              # how far the turbo has spun up, in a car with turbo lag
 var power_now := 0.0          # of the engine, as a share of its most; below 0 it is holding the car back
@@ -439,13 +440,15 @@ func _update_wheel(w: Wheel, dt: float, xf: Transform3D, up: Vector3, com_global
 		var v_lat := vel.dot(ws)
 		var m_eff := n_force / GRAVITY
 
-		# In a tunnel the road is dry whatever the weather.
+		# In a tunnel and under a bridge the road is dry whatever the weather.
 		var grip := surface_grip
 		var sliding := surface_slide
 		if grip < 1.0:
-			var dry := Tunnels.depth_at(hit_pos)
+			var dry := Tunnels.shelter(hit_pos)
 			grip = lerpf(grip, 1.0, dry)
 			sliding = lerpf(sliding, 1.0, dry)
+		# Loose snow lies in the way of the tyre, and the sides of a rut push it back into the rut.
+		var in_snow := snow.grasp(hit_pos, def.wheel_width, v_long) if snow != null and snow.depth > 0.0 else Vector3(0.0, 0.0, 1.0)
 
 		# Longitudinal: drive share plus brakes that can also hold the car still.
 		var share := def.front_drive_share if w.front else 1.0 - def.front_drive_share
@@ -457,7 +460,7 @@ func _update_wheel(w: Wheel, dt: float, xf: Transform3D, up: Vector3, com_global
 		fx -= clampf(v_long * m_eff / dt, -brake_f, brake_f)
 
 		# Lateral: cancel side slip up to the grip limit, lose some grip when sliding.
-		var mu := (def.grip_front if w.front else def.grip_rear) * grip
+		var mu := (def.grip_front if w.front else def.grip_rear) * grip * in_snow.z
 		var limit := mu * n_force
 		var spinning := absf(fx) > limit * 1.3 and absf(v_long) > 2.0 and absf(v_long) < 18.0
 		var lost := maxf(1.0 - grip, def.traction_damp * clampf((1.0 - grip) / 0.04, 0.0, 1.0))
@@ -483,6 +486,11 @@ func _update_wheel(w: Wheel, dt: float, xf: Transform3D, up: Vector3, com_global
 		# Marks and smoke need a real slide: the tyre pointing well away from where it is going.
 		var angle := atan(absf(v_lat) / maxf(absf(v_long), 5.0)) if w.slip > 0.0 else 0.0
 		w.skid = maxf(clampf((angle - 0.10) / 0.15, 0.0, 1.0), 1.0 if (handbrake and absf(v_long) > 2.0) else (0.5 if spinning else 0.0))
+		if in_snow.x != 0.0 or in_snow.y != 0.0:
+			# Ploughing through it is no matter of grip. It never does more than bring the wheel to rest.
+			fx -= clampf(v_long * m_eff / dt * 0.25, -in_snow.x * n_force, in_snow.x * n_force)
+			fy -= clampf(v_lat * m_eff / dt * 0.25, -in_snow.x * snow.sideways * n_force, in_snow.x * snow.sideways * n_force)
+			fy += in_snow.y * n_force * smoothstep(0.5, 4.0, absf(v_long)) * signf(ws.dot(snow.right_of_road()))
 		apply_force(wf * fx + ws * fy, hit_pos + up * def.force_height - xf.origin)
 
 	# Visuals.

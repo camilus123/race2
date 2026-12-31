@@ -13,6 +13,9 @@ uniform float clock = 0.0;                     // seconds; stands still in a pau
 uniform float amount = 1.0;
 uniform vec3 light = vec3(0.6);
 uniform float strength = 0.9;
+uniform int roofs = 0;                         // boxes of air with a roof over them, where none fall
+uniform vec4 roof_at[4];                       // the middle, and half the length
+uniform vec4 roof_way[4];                      // x and z of the way it runs, half the width, half the height
 
 varying float clear;
 
@@ -39,6 +42,14 @@ void vertex() {
 	if (UV2.y > amount || clear < 0.004 || v.z > -0.2) {
 		VERTEX = vec3(0.0, 0.0, 1.0);
 		clear = 0.0;
+	}
+	for (int k = 0; k < roofs; k++) {
+		vec3 off = centre + p - roof_at[k].xyz;
+		vec2 way = roof_way[k].xy;
+		if (abs(dot(off.xz, way)) < roof_at[k].w && abs(off.z * way.x - off.x * way.y) < roof_way[k].z && abs(off.y) < roof_way[k].w) {
+			VERTEX = vec3(0.0, 0.0, 1.0);
+			clear = 0.0;
+		}
 	}
 	NORMAL = vec3(0.0, 0.0, 1.0);
 }

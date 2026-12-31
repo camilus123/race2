@@ -6,6 +6,8 @@ const MOST := 14000
 const BLOCK := Vector3(40.0, 20.0, 40.0)
 const FALL := 1.6                # metres a second a flake sinks in still air
 
+var covered := false          # deep in a tunnel: none are drawn
+const ROOFS := 4               # the nearest boxes of air under a roof that they are kept out of, see Tunnels.roofs
 var _mat := ShaderMaterial.new()
 var _clock := 0.0
 var _carried := Vector3.ZERO      # how far the air has moved, within one block
@@ -51,9 +53,28 @@ static func slide(carried: Vector3, centre: Vector3) -> Vector3:
 	return (carried - centre + BLOCK * 0.5).posmodv(BLOCK)
 
 
+func _keep_out(from: Vector3) -> void:
+	var near: Array = []
+	for r: Dictionary in Tunnels.roofs:
+		var d := from.distance_to(r["at"]) - float(r["long"])
+		if d < 60.0:
+			near.append([d, r])
+	near.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
+	var at := PackedVector4Array()
+	var way := PackedVector4Array()
+	for k in ROOFS:
+		var r: Dictionary = near[k][1] if k < near.size() else {"at": Vector3.ZERO, "way": Vector3.RIGHT, "long": -1.0, "wide": 0.0, "high": 0.0}
+		var p: Vector3 = r["at"]
+		at.append(Vector4(p.x, p.y + float(r["high"]), p.z, r["long"]))
+		way.append(Vector4((r["way"] as Vector3).x, (r["way"] as Vector3).z, r["wide"], float(r["high"]) + 0.5))
+	_mat.set_shader_parameter("roof_at", at)
+	_mat.set_shader_parameter("roof_way", way)
+	_mat.set_shader_parameter("roofs", mini(near.size(), ROOFS))
+
+
 ## snowing: 0 none .. 1 a snowstorm. air: the wind here. going: how the camera moves. light: of the day, on a flake.
 func follow(dt: float, snowing: float, air: Vector3, cam: Camera3D, going: Vector3, light: Color) -> void:
-	visible = snowing > 0.004
+	visible = snowing > 0.004 and not covered
 	if not visible:
 		return
 	_clock = fposmod(_clock + dt, 3600.0)
@@ -64,6 +85,8 @@ func follow(dt: float, snowing: float, air: Vector3, cam: Camera3D, going: Vecto
 	ahead.y = 0.0
 	var centre := cam.global_position + ahead.normalized() * BLOCK.z * 0.32 + Vector3.UP * 2.5
 	_mat.set_shader_parameter("centre", centre)
+	if not Tunnels.roofs.is_empty():
+		_keep_out(cam.global_position)
 	_mat.set_shader_parameter("slid", slide(_carried, centre))
 	_mat.set_shader_parameter("rush", flight - going)
 	_mat.set_shader_parameter("amount", clampf(snowing, 0.0, 1.0))

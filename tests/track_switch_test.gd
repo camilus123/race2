@@ -81,6 +81,7 @@ func _run() -> void:
 	for round_no in 2:
 		# The second time round with snow in the settings, which only some tracks have.
 		Save.set_setting("weather", 0 if round_no == 0 else snow_at)
+		Save.set_setting("snow_ground", 0 if round_no == 0 else 3)
 		for info: Dictionary in [other, home]:
 			await _pick(info)
 			var m := _main()
@@ -115,5 +116,6 @@ func _run() -> void:
 			elif info == home:
 				_check("no nodes pile up", count < nodes * 1.05 + 50, "%d, then %d" % [nodes, count])
 	Save.set_setting("weather", 0)
+	Save.set_setting("snow_ground", 0)
 	print("TRACK SWITCH TEST %s (%d failed)" % ["PASSED" if _failures == 0 else "FAILED", _failures])
 	get_tree().quit(0 if _failures == 0 else 1)

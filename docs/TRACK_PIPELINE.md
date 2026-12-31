@@ -141,7 +141,7 @@ On the roads beside it, lane lines, arrows and stop lines follow the map's lanes
 |---|---|
 | `streets.bin` | The ground beside the drive (36 to 45 m on both sides) cut into its surfaces, with kerbs, retaining walls, bridges of other roads, the railway's bridges and tracks, and guard rails, in pieces of 64 m. After `STRT` and three numbers (version, pieces, blocks) come seven packed lists, each with its plain and packed size before it: pieces (column, row, corners, triangles), places, normals, looks (surface and shelter from rain), corners of the triangles, blocks of 16 m, and their heights every metre |
 | `paint.bin` | How far each place on the road is from the edge of white and of yellow paint, 10 cm apart along and 5 cm across, and for further away how much of it is painted |
-| `wear.png` | For each metre of road and 25 cm of its width: wheel tracks, how light the asphalt is, shelter from rain |
+| `wear.png` | For each metre of road and 25 cm of its width: wheel tracks, how light the asphalt is, shelter from rain and snow |
 | `kinds.png` | The surface of every 2 m of the ground further away, numbered as `KINDS` in `build_streets.py` |
 | `grown.png` | What grows, softly, for every 4 m: red how much rough grass, green how much wood, the rest is lawn |
 | `photo_tint.jpg` | How the photo's light and colour differ from what is usual for that surface, 128 = not at all. The photo itself is not shipped |
@@ -171,12 +171,13 @@ Everything in the config's `game` block is copied into `track.json`. All of it i
 | `edges` | `shoulder`, `verge`, `skirt` widths and their drops, in metres |
 | `fit` | How the ground is kept below the road: `clearance`, and beyond the edge `rise` and `curve` over `reach` metres |
 | `bridge_posts` | Posts at the open ends of bridge walls |
-| `snow` | true: Snowfall and Snowstorm can be chosen here. Left out, they are not among the kinds of weather, and a player who comes from a track with snow drives under a clear sky |
+| `snow` | true: the three kinds of snowfall and the Snow on the ground setting can be chosen here. Left out, they are not in the menu, and a player who comes from a track with snow drives under a clear sky |
 | `pier_from_m` | Shorter bridges have no piers |
 | `race` | `rejoin_ahead_m` how far past the furthest point reached progress may go on, `off_course_m` and `off_course_height_m` how far from the road it stops |
 | `race.off_course_beyond_edge_m` | In place of `off_course_m` where the road's width changes a lot: progress stops this far beyond its edge |
 | `streets` | The files of a town's ground, see "A town" above. With them the road has no painted lines of its own making and no verge |
 | `things` | The files of what stands in a town's streets, see "A town" above. Vehicles can ask `StreetThings.signal_ahead(place, way, within)` what the next traffic light shows |
+| `covered` | [[from, to, ...], ...] in metres: bridges over our road. No rain or snow falls there, and no snow lies, as in `tunnels`. They must be the same stretches as those sheltered in `wear.png` |
 | `tunnels` | Closed tubes. For our own road `from`, `to` in metres, `height`, `shape` (`arch`, or `box` with a `wall` between two carriageways); for the other carriageway's a `line`, and a `floor` of points where it goes on unseen between its two ends, solid only. `mouths` and `front` (`collar`, `beams`, plain) say how they open. Inside there is no rain, snow, fog or puddle, the lamps burn and cars have their lights on. `Tunnels.depth_at(place)` tells how deep inside a place is, from 0 to 1 |
 | `paint` | `centre` line, and `edges` lines: true, false or a list of `[from, to]` in metres |
 | `ground_level` | Metres above the sea the clouds are measured from |

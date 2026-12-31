@@ -167,7 +167,7 @@ static func water(across: float, along: float, road_width: float, pool: float) -
 
 ## The same for a place in the world. Returns [water, track index] (pass the index back as `hint`).
 func water_at(pos: Vector3, hint := -1) -> Array:
-	if track == null or weather == null or weather.puddles <= 0.0 or Tunnels.depth_at(pos) > 0.0:
+	if track == null or weather == null or weather.puddles <= 0.0 or Tunnels.shelter(pos) > 0.0:
 		return [0.0, hint]
 	var i := _near(pos, hint)
 	var t := track.tangent(i)

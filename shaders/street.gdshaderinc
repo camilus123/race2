@@ -28,6 +28,7 @@ global uniform float rain;
 #include "res://shaders/ground.gdshaderinc"
 #include "res://shaders/snow.gdshaderinc"
 #include "res://shaders/close_look.gdshaderinc"
+global uniform float snow_depth;      // metres of loose snow on the roads, 0 for a dusting
 
 const int ROAD = 0, PAINT = 1, PATH = 2, SLAB = 3, GRAVEL = 4, LAWN = 5, ROUGH = 6, FIELD = 7, BALLAST = 8, WATER = 9, KERB = 10, CONCRETE = 11,
 	PARK = 12, FOREST = 13, COURT = 14, YELLOW = 15, RED = 16, STEEL = 17, SLEEPER = 18, YARD = 19, MARK = 20;
@@ -236,10 +237,15 @@ float weathered(inout Surface s, Place p, vec3 up, float sheltered, bool driven)
 		float white = snow_on_ground(up.y, rag) * out_in * smoothstep(0.15, 0.45, up.y);       // none on what is as steep as a wall
 		vec3 clean = SNOW_COLOUR * (0.92 + 0.12 * p.big);
 		if (driven) {
-			// Traffic keeps carriageways grey: slush with bare places.
-			float worn = smoothstep(0.35, 0.7, noise(p.at * vec2(0.31, 0.27) + 7.0) * 0.6 + rag * 0.4);
-			white *= mix(1.0, 0.45, worn);
-			clean *= 0.72;
+			// Trodden here and there by the traffic, and otherwise the snow of the driven road, see snow_on_road().
+			float buried = smoothstep(0.06, 0.12, snow_depth);
+			float ragged = noise(p.at * 0.42 + 5.7) * 0.6 + noise(p.at * 1.9) * 0.4;
+			// Thin snow is worn through in small spots only, so that no bare field ends at the driven road's edge.
+			float wide_spots = noise(p.at * vec2(0.31, 0.27) + 7.0);
+			float worn = mix(wide_spots * 0.25 + noise(p.at * 1.9) * 0.35 + noise(p.at * 7.0) * 0.4, wide_spots * 0.6 + noise(p.at * 1.3) * 0.25 + noise(p.at * 6.0) * 0.15, buried);
+			float sunk = smoothstep(mix(0.62, 0.40, buried), mix(0.80, 0.70, buried), worn) * 0.85;
+			white = out_in * smoothstep(0.0, 0.25, snow * 1.3 * out_in - ragged * mix(0.68, 0.40, buried) - sunk * mix(1.05, 0.72, smoothstep(0.02, 0.12, snow_depth)));
+			clean = SNOW_COLOUR * mix(mix(0.84, 0.95, buried) * (0.94 + 0.12 * ragged), mix(0.62, 0.74, buried) * (0.86 + 0.24 * ragged), smoothstep(0.15, 0.7, sunk));
 		}
 		if (s.soft > 0.5) {
 			s.colour = mix(s.colour, in_winter(s.colour), out_in);
@@ -247,6 +253,12 @@ float weathered(inout Surface s, Place p, vec3 up, float sheltered, bool driven)
 		s.colour = mix(s.colour, clean, white);
 		s.rough = mix(s.rough, 0.83, white);
 		s.bump = mix(s.bump, vec3(0.5, 0.5, 1.0), white * 0.75);
+		float lumps = driven ? white * (1.0 - smoothstep(0.02, 0.07, length(p.dx) + length(p.dy))) : 0.0;
+		if (lumps > 0.0) {
+			// The same small lumps as in the snow of the driven road.
+			float here = noise(p.at * 13.0);
+			s.bump.xy += vec2(here - noise((p.at + vec2(0.03, 0.0)) * 13.0), noise((p.at + vec2(0.0, 0.03)) * 13.0) - here) * 0.28 * lumps;
+		}
 		puddle *= 1.0 - white;
 	}
 	return puddle;
