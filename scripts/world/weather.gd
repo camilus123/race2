@@ -224,7 +224,21 @@ func setup(sky_env: SkyEnv, player: Car) -> void:
 	_sheet_mat.damping_max = 0.0
 	_sheets.visibility_aabb = AABB(Vector3(-90, -20, -90), Vector3(180, 40, 180))
 	_sheets.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	_keep_out()
 
+
+
+## What falls or blows about is gone as soon as it gets under a roof, see Tunnels.roofs.
+func _keep_out() -> void:
+	if Tunnels.roofs.is_empty():
+		return
+	for m: ParticleProcessMaterial in [_drop_mat, _leaf_mat, _sheet_mat]:
+		m.collision_mode = ParticleProcessMaterial.COLLISION_HIDE_ON_CONTACT
+	for r: Dictionary in Tunnels.roofs:
+		var box := GPUParticlesCollisionBox3D.new()
+		box.size = Vector3(float(r["wide"]) * 2.0, float(r["high"]) * 2.0 + 1.0, float(r["long"]) * 2.0)
+		box.transform = Transform3D(Basis.looking_at(r["way"], Vector3.UP), (r["at"] as Vector3) + Vector3.UP * float(r["high"]))
+		add_child(box)
 
 
 func names() -> Array:
@@ -572,9 +586,10 @@ func _work(dt: float) -> void:
 	_sounds(dt, here)
 	if _drops == null:
 		return
-	var outside := Tunnels.here <= 0.0          # in a tunnel nothing falls and nothing blows about
+	# In a tunnel nothing falls and nothing blows about. From just inside one still sees it falling out there.
+	var outside := Tunnels.here < 1.0
 	_drops.visible = outside
-	_flakes.visible = outside
+	_flakes.covered = not outside
 	_leaves.visible = outside
 	_sheets.visible = outside
 	var blowing := wind.speed_at(here)
@@ -657,7 +672,7 @@ func _physics_process(dt: float) -> void:
 	var wet := spray > 0.05
 	if car != null:
 		var speed_now := car.linear_velocity.length()
-		var dry_place := Tunnels.depth_at(car.global_position)
+		var dry_place := Tunnels.shelter(car.global_position)
 		for k in mini(car.wheels.size(), _spray.size()):
 			var w := car.wheels[k]
 			var p := _spray[k]
@@ -672,7 +687,7 @@ func _physics_process(dt: float) -> void:
 
 	# Other moving cars trail one cloud each.
 	for other in KnockableCar.all:
-		var going := wet and other.visible and other.cruise.length() > 11.0 and not other.crashed and Tunnels.depth_at(other.global_position) <= 0.0
+		var going := wet and other.visible and other.cruise.length() > 11.0 and not other.crashed and Tunnels.shelter(other.global_position) <= 0.0
 		var e: GPUParticles3D = _others.get(other)
 		if e == null:
 			if not going:

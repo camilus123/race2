@@ -41,6 +41,9 @@ func _straight(long: float) -> float:
 		var bend := absf(track.points[track.index_at(d + long)].y - track.points[track.index_at(d)].y) / long
 		for k in range(1, 9):
 			bend = maxf(bend, 1.0 - t.dot(track.tangent(track.index_at(d + long * k / 8.0))))
+		for k in 9:                          # and lies under the open sky
+			if not bed._open.is_empty() and bed._open[track.index_at(d + long * k / 8.0)] < 1.0:
+				bend = INF
 		if bend < best:
 			best = bend
 			at = d
@@ -144,6 +147,23 @@ func _bends() -> void:
 	_check(torn > 0.0 and torn < 0.04, "and the picture on the road to %.1f cm" % (torn * 100.0))
 
 
+## Under a tunnel's or a bridge's roof lies none, and outside it does.
+func _roofs() -> void:
+	var under: Array = track.info.get("covered", []) + (track.info.get("tunnels", []) as Array).filter(func(q: Dictionary) -> bool: return q["ours"]).map(func(q: Dictionary) -> Array: return [q["from"], q["to"]])
+	for q: Array in under:
+		var middle := (float(q[0]) + float(q[1])) * 0.5
+		var held := []
+		var dry := []
+		for d: float in [middle, float(q[0]) - 6.0, float(q[1]) + 6.0]:
+			var at := track.frame_at(d, 0.05).origin
+			car.global_position = at + Vector3.UP * 0.5
+			bed.renew()
+			held.append(bed.grasp(at, 0.2, 10.0))
+			dry.append(Tunnels.shelter(at))
+		_check(held[0] == Vector3(0.0, 0.0, 1.0) and dry[0] == 1.0, "no snow holds a wheel under the roof at %.0f m, and it is dry there" % middle)
+		_check(held[1].x > 0.05 and held[2].x > 0.05 and dry[1] == 0.0 and dry[2] == 0.0, "and before and behind it there is snow (%.2f, %.2f)" % [held[1].x, held[2].x])
+
+
 func _run() -> void:
 	car = main.car
 	bed = main.snow_bed
@@ -203,6 +223,7 @@ func _run() -> void:
 	_check(to_right > 0.0 and to_left < 0.0, "the sides of a rut push the wheel back into it (%.3f, %.3f)" % [to_right, to_left])
 
 	_bends()
+	_roofs()
 
 	# ---- Standing still in it, the snow does nothing.
 	await _put(1.0)

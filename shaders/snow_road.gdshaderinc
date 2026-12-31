@@ -6,6 +6,17 @@ uniform vec4 ruts_stretch = vec4(0.0);            // from and to where along the
 uniform vec4 bed_laid = vec4(0.0);                // the mesh of the snow: where along the road it begins, which way, how far, whether at all
 const float PACKED = 0.018;                       // metres of trodden snow left at the bottom of a rut in deep snow
 
+#ifdef STREET
+// How much of the snow there is: none in tunnels and under bridges, but for what blows in. roofed: see wear_tex.
+float open_sky(float roofed) {
+	return smoothstep(0.25, 1.0, 1.0 - roofed);
+}
+
+float open_sky_at(sampler2D roofs, float along) {
+	return open_sky(textureLod(roofs, vec2((along + 0.5) / float(textureSize(roofs, 0).x), 0.5), 0.0).b);
+}
+#endif
+
 // How much of a place along the road the picture of the ruts knows: 0 where it ends.
 float ruts_known(float along) {
 	return smoothstep(ruts_stretch.x, ruts_stretch.x + 6.0, along) * (1.0 - smoothstep(ruts_stretch.y - 40.0, ruts_stretch.y - 1.0, along));
@@ -29,11 +40,13 @@ float drifts(vec2 m) {
 // Lays the snow over the road's colour c. Tyres press it down: a dusting to the bare, wet asphalt, more of it to grey
 // slush, deep snow to a hard white floor. On the lanes it is a little grey, beside them clean, so that the road still
 // shows. m: metres across from the left edge and along, lat: right of the middle, lane: metres from the middle of the
-// lane, away: from the camera, grain: metres of road in a pixel.
+// lane, on a street instead how much of a wheel track the spot is; away: from the camera, grain: metres of road in a
+// pixel, there: how much of the snow gets to the spot.
 // Out: lying how much of the spot is snow, bared how much of it is wiped off, sunk how far below the snow round about,
 // slope which way the snow's surface rises, to the right and along.
-void snow_on_road(inout vec3 c, vec2 m, float lat, float lane, float on_road, float away, float grain, out float lying, out float bared, out float sunk, out vec2 slope) {
+void snow_on_road(inout vec3 c, vec2 m, float lat, float lane, float on_road, float away, float grain, float there, out float lying, out float bared, out float sunk, out vec2 slope) {
 	slope = vec2(0.0);
+	float falls = snow * there;
 	float rag = noise(m * vec2(0.55, 0.12) + 5.7) * 0.6 + noise(m * vec2(3.1, 0.9)) * 0.4;
 	float buried = smoothstep(0.06, 0.12, snow_depth);
 	float known = ruts_known(m.y) * step(abs(lat), ruts_size.x * 0.49);
@@ -47,8 +60,12 @@ void snow_on_road(inout vec3 c, vec2 m, float lat, float lane, float on_road, fl
 	}
 	if (known < 1.0) {
 		// Far off, where no picture of the ruts is kept: the two tracks of each lane as they are on the whole.
+#ifdef STREET
+		high -= smoothstep(0.15, 0.65, lane) * mix(0.85, 0.35, buried);
+#else
 		float strays = abs(lane + (noise(m * vec2(0.4, 0.045) + 2.3) - 0.5) * 0.30 - 0.72);
 		high -= (1.0 - smoothstep(0.10, 0.26, strays)) * on_road * mix(0.85, 0.35, buried);
+#endif
 	}
 	if (known > 0.0) {
 		vec4 rut = rut_at(lat, m.y);
@@ -78,9 +95,9 @@ void snow_on_road(inout vec3 c, vec2 m, float lat, float lane, float on_road, fl
 	if (seen_close > 0.0 && buried < 1.0) {
 		ragged = (noise(m * vec2(15.0, 9.0)) * 0.55 + noise(m * vec2(41.0, 25.0)) * 0.45 - 0.5) * 0.5 * seen_close * (1.0 - buried);
 	}
-	lying = smoothstep(0.0, mix(0.30, 0.10, seen_close * (1.0 - buried)), snow * 1.3 - rag * mix(0.68, 0.40, buried) + ragged - sunk * mix(1.05, 0.72, smoothstep(0.02, 0.12, snow_depth)));
-	lying = max(lying, crumbs * snow * (1.0 - buried));
-	bared = (1.0 - lying) * snow * on_road;
+	lying = smoothstep(0.0, mix(0.30, 0.10, seen_close * (1.0 - buried)), falls * 1.3 - rag * mix(0.68, 0.40, buried) + ragged - sunk * mix(1.05, 0.72, smoothstep(0.02, 0.12, snow_depth)));
+	lying = max(lying, crumbs * falls * (1.0 - buried));
+	bared = (1.0 - lying) * falls * on_road;
 	c = mix(c * (1.0 - 0.18 * bared), SNOW_COLOUR * 0.30, bared * 0.40 * smoothstep(0.45, 0.75, rag) * smoothstep(0.0, 0.05, snow_depth));      // slush
 	// Fresh snow is all small lumps; what is pressed is smooth and lets the light through less.
 	float lumps = (1.0 - smoothstep(12.0, 26.0, away)) * (1.0 - sunk);

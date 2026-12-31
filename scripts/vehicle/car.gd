@@ -440,17 +440,15 @@ func _update_wheel(w: Wheel, dt: float, xf: Transform3D, up: Vector3, com_global
 		var v_lat := vel.dot(ws)
 		var m_eff := n_force / GRAVITY
 
-		# In a tunnel the road is dry whatever the weather.
+		# In a tunnel and under a bridge the road is dry whatever the weather.
 		var grip := surface_grip
 		var sliding := surface_slide
 		if grip < 1.0:
-			var dry := Tunnels.depth_at(hit_pos)
+			var dry := Tunnels.shelter(hit_pos)
 			grip = lerpf(grip, 1.0, dry)
 			sliding = lerpf(sliding, 1.0, dry)
 		# Loose snow lies in the way of the tyre, and the sides of a rut push it back into the rut.
 		var in_snow := snow.grasp(hit_pos, def.wheel_width, v_long) if snow != null and snow.depth > 0.0 else Vector3(0.0, 0.0, 1.0)
-		if in_snow != Vector3(0.0, 0.0, 1.0):
-			in_snow = in_snow.lerp(Vector3(0.0, 0.0, 1.0), Tunnels.depth_at(hit_pos))       # none lies in there
 
 		# Longitudinal: drive share plus brakes that can also hold the car still.
 		var share := def.front_drive_share if w.front else 1.0 - def.front_drive_share

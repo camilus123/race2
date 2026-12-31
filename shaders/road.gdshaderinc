@@ -52,7 +52,11 @@ varying flat float is_sett;
 void vertex() {
 	is_sett = own_widths ? COLOR.r : 0.0;
 	// Under the snow's own mesh the road gives way a little, so that it never shows through.
+#ifdef STREET
+	VERTEX.y -= 0.05 * smoothstep(0.0, 0.4, bed_risen(UV.y)) * smoothstep(0.0, 0.1, open_sky_at(wear_tex, UV.y));
+#else
 	VERTEX.y -= 0.05 * smoothstep(0.0, 0.4, bed_risen(UV.y));
+#endif
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 }
 
@@ -339,12 +343,10 @@ void fragment() {
 	float sunk = 0.0;
 	vec2 slope = vec2(0.0);
 	if (open_snow > 0.0) {
-		snow_on_road(c, m, across - wide * 0.5, lane, on_road, length(VERTEX), max(fwidth(across), fwidth(UV.y) * 0.6), lying, bared, sunk, slope);
 #ifdef STREET
-		lying *= 1.0 - roofed;
-		bared *= 1.0 - roofed;
-		sunk *= 1.0 - roofed;
-		slope *= 1.0 - roofed;
+		snow_on_road(c, m, across - wide * 0.5, use.r, on_road, length(VERTEX), max(fwidth(across), fwidth(UV.y) * 0.6), open_sky(roofed), lying, bared, sunk, slope);
+#else
+		snow_on_road(c, m, across - wide * 0.5, lane, on_road, length(VERTEX), max(fwidth(across), fwidth(UV.y) * 0.6), 1.0, lying, bared, sunk, slope);
 #endif
 	}
 	ALBEDO = c;

@@ -12,6 +12,7 @@ const WALK := 0.16              # the raised edge beside the carriageway
 const FACE := 0.35              # how far a front wall stands above the ground behind it
 
 static var _all: Array = []     # {at: Array of Vector3 along the floor, right, half, middle, height, box, open_ends}
+static var roofs: Array = []    # where nothing falls: {at: middle of the floor, way: along it, long, wide, high: half of each, bridge}
 static var here := 0.0          # how deep the camera is just now, for shaders and the weather
 
 var track: TrackData
@@ -52,9 +53,44 @@ static func depth_at(pos: Vector3) -> float:
 	return 0.0
 
 
+## How dry a place is under a tunnel's or a bridge's roof: 0 where it rains and snows, 1 well under one.
+static func shelter(pos: Vector3) -> float:
+	var most := depth_at(pos)
+	for r: Dictionary in roofs:
+		if not r["bridge"]:
+			continue
+		var off := pos - (r["at"] as Vector3)
+		var way: Vector3 = r["way"]
+		var along := absf(off.x * way.x + off.z * way.z)
+		if along < r["long"] and absf(off.x * -way.z + off.z * way.x) < r["wide"] and absf(off.y - float(r["high"])) < float(r["high"]) + 1.0:
+			most = maxf(most, clampf((float(r["long"]) - along) / 3.0, 0.0, 1.0))
+	return most
+
+
+## The boxes of air under roofs: bridges over the road, and the first stretch of every tunnel. The weather keeps its
+## drops and flakes out of them.
+static func _find_roofs(track_data: TrackData) -> void:
+	for q: Array in track_data.info.get("covered", []):
+		var a := track_data.frame_at(float(q[0]), 0.0).origin
+		var b := track_data.frame_at(float(q[1]), 0.0).origin
+		var high := 5.0
+		for l: Array in track_data.info.get("bridge_lamps", []):
+			var lamp := Vector3(l[0], l[1], l[2])
+			if lamp.distance_to((a + b) * 0.5) < a.distance_to(b) * 0.5 + 5.0:
+				high = maxf(lamp.y - (a.y + b.y) * 0.5, 3.0)
+				break
+		_roof(a, b, 26.0, high + 0.6, true)
+
+
+static func _roof(a: Vector3, b: Vector3, wide: float, high: float, bridge: bool) -> void:
+	roofs.append({"at": (a + b) * 0.5, "way": Vector3(b.x - a.x, 0.0, b.z - a.z).normalized(), "long": a.distance_to(b) * 0.5, "wide": wide, "high": high * 0.5, "bridge": bridge})
+
+
 static func open(track_data: TrackData) -> Tunnels:
 	_all.clear()
+	roofs.clear()
 	here = 0.0
+	_find_roofs(track_data)
 	var list: Array = track_data.info.get("tunnels", [])
 	if list.is_empty():
 		return null
@@ -67,6 +103,7 @@ static func open(track_data: TrackData) -> Tunnels:
 
 func _exit_tree() -> void:
 	_all.clear()
+	roofs.clear()
 	here = 0.0
 
 
@@ -93,6 +130,13 @@ func _make(list: Array) -> void:
 		for p in at:
 			bounds = bounds.expand(p)
 		_all.append({"at": at, "ours": q["ours"], "half": widest, "height": height, "box": bounds.grow(widest + 2.0)})
+		for from: int in [0, 30]:
+			var to := mini(from + 30, at.size() - 1)
+			if from < to:
+				# Into the ground at both sides, as the tube may bend: a drop beside the wall would show inside.
+				_roof(at[from], at[to], widest + 3.0, height + 2.0, false)
+				if q["ours"]:
+					_roof(at[at.size() - 1 - from], at[at.size() - 1 - to], widest + 3.0, height + 2.0, false)
 		mat.set_shader_parameter("lamp_at", Vector2(minf(2.3, half[0] * 0.4), height - 0.5 if box else height - 0.62))
 		var cells := []
 		var edge := []              # where our own carriageway ends, where it does not follow from the tube's width

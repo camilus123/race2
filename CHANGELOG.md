@@ -979,3 +979,11 @@ Snow to drive through:
 - Snow in sunshine no longer glares, falling leaves no longer turn black at night.
 - At 3440x1440 on Ultra with FSR 4 Vršič runs at 124 to 125 frames a second with thin, medium and deep snow, by day and in a snowstorm at night. Heavy rain takes the graphics card as long as before (8.2 ms).
 - Not done: the cars carry no snow, and ruts are forgotten when one drives far on and comes back.
+
+Deep snow in Ljubljana:
+
+- Deep snow lies in Ljubljana too: ruts from your own wheels and from the traffic, old tracks in every lane of the wide streets, and snow on side streets and pavements that matches the road.
+- Tunnels and the four bridges over the road stay dry and free of snow. No rain or flakes fall there, and the tyres grip as on a dry road.
+- Street lamps light the snow in their own colour at night.
+- Deep snow costs about 0.6 ms of graphics card time in clear weather (145 down to 132 fps at Šmartinska, 3440x1440, Ultra) and hardly any in a snowstorm.
+- Not done: real ruts on side streets and on the motorway's opposite carriageway. Ruts look flat right under a street lamp.

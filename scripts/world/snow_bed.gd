@@ -24,6 +24,10 @@ const OTHERS_TO := 170.0         # metres to which other cars press ruts
 const FINE: Array = [[0.1, 16.0], [0.2, 48.0], [0.4, 104.0]]
 const MESH_BACK := 6.0
 const ACROSS := [5, 9, 120, 9, 5]            # columns on the left verge, shoulder, the lanes, the right shoulder and verge
+const WAY := 100
+const SOME := 10                 # rows that are made at once on a road with many lanes, which is less work than one by one
+const WIDE_PIXELS := 1024         # of the picture across, on a road much wider than two lanes
+const WIDE_COLUMNS := 220
 const HOME_STEP := 400.0         # the mesh's own middle is moved this seldom, as each move costs one frame of smoothing
 
 var track: TrackData
@@ -47,6 +51,12 @@ var _h := PackedFloat32Array()
 var _from := 0                   # rows that are ready: from this one up to but not with that one
 var _to := 0
 var _hint := -1
+var _street := false             # a road with lanes, kerbs and roofs of its own, see StreetGround
+var _open := PackedFloat32Array()     # for each point of the road how much of the snow gets there: none in tunnels and under bridges
+var _lanes: Array = []           # the lanes of our own road and of the opposite one where that shares it, as lanes.json has them
+var _way_back := {}              # the opposite road: its line, its lanes and which metre of it lies beside each of ours
+var _next_way: Array = [-1, 0, []]        # the piece whose lanes of the opposite road are being made ready, the next lane, those that are ready
+var _ways := {}                  # for every WAY metres of road the lanes there: [number, metres right of the middle at each metre, how near its end]
 var _wheels: Array = []          # for each wheel of the car [had a place, along, across, strokes waiting]
 var _others := {}                # KnockableCar -> [hint, tick it was last looked at, along and across of its wheels]
 var _old: Array = []             # the ways of those who drove here before: [lane, side, phase, height, soft]
@@ -54,6 +64,7 @@ var _tick := 0
 var _known := {}
 
 var _view: SubViewport
+var _pixels := PIXELS
 var _item := RID()
 var _pts := PackedVector2Array()
 var _uvs := PackedVector2Array()
@@ -73,6 +84,9 @@ func setup(track_data: TrackData, player: Car, road: ShaderMaterial) -> void:
 	for w in track.widths:
 		widest = maxf(widest, w)
 	_span = maxf(SPAN, ceilf(widest + 2.8))
+	_street = StreetGround.used(track)
+	_find_roofs()
+	_find_lanes()
 	_rows = roundi(LONG / ROW)
 	_cols = roundi(_span / COL)
 	_h.resize(_rows * _cols)
@@ -82,7 +96,8 @@ func setup(track_data: TrackData, player: Car, road: ShaderMaterial) -> void:
 	if DisplayServer.get_name() == "headless" or road == null:
 		return
 	_view = SubViewport.new()
-	_view.size = PIXELS
+	_pixels = Vector2i(WIDE_PIXELS if _span > SPAN * 1.4 else PIXELS.x, PIXELS.y)
+	_view.size = _pixels
 	_view.transparent_bg = true
 	_view.use_hdr_2d = true
 	_view.disable_3d = true
@@ -97,6 +112,8 @@ func setup(track_data: TrackData, player: Car, road: ShaderMaterial) -> void:
 	_item = brush.get_canvas_item()
 	_mats.append(road)
 	_make_mesh()
+	if _street:
+		_mesh_mat.set_shader_parameter("wear_tex", road.get_shader_parameter("wear_tex"))
 	for m in _mats:
 		m.set_shader_parameter("ruts", _view.get_texture())
 		m.set_shader_parameter("ruts_size", Vector2(_span, LONG))
@@ -239,10 +256,14 @@ func grasp(at: Vector3, wide: float, speed: float) -> Vector3:
 	_known[at] = p           # the wheel is asked after again in this step
 	if absf(p[2]) > 1.2:
 		return Vector3(0.0, 0.0, 1.0)
+	var there := _open[p[3]] if not _open.is_empty() else 1.0
+	if there <= 0.0:
+		return Vector3(0.0, 0.0, 1.0)
 	var met := under(p[0], p[1], wide, 0.3 if speed >= 0.0 else -0.3)
 	var full := depth / 0.10
 	var fast := minf(absf(speed) / 27.8, 1.6)
-	return Vector3(minf(met.x, RIDGE) * full * (drag + drag_fast * fast * fast), -wall * minf(full, 1.0) * clampf(met.y, -1.0, 1.0), lerpf(packed, loose, clampf(met.x, 0.0, 1.0)))
+	var does := Vector3(minf(met.x, RIDGE) * full * (drag + drag_fast * fast * fast), -wall * minf(full, 1.0) * clampf(met.y, -1.0, 1.0), lerpf(packed, loose, clampf(met.x, 0.0, 1.0)))
+	return does if there >= 1.0 else Vector3(0.0, 0.0, 1.0).lerp(does, there)
 
 
 func right_of_road() -> Vector3:
@@ -255,6 +276,8 @@ func _physics_process(_dt: float) -> void:
 	if amount <= 0.0 or car == null or car.def == null:
 		return
 	_follow()
+	if not _lanes.is_empty():
+		_look_ahead()
 	# What the player's wheels did in the step before is seen now, as the car is.
 	for q: Array in _late:
 		_quad(q[0], q[1], q[2], q[3], q[4])
@@ -323,6 +346,8 @@ func _press_others() -> void:
 				var on_it: bool = absf(p[2]) < 1.5 and p[0] > _from * ROW + 1.0 and p[0] < _to * ROW - 1.0
 				spots.append(Vector2(p[1], p[0]) if on_it else Vector2.INF)
 		var had: Array = known[1]
+		if _street and had.size() + spots.size() == 6:
+			had = had.slice(2) if had.size() == 4 else [Vector2.INF, Vector2.INF] + had      # the rear wheels go on where they were
 		for k in spots.size():
 			var now: Vector2 = spots[k]
 			if not now.is_finite():
@@ -330,6 +355,8 @@ func _press_others() -> void:
 			var before := now
 			if had.size() == spots.size() and (had[k] as Vector2).is_finite() and (had[k] as Vector2).distance_to(now) < 4.0:
 				before = had[k]
+			elif _street:
+				continue            # the city's traffic comes and goes: one that is gone again would leave stamps behind
 			var q := _press(before, now, 0.19, 1.0, 0.02)
 			_quad(q[0], q[1], q[2], q[3], q[4])
 		_others[other] = [i, spots]
@@ -352,7 +379,7 @@ func _follow() -> void:
 		for w: Array in _wheels:
 			w[0] = false
 		_others.clear()
-	if to > _to:
+	if to > _to and (_lanes.is_empty() or to - _to >= SOME):
 		var first := _to
 		_to = to
 		_from = maxi(_from, _to - _rows)
@@ -373,6 +400,9 @@ func _make(first: int, last: int) -> void:
 	var a := first * ROW
 	var b := last * ROW
 	_quad(Vector2(0.0, a), Vector2(0.0, b), _span * 0.5, -1.0, Color(1.0, 0.0, 0.0, 0.0))
+	if not _lanes.is_empty():
+		_make_lanes(first, last)
+		return
 	const PIECE := 1.0
 	for way: Array in _old:
 		for side: float in [-1.0, 1.0]:
@@ -387,6 +417,189 @@ func _make(first: int, last: int) -> void:
 				_quad(q[0], q[1], q[2], q[3], q[4])
 				before = now
 				d = next
+
+
+# ---------------------------------------------------------------- streets: roofs over the road and the lanes on it
+## No snow falls into tunnels, though the wind carries it a few metres in, nor under bridges. The same metres as in the
+## track's picture of its wear, which the shaders go by.
+func _find_roofs() -> void:
+	var roofs: Array = []
+	for q: Dictionary in track.info.get("tunnels", []):
+		if q.get("ours", false):
+			roofs.append([q["from"], q["to"], 9.0])
+	for q: Array in track.info.get("covered", []):
+		roofs.append([q[0], q[1], 3.0])
+	if roofs.is_empty():
+		return
+	_open.resize(track.count())
+	_open.fill(1.0)
+	for q: Array in roofs:
+		for i in range(track.index_at(float(q[0])), track.index_at(float(q[1])) + 1):
+			var d := i * track.spacing
+			_open[i] = minf(_open[i], smoothstep(0.25, 1.0, 1.0 - clampf(minf(d - float(q[0]), float(q[1]) - d) / float(q[2]), 0.0, 1.0)))
+
+
+func _find_lanes() -> void:
+	var says: Variant = track.scenery("traffic", true)
+	if not (says is Dictionary and (says as Dictionary).has("lanes")):
+		return
+	var doc: Dictionary = Data.load_json(track.folder.path_join(String(says["lanes"])))
+	var roads: Array = doc.get("roads", [])
+	if roads.is_empty():
+		return
+	_lanes = roads[0]["lanes"]
+	var beside: Dictionary = doc.get("beside", {})
+	if roads.size() > 1 and (beside.get("opposite", []) as Array).size() > 1:
+		_way_back = {"x": roads[1]["x"], "y": roads[1]["y"], "z": roads[1]["z"], "lanes": roads[1]["lanes"], "every": float(beside.get("every", 50.0)),
+				"beside": beside["opposite"]}
+	_way_back["step"] = float(doc.get("step", 5.0))
+
+
+## The lanes on a piece of our road, also those of the others where both ways share it.
+func _ways_at(piece: int) -> Array:
+	if _ways.has(piece):
+		return _ways[piece]
+	var out: Array = []
+	var step: float = _way_back["step"]
+	var start := piece * WAY
+	for k in _lanes.size():
+		var l: Dictionary = _lanes[k]
+		var lat: Array = l["lat"]
+		if float(l["to"]) <= start or float(l["from"]) >= start + WAY or lat.size() < 2:
+			continue
+		var at := PackedFloat32Array()
+		at.resize(WAY + 1)
+		for m in WAY + 1:
+			var f := (start + m - float(l["from"])) / step
+			at[m] = lerpf(lat[int(f)], lat[int(f) + 1], f - int(f)) if f >= 0.0 and f < lat.size() - 1 else NAN
+		var ends := PackedFloat32Array()
+		ends.resize(WAY + 1)
+		for m in WAY + 1:
+			ends[m] = _fading(minf(start + m - float(l["from"]), float(l["to"]) - start - m))
+		out.append([k, at, ends])
+	_ways[piece] = out
+	if _way_back.has("x"):
+		if _next_way[0] != piece:
+			_next_way = [piece, 0, []]
+		while _one_way_back():
+			pass
+		out.append_array(_next_way[2])
+	return out
+
+
+## The piece that is needed next is made ready a lane at a time, so that no step of the physics has all of it to do.
+func _look_ahead() -> void:
+	var piece := floori((_to * ROW + 25.0) / WAY)
+	if not _way_back.has("x") or _ways.has(piece):
+		return
+	if _next_way[0] != piece:
+		_next_way = [piece, 0, []]
+	_one_way_back()
+
+
+## Puts the next lane of the opposite road that touches a piece of ours into _next_way. False when there is none left.
+func _one_way_back() -> bool:
+	var start: int = _next_way[0] * WAY
+	var step: float = _way_back["step"]
+	var beside: Array = _way_back["beside"]
+	var side_of := func(d: float) -> float:
+		var f := clampf(d / _way_back["every"], 0.0, beside.size() - 1.001)
+		return lerpf(beside[int(f)], beside[int(f) + 1], f - int(f))
+	var u0: float = side_of.call(start + WAY + 15.0)
+	var u1: float = side_of.call(start - 15.0)
+	var lanes: Array = _way_back["lanes"]
+	while _next_way[1] < lanes.size() and (float(lanes[_next_way[1]]["to"]) <= u0 or float(lanes[_next_way[1]]["from"]) >= u1):
+		_next_way[1] += 1
+	var k: int = _next_way[1]
+	if k >= lanes.size():
+		return false
+	_next_way[1] = k + 1
+	var l: Dictionary = lanes[k]
+	var places: Array[Vector2] = []
+	var n0 := maxi(ceili((u0 - 15.0 - float(l["from"])) / step), 0)
+	for n in range(n0, mini(int((u1 + 15.0 - float(l["from"])) / step), (l["lat"] as Array).size() - 1) + 1):
+		var u := float(l["from"]) + n * step
+		# They come towards us: about where on our road that is.
+		var about := track.index_at(clampf(start + WAY + 15.0 - (u - u0) * (WAY + 30.0) / maxf(u1 - u0, 1.0), 0.0, track.length))
+		places.append(_place_back(u, float(l["lat"][n]), about))
+	var near := ceili(15.0 / step)
+	var at := PackedFloat32Array()
+	var ends := PackedFloat32Array()
+	var faded := 1.0
+	var before := Vector2.INF        # metres right of our middle and along our road
+	for n in places.size():
+		var u := float(l["from"]) + (n0 + n) * step
+		var now := places[n]
+		# It ends where it leaves our road, too.
+		var from_end := minf(u - float(l["from"]), float(l["to"]) - u)
+		for other in range(maxi(n - near, 0), mini(n + near, places.size() - 1) + 1):
+			if not places[other].is_finite():
+				from_end = minf(from_end, (absi(other - n) - 1) * step)
+		if now.is_finite() and before.is_finite() and absf(before.y - now.y) < step * 3.0:
+			if at.is_empty():
+				at.resize(WAY + 1)
+				at.fill(NAN)
+				ends.resize(WAY + 1)
+			for m in range(maxi(ceili(now.y) - start, 0), mini(floori(before.y) - start, WAY) + 1):
+				at[m] = lerpf(now.x, before.x, (start + m - now.y) / maxf(before.y - now.y, 0.01))
+				ends[m] = lerpf(_fading(from_end), faded, (start + m - now.y) / maxf(before.y - now.y, 0.01))
+		before = now
+		faded = _fading(from_end)
+	if not at.is_empty():
+		_next_way[2].append([k + 100, at, ends])
+	return true
+
+
+## Where a lane begins or ends the tracks run out over some metres: 1 at the very end.
+func _fading(from_end: float) -> float:
+	return 1.0 - smoothstep(1.0, 14.0, from_end)
+
+
+## Where a place on the opposite road lies on ours: metres right of the middle and along, or nowhere if it is beside it.
+func _place_back(u: float, lat: float, about: int) -> Vector2:
+	var f: float = u / _way_back["step"]
+	var i := clampi(int(f), 0, (_way_back["x"] as Array).size() - 2)
+	var a := Vector3(_way_back["x"][i], _way_back["y"][i], _way_back["z"][i])
+	var b := Vector3(_way_back["x"][i + 1], _way_back["y"][i + 1], _way_back["z"][i + 1])
+	var pos := a.lerp(b, f - i) + (b - a).cross(Vector3.UP).normalized() * lat
+	if absf((pos - track.points[about]).dot(_aside(about))) > track.width_at(about) * 0.5 + 6.0:
+		return Vector2.INF           # on a road of its own, as on the motorway: no need to look closer
+	var p := place(pos, about)
+	return Vector2(p[1], p[0]) if absf(p[1]) < track.width_at(p[3]) * 0.5 - 0.4 and absf(p[2]) < 1.0 else Vector2.INF
+
+
+## The old tracks in every lane there is.
+func _make_lanes(first: int, last: int) -> void:
+	var m := floori(first * ROW)
+	while m < last * ROW - 0.001:
+		var next := m + 1
+		var a := maxf(m, first * ROW)
+		var b := minf(next, last * ROW)
+		for way: Array in _ways_at(floori(float(m) / WAY)):
+			var lat: PackedFloat32Array = way[1]
+			var x0 := lat[posmod(m, WAY)]
+			var x1 := lat[posmod(m, WAY) + 1]
+			if is_nan(x0) or is_nan(x1):
+				continue
+			for kind: Array in _old:
+				if kind[0] < 0.0:
+					continue             # it stands for the other lane of a road with two
+				var n := float(kind[1])
+				var own := float(way[0]) * 1.7
+				var filled := clampf(float(kind[2]) + 0.22 * (Puddles._noise(next * 0.35, n * 7.0 + own) - 0.35), 0.0, 0.8) if kind[2] > 0.0 else 0.0
+				filled = lerpf(filled, 1.0, (way[2] as PackedFloat32Array)[posmod(m, WAY)])
+				if filled > 0.97:
+					continue
+				for side: float in [-0.71, 0.71]:
+					var before := Vector2(lerpf(x0, x1, a - m) + side + _strays(a, own, n), a)
+					var now := Vector2(lerpf(x0, x1, b - m) + side + _strays(b, own, n), b)
+					var q := _press(before, now, 0.20, 0.7 if depth > 0.0 else 0.5, kind[3], filled, first, last)
+					_quad(q[0], q[1], q[2], q[3], q[4])
+		m = next
+
+
+func _strays(d: float, own: float, n: float) -> float:
+	return 0.13 * sin(d * 0.031 + own) + 0.07 * sin(d * 0.083 + 2.0 + own) + 0.045 * sin(d * 0.057 + n * 2.1) + 0.03 * sin(d * 0.17 + n * 4.7)
 
 
 func _old_place(way: Array, side: float, d: float) -> Vector2:
@@ -434,7 +647,7 @@ func _quad(before: Vector2, now: Vector2, reach: float, half: float, what: Color
 		return
 	var way := now - before
 	var out := Vector2(way.y, -way.x).normalized() * reach if way.length() > 0.001 else Vector2(reach, 0.0)
-	var scale := Vector2(PIXELS) / Vector2(_span, LONG)
+	var scale := Vector2(_pixels) / Vector2(_span, LONG)
 	var base := floorf(minf(before.y, now.y) / LONG) * LONG
 	for turn in 2:
 		var shift := Vector2(_span * 0.5, -base - turn * LONG)
@@ -472,6 +685,8 @@ func _tell() -> void:
 	if _view == null:
 		return
 	var stretch := Vector4(_from * ROW, _to * ROW, 0.0, 0.0)
+	if not _lanes.is_empty():
+		stretch.y = minf(stretch.y, here + AHEAD - SOME * ROW - 0.4)      # moves on evenly
 	var laid := Vector4.ZERO         # the mesh: from where, which way, how far; w 1 while there is one
 	if amount > 0.0 and depth > 0.0:
 		var cam := get_viewport().get_camera_3d()
@@ -536,8 +751,9 @@ func _make_mesh() -> void:
 
 	var xs := PackedFloat32Array()
 	for part in ACROSS.size():
-		for c in int(ACROSS[part]):
-			xs.append(part + float(c) / float(ACROSS[part]))
+		var columns: int = WIDE_COLUMNS if part == 2 and _pixels.x == WIDE_PIXELS else ACROSS[part]
+		for c in columns:
+			xs.append(part + float(c) / columns)
 	xs.append(5.0)
 	var ys := PackedFloat32Array()
 	var d := -MESH_BACK
@@ -564,7 +780,7 @@ func _make_mesh() -> void:
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 
 	_mesh_mat = ShaderMaterial.new()
-	_mesh_mat.shader = load("res://shaders/snow_bed.gdshader")
+	_mesh_mat.shader = load("res://shaders/snow_bed_street.gdshader" if _street else "res://shaders/snow_bed.gdshader")
 	Tex.bind(_mesh_mat, {"asphalt_d": "asphalt_02_diff"})
 	_mesh_mat.set_shader_parameter("road_rows", rows_tex)
 	_mesh_mat.set_shader_parameter("rows_wide", WIDE)
