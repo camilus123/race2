@@ -136,22 +136,44 @@ static func bind_road(m: ShaderMaterial, track: TrackData) -> void:
 func show_with(material: ShaderMaterial) -> void:
 	if DisplayServer.get_name() == "headless":
 		return
+	# Four pieces are drawn as one: every one drawn by itself costs the processor time.
+	var fours := {}
 	for key: Vector2i in _starts:
-		var s: Array = _starts[key]
-		var a: int = s[0]
+		var four := Vector2i(key.x & ~1, key.y & ~1)
+		if not fours.has(four):
+			fours[four] = []
+		fours[four].append(key)
+	for four: Vector2i in fours:
+		var places := PackedVector3Array()
+		var normals := PackedVector3Array()
+		var kinds := PackedVector2Array()
+		var corners := PackedInt32Array()
+		for key: Vector2i in fours[four]:
+			var s: Array = _starts[key]
+			var a: int = s[0]
+			var before := places.size()
+			var moved := Transform3D(Basis.IDENTITY, _corner(key) - _corner(four))
+			places.append_array(moved * _places.slice(a, a + int(s[2])))
+			normals.append_array(_normals.slice(a, a + int(s[2])))
+			kinds.append_array(_kinds.slice(a, a + int(s[2])))
+			var own := _corners.slice(int(s[1]), int(s[1]) + int(s[3]))
+			if before > 0:
+				for k in own.size():
+					own[k] += before
+			corners.append_array(own)
 		var arrays := []
 		arrays.resize(Mesh.ARRAY_MAX)
-		arrays[Mesh.ARRAY_VERTEX] = _places.slice(a, a + int(s[2]))
-		arrays[Mesh.ARRAY_NORMAL] = _normals.slice(a, a + int(s[2]))
-		arrays[Mesh.ARRAY_TEX_UV] = _kinds.slice(a, a + int(s[2]))
-		arrays[Mesh.ARRAY_INDEX] = _corners.slice(int(s[1]), int(s[1]) + int(s[3]))
+		arrays[Mesh.ARRAY_VERTEX] = places
+		arrays[Mesh.ARRAY_NORMAL] = normals
+		arrays[Mesh.ARRAY_TEX_UV] = kinds
+		arrays[Mesh.ARRAY_INDEX] = corners
 		var mesh := ArrayMesh.new()
 		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 		mesh.surface_set_material(0, material)
 		var mi := MeshInstance3D.new()
 		mi.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 		mi.mesh = mesh
-		mi.position = _corner(key)
+		mi.position = _corner(four)
 		add_child(mi)
 	_normals = PackedVector3Array()
 	_kinds = PackedVector2Array()

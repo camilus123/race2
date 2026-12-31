@@ -40,6 +40,9 @@ var _script_ms := 0.0
 var _draw_ms := 0.0
 var _hint := -1
 var _costs := {}
+var _plain := OS.get_cmdline_user_args().has("--bench-plain")      # nothing but the frame rate: asking the renderer anything holds up a renderer with a thread of its own
+var _setup := 0.0          # ms the renderer took before it drew anything
+var _seen: Array[float] = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]      # the picture, its shadows, the mirror: objects, triangles, draw calls
 var _hitches := PackedStringArray()
 
 
@@ -57,6 +60,8 @@ func _ready() -> void:
 		_draw_ms = (_drawn - _drew) / 1000.0
 		_costs = Perf.frame
 		Perf.frame = {})
+	if _plain:
+		return
 	RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(), true)
 	if Mirror.view_rid.is_valid():
 		RenderingServer.viewport_set_measure_render_time(Mirror.view_rid, true)
@@ -81,6 +86,51 @@ func _hide() -> void:
 				if String(n.name) in names or (s != null and String(s.get_global_name()) in names):
 					print("BENCH hidden: %s" % n.get_path())
 					(n as Node3D).hide()
+
+
+## --bench-census: whose pieces are in the picture at the end, and how many calls to draw they take.
+func _census() -> void:
+	var cam := get_viewport().get_camera_3d()
+	var planes := cam.get_frustum()
+	var from := cam.global_position
+	var by := {}
+	for n in get_tree().root.find_children("*", "GeometryInstance3D", true, false):
+		var g := n as GeometryInstance3D
+		if not g.is_visible_in_tree():
+			continue
+		var box := g.global_transform * (g.custom_aabb if g.custom_aabb.has_volume() else g.get_aabb())
+		var away := (g.global_transform * g.get_aabb().get_center()).distance_to(from)
+		if away < g.visibility_range_begin - g.visibility_range_begin_margin or g.visibility_range_end > 0.0 and away > g.visibility_range_end + g.visibility_range_end_margin:
+			continue
+		var seen := true
+		for p: Plane in planes:
+			if p.distance_to(box.get_support(-p.normal)) > 0.0:
+				seen = false
+		var owner_of: Node = g
+		var way := ""
+		while owner_of != null and owner_of.get_script() == null:
+			owner_of = owner_of.get_parent()
+		if owner_of != null:
+			way = String((owner_of.get_script() as Script).resource_path.get_file().get_basename())
+		var mesh: Mesh = null
+		if g is MeshInstance3D:
+			mesh = (g as MeshInstance3D).mesh
+		elif g is MultiMeshInstance3D and (g as MultiMeshInstance3D).multimesh != null:
+			mesh = (g as MultiMeshInstance3D).multimesh.mesh
+		var parts := mesh.get_surface_count() if mesh != null else 1
+		var only: bool = g.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+		var key := "%s %s%s" % [way, g.get_class(), " / " + String(g.get_parent().name).rstrip("0123456789") if g.get_parent() != owner_of else ""]
+		var a: Array = by.get_or_add(key, [0, 0, 0, 0])
+		if seen and not only:
+			a[0] += 1
+			a[1] += parts
+		if g.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF and away < 800.0:
+			a[2] += 1
+			a[3] += parts
+	var keys: Array = by.keys()
+	keys.sort_custom(func(a: String, b: String) -> bool: return by[a][1] + by[a][3] > by[b][1] + by[b][3])
+	for key: String in keys.slice(0, 40):
+		print("BENCH census  %-60s in the picture %d, %d calls;  throwing shadows within 800 m %d, %d calls" % [key, by[key][0], by[key][1], by[key][2], by[key][3]])
 
 
 ## The first thing a frame does is a step of the physics, if it has one.
@@ -118,7 +168,7 @@ func _process(dt: float) -> void:
 	_elapsed += dt
 	# What may have held a frame up: drawing methods made in it, things added to the world, physics steps.
 	var now := {}
-	for what: String in WATCHED:
+	for what: String in WATCHED if not _plain else {}:
 		now[what] = Performance.get_monitor(WATCHED[what])
 	var news := PackedStringArray()
 	for what: String in now:
@@ -135,6 +185,18 @@ func _process(dt: float) -> void:
 				node.process_physics_priority *= 100000
 			add_child(BenchWho.new())
 	_times.append(dt)
+	if _plain:
+		if _elapsed >= seconds + 4.0:
+			_times.sort()
+			var all_of := 0.0
+			for t in _times:
+				all_of += t
+			var few_of := 0.0
+			for t in _times.slice(int(_times.size() * 0.99)):
+				few_of += t
+			print("BENCH frames %d  avg %.0f fps  1%% low %.0f fps  slowest frame %.1f ms, plain" % [_times.size(), _times.size() / all_of, (_times.size() - int(_times.size() * 0.99)) / few_of, _times[-1] * 1000.0])
+			get_tree().quit()
+		return
 	var own := {"physics and scripts": _script_ms, "drawing, waiting for the card included": _draw_ms, "steps of the physics": Engine.get_physics_frames() - _last_tick}
 	for k in 4:
 		own[["= scripts of the physics", "= the engine's physics", "= scripts of the frame", "= until drawing begins"][k]] = _parts[k] / 1000.0
@@ -176,11 +238,17 @@ func _process(dt: float) -> void:
 	if Mirror.active:
 		_mirror_gpu += RenderingServer.viewport_get_measured_render_time_gpu(Mirror.view_rid)
 		_mirror_cpu += RenderingServer.viewport_get_measured_render_time_cpu(Mirror.view_rid)
+	_setup += RenderingServer.get_frame_setup_time_cpu()
+	for k in 3:
+		for what in 3:
+			_seen[k * 3 + what] += RenderingServer.viewport_get_render_info(Mirror.view_rid if k == 2 else vp, 1 if k == 1 else 0, what) if k < 2 or Mirror.active else 0
 	_script += Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0
 	_physics += Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0
 	_draws += Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)
 	_prims += Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)
 	if _elapsed >= seconds + 4.0:
+		if OS.get_cmdline_user_args().has("--bench-census"):
+			_census()
 		for line in _hitches:
 			print(line)
 		_times.sort()
@@ -200,6 +268,10 @@ func _process(dt: float) -> void:
 		print("BENCH upscaler  %s  msaa %d" % [Save.upscaler_text(), get_viewport().msaa_3d])
 		print("BENCH detail  %s  gpu %.2f ms  render cpu %.2f ms  scripts %.2f ms  physics step %.2f ms  draw calls %d  triangles %.1f M" % [
 			DisplayServer.window_get_size(), _gpu / n, _cpu / n, _script / n, _physics / n, int(_draws / n), _prims / n / 1e6])
+		print("BENCH drawn  the picture: %d objects, %.1f M triangles, %d draw calls;  its shadows: %d, %.1f M, %d;  the mirror: %d, %.1f M, %d;  before drawing %.2f ms;  lights lit %d, bodies %d" % [
+			_seen[0] / n, _seen[1] / n / 1e6, _seen[2] / n, _seen[3] / n, _seen[4] / n / 1e6, _seen[5] / n, _seen[6] / n, _seen[7] / n / 1e6, _seen[8] / n, _setup / n,
+			get_tree().root.find_children("*", "Light3D", true, false).filter(func(l: Light3D) -> bool: return l.is_visible_in_tree() and l.light_energy > 0.0).size(),
+			get_tree().root.find_children("*", "CollisionObject3D", true, false).size()])
 		print("BENCH mirror  gpu %.2f ms  render cpu %.2f ms (average over all frames; 0 when it never ran)" % [_mirror_gpu / n, _mirror_cpu / n])
 		for node in get_tree().root.find_children("*", "Weather", true, false):
 			if node.changing:
@@ -239,6 +311,13 @@ func _process(dt: float) -> void:
 		for at: int in along:
 			stretch.append("%d: %.1f (%.1f)" % [at, along[at][1] / along[at][0], along[at][2] / along[at][0]])
 		print("BENCH along the road, ms a frame (of the graphics card): %s" % "  ".join(stretch))
+		if OS.get_cmdline_user_args().has("--bench-who"):
+			var all: Dictionary = means.call(0, _frames.size())
+			var labels: Array = all.keys()
+			labels.sort_custom(func(a: String, b: String) -> bool: return float(all[a]) > float(all[b]))
+			for label: String in labels:
+				if float(all[label]) > 0.008 or float(bad.get(label, 0.0)) > 0.1:
+					print("BENCH who  %-42s %6.3f ms a frame, %6.3f in the slowest hundredth" % [label, all[label], bad.get(label, 0.0)])
 		var told := PackedStringArray()
 		for label: String in bad:
 			told.append("%s %.2f (usually %.2f)" % [label, bad[label], usual.get(label, 0.0)])

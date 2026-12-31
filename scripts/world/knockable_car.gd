@@ -6,8 +6,11 @@ extends RigidBody3D
 
 const WAKE_AT := 16.0       # metres from the player at which it becomes a real body
 const SLEEP_AT := 70.0
+const SIMPLE_FROM := FleetVisual.FAR + 8.0      # from the player and the camera both: a little more than where only the far version shows
 
 static var all: Array[KnockableCar] = []
+static var _eye_at := Vector3.ZERO
+static var _eye_when := -1
 static var player: Node3D        # the car that wakes them
 
 var visual: CarVisual
@@ -263,6 +266,16 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 		return
 
 
+## Where the camera is.
+func _eye() -> Vector3:
+	var now := Engine.get_physics_frames()
+	if now != _eye_when:
+		_eye_when = now
+		var cam := get_viewport().get_camera_3d()
+		_eye_at = cam.global_position if cam != null else player.global_position
+	return _eye_at
+
+
 func _physics_process(dt: float) -> void:
 	var t0 := Perf.begin()
 	_step(dt)
@@ -275,6 +288,8 @@ func _step(_dt: float) -> void:
 	if player == null or not is_instance_valid(player):
 		return
 	var d := global_position.distance_to(player.global_position)
+	if visual is FleetVisual and visible:
+		(visual as FleetVisual).set_simple(d > SIMPLE_FROM and global_position.distance_squared_to(_eye()) > SIMPLE_FROM * SIMPLE_FROM)
 	if _unseen > 0:
 		# A glancing crash can be over within one step, and then the engine reports no contact at all:
 		# without this it had no sparks and left no dents.

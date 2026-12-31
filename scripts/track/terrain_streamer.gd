@@ -178,6 +178,7 @@ func _settle(budget: int) -> void:
 			break
 
 
+var _let_go := Vector2.INF  # where the car was when pieces were last looked through for old ones
 const PLANT_TIME := 800     # microseconds a frame spent adding plants to new terrain
 
 
@@ -230,7 +231,10 @@ func _process(_dt: float) -> void:
 		var t0 := Perf.begin()
 		scatter.pump(1 << 30 if synchronous else (PLANT_TIME if scatter.waiting() < 600 else PLANT_TIME * 3))
 		Perf.end("plants of the terrain", t0)
-	# Unload chunks well outside the radius.
+	# Unload chunks well outside the radius: that too only after a few metres.
+	if here.distance_squared_to(_let_go) < 64.0:
+		return
+	_let_go = here
 	var limit := load_radius + _size * 2.0
 	for key: Vector2i in _chunks.keys():
 		if _center(key).distance_to(Vector2(_focus.x, _focus.z)) > limit:

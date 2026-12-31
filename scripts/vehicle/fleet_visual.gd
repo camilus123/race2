@@ -22,6 +22,7 @@ var _lit: Array = []            # and of the lamps
 var _lights: ShaderMaterial     # its own lamps, once it has lit any
 var _driver_level := -1        # number of the driver in _levels, if there is one
 var _energy := Vector4.ZERO
+var _simple := false
 
 
 ## Whether the vehicle has a model to show.
@@ -114,6 +115,22 @@ func build(def: CarDefinition, extras := true) -> void:
 	set_paint(def.paint)
 	set_lights(false)
 	set_braking(false)
+
+
+## Whether only the far version is wanted for now. Then the rest is hidden, wheels, driver and plates: the engine carries
+## all that along with the car every frame, although the distance keeps it out of the picture.
+func set_simple(on: bool) -> void:
+	if on == _simple or not _model.nodes.has("body_2"):
+		return
+	_simple = on
+	for n in wheel_nodes:
+		n.visible = not on
+	for level: int in _with_inside:
+		var node := (_levels[level] as Array)[0] as Node3D
+		if _with_inside[level] != "body_2":
+			node.visible = not on
+	for w: Array in _on_plates:
+		(w[0] as Node3D).visible = not on
 
 
 func _piece(node: String, level: int) -> MeshInstance3D:

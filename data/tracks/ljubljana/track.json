@@ -3256,6 +3256,7 @@
   "off_course_height_m": 4
  },
  "shade_light": 0.55,
+ "night_shadows_to": 220,
  "city": {
   "file": "city.bin"
  },

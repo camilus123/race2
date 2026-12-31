@@ -252,7 +252,10 @@ func _square(c: Dictionary) -> Array:
 			many.mesh = _kinds[kind]["mesh"]
 		many.instance_count = rows.size() / 16
 		many.buffer = rows
-		many.custom_aabb = bounds
+		# Their own box, not that of the whole square: with it each kind is left out as soon as none of it can be seen.
+		var own := _box_of(rows, many.mesh.get_aabb()) if _seen else bounds
+		var around := own.size.length() * 0.5
+		many.custom_aabb = own
 		if _tested:
 			spots[kind] = []
 			for n in rows.size() / 16:
@@ -262,7 +265,7 @@ func _square(c: Dictionary) -> Array:
 			_can_fall(fall, kind, many, rows, at, said)
 		if not _seen:
 			continue
-		var it := _show(root, many, null, _looks[kind][0], float(said["see"]) + half, by_road)
+		var it := _show(root, many, null, _looks[kind][0], float(said["see"]) + around, by_road)
 		if NO_SHADOW.has(kind):
 			it.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		if _looks[kind][1] != null:
@@ -272,8 +275,8 @@ func _square(c: Dictionary) -> Array:
 			panes.mesh = _kinds[kind]["clear"]
 			panes.instance_count = many.instance_count
 			panes.buffer = rows
-			panes.custom_aabb = bounds
-			_show(root, panes, null, _looks[kind][1], minf(float(said["see"]), CLEAR_TO) + half, by_road)
+			panes.custom_aabb = own
+			_show(root, panes, null, _looks[kind][1], minf(float(said["see"]), CLEAR_TO) + around, by_road)
 	if _seen:
 		if c.has("mesh"):
 			_show(root, null, _mesh(c["mesh"]), _long_look, LONG_TO + half, by_road)
@@ -289,6 +292,14 @@ func _square(c: Dictionary) -> Array:
 			wires.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
 			_show(root, null, wires, _wire_look, WIRES_TO + half, false).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return [root, fall, many_of, spots]
+
+
+## What all of these together take up.
+static func _box_of(rows: PackedFloat32Array, one: AABB) -> AABB:
+	var box := _row(rows, 0, 16) * one
+	for n in range(1, rows.size() / 16):
+		box = box.merge(_row(rows, n, 16) * one)
+	return box.grow(0.3)
 
 
 func _car_file(name: String) -> String:

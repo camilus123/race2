@@ -987,3 +987,9 @@ Deep snow in Ljubljana:
 - Street lamps light the snow in their own colour at night.
 - Deep snow costs about 0.6 ms of graphics card time in clear weather (145 down to 132 fps at Šmartinska, 3440x1440, Ultra) and hardly any in a snowstorm.
 - Not done: real ruts on side streets and on the motorway's opposite carriageway. Ruts look flat right under a street lamp.
+
+Ljubljana, more frames a second:
+
+- Ljubljana runs faster, most of all at night in rain: 114 to 138 frames a second at the four slowest places instead of 98 to 120, with fewer slow frames (3440x1440, Ultra, FSR 4). Far traffic, street furniture, ground and grass take less work to draw and look the same.
+- Under a closed sky at night shadows reach 220 m there instead of 800 m (`"night_shadows_to"` in `track.json`; other tracks are as before).
+- For tests: `--bench` also counts what is drawn, `--bench-census` says whose pieces they are, and `--bench-plain` measures frame times only.

@@ -11,6 +11,7 @@ const LOW_TO := 260.0             # metres to which hedges and bushes are drawn
 const LOW_FULL := 17.0
 const LOW_HALF := 62.0
 const TURF := 16.0                # metres of a batch of grass: small, for all of a batch is worked out as finely as its nearest part needs
+const WIDER := 32.0               # and of grass further off, which needs no such care: fewer batches to draw
 const PUT_UP := 350               # microseconds a frame spent putting up what has grown
 const DOTS := 256                 # of a cell's map of what grows there, along each side
 const COLOURS := 33
@@ -322,6 +323,19 @@ func _turf(cell: Vector2i) -> Dictionary:
 		var all: PackedFloat32Array = out.get(what, PackedFloat32Array())
 		all.append_array(odd[what])
 		out[what] = all
+	# Further off the blades are drawn in larger batches. Every other tuft comes first in these too.
+	var across := int(CELL / TURF)
+	var wider := int(CELL / WIDER)
+	for what: String in out.keys():
+		if not what.contains("/"):
+			continue
+		var k := int(what.get_slice("/", 1)) - 1
+		var to := "far %s/%d" % [what.get_slice("/", 0), (k / across) * wider / across * wider + (k % across) * wider / across + 1]
+		var all: PackedFloat32Array = out[what]
+		var half := (all.size() / 16 + 1) / 2 * 16
+		var first: PackedFloat32Array = out.get(to, PackedFloat32Array())
+		first.append_array(all.slice(0, half))
+		out[to] = first
 	return out
 
 
@@ -367,11 +381,11 @@ func _low_models() -> void:
 		m.set_shader_parameter("airy", 0.7)
 		blades.append(m)
 	_put("grass", LowPlants.grass(3, 24, 2, 0.0065, 0.42, blades[0]), 0.0, GRASS_FULL + 6.0)
-	_put("grass-", LowPlants.grass(3, 10, 2, 0.0170, 0.46, blades[1]), 0.0, GRASS_TO)
+	_put("far grass-", LowPlants.grass(3, 10, 2, 0.0170, 0.46, blades[1]), 0.0, GRASS_TO)
 	_put("tall", LowPlants.grass(9, 18, 3, 0.0050, 0.24, blades[0]), 0.0, GRASS_FULL + 6.0)
 	_put("tall-", LowPlants.grass(9, 7, 2, 0.0090, 0.24, blades[1]), 0.0, GRASS_TO)
 	_put("lawn", _lawn(5, 46, 0.0034, blades[0]), 0.0, GRASS_FULL + 6.0)
-	_put("lawn-", _lawn(5, 14, 0.0125, blades[1]), 0.0, GRASS_TO)
+	_put("far lawn-", _lawn(5, 14, 0.0125, blades[1]), 0.0, GRASS_TO)
 
 
 ## Mown grass: many short blades cut at one height. One unit is half its width and its height.
@@ -455,8 +469,13 @@ func _part_middle(cell: Vector2i, key: String) -> Vector2:
 	if not key.contains("/"):
 		return _centre(cell)
 	var k := int(key.get_slice("/", 1)) - 1
-	var n := int(CELL / TURF)
-	return _origin + Vector2(cell) * CELL + Vector2(k % n + 0.5, k / n + 0.5) * TURF
+	var side := _side(key)
+	var n := int(CELL / side)
+	return _origin + Vector2(cell) * CELL + Vector2(k % n + 0.5, k / n + 0.5) * side
+
+
+func _side(key: String) -> float:
+	return CELL if not key.contains("/") else WIDER if key.begins_with("far ") else TURF
 
 
 ## Notes what has to be put up for a cell. Doing it takes milliseconds, so follow() does it a little at a time.
@@ -474,7 +493,7 @@ func _place(layer: String, cell: Vector2i, grown: Dictionary) -> void:
 		var name := key.get_slice("/", 0)
 		for model: String in [name, name + "-", name + "~", name + "#"]:
 			if _models.has(model) and not GrownCell.without.has(model):
-				_to_put.append([nodes, layer, cell, model, grown[key], _part_middle(cell, key), CELL if name == key else TURF])
+				_to_put.append([nodes, layer, cell, model, grown[key], _part_middle(cell, key), _side(key)])
 
 
 ## Puts up what waits, for at most so many microseconds. Whether there was anything.
@@ -496,7 +515,7 @@ func _put_up(budget: int) -> bool:
 		var r: Vector2 = _reaches[model]
 		n.visibility_range_begin = maxf(r.x - side * 0.75, 0.0)
 		n.visibility_range_end = r.y + side * 0.75
-		if model in ["grass-", "tall-", "lawn-"]:        # half as many, with wider blades
+		if model == "tall-":        # half as many, with wider blades, as "far grass" and "far lawn" are from the start
 			n.multimesh.visible_instance_count = (n.multimesh.instance_count + 1) / 2
 		(w[0] as Array).append(n)
 		if Time.get_ticks_usec() - began >= budget:
