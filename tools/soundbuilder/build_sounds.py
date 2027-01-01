@@ -530,15 +530,16 @@ def build_car():
     road = shaped(n, r, lambda f: band(f, 90.0, 2200.0, 1.5, 1.4) * bump(f, 900.0, 300.0, 6.0))
     save("traffic_car", lowpass(np.tile(eng, 2), 1400.0)[n:] * 0.55 + road)
 
-    # Horn: two notes a third apart, reedy.
-    m = int(SR * 0.7)
-    t = np.arange(m) / SR
-    out = np.zeros(m)
-    for f0 in (415.0, 523.0):
-        for h in range(1, 14):
-            out += np.sin(TAU * f0 * h * t + h) / h ** 0.9 * bump(np.array([f0 * h]), 2400.0, 900.0, 8.0)[0]
-    edge = np.minimum(t / 0.012, 1.0) * np.minimum((t[-1] - t) / 0.05, 1.0)
-    save("horn", out * edge, peak_db=-6.0)
+    # Horn: two notes a third apart, reedy. A tap, the usual one, and a long one.
+    for name, seconds in (("horn_tap", 0.2), ("horn", 0.7), ("horn_long", 1.7)):
+        m = int(SR * seconds)
+        t = np.arange(m) / SR
+        out = np.zeros(m)
+        for f0 in (415.0, 523.0):
+            for h in range(1, 14):
+                out += np.sin(TAU * f0 * h * t + h) / h ** 0.9 * bump(np.array([f0 * h]), 2400.0, 900.0, 8.0)[0]
+        edge = np.minimum(t / 0.012, 1.0) * np.minimum((t[-1] - t) / 0.05, 1.0)
+        save(name, out * edge, peak_db=-6.0)
 
 
 # ---------------------------------------------------------------- weather

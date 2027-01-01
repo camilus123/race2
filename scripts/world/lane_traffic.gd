@@ -25,6 +25,10 @@ const BESIDE := 0.45            # metres kept to a thing somebody drives round
 const EASY := 2.0               # m/s2 at which a driver brakes for a red light seen in time
 const FIRM := 4.0               # and the most for one that turns amber: whoever would need more drives through
 const SHARE: Array[float] = [1.1, 0.5, 1.1, 1.3]         # of the turns that fall due in a step, how many are taken in each of four
+const LATE := Vector2(0.1, 1.3)     # seconds after the light has turned red in which one in a hurry still crosses the line
+const LATE_ONE_IN := 2          # who could, does: one in so many
+const DOZES_ONE_IN := 9         # and so many of those first in line do not see at once that it is green
+const HEARD := 130.0            # metres from the player within which somebody uses the horn
 const LONG := 3.6               # half the length from which on a vehicle is laid over its two axles in a bend
 
 
@@ -97,6 +101,9 @@ class LaneDriver:
 	var leans := 0.0            # long ones: metres aside a metre it points, which comes after it has begun to go there
 	var ease := 0.0             # m/s2 it has chosen to brake with for that
 	var light := -1             # and for which light
+	var late := -1              # the light it drives through although that is just turning red
+	var dozes := 0.0            # seconds it takes longer to see that it is green
+	var behind := Behind.NOTHING        # what it is held up by
 	var patient := false        # a light close ahead is not green: whoever stands there waits for it too
 	var sets_off := 0.0         # seconds since it could drive on, before it does
 	var pulls := false          # moving over from a standstill: as sharply as past something that stands
@@ -165,6 +172,7 @@ class LaneDriver:
 	var seeks_over: Lane        # or past that into this lane
 
 
+enum Behind {NOTHING, RACER, WRECK, DOZER}
 enum Put {NOT, MOVED, POSED, PUSHED}
 
 
@@ -183,6 +191,7 @@ class Thing:
 	var middle := Vector3.ZERO
 	var v := 0.0                # along the road
 	var needs := 0.0            # metres it has still to go on this side
+	var racer := false          # the player or another racer
 	var drives := false         # somebody from the opposite way who is going round something on this side
 
 
@@ -232,6 +241,9 @@ var _murk := 0.0
 var _beams := true
 var _pace := 1.0
 var _blows := false
+var lates := 0                  # for tests: how many drove through at the last moment
+var horns := {}                 # and why horns were sounded: how often
+var _quiet := 0.0               # seconds until the next one may sound
 var think_ms := 0.0             # what the last step took the other core
 
 
@@ -712,6 +724,8 @@ func _enter(dr: LaneDriver, me: Array, my_speed: float, fill: bool, some := fals
 		dr.no_way.clear()
 		dr.patient = false
 		dr.sets_off = 9.0
+		dr.late = -1
+		dr.dozes = 0.0
 		dr.think = _rng.randf()
 		dr.keen = _rng.randf_range(0.88, 1.12)
 		dr.limit = INF
@@ -847,6 +861,7 @@ func _add_thing(who: Node3D, xf: Transform3D, def: CarDefinition, velocity: Vect
 			continue
 		var thing := Thing.new()
 		thing.who = who
+		thing.racer = who is Car
 		thing.xf = xf
 		thing.road = q
 		thing.on = on
@@ -917,6 +932,7 @@ func _look(dr: LaneDriver, order: Array, place: int, look: float) -> void:
 	dr.leader_gap = INF
 	dr.leader_v = 0.0
 	dr.leader_still = false
+	dr.behind = Behind.NOTHING
 	var middle := (dr.lo + dr.hi) * 0.5
 	for k in range(place + 1, order.size()):
 		var o: LaneDriver = order[k]
@@ -951,6 +967,7 @@ func _look(dr: LaneDriver, order: Array, place: int, look: float) -> void:
 			dr.leader_v = o.speed
 			dr.leader_gap = gap
 			dr.leader_still = o.wreck
+			dr.behind = Behind.WRECK if o.wreck else Behind.DOZER if o.dozes > 0.0 and o.speed < 0.3 and o.sets_off > 1.5 else Behind.NOTHING
 	for thing: Thing in _things[dr.road.stream]:
 		if thing.who == dr.car or _twice(dr, thing):
 			continue
@@ -978,10 +995,8 @@ func _look(dr: LaneDriver, order: Array, place: int, look: float) -> void:
 		if v < 0.0:
 			if not thing.drives:
 				gap += v * 1.2      # it comes closer by itself
-			if thing.who is Car and v < -8.0 and gap < 60.0 and dr.honk_wait <= 0.0:
-				dr.honk_wait = 7.0
-				honks += 1
-				_later.append(honked.emit.bind(dr.car))
+			if thing.racer and v < -8.0 and gap < 60.0 and dr.honk_wait <= 0.0:
+				_honk(dr, "comes at it", 2, 7.0)
 			v = 0.0
 		# Far enough back to steer round it; close by once that is what it does.
 		var short := GAP
@@ -998,6 +1013,7 @@ func _look(dr: LaneDriver, order: Array, place: int, look: float) -> void:
 			dr.leader_v = v
 			dr.leader_gap = maxf(gap, 0.0)
 			dr.leader_still = v < 1.0 and not thing.drives
+			dr.behind = Behind.RACER if thing.racer else Behind.NOTHING if thing.drives else Behind.WRECK
 
 
 ## How much further right than now a driver's lane lies at a metre of its road: lanes run together where they part or end.
@@ -1749,6 +1765,8 @@ func _mind_lights(dr: LaneDriver) -> void:
 	for stop: Array in dr.lane.stops:
 		var way: float = float(stop[0]) - dr.u - dr.half - 0.6
 		if way < -1.2:
+			if dr.late == int(stop[1]):
+				_slipped_through(dr)
 			continue
 		if way > 30.0 + dr.speed * 6.0:
 			break
@@ -1758,6 +1776,13 @@ func _mind_lights(dr: LaneDriver) -> void:
 		dr.patient = way < 60.0
 		if way < 0.0 and dr.speed > 1.5:
 			continue                    # past the line already
+		if dr.late == int(stop[1]):
+			if dr.speed > 5.0 and _goes_before(dr, way, 15.0) and shows != "red_amber":
+				continue
+			dr.late = -1                # held up: it is too late after all
+		elif shows == "amber" and dr.ease == 0.0 and _in_a_hurry(dr, stop[1], way):
+			dr.late = stop[1]
+			continue
 		if dr.light != int(stop[1]):
 			dr.light = stop[1]
 			dr.ease = 0.0
@@ -1769,6 +1794,58 @@ func _mind_lights(dr: LaneDriver) -> void:
 		dr.limit = minf(dr.limit, sqrt(2.0 * dr.ease * maxf(way, 0.0)))
 		return
 	dr.ease = 0.0
+
+
+## Who comes to a light that has just turned amber, would reach it just after it has turned red and has nobody before it
+## sometimes drives on all the same. Nobody with a lorry or a bus does.
+func _in_a_hurry(dr: LaneDriver, light: int, way: float) -> bool:
+	if dr.lorry or dr.half > LONG or dr.speed < 8.0 or not _goes_before(dr, way, 25.0) or dr.round_until >= 0.0 or dr.to_lane != null or dr.recover > 0.0:
+		return false
+	var amber := _stays_green(light) + StreetThings.AMBER - maxf(fposmod(_second(light) - _lights.signals[light * 8 + 5], _lights.cycle) - _lights.signals[light * 8 + 6], 0.0)
+	var after := way / dr.speed - amber
+	return after > LATE.x and after < LATE.y and hash(dr.slot * 977 + dr.dir * 31 + light * 7 + _tick / 4800) % LATE_ONE_IN == 0
+
+
+## Whoever is before it is over the line of a light already and drives on, or is so many metres past that.
+func _goes_before(dr: LaneDriver, way: float, past: float) -> bool:
+	return dr.leader_gap > way + (1.0 if dr.leader_v > 6.0 and not dr.leader_still else past)
+
+
+## It is over the line: somebody who stands there and sees it lets it know.
+func _slipped_through(dr: LaneDriver) -> void:
+	dr.late = -1
+	lates += 1
+	if dr.at.distance_squared_to(_here) > HEARD * HEARD:
+		return
+	for o: LaneDriver in _all:
+		if o != dr and not o.wreck and o.speed < 0.5 and o.road != dr.road and o.at.distance_squared_to(dr.at) < 35.0 * 35.0 and (dr.at - o.at).dot(-o.faces.z) > 0.0:
+			_honk(o, "drove through on red", 1, 6.0)
+			return
+
+
+## Sounds its horn, if the player can hear it and nobody else has only just done so. how: see Traffic.honked.
+func _honk(dr: LaneDriver, why: String, how: int, wait: float) -> void:
+	if dr.honk_wait > 0.0 or dr.at.distance_squared_to(_here) > HEARD * HEARD or (_quiet > 0.0 and how < 2):
+		return
+	dr.honk_wait = wait
+	_quiet = 1.2
+	honks += 1
+	horns[why] = int(horns.get(why, 0)) + 1
+	_later.append(honked.emit.bind(dr.car, how))
+
+
+## Who is held up for no good reason, or has to brake hard for a racer, says so with the horn.
+func _complain(dr: LaneDriver) -> void:
+	if dr.behind == Behind.NOTHING or dr.honk_wait > 0.0 or dr.round_until >= 0.0 or dr.recover > 0.0:
+		return
+	if dr.behind == Behind.RACER and dr.speed > 5.0 and dr.leader_gap < dr.speed * 0.9 and dr.limit < dr.speed - 3.0:
+		_honk(dr, "has to brake hard", 1, 6.0)
+	elif dr.behind == Behind.DOZER:
+		if dr.leader_gap < 6.0 and dr.speed < 0.3:
+			_honk(dr, "nobody sets off", 0, 8.0)
+	elif dr.leader_gap < 20.0 and dr.waited > (2.0 + 2.5 * dr.caution if dr.behind == Behind.RACER else 6.0 + 8.0 * dr.caution):
+		var long := dr.waited > 8.0
+		_honk(dr, "a racer stands there" if dr.behind == Behind.RACER else "a wreck stands there", 2 if long and dr.caution < 0.4 else 1 if long or dr.caution < 0.5 else 0, 4.0 + 7.0 * dr.caution + (0.0 if dr.behind == Behind.RACER else 8.0))
 
 
 ## How far a driver has to look to see whether there is room behind the junction it comes to.
@@ -2012,6 +2089,7 @@ func _act() -> void:
 
 func _step(dt: float) -> void:
 	_tick += 1
+	_quiet -= dt
 	var dark := _dark
 	var many := amount > 1 and drivers.size() > 40      # then the work is spread over the steps
 	var phase := _tick & 3
@@ -2369,6 +2447,7 @@ func _drive(dr: LaneDriver, order: Array, place: int, all: Array, since: float) 
 	# Something stands in the way and there is no other lane.
 	dr.waited = dr.waited + since if dr.leader_still and dr.speed < 2.0 and not dr.patient else 0.0
 	dr.stands = dr.stands + since if dr.speed < 0.1 else 0.0
+	_complain(dr)
 	if dr.waited == 0.0:
 		dr.hopes = Vector3.INF
 		dr.asks = INF
@@ -2412,11 +2491,15 @@ func _drive(dr: LaneDriver, order: Array, place: int, all: Array, since: float) 
 		want = minf(want, 3.5 if dr.askew < 0.35 else 0.7)
 	want = minf(want, dr.limit)
 	# From a standstill each needs a moment to see that it goes on.
+	if dr.red and dr.speed < 0.3 and dr.dozes == 0.0 and dr.leader_gap > 20.0 and hash(dr.slot * 353 + dr.dir * 17 + _tick / 4800) % DOZES_ONE_IN == 0:
+		dr.dozes = 2.2 + 1.5 * dr.caution
+	elif dr.speed > 1.0:
+		dr.dozes = 0.0
 	if dr.speed > 0.3 or want < 0.15:
 		dr.sets_off = 0.0 if dr.speed < 0.3 else 9.0
 	else:
 		dr.sets_off += since
-		if dr.sets_off < 0.4 + 0.8 * dr.caution and dr.round_until < 0.0 and _lights != null:
+		if dr.sets_off < 0.4 + 0.8 * dr.caution + dr.dozes and dr.round_until < 0.0 and _lights != null:
 			want = 0.0
 	dr.want = want
 	var brake := want < dr.speed - 0.5

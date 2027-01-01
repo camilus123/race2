@@ -7,7 +7,7 @@ extends Node3D
 ## Each is a KnockableCar: scenery while it drives, a real rigid body when the player is close. A car
 ## is recycled to a spot further up the road once the player has left it behind.
 
-signal honked(car: KnockableCar)
+signal honked(car: KnockableCar, how: int)      # how: 0 a tap, 1 as usual, 2 long
 
 const LANE := 2.25              # metres from the centreline to the middle of a lane
 const AMOUNTS := [[3, 1], [4, 2], [6, 3]]     # [oncoming, same way] for light, normal, busy
@@ -491,7 +491,7 @@ func _physics_process(dt: float) -> void:
 					if h[2] is Car and choice == home and dr.dir < 0 and dr.honk_wait <= 0.0 and ahead < 70.0 and float(h[4]) * s < -8.0:
 						dr.honk_wait = 7.0
 						honks += 1
-						honked.emit(car)
+						honked.emit(car, 1)
 			if not blocked and not by_me.is_empty():
 				blocked = _clear_way(dr, d, lat, choice, 42.0, by_me) < INF
 				stands = stands or blocked

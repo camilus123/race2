@@ -314,9 +314,13 @@ func _queue() -> void:
 		if a.begins_with("--place="):
 			var ends := a.get_slice("=", 1).split("-")
 			only = range(int(ends[0]), int(ends[ends.size() - 1]) + 1)
+	var sounded := 0
+	var minutes := 0.0
+	traffic.horns.clear()
 	for k: int in only:
 		if k >= STOPS.size():
 			continue
+		var before_it := traffic.honks
 		var u: float = STOPS[k][1]
 		_clear()
 		var at := traffic._place(q, u, STOPS[k][2] if STOPS[k][2] is float else traffic._lane(q, STOPS[k][2], u).at(u))
@@ -371,10 +375,13 @@ func _queue() -> void:
 						if dr.dir > 0 and dr.active:
 							places.append("%d:%.0f" % [dr.s - u, dr.speed] if dr.d >= 0.0 else "-")
 					print("    OUR WAY, metres before the player and speed, - for one not on the road: ", " ".join(places))
+		sounded += traffic.honks - before_it
+		minutes += seconds / 60.0
 		_say(_overlaps.is_empty() and _crashed.is_empty() and _wrong.is_empty() and passed.size() > 5 and longest < (90.0 if traffic._lights == null else 150.0), "standing %s" % STOPS[k][0], "%d went past in %d s, waiting every 30 s: %s, at most %d, the longest %.0f s (%s), crashed %s, %d overlaps%s" % [passed.size(), seconds, " ".join(queue), worst, longest, who, _crashed.values(), _overlaps.size(), _some(_overlaps) + (", the wrong way" + _some(_wrong) if not _wrong.is_empty() else "")])
 		if OS.get_cmdline_user_args().has("--tell"):
 			print("    CLOSEST, tenths of a metre: ", _by)
 	car.freeze = false
+	_say(sounded > 0 and sounded < minutes * 15.0, "those behind a standing player use their horns now and then", "%d in %.0f minutes, %s" % [sounded, minutes, traffic.horns])
 
 
 ## The player stands where a road that leaves can be looked along, and at the finish: does anybody vanish before its eyes?
@@ -527,6 +534,9 @@ func _past_lights(things: StreetThings, setting: int, from: float, to: float) ->
 	var passed := 0
 	var red: PackedStringArray = []
 	var blocks := {}
+	var late: PackedStringArray = []        # who drove through just as it turned red, on purpose
+	var too_late := 0
+	traffic.horns.clear()
 	var turned := {}
 	var nearing := {}               # what each did on its way to a light, for whoever passes it on red
 	var longest := 0.0
@@ -580,10 +590,14 @@ func _past_lights(things: StreetThings, setting: int, from: float, to: float) ->
 			for stop: Array in dr.lane.stops:
 				if not was.is_empty() and was[1] == dr.lane and was[0] <= stop[0] and dr.u + dr.half > stop[0] and dr.u + dr.half - was[0] < 4.0:
 					passed += 1
-					if things.colour_of(stop[1]).begins_with("red"):
+					if was[2] == int(stop[1]) and things.colour_of(stop[1]) == "red":
+						var since := fposmod(traffic._second(stop[1]) - things.signals[stop[1] * 8 + 5], things.cycle) - things.signals[stop[1] * 8 + 6] - StreetThings.AMBER
+						late.append("%s %.0f m, %.1f s, %.0f m/s" % [dr.road.name, stop[0], since, dr.speed])
+						too_late += int(since > 2.0)
+					elif things.colour_of(stop[1]).begins_with("red"):
 						print("    on red: ", dr.kind["name"], "\n      ", "\n      ".join(PackedStringArray(nearing.get(dr, []))))
 						red.append("%s %s %s %.0f m, %.0f m/s, %.0f m from the player" % [dr.kind["name"], dr.road.name, dr.lane.name, stop[0], dr.speed, dr.car.global_position.distance_to(car.global_position)])
-			before[dr] = [dr.u + dr.half, dr.lane]
+			before[dr] = [dr.u + dr.half, dr.lane, dr.late]
 			for stop: Array in dr.lane.stops:
 				var way: float = stop[0] - dr.u - dr.half
 				if way > -5.0 and way < 70.0 and tick % 12 == 0:
@@ -627,6 +641,8 @@ func _past_lights(things: StreetThings, setting: int, from: float, to: float) ->
 	var what := "setting %d, %.0f to %.0f m" % [setting, from, to]
 	_say(dull.is_empty() and lights.size() > 0, "every light of the drive shows all its colours near the player, " + what, "%d lights%s" % [lights.size(), _some(dull)])
 	_say(red.is_empty() and passed > 10, "nobody passes a light on red, " + what, "%d passed a light, %d on red%s" % [passed, red.size(), _some(red)])
+	_say(too_late == 0 and late.size() <= passed * 0.06, "hardly anybody drives through just as it turns red, " + what, "%d of %d%s" % [late.size(), passed, _some(late)])
+	print("  horns: %s" % traffic.horns)
 	_say(_overlaps.is_empty() and _crashed.is_empty() and _wrong.is_empty() and _nearest > 175.0, "nobody is inside another, crashes or appears close by, " + what, "%d overlaps%s; crashed %s; the wrong way %s; nearest put down %.0f m" % [_overlaps.size(), _some(_overlaps), _crashed.values(), _wrong.slice(0, 5), _nearest])
 	_say(longest < 95.0, "nobody is stuck, " + what, "longest stand %.0f s (%s)" % [longest, who])
 	# A light can turn red on somebody whose leader hesitated: one in a hundred may be caught like that (three where few pass), nobody for long.

@@ -5,6 +5,7 @@ extends Node3D
 
 const VOICES := 4
 const REACH := 170.0          # metres
+const HORNS := ["horn_tap", "horn", "horn_long"]
 const SOUND := 343.0          # metres a second
 
 var listener: Node3D          # the player's car: the ear travels with it
@@ -13,6 +14,7 @@ var last_pitch := 1.0         # the tuning of the nearest one
 var _voices: Array[AudioStreamPlayer3D] = []
 var _owner: Array = []        # which car each voice is on
 var _horns: Array[AudioStreamPlayer3D] = []
+var _horn_sounds: Array[AudioStream] = []
 var _tick := 0
 
 
@@ -29,9 +31,11 @@ func setup(player: Node3D) -> void:
 		add_child(p)
 		_voices.append(p)
 		_owner.append(null)
-	for k in 2:
+	for called: String in HORNS:
+		_horn_sounds.append(Sounds.stream(called))
+	for k in 3:
 		var h := AudioStreamPlayer3D.new()
-		h.stream = Sounds.stream("horn")
+		h.stream = _horn_sounds[1]
 		h.unit_size = 22.0
 		h.max_distance = 400.0
 		h.bus = "Effects"
@@ -47,11 +51,14 @@ static func doppler(v_source: Vector3, v_ear: Vector3, to_ear: Vector3) -> float
 	return clampf((SOUND - v_ear.dot(n)) / maxf(SOUND - v_source.dot(n), 60.0), 0.5, 2.0)
 
 
-func honk(car: KnockableCar) -> void:
+## how: 0 a tap, 1 as usual, 2 long. Big ones sound deeper, and no two cars quite the same.
+func honk(car: KnockableCar, how := 1) -> void:
 	for h in _horns:
-		if not h.playing and h.stream != null:
+		if not h.playing and _horn_sounds[how] != null:
+			h.stream = _horn_sounds[how]
 			h.global_position = car.global_position + Vector3.UP
-			h.pitch_scale = doppler(car.cruise, _ear_velocity(), listener.global_position - car.global_position)
+			var own := (0.7 if car.def.mass > 3000.0 else 0.88 if car.def.mass > 1900.0 else 1.0) * (0.94 + 0.12 * (car.get_index() * 0.618 - floorf(car.get_index() * 0.618)))
+			h.pitch_scale = own * doppler(car.cruise, _ear_velocity(), listener.global_position - car.global_position)
 			h.play()
 			return
 

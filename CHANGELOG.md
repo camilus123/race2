@@ -1190,7 +1190,7 @@ Races against computer drivers:
 - Hedges and bushes were drawn up to a quarter taller from afar and sank as one came closer, so that what stands behind them seemed to grow. Measured from 12 to 320 m, their height now stays within 3 %. At the end of their range they go twig by twig instead of growing out of the ground.
 - The coast and Vršič are drawn as before.
 
-The CAT walks:
+## The CAT walks (2027-01-01)
 
 - The giant CAT strolls about near its place on every track, at a walk of 1 m a second. Its legs have joints now: a paw that carries stays where it is on the ground, the wrist folds and the heel rises as it lifts, the shoulder blades glide, hips and spine swing along.
 - Between strolls it stands and looks round, or sits down with its tail along the ground.
