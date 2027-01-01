@@ -11,8 +11,12 @@ const FULL_TO := 24.0           # metres up to which every hair is drawn
 const LEAST := 0.06            # share of them that is drawn far away
 const FAR := 2600.0             # beyond this it is not drawn
 const SEES := 170.0             # metres at which it notices the car
-const BONES := 21
-const PARENT := [-1, 0, 1, 2, 3, 4, 4, 0, 7, 8, 9, 10, 11, 12, 13, 14, 15, -1, -1, -1, -1]
+const BONES := 34
+const PARENT := [-1, 0, 1, 2, 3, 4, 4, 17, 7, 8, 9, 10, 11, 12, 13, 14, 15, 0]       # of the trunk, neck, head, ears, tail, hips; the legs follow from the walk
+const ORDER := [0, 17, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
+const SITS := 0.52              # radians its trunk tips up when it sits
+const SHOULDER := Vector3(0, 19.0, -12.0)
+const SHY := 11.0               # metres to a car at which it stops and looks, if that is before it
 
 static var here: Cat            # the one there is, if any
 static var _read_job := -1
@@ -49,7 +53,14 @@ var _flick := [0.0, 0.0]
 var _next_flick := 4.0
 var _pupil := 0.3
 var _mood := 0.4                # how much the tail does
-var _feet := [0.0, 0.0, 0.0, 0.0]      # how much lower or higher the ground is under each paw, cm
+var walk := CatWalk.new()
+var stay := false               # for tests and pictures: it does not walk
+var _body: AnimatableBody3D
+var _rods: Array[CollisionShape3D] = []        # two to a leg
+var _trunk: Transform3D
+var _tail: Transform3D
+var _ticks := 0
+var _bob := 0.0
 var _dice := RandomNumberGenerator.new()
 
 
@@ -87,37 +98,52 @@ static func place_on(main: Node) -> Dictionary:
 
 func stand(main: Node, place: Dictionary) -> void:
 	scale = Vector3.ONE * SCALE
+	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF         # it moves with the picture, not with the physics
+	stay = stay or main._args.has("cat-stays")
 	var side := float(place["side"])
 	var yaw := deg_to_rad(float(place["turn"]))
 	if main.track_world == null:
-		transform = Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3.ONE * SCALE), Vector3(12.0 + side, 0.0, -25.0))
+		walk.begin(Vector2(12.0 + side, -25.0), yaw, func(_x: float, _z: float) -> float: return 0.0)
+		var rows := []
+		rows.resize(60)
+		rows.fill("#".repeat(60))
+		walk.take_map({"x": -18.0 + side, "z": -55.0, "cell": 1.0, "rows": rows})
 	else:
 		var t: TrackData = main.track_world.track
 		var f := t.frame_at(float(place["at"]))
 		var o := f.origin + f.basis.x * side
-		var b := Basis(Vector3.UP, f.basis.get_euler().y + yaw)
-		var land := func(p: Vector3) -> float: return t.near.height_at(p.x, p.z)
-		# It stands level, between its highest and its lowest paw, and stretches each leg to the ground.
-		var under: Array = []
-		for paw: Vector3 in PAWS:
-			under.append(land.call(o + b * (paw * SCALE)))
-		o.y = lerpf(under.min(), under.max(), 0.5)
-		for k in 4:
-			_feet[k] = (float(under[k]) - o.y) / SCALE - 0.30
-		transform = Transform3D(b.scaled(Vector3.ONE * SCALE), o)
+		walk.begin(Vector2(o.x, o.z), f.basis.get_euler().y + yaw, func(x: float, z: float) -> float: return t.near.height_at(x, z))
+		walk.take_map(place.get("walk", {}))
+	if main._args.has("cat-sits"):
+		walk.sits = true
+		walk.rest = 1e9
+	if main._args.has("cat-walks"):
+		walk.rest = 0.0
+	_go()
 	_solid()
+
+
+func _go() -> void:
+	var p := walk.place()
+	transform = Transform3D(p.basis.scaled(Vector3.ONE * SCALE), p.origin)
+
 
 const PAWS := [Vector3(3.75, 0, -14.0), Vector3(-3.65, 0, -16.3), Vector3(4.25, 0, 12.2), Vector3(-4.25, 0, 8.1)]
 
 
 ## What the car runs into: legs, trunk, neck and head, tail. One can drive under its belly.
 func _solid() -> void:
-	var body := StaticBody3D.new()
+	if _body != null:
+		_body.queue_free()
+	_rods.clear()
+	var body := AnimatableBody3D.new()
+	body.sync_to_physics = false
+	_body = body
 	body.collision_layer = 1
 	body.collision_mask = 0
 	body.top_level = true
 	body.global_transform = Transform3D(global_transform.basis.orthonormalized(), global_position)
-	var rod := func(a: Vector3, b: Vector3, r: float) -> void:
+	var rod := func(a: Vector3, b: Vector3, r: float) -> CollisionShape3D:
 		var shape := CapsuleShape3D.new()
 		shape.radius = r * SCALE
 		shape.height = (a.distance_to(b) + 2.0 * r) * SCALE
@@ -127,15 +153,60 @@ func _solid() -> void:
 		var x := up.cross(Vector3(0.31, 0.2, 0.93)).normalized()
 		one.transform = Transform3D(Basis(x, up, x.cross(up)), (a + b) * 0.5 * SCALE)
 		body.add_child(one)
+		return one
 	for k in 4:
 		var paw: Vector3 = PAWS[k]
 		var top := Vector3(paw.x, 17.0, paw.z + (2.8 if k < 2 else -1.6))
-		rod.call(Vector3(paw.x, 1.5 + _feet[k], paw.z), top, 2.6)
-		rod.call(Vector3(paw.x, 1.6 + _feet[k], paw.z - 0.8), Vector3(paw.x, 1.6 + _feet[k], paw.z + 1.8), 1.9)
-	rod.call(Vector3(0, 21.0, -8.5), Vector3(0, 21.0, 10.5), 7.6)
+		_rods.append(rod.call(Vector3(paw.x, 1.5, paw.z), top, 2.6))
+		_rods.append(rod.call(Vector3(paw.x, 1.6, paw.z - 0.8), Vector3(paw.x, 1.6, paw.z + 1.8), 1.9))
+	_rods.append(rod.call(Vector3(0, 21.0, -8.5), Vector3(0, 21.0, 10.5), 7.6))
 	rod.call(Vector3(0, 24.0, -11.2), Vector3(0, 32.5, -19.0), 5.8)
-	rod.call(Vector3(0.4, 16.4, 25.8), Vector3(2.4, 9.8, 37.6), 2.2)
+	_rods.append(rod.call(Vector3(0.4, 16.4, 25.8), Vector3(2.4, 9.8, 37.6), 2.2))
+	_trunk = _rods[8].transform
+	_tail = _rods[9].transform
 	add_child(body)
+	_set_legs()
+
+
+## The solid legs go where the paws are.
+func _set_legs() -> void:
+	var into := walk.place().affine_inverse()
+	for k in 4:
+		var p := into * walk.paws[k] / SCALE
+		var top := Vector3((PAWS[k] as Vector3).x, 17.0, (PAWS[k] as Vector3).z + (2.8 if k < 2 else -1.6))
+		var foot := p + Vector3(0, 1.5, 0)
+		var up := (top - foot).normalized()
+		var x := up.cross(Vector3(0.31, 0.2, 0.93)).normalized()
+		_rods[k * 2].transform = Transform3D(Basis(x, up, x.cross(up)), (top + foot) * 0.5 * SCALE)
+		_rods[k * 2 + 1].position = (p + Vector3(0, 1.6, 0.5)) * SCALE
+	var s := walk.sat()
+	var up := Basis(Vector3.RIGHT, SITS * s)
+	var tip := Transform3D(up, (SHOULDER - up * SHOULDER) * SCALE)
+	_rods[8].transform = tip * _trunk
+	_rods[9].transform = _tail.translated(Vector3(0, -7.5 * s, -2.0 * s) * SCALE)
+
+
+func _physics_process(_dt: float) -> void:
+	if _body == null:
+		return
+	var p := walk.place()
+	if not _body.global_transform.is_equal_approx(p):
+		_body.global_transform = p
+	if walk.going > 0.0 or (walk.down > 0.0 and walk.down < 1.0):
+		_ticks += 1
+		if _ticks % 4 == 0 and car != null and car.global_position.distance_to(p.origin) < 40.0:
+			_set_legs()
+
+
+## It walks on, unless a car is close before it.
+func _walk_on(dt: float) -> void:
+	var wait := false
+	if car != null:
+		var to := Vector2(car.global_position.x, car.global_position.z) - walk.at
+		wait = to.length() < SHY and to.normalized().dot(CatWalk.ahead(walk.yaw)) > -0.2 or to.length() < 5.5
+	walk.may = not stay and not hold
+	walk.step(dt, wait)
+	_go()
 
 
 # ---------------------------------------------------------------- reading it
@@ -341,6 +412,7 @@ func _notification(what: int) -> void:
 
 # ---------------------------------------------------------------- being alive
 func _process(dt: float) -> void:
+	_walk_on(minf(dt, 0.1))
 	if not ready_to_show:
 		if _read_job >= 0 and WorkerThreadPool.is_task_completed(_read_job):
 			_finish()
@@ -375,9 +447,20 @@ func _move(dt: float) -> void:
 	own.resize(BONES)
 	own.fill(Basis.IDENTITY)
 	var sway := Vector3(sin(_clock * 0.43) * 0.22 + sin(_clock * 0.19 + 1.0) * 0.16, _breath * 0.12, sin(_clock * 0.31 + 2.0) * 0.12)
+	# In a walk the trunk sinks a little, rises and falls twice a round, and the spine swings from side to side with the hips.
+	var g := walk.going
+	var round := walk.phase * TAU
+	sway += Vector3(sin(round + 0.6) * 0.45, -1.15 + sin(round * 2.0 + 0.9) * 0.28, 0.0) * g
+	var bend := clampf(walk.spin / CatWalk.SPIN, -1.0, 1.0)
+	var s := walk.sat()
+	own[0] = turn.call(sin(round + 0.3) * 0.022 * g + bend * 0.07, walk.slope * 0.9, sin(round + 1.1) * 0.020 * g)
+	var upright := Transform3D(Basis(Vector3.RIGHT, SITS * s), Vector3.ZERO)        # the trunk tips up about the shoulders
+	upright.origin = SHOULDER - upright.basis * SHOULDER
+	own[17] = turn.call(-sin(round + 0.3) * 0.060 * g - bend * 0.20, sin(round * 2.0 + 2.0) * 0.012 * g + 0.30 * s, sin(round - 0.5) * 0.055 * g)
 	var shares := [0.14, 0.20, 0.26, 0.40]
+	var nod := Vector2(-sin(round + 0.3) * 0.02 * g, (-0.30 + sin(round * 2.0 + 2.2) * 0.022) * g - walk.slope * 0.5)
 	for k in 4:
-		own[1 + k] = turn.call(_turn.x * shares[k], _turn.y * [0.15, 0.2, 0.25, 0.4][k], _turn.x * -0.05)
+		own[1 + k] = turn.call((_turn.x + nod.x) * shares[k], _turn.y * [0.15, 0.2, 0.25, 0.4][k] + nod.y * [0.95, 0.35, -0.35, -0.62][k] - SITS * s * [0.22, 0.26, 0.26, 0.16][k], _turn.x * -0.05)
 	for k in 2:
 		var e: Vector2 = _ear[k]
 		var sg := 1.0 if k == 0 else -1.0
@@ -386,15 +469,13 @@ func _move(dt: float) -> void:
 		var u := k / 9.0
 		var a := (0.02 + 0.085 * u) * _mood
 		own[7 + k] = turn.call(sin(_clock * 1.15 - u * 3.1) * a * 1.7 + sin(_clock * 0.47 - u * 1.7) * a, sin(_clock * 0.83 - u * 2.6 + 1.0) * a * 0.8)
-	for k in BONES:
-		var j := _joints[k]
+	for k: int in ORDER:
+		var j := _joints[k] if k > 0 else Vector3(0, 20.0, -2.0)
 		var local := Transform3D(own[k], j - own[k] * j)
-		if PARENT[k] >= 0:
-			_bones[k] = _bones[PARENT[k]] * local
-		elif k == 0:
-			_bones[k] = Transform3D(Basis.IDENTITY, sway)
-		else:
-			_bones[k] = Transform3D(Basis.IDENTITY, Vector3(0, _feet[k - 17], 0))
+		_bones[k] = _bones[PARENT[k]] * local if PARENT[k] >= 0 else Transform3D(local.basis, local.origin + sway) * upright
+		if s > 0.0 and k >= 7 and k <= 16:
+			_lay_tail(k, s)
+	walk.bend(_bones, _joints)
 	if dt == 0.0:
 		_was = _bones.duplicate()
 		_breath_was = _breath
@@ -411,6 +492,20 @@ func _move(dt: float) -> void:
 		var shut := 1.0 - _blink
 		var tilt := lerpf(1.10, -0.62, shut)
 		_lids[k].transform = _bones[4] * Transform3D((Basis(Vector3.UP, -sg * 0.20) * Basis(Vector3.BACK, sg * 0.27) * Basis(Vector3.RIGHT, tilt)).scaled(Vector3.ONE * (r + 0.045)), at)
+
+
+## Sitting, its tail lies on the ground behind it and curls round to one side. One of its bones.
+func _lay_tail(k: int, s: float) -> void:
+	var from := _bones[k] * _joints[k]
+	var d := (_joints[k + 1] - _joints[k]).normalized() if k < 16 else (_joints[16] - _joints[15]).normalized()
+	var long := _joints[k].distance_to(_joints[k + 1]) if k < 16 else 3.0
+	var fall := clampf((2.3 - from.y) / long, -0.75, 0.6)
+	var round := 0.10 + 0.17 * (k - 7)
+	var flat := sqrt(1.0 - fall * fall)
+	var want := Vector3(sin(round) * flat, fall + 0.02 * sin(_clock * 0.9 - k * 0.6) * (k - 7) * 0.3, cos(round) * flat).normalized()
+	var b := Basis(Quaternion(d, want))
+	_bones[k].basis = Basis(_bones[k].basis.get_rotation_quaternion().slerp(b.get_rotation_quaternion(), s))
+	_bones[k].origin = from - _bones[k].basis * _joints[k]
 
 
 ## Where it looks: at the car when that is near, or else at this and that. The eyes go first and the head follows.

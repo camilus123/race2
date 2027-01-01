@@ -4,8 +4,8 @@
 #include "res://shaders/snow.gdshaderinc"
 #include "res://shaders/street_light.gdshaderinc"
 global uniform float wetness;
-uniform mat4 bones[21];
-uniform mat4 bones_was[21];
+uniform mat4 bones[34];
+uniform mat4 bones_was[34];
 uniform vec2 breath = vec2(0.0);      // how far it has breathed in: now, and a frame ago
 uniform float per_second = 60.0;      // frames, as fast as they come now
 uniform float ground = 0.0;           // height of the ground it stands on
