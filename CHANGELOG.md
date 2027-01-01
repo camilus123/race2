@@ -1183,3 +1183,11 @@ Races against computer drivers:
 - Ljubljana's street and bank trees stay models for 5 heights instead of 2.3, those of its woods for 3.2 instead of 1.8, and their pictures turn too. Its bushes, hedges, lawns and rough grass (`city_green.gd`) come from one source as on the coast: bushes and hedges reach 420 m, grass 92 m. Vrsic is as it was.
 - `build_trees.py --only=values` also works out where the levels of a tree change.
 - The coast's bushes are all there up to 220 m (plants setting: ultra), then one in three stands for the others more and more up to 400 m, and the last fade out around 620 m. Before, two in three were gone by 130 m, and slopes stood bare until one was close.
+
+The CAT walks:
+
+- The giant CAT strolls about near its place on every track, at a walk of 1 m a second. Its legs have joints now: a paw that carries stays where it is on the ground, the wrist folds and the heel rises as it lifts, the shoulder blades glide, hips and spine swing along.
+- Between strolls it stands and looks round, or sits down with its tail along the ground.
+- It keeps off the road: on each track it has a map of free ground, clear of roads, streets, trees, fences and steep slopes, and only sets off on a way that stays on it from nose to tail. In 40 minutes of walking on each track it never came nearer than 4.8 m to the edge of the road.
+- When a car stands close before it, it stops and looks. It is as solid walking and sitting as it was standing.
+- Not done: it does not cross the road or touch cars, and it leaves no tracks in snow.
