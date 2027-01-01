@@ -1198,6 +1198,18 @@ Races against computer drivers:
 - When a car stands close before it, it stops and looks. It is as solid walking and sitting as it was standing.
 - Not done: it does not cross the road or touch cars, and it leaves no tracks in snow.
 
+## Ljubljana's houses no longer look alike (2027-01-01)
+
+- Plaster is no longer the same blotchy pale coat everywhere. Walls are smooth, sprayed, combed or scored into blocks, concrete slabs as cast, washed or ribbed, and the sheet metal of halls is wavy, lying or upright.
+- Some houses are freshly done up and clean, others worn or streaked from decades of rain.
+- Windows have bands, strips or lines round them in another colour, or cornices on old town houses. Many have wooden shutters or roller blinds, some of them half down. One house can have windows of two widths.
+- The foot of the wall is plain, dressed stone or tiles. Town houses may have stone corners and a ledge between the storeys.
+- Stairwells show from outside: windows half a storey higher, or a strip of glass blocks.
+- Balconies have different railings, and some are glazed in, have a cloth over the railing, an awning or washing. Some shops have awnings.
+- No house has nearly the same colour as its neighbour. Houses whose colour was set by hand keep it.
+- Frame rate at 3440x1440 (Ultra, FSR 4, busy traffic), before and now, one drive each. Heavy rain at 23:00: 92 and 96 at 7.3 km, 122 and 126 at 12 km, 109 and 109 at 13.3 km, 104 and 103 at 14.4 km. Clear day: 124 and 122 at 13.3 km, 128 and 131 at 14.4 km. Differences this small are within the scatter of such drives.
+- Not done: the shapes of the houses, their roofs and the small sheds are as they were. What each house got is drawn by lot from its kind and year, not taken from the real one.
+
 ## Other cars stay on the ground, the CAT is on (2027-01-01)
 
 - Other cars that are hit no longer fly off (`knockable_car.gd`). The body of a driven car ends 0.2 m higher, clear of the road. When something hit it, that body reached down again all at once, into the car that had hit it, and the two were flung apart: a plain hit from behind could throw a car 2.5 m into the air. It now comes down little by little.

@@ -8,8 +8,9 @@ shader_type spatial;
 
 uniform sampler2D grain_tex : filter_linear_mipmap_anisotropic, repeat_enable;     // relief: red and green plaster, blue and alpha concrete, over 3 m
 uniform sampler2D dirt_tex : filter_linear_mipmap_anisotropic, repeat_enable;      // over 4 m by 8: streaks of rain, blotches, cracks and lost plaster, soot
-uniform sampler2D looks : filter_nearest, repeat_disable;       // eight dots for each part of a building, see LOOK below
+uniform sampler2D looks : filter_nearest, repeat_disable;       // sixteen dots for each part of a building, as build_city.py's row() fills them
 const int ACROSS = 128;
+const int TEXELS = 16;
 
 varying flat vec4 size_of;     // storey, ground floor, window's width and height
 varying flat vec4 set_of;      // sill, how deep, panes, number of its own
@@ -19,13 +20,18 @@ varying flat vec4 frame_of;    // colour of the frames, share with blinds
 varying flat vec4 roof_of;     // colour, cover
 varying flat vec4 lamp_of;     // share lit, how warm, margin, bay
 varying flat float mirror;     // panes with a coat in the second colour, as on glass offices; 0: plain ones
+varying flat vec4 coat_of;     // how the plaster was put on, how dirty, height of the foot, what the foot is made of
+varying flat vec4 trim_of;     // colour of what frames the windows, and where it goes
+varying flat vec4 foot_of;     // colour of the foot, windows of the stairs
+varying flat vec4 shut_of;     // colour of shutters, which kind
+varying flat float other_wide; // windows of the other width, as a share of the usual one
 varying flat vec4 own;         // table's row, pattern, code, slope or number of the face
 varying vec4 on_wall;          // metres along and up, height of the top there, length
 
 void vertex() {
 	own = CUSTOM0;
 	int row = int(own.x + 0.5);
-	ivec2 at = ivec2((row % ACROSS) * 8, row / ACROSS);
+	ivec2 at = ivec2((row % ACROSS) * TEXELS, row / ACROSS);
 	size_of = texelFetch(looks, at, 0);
 	set_of = texelFetch(looks, at + ivec2(1, 0), 0);
 	wall_of = texelFetch(looks, at + ivec2(2, 0), 0);
@@ -34,6 +40,11 @@ void vertex() {
 	roof_of = texelFetch(looks, at + ivec2(5, 0), 0);
 	lamp_of = texelFetch(looks, at + ivec2(6, 0), 0);
 	mirror = texelFetch(looks, at + ivec2(7, 0), 0).w;
+	coat_of = texelFetch(looks, at + ivec2(8, 0), 0);
+	trim_of = texelFetch(looks, at + ivec2(9, 0), 0);
+	foot_of = texelFetch(looks, at + ivec2(10, 0), 0);
+	shut_of = texelFetch(looks, at + ivec2(11, 0), 0);
+	other_wide = texelFetch(looks, at + ivec2(12, 0), 0).x;
 	if (CAMERA_VISIBLE_LAYERS == 12u && own.z >= 0.0 && UV.y < -0.2) {      // the puddles' mirror looks from below the road
 		VERTEX.y -= UV.y + 0.2;
 	}
@@ -128,7 +139,9 @@ void fragment() {
 		float tall = fl < 0.5 ? low : storey;
 		float bay = floor((x - margin) / bay_w);
 		vec2 p = vec2(x - margin - (bay + 0.5) * bay_w, y - from);      // from the middle of the bay, from the floor
-		int kind = (int(own.y + 0.5) >> (2 * (int(max(bay, 0.0)) % 8))) & 3;
+		int pattern = int(own.y + 0.5);
+		float marks = float(pattern & 65535);
+		int kind = (pattern >> (2 * (int(max(bay, 0.0)) % 8))) & 3;
 
 		// The opening: half its width, bottom, top, and how deep it is set in.
 		float half_w = min(size_of.z * 0.5, min(bay_w, on_wall.w - 0.3) * 0.5 - 0.03);
@@ -138,7 +151,8 @@ void fragment() {
 		bool is_shop = false;
 		bool is_gate = false;
 		bool is_door = false;
-		bool by_hand = own.y > 65535.0;           // a front made after a real one: its openings are as the table says
+		bool is_blocks = false;      // glass blocks before the stairs
+		bool by_hand = (pattern & 65536) != 0;           // a front made after a real one: its openings are as the table says
 		if (by_hand) {
 			half_w = size_of.z * 0.5;
 			is_door = fl < 0.5 && bay == door;
@@ -161,6 +175,18 @@ void fragment() {
 				is_gate = true;
 				half_w = min(bay_w * 0.5 - 0.16, 1.35); b = 0.0; t = min(2.2, low - 0.3); deep = 0.10;
 			}
+		} else if (foot_of.w > 0.5 && bay == door && (kind == 0 || kind == 3)) {
+			kind = 0;
+			if (foot_of.w > 1.5) {                 // from the first floor to the top
+				is_blocks = true;
+				half_w = min(0.62, bay_w * 0.5 - 0.1); b = -0.02; t = storey + 0.02; deep = 0.07;
+			} else {                               // on the landings, half a storey off
+				float up_by = low + storey * 0.5;
+				fl = y < up_by ? -1.0 : 1.0 + floor((y - up_by) / storey);
+				from = up_by + (fl - 1.0) * storey;
+				p.y = y - from;
+				half_w = min(half_w, 0.5); b = 0.75; t = 1.95;
+			}
 		} else if (kind == 1) {
 			b = 0.06;
 		} else if (kind == 2) {
@@ -168,7 +194,17 @@ void fragment() {
 		} else if (kind == 3) {
 			half_w = min(0.42, bay_w * 0.5 - 0.1); b = t - 0.95;
 		}
-		if (close > 0.0 && deep < 1.0 && !is_gate) {
+		if (kind == 0 && !by_hand && !is_door && !is_shop && !is_gate && !is_blocks && ((pattern >> (17 + int(max(bay, 0.0)) % 4)) & 1) == 1 && (fl < 0.5 ? ground < 0.5 : bay != door || foot_of.w < 0.5)) {
+			half_w = min(half_w * other_wide, bay_w * 0.5 - 0.03);
+		}
+		// Wings of wood: open beside the window, here and there shut.
+		vec3 wing = hash3(vec2(bay * 3.0 + own.x * 0.61, fl * 7.0 + on_wall.w));
+		float wing_w = shut_of.w > 0.5 && shut_of.w < 1.5 && kind == 0 && fl > 0.5 && !by_hand ? min(half_w, bay_w * 0.5 - half_w - 0.03) : 0.0;
+		bool is_shut = wing_w > 0.22 && wing.x < 0.13;
+		if (is_shut) {
+			deep = 0.05;
+		}
+		if (close > 0.0 && deep < 1.0 && !is_gate && !is_shut && !is_blocks) {
 			deep = mix(deep, max(deep * 1.5, 0.24), close);
 		}
 		// Not where the wall ends below it, be it sloping, nor under the first storey that has windows.
@@ -195,15 +231,57 @@ void fragment() {
 			in_second = 1.0;
 		}
 		wall = mix(wall, second_of.rgb, in_second);
-		if (y < 0.55 && made < 3.5 && second_of.w < 3.5) {
-			wall = mix(wall * 0.55, wall, smoothstep(0.5 - w.y, 0.5 + w.y, y));     // plinth
+		// Plaster that was put on lately is even; the old is patchy.
+		float even = made < 0.5 || (made > 1.5 && made < 3.5) ? mix(0.20, 1.0, coat_of.y) : 1.0;
+		float seen_near = 1.0 - smoothstep(0.03, 0.14, most);
+		if (y < coat_of.z + w.y && made < 3.5 && second_of.w < 3.5) {               // the foot
+			vec3 foot = foot_of.rgb;
+			if (coat_of.w > 1.5) {
+				vec2 tile = vec2(x / 0.24, y / 0.12);
+				foot *= (0.86 + 0.28 * mix(0.5, hash1(floor(tile)), seen_near)) * (1.0 - 0.35 * max(seam(x, 0.24, 0.014, w.x), seam(y, 0.12, 0.014, w.y)));
+			} else if (coat_of.w > 0.5) {
+				float course = floor(y / 0.35);
+				float along = x + 0.43 * mod(course, 2.0) + 0.2 * hash1(vec2(course, own.x));
+				foot *= (0.84 + 0.32 * mix(0.5, hash1(vec2(floor(along / 0.86 + 0.5), course)), seen_near)) * (1.0 - 0.45 * max(seam(along, 0.86, 0.02, w.x), seam(y, 0.35, 0.02, w.y)));
+			}
+			wall = mix(foot, wall, smoothstep(coat_of.z - w.y, coat_of.z + w.y, y));
 		}
-		wall *= mix(1.0, dt.x, made < 0.5 ? 0.75 : 0.9);
-		wall *= (0.90 + 0.20 * broad.x) * (0.94 + 0.12 * fine.x);
+		wall *= mix(1.0, dt.x, (made < 0.5 ? 0.75 : 0.9) * even);
+		wall *= mix(1.0, (0.90 + 0.20 * broad.x) * (0.94 + 0.12 * fine.x), mix(0.35, 1.0, even));
+		if (made < 0.5) {
+			if (coat_of.x > 2.5) {                                                    // the ground floor scored into blocks
+				if (y < low - 0.24 && y > coat_of.z) {
+					float course = floor((low - 0.24 - y) / 0.44);
+					float along = x + 0.55 * mod(course, 2.0);
+					wall *= (0.96 + 0.08 * mix(0.5, hash1(vec2(floor(along / 1.1 + 0.5), course + own.x)), seen_near)) * (1.0 - 0.30 * max(seam(low - 0.24 - y, 0.44, 0.035, w.y), seam(along, 1.1, 0.03, w.x)));
+				}
+			} else if (coat_of.x > 1.5) {                                             // combed upwards
+				wall *= 1.0 + 0.22 * (texture(noise_tex, vec2(x / 1.1, y / 14.0) + set_of.w).w - 0.5) * seen_near;
+			} else if (coat_of.x > 0.5) {                                             // thrown on, rough
+				vec2 q = on_wall.xy + set_of.w * 31.0;            // two sizes askew to each other, so that nothing comes back in rows
+				wall *= 1.0 + 0.9 * (texture(noise_tex, mat2(vec2(0.8, 0.6), vec2(-0.6, 0.8)) * q / 1.13).w * texture(noise_tex, q / 0.71).w - 0.25) * (1.0 - smoothstep(0.012, 0.05, most));
+			}
+		}
 		if (made > 1.5 && made < 2.5) {                                           // joints between slabs of concrete
 			float joint = max(seam(y - low, storey, 0.03, w.y) * step(low - 0.2, y), n > 0.5 ? seam(x - margin, bay_w, 0.03, w.x) : seam(x, 3.0, 0.03, w.x));
+			vec2 slab = vec2(n > 0.5 ? floor((x - margin) / bay_w) : floor(x / 3.0 + 0.5), fl);
+			wall *= 1.0 + 0.11 * (hash1(slab + own.x * 1.3) - 0.5) * (1.0 - smoothstep(0.4, 1.2, most));      // no two slabs quite alike
+			if (coat_of.x > 1.5) {                                                   // cast with upright ribs
+				float rib = sin(x * 6.2832 / 0.16);
+				wall *= 1.0 + 0.16 * rib * (1.0 - smoothstep(0.03, 0.08, w.x));
+			} else if (coat_of.x > 0.5) {                                            // gravel washed free
+				vec2 q = on_wall.xy + set_of.w * 31.0;
+				wall *= 1.0 + 1.3 * (texture(noise_tex, mat2(vec2(0.8, 0.6), vec2(-0.6, 0.8)) * q / 0.83).w * texture(noise_tex, q / 0.47).w - 0.25) * (1.0 - smoothstep(0.008, 0.035, most));
+			}
 			wall *= 1.0 - 0.45 * joint;
 			rough = 0.85;
+		} else if (made > 2.5 && made < 3.5 && coat_of.x > 0.5) {                 // sheet in flat panels, lying or upright
+			bool lying = coat_of.x < 1.5;
+			vec2 panel = lying ? vec2(6.0, 1.0) : vec2(1.0, 30.0);
+			wall *= 1.0 + 0.05 * (hash1(floor(on_wall.xy / panel) + own.x) - 0.5) * (1.0 - smoothstep(0.2, 0.6, most));
+			wall *= 1.0 - 0.40 * max(seam(x + panel.x * 0.5, panel.x, 0.03, w.x), lying ? seam(y + 0.5, 1.0, 0.03, w.y) : 0.0);
+			rough = 0.42;
+			shine = 0.45;
 		} else if (made > 2.5 && made < 3.5) {                                    // sheet, in upright waves
 			float wave = sin(x * 6.2832 / 0.25);
 			float seen = 1.0 - smoothstep(0.06, 0.14, w.x);
@@ -230,7 +308,7 @@ void fragment() {
 		}
 		// Rain and dirt: darker near the ground, streaks under what sticks out.
 		float streak = texture(noise_tex, vec2(x / 2.3, y / 26.0) + set_of.w * 5.0).z;
-		wall *= 1.0 - 0.22 * (1.0 - smoothstep(0.1, 1.6, y + fine.y - 0.5)) - 0.10 * smoothstep(0.55, 0.85, streak) * step(made, 3.5);
+		wall *= 1.0 - 0.22 * mix(0.3, 1.0, coat_of.y) * (1.0 - smoothstep(0.1, 1.6, y + fine.y - 0.5)) - 0.10 * coat_of.y * smoothstep(0.55, 0.85, streak) * step(made, 3.5);
 		if (dt.y != 0.0) {
 			vec3 side = cross(up_v, n_v);
 			n_v = normalize(n_v + (side * dt.y + up_v * dt.z) * 0.9 * (1.0 - smoothstep(0.01, 0.05, most)));
@@ -257,25 +335,24 @@ void fragment() {
 			}
 			float splash = 1.0 - smoothstep(0.05, 0.55 + 0.75 * dirt.a, y);
 			vec3 grime = vec3(0.075, 0.068, 0.055);
-			vec3 worn = wall * (0.86 + 0.28 * dirt2.g) * (0.95 + 0.10 * dirt.g);
-			worn = mix(worn, worn * 0.50 + grime * 0.25, runs * 0.62);
-			worn = mix(worn, worn * 0.42 + grime * vec3(0.9, 1.0, 0.8) * 0.45, splash * 0.75);
+			vec3 worn = wall * mix(1.0, (0.86 + 0.28 * dirt2.g) * (0.95 + 0.10 * dirt.g), even);
+			worn = mix(worn, worn * 0.50 + grime * 0.25, runs * 0.66 * mix(0.10, 1.0, coat_of.y));
+			worn = mix(worn, worn * 0.42 + grime * vec3(0.9, 1.0, 0.8) * 0.45, splash * 0.75 * mix(0.35, 1.0, coat_of.y));
 			// Cracks and lost plaster, more of it low down and on old houses.
 			float broken = dirt.b * smoothstep(0.45, 0.70, dirt2.g + 0.25 * (1.0 - smoothstep(1.0, 4.0, y))) * (1.0 - smoothstep(0.03, 0.12, most));
-			worn = mix(worn, mix(worn * 0.45, vec3(0.20, 0.17, 0.145), smoothstep(0.4, 0.7, broken) * step(broken, 0.6)), broken * 0.7);
+			worn = mix(worn, mix(worn * 0.45, vec3(0.20, 0.17, 0.145), smoothstep(0.4, 0.7, broken) * step(broken, 0.6)), broken * 0.7 * smoothstep(0.45, 0.85, coat_of.y));
 			// A moulding round the windows of plastered houses: its edges catch the light.
-			if (open && made < 0.5 && fl > 0.5 && kind < 2 && set_of.w > 0.35) {
+			if (open && made < 0.5 && fl > 0.5 && kind < 2 && trim_of.w > 0.5 && trim_of.w < 2.5 && !is_blocks) {
 				vec2 e = abs(p - vec2(0.0, (b + t) * 0.5)) - vec2(half_w, (t - b) * 0.5);
 				float d = max(e.x, e.y);
 				float on = within(d - 0.065, 0.065, max(most, 0.004));
 				vec2 way = e.x > e.y ? vec2(sign(p.x), 0.0) : vec2(0.0, sign(p.y - (b + t) * 0.5));
-				worn = mix(worn, wall_of.rgb * 1.08 * (0.94 + 0.12 * dirt.g), on * 0.85);
 				tilt += way * (within(d - 0.120, 0.014, most) * 1.1 - within(d - 0.010, 0.014, most) * 0.7) * (1.0 - smoothstep(0.03, 0.10, most));
 				worn *= 1.0 - 0.30 * (1.0 - smoothstep(0.13, 0.20, d)) * step(0.13, d);
 			}
 			// Drainpipes from the roof down to the ground, one every few windows.
 			if (on_wall.w > 5.0 && !by_hand) {
-				float every = n > 0.5 ? max(floor(15.0 / bay_w + 0.5), 1.0) * bay_w : 15.0;
+				float every = n > 0.5 ? max(floor(mix(11.0, 27.0, fract(set_of.w * 5.7)) / bay_w + 0.5), 1.0) * bay_w : 15.0;
 				float from_x = n > 0.5 ? margin : 0.4;
 				float at_x = clamp(floor((x - from_x) / every + 0.5) * every + from_x, 0.30, on_wall.w - 0.30);
 				float d = x - at_x;
@@ -291,6 +368,30 @@ void fragment() {
 			}
 			wall = mix(wall, worn, close);
 			n_v = normalize(n_v + (side * tilt.x + up_v * tilt.y) * close);
+		}
+		// What frames the windows, and wings of wood beside them. Drawn from afar too: it is what one knows a house by.
+		if (!by_hand && made < 0.5 && trim_of.w > 0.5 && n > 0.5 && y > low && y < on_wall.z - 0.3 && (trim_of.w > 3.5 || (bay >= 0.0 && bay < n && half_w > 0.15 && !is_blocks))) {
+			float on = 0.0;
+			if (trim_of.w < 2.5) {
+				vec2 e = abs(p - vec2(0.0, (b + t) * 0.5)) - vec2(half_w, (t - b) * 0.5);
+				on = open && kind != 2 ? within(max(e.x, e.y) - 0.07, 0.07, max(most, 0.004)) : 0.0;
+			} else if (trim_of.w < 3.5) {
+				on = kind == 2 || kind == 1 ? 0.0 : within(p.x, half_w + 0.10, w.x);
+			} else {
+				float up = mod(y - low, storey);      // straight on past windows of every kind
+				on = max(within(up - set_of.x + 0.09, 0.06, w.y), within(up - set_of.x - size_of.w - 0.09, 0.06, w.y));
+			}
+			wall = mix(wall, trim_of.rgb * mix(1.0, 0.90 + 0.20 * broad.y, coat_of.y), on * 0.92);
+		}
+		if (wing_w > 0.22 && open) {
+			float mid_y = (b + t) * 0.5;
+			vec2 e = vec2(abs(p.x) - half_w - 0.03 - wing_w * 0.5, p.y - mid_y);
+			vec2 half_e = vec2(wing_w * 0.5 - 0.01, (t - b) * 0.5 + 0.03);
+			float on = is_shut ? 0.0 : within(e.x, half_e.x, w.x) * within(e.y, half_e.y, w.y);
+			wall *= 1.0 - 0.38 * (is_shut ? 0.0 : within(e.x - 0.03 * sign(p.x), half_e.x + 0.03, w.x + 0.02) * within(e.y + 0.05, half_e.y + 0.02, w.y + 0.02));       // its shade
+			float board = within(e.x, half_e.x - 0.06, w.x) * max(within(e.y - half_e.y * 0.5, half_e.y * 0.5 - 0.05, w.y), within(e.y + half_e.y * 0.5, half_e.y * 0.5 - 0.05, w.y));
+			vec3 wood = shut_of.rgb * (0.88 + 0.24 * wing.y) * (1.0 - 0.38 * board * seam(e.y, 0.06, 0.024, w.y)) * (1.0 - 0.12 * board);
+			wall = mix(wall, wood, on);
 		}
 		c = wall;
 
@@ -310,7 +411,7 @@ void fragment() {
 				float inset = deep * (1.0 - smoothstep(0.10, 0.22, most));
 				vec2 q = clamp(p - mid, -half_s, half_s);
 				vec2 pane = q + slope * inset;
-				vec3 id = hash3(vec2(bay + own.y * 0.013, fl) + vec2(own.x * 1.37, on_wall.w * 3.1));
+				vec3 id = hash3(vec2(bay + marks * 0.013, fl) + vec2(own.x * 1.37, on_wall.w * 3.1));
 				vec3 sun = vec3(dot((VIEW_MATRIX * vec4(light_from, 0.0)).xyz, right_v), light_from.y, dot((VIEW_MATRIX * vec4(light_from, 0.0)).xyz, facing));
 				vec2 lit_by = sun.xy / max(sun.z, 0.05);
 				vec3 inner;
@@ -356,13 +457,23 @@ void fragment() {
 					}
 					if (back_wall) {
 						inner = wall_of.rgb * 0.88;
+					} else if (is_shut) {
+						inner = shut_of.rgb * (0.88 + 0.24 * wing.y) * (1.0 - 0.38 * seam(pane.y, 0.06, 0.024, pw.y)) * (1.0 - 0.5 * within(pane.x, 0.012, pw.x));
+					} else if (is_blocks) {
+						vec2 no = floor(vec2(pane.x + half_s.x, y) / 0.2);
+						float known = 1.0 - smoothstep(0.06, 0.2, most);
+						inner = vec3(0.20, 0.235, 0.23) * (0.75 + 0.6 * mix(0.5, hash1(no + own.x), known));
+						inner = mix(inner, vec3(0.42), max(seam(pane.x + half_s.x, 0.2, 0.022, pw.x), seam(y, 0.2, 0.022, pw.y)));
+						i_glow = step(hash1(vec2(own.x, floor(fl * 0.5))), 0.45) * vec3(1.0, 0.80, 0.52) * 0.30 * night * (0.6 + 0.6 * mix(0.5, hash1(no + 3.0), known));
+						i_rough = 0.22;
+						i_shine = 0.6;
 					} else if (is_gate) {                                   // an up-and-over door
 						inner = second_of.rgb * (0.8 + 0.5 * id.x) * (1.0 - 0.35 * seam(pane.x, 0.16, 0.018, pw.x));
 						i_rough = 0.6;
 					} else {
 						// Frame and bars.
 						float rim = is_shop ? 0.05 : 0.065;
-						float panes = is_shop ? max(1.0, floor(half_g.x * 2.0 / 1.7 + 0.5)) : is_door ? 2.0 : (half_g.x < 0.5 ? 1.0 : set_of.z);
+						float panes = is_shop ? max(1.0, floor(half_g.x * 2.0 / 1.7 + 0.5)) : is_door ? 2.0 : (half_g.x < 0.5 ? 1.0 : half_g.x > size_of.z * 0.56 ? set_of.z + 1.0 : set_of.z);
 						float wide = 2.0 * half_g.x / panes;
 						float px = (g.x + half_g.x) / wide;
 						float in_x = (fract(px) - 0.5) * wide;
@@ -385,6 +496,9 @@ void fragment() {
 						}
 						float blind = clamp((g.y - (half_g.y - 2.0 * half_g.y * down)) / pw.y + 0.5, 0.0, 1.0) * step(0.02, down);
 						vec3 slat = mix(vec3(0.38, 0.37, 0.35), wall_of.rgb * 0.8, more.z * 0.5) * (1.0 - 0.28 * seam(g.y, 0.055, 0.016, pw.y));
+						if (shut_of.w > 1.5) {
+							slat = shut_of.rgb * (0.85 + 0.3 * more.z) * (1.0 - 0.28 * seam(g.y, 0.055, 0.016, pw.y));
+						}
 						if (by_hand) {
 							slat = vec3(0.56, 0.56, 0.55) * (1.0 - 0.28 * seam(g.y, 0.055, 0.016, pw.y));
 						}
@@ -480,6 +594,12 @@ void fragment() {
 						}
 						inner = mix(frame_of.rgb, mix(through_glass, slat, blind), glass);
 						float clear = glass * (1.0 - blind);
+						if (shut_of.w > 1.5 && !is_shop && !is_door && !by_hand) {          // the box the blinds roll into
+							float roll = clamp((g.y - half_g.y + 0.17) / pw.y + 0.5, 0.0, 1.0);
+							inner = mix(inner, shut_of.rgb * (1.0 - 0.4 * within(g.y - half_g.y + 0.17, 0.012, pw.y)), roll);
+							clear *= 1.0 - roll;
+							glass *= 1.0 - roll;
+						}
 						i_rough = mix(0.55, 0.05, clear);
 						i_shine = mix(0.4, 1.0 * sees_sky, clear);
 						i_n = normalize(mix(facing, pane_n, glass));
