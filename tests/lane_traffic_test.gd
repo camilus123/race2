@@ -55,8 +55,9 @@ func _clear() -> void:
 	_by.clear()
 
 
-## One look at everybody.
+## One look at everybody, once the cars are where their drivers are.
 func _watch() -> void:
+	traffic._join()
 	var out: Array = []
 	for d in traffic.drivers:
 		var dr := d as LaneTraffic.LaneDriver
@@ -980,13 +981,16 @@ func _cost() -> void:
 	var all := 0
 	var steps := 0
 	var took := PackedInt32Array()
+	var here := 0                # of it what stays on the main core
 	var worst: Array = []
 	for part: Array in [[7300.0, 8400.0], [10600.0, 11700.0], [13400.0, 14400.0]]:
 		one.reset()
 		main.car.global_transform = t.frame_at(part[0], 1.0)
 		for k in 4:         # all are put on the road in the first steps: not counted
 			await get_tree().physics_frame
-			one._step(1.0 / 120.0)
+			one._feel()
+			one._think(1.0 / 120.0)
+			one._act()
 		var u: float = part[0]
 		while u < part[1]:
 			u += 16.0 / 120.0
@@ -995,8 +999,13 @@ func _cost() -> void:
 			await get_tree().physics_frame
 			var had: Dictionary = one.get("spent").duplicate() if one.get("spent") != null else {}
 			var from := Time.get_ticks_usec()
-			one._step(1.0 / 120.0)
+			one._feel()
+			var then := Time.get_ticks_usec()
+			one._think(1.0 / 120.0)
+			var back := Time.get_ticks_usec()
+			one._act()
 			took.append(Time.get_ticks_usec() - from)
+			here += took[-1] - (back - then)
 			all += took[-1]
 			steps += 1
 			if one.get("spent") != null and took[-1] > 900:
@@ -1012,11 +1021,42 @@ func _cost() -> void:
 		print("  %d steps over 0.9 ms" % worst.size())
 		for k in range(0, worst.size(), maxi(worst.size() / 40, 1)):
 			print("  ", worst[k])
+	print("  of it on the main core: %.3f ms a step" % (here / 1000.0 / maxi(steps, 1)))
 	took.sort()
 	print("LANE TRAFFIC COST: %.3f ms a step, the middle one %.3f, one in a hundred over %.3f, %.3f at most, %d of %d over 1.5" % [all / 1000.0 / steps, took[steps / 2] / 1000.0, took[steps * 99 / 100] / 1000.0, took[-1] / 1000.0, Array(took).filter(func(us: int) -> bool: return us > 1500).size(), steps])
 	if one.get("spent") != null:
 		for what: String in one.get("spent"):
 			print("  %s: %.4f %s" % [what, one.get("spent")[what] / float(steps) / (1.0 if what in ["drives", "rolls"] else 1000.0), "a step" if what in ["drives", "rolls"] else "ms a step"])
+
+
+## A fingerprint of where every car is in every step, among real bodies, a wreck and people standing in the way. Run it with and
+## without --one-core: the lines have to be the same. Only when asked for (--part=same).
+func _same() -> void:
+	var car: Car = main.car
+	car.freeze = true
+	traffic.amount = 2
+	traffic.enabled = true
+	traffic.reset()
+	var print_of := 0
+	var tick := 0
+	for part: Array in [[900.0, 2100.0, 25.0], [7300.0, 8500.0, 12.0], [10600.0, 11700.0, 12.0], [13300.0, 14500.0, 9.0]]:
+		var d: float = part[0]
+		while d < part[1]:
+			d += float(part[2]) / 120.0 if tick % 2400 > 1000 else 0.0         # stands now and then, in everybody's way
+			var xf := t.frame_at(d, 0.4)
+			car.global_transform = xf
+			car.linear_velocity = -xf.basis.z * (float(part[2]) if tick % 2400 > 1000 else 0.0)
+			await get_tree().physics_frame
+			tick += 1
+			var now := PackedVector3Array()
+			for one in traffic.drivers:
+				now.append(one.car.global_position)
+				now.append(one.car.cruise)
+				now.append(one.car.global_basis.z)
+			print_of = hash([print_of, now])
+			if tick % 1200 == 0:
+				print("SAME %d s at %.0f m: %d" % [tick / 120, d, print_of])
+	print("SAME other cores: %s, %d crashed on the way" % [LaneTraffic.other_cores, KnockableCar.all.filter(func(c: KnockableCar) -> bool: return c.crashed).size()])
 
 
 func _run() -> void:
@@ -1038,6 +1078,11 @@ func _run() -> void:
 			return
 		if a.begins_with("--part="):
 			parts = a.get_slice("=", 1).split(",")
+	# The checks look at the drivers between two steps, when another core might still be at work on them. That it makes no
+	# difference who does the work is what "same" is for.
+	if "same" in parts:
+		await _same()
+	LaneTraffic.other_cores = false
 	if "stand" in parts:
 		await _stand()
 	if "wreck" in parts:
