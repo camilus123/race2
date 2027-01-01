@@ -19,6 +19,7 @@ var _slow := {}                  # and all but standing
 var _told_hits := 0
 var _my_turn := false
 var _still := {}                # seconds each has been standing in one go
+var _longest := 0.0             # and the longest of all those
 var _hits := 0
 var _swaps := 0
 var _order: Array = []
@@ -109,6 +110,7 @@ func _physics_process(dt: float) -> void:
 		if dr.speed < 2.0 and dr.finished < 0.0 and _t > 4.0 and not (dr == _me and race.state == RaceSession.State.FINISHED):
 			_slow[dr] = float(_slow.get(dr, 0.0)) + dt
 			_still[dr] = float(_still.get(dr, 0.0)) + dt
+			_longest = maxf(_longest, _still[dr])
 			if fmod(_still[dr], 8.0) < dt and main._args.has("tell"):
 				_tell_jam(dr)
 		else:
@@ -196,7 +198,11 @@ func _finish() -> void:
 	_check("they stay on the road", off < km * 0.25, "%.1f s beside it in %.0f km" % [off, km])
 	# On the narrow pass with cars coming the other way somebody has to wait now and then.
 	var most := 60.0 if main.track_world.track.stacked and main._args.has("with-traffic") else 25.0
-	_check("nobody stands about", worst < most, "%.0f s at most" % worst)
+	if main._args.has("with-traffic") and main.track_world.track.info.has("city"):
+		# In the town whole queues wait at the lights, again and again: there one long stop counts, not all of them together.
+		_check("nobody is stuck", _longest < 25.0, "%.0f s in one go at most, %.0f s altogether" % [_longest, worst])
+	else:
+		_check("nobody stands about", worst < most, "%.0f s at most, %.0f s in one go" % [worst, _longest])
 	print("RACE TEST %s" % ("PASSED" if _failures == 0 else "FAILED (%d)" % _failures))
 	get_tree().quit(1 if _failures > 0 else 0)
 
