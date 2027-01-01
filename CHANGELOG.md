@@ -1122,6 +1122,7 @@ Ljubljana after the third round of checks:
 - The tower at 15.75 km stands with its lowest windows above the lawn; the slope no longer cuts through them.
 - The black slot between two parts of the house at 14.5 km is closed, and the thin red slivers on the house with the pizzeria at 12.6 km are gone.
 - Not done: the plain wall below the tower's windows and the new picture boards are our own guess and not taken from photos.
+- The side of the Lidl house at 12.3 km and the hall behind it no longer have windows that run into the asphalt.
 - Plates from Nova Gorica and Tolmin say GO again. They said GA, an area that does not exist, because the plates' picture had no O.
 
 The giant CAT:
