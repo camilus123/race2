@@ -41,7 +41,8 @@ extends Node3D
 ##                      --rivals=<1-7>, --rival-skill=<0-3>, --race-to=<metres> to stop earlier,
 ##                      --one-core to work the others out without help from other cores
 ##   --race             with --free: starts a race at once, for pictures
-##   --cat              the giant CAT is there, whatever the setting says; --cat-at=<metres>,<side>,<turn> puts it elsewhere
+##   --cat              the giant CAT is there, whatever the setting says; --cat-at=<metres>,<side>,<turn> puts it elsewhere,
+##                      --cat-stays keeps it there, --cat-walks sets it off at once, --cat-sits has it sit
 ##   --cat-test         is it solid, does it stand on the ground, does the switch work (headless)
 ##   --cat-shots=<folder>  pictures of it (see tests/cat_shots.gd), then exit
 ##   --ghost-test       checks the ghost appears after "Try again", then exit

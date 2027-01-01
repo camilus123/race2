@@ -1183,3 +1183,23 @@ Races against computer drivers:
 - Ljubljana's street and bank trees stay models for 5 heights instead of 2.3, those of its woods for 3.2 instead of 1.8, and their pictures turn too. Its bushes, hedges, lawns and rough grass (`city_green.gd`) come from one source as on the coast: bushes and hedges reach 420 m, grass 92 m. Vrsic is as it was.
 - `build_trees.py --only=values` also works out where the levels of a tree change.
 - The coast's bushes are all there up to 220 m (plants setting: ultra), then one in three stands for the others more and more up to 400 m, and the last fade out around 620 m. Before, two in three were gone by 130 m, and slopes stood bare until one was close.
+
+The CAT walks:
+
+- The giant CAT strolls about near its place on every track, at a walk of 1 m a second. Its legs have joints now: a paw that carries stays where it is on the ground, the wrist folds and the heel rises as it lifts, the shoulder blades glide, hips and spine swing along.
+- Between strolls it stands and looks round, or sits down with its tail along the ground.
+- It keeps off the road: on each track it has a map of free ground, clear of roads, streets, trees, fences and steep slopes, and only sets off on a way that stays on it from nose to tail. In 40 minutes of walking on each track it never came nearer than 4.8 m to the edge of the road.
+- When a car stands close before it, it stops and looks. It is as solid walking and sitting as it was standing.
+- Not done: it does not cross the road or touch cars, and it leaves no tracks in snow.
+
+## Ljubljana's houses no longer look alike (2027-01-01)
+
+- Plaster is no longer the same blotchy pale coat everywhere. Walls are smooth, sprayed, combed or scored into blocks, concrete slabs as cast, washed or ribbed, and the sheet metal of halls is wavy, lying or upright.
+- Some houses are freshly done up and clean, others worn or streaked from decades of rain.
+- Windows have bands, strips or lines round them in another colour, or cornices on old town houses. Many have wooden shutters or roller blinds, some of them half down. One house can have windows of two widths.
+- The foot of the wall is plain, dressed stone or tiles. Town houses may have stone corners and a ledge between the storeys.
+- Stairwells show from outside: windows half a storey higher, or a strip of glass blocks.
+- Balconies have different railings, and some are glazed in, have a cloth over the railing, an awning or washing. Some shops have awnings.
+- No house has nearly the same colour as its neighbour. Houses whose colour was set by hand keep it.
+- Frame rate at 3440x1440 (Ultra, FSR 4, busy traffic), before and now, one drive each. Heavy rain at 23:00: 92 and 96 at 7.3 km, 122 and 126 at 12 km, 109 and 109 at 13.3 km, 104 and 103 at 14.4 km. Clear day: 124 and 122 at 13.3 km, 128 and 131 at 14.4 km. Differences this small are within the scatter of such drives.
+- Not done: the shapes of the houses, their roofs and the small sheds are as they were. What each house got is drawn by lot from its kind and year, not taken from the real one.

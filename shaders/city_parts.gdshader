@@ -79,6 +79,14 @@ void fragment() {
 		rough = 0.95;
 	} else if (what.x < 9.5) {                  // brick
 		c *= texture(detail_tex, at / 2.0 + what.y).b * 2.0;
+	} else if (what.x > 11.5) {                  // bars that lie, one over the other
+		if (front < 1.5) {
+			float bar = max(seam(at.y + face.y * 0.5, 0.165, 0.045, w.y), max(seam(at.x + face.x * 0.5, 1.2, 0.04, w.x), within(abs(at.y) - face.y * 0.5 + 0.03, 0.03, w.y)));
+			c = mix(vec3(0.030, 0.030, 0.032), c, bar);
+		}
+		rough = 0.6;
+	} else if (what.x > 10.5) {                  // dressed stone, block on block
+		c *= (0.90 + 0.2 * n.x) * (1.0 - 0.5 * seam(at.y + face.y * 0.5, 0.42, 0.03, w.y));
 	} else {                                      // a lamp
 		glow = c * night * what.z * 3.0;
 	}
