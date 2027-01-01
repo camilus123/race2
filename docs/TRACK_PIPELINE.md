@@ -218,6 +218,13 @@ Everything in the config's `game` block is copied into `track.json`. All of it i
 - `wire_fences`: posts with four wires, as `[from, to, side]`, side -1 for left and 1 for right.
 - `things`: a second file like the one of `things`, for what stands on the pavements. On Ljubljana `tools/trackbuilder/ljubljana/build_close_things.py` makes it.
 
+`people` (beside `scenery`, not in it) puts people on the pavements (`scripts/world/people.gd`). A track without it has none. `--no-people` leaves them out.
+
+- `file`: the ways they use. For Ljubljana `tools/trackbuilder/ljubljana/build_people.py` makes it from the map, the laser heights, the houses and the things on the pavement: ways on foot and on cycle paths as a point every half metre with how far to the left and right one can walk there, crossings with the traffic light they belong to, seats, and places to wait at stops.
+- `walking`, `riding`, `sitting`, `waiting`, `talking`: how many of each there are on those ways.
+
+Run `--people-test=120` after a change to the file, the pavements or the traffic lights. The people themselves are in `data/people/`, made by `tools/peoplebuilder/`.
+
 `scenery.traffic` for a narrow road:
 
 | Key | Meaning |

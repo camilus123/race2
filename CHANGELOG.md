@@ -1203,3 +1203,13 @@ The CAT walks:
 - No house has nearly the same colour as its neighbour. Houses whose colour was set by hand keep it.
 - Frame rate at 3440x1440 (Ultra, FSR 4, busy traffic), before and now, one drive each. Heavy rain at 23:00: 92 and 96 at 7.3 km, 122 and 126 at 12 km, 109 and 109 at 13.3 km, 104 and 103 at 14.4 km. Clear day: 124 and 122 at 13.3 km, 128 and 131 at 14.4 km. Differences this small are within the scatter of such drives.
 - Not done: the shapes of the houses, their roofs and the small sheds are as they were. What each house got is drawn by lot from its kind and year, not taken from the real one.
+
+## People on one street in Ljubljana, a trial (2027-01-01)
+
+- Between about 11.9 and 12.8 km, round the railway station, there are people: 140 on foot, 16 on bicycles, 30 sitting on benches and at stops, 34 waiting for the bus and 24 standing and talking. They are 24 different adults in clothes of different colours, and their movements were recorded from real people.
+- They keep to the pavement or the cycle path, walk round each other, queue, and cross with green only. Somebody who meets a car on the crossing or on the pavement steps out of its way.
+- In rain about seven in ten put up an umbrella.
+- New check `--people-test`: it watches all 244 for two minutes, looking at each of them once a second. Nobody floated, crossed on red or got stuck, and nobody was run over by a car driven straight at each of them. In 59 of 29280 looks two of them stood in each other, in 107 somebody was about a metre or more off the way.
+- Frame rate in heavy rain at 23:00 on this street (Ultra, 3440x1440, FSR 4, busy traffic), two drives each: 102 and 102 with people, 114 and 116 without.
+- `--no-people` leaves them out. Other streets and tracks have none.
+- Not done: the rest of the city, children and dogs. A car cannot hit anybody. They make no sound.
