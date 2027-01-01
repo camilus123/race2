@@ -25,14 +25,6 @@ class Shape:
     def done(self): return np.array(self.c), np.array(self.n), np.array(self.col), np.array(self.t)
 
 
-def umbrella_arm(text, hold):
-    """The arm that holds an umbrella: the one with the phone, as it is at one moment."""
-    import copy
-    a = copy.copy(text)
-    a.R, a.p = text.R[hold:hold + 1].copy(), text.p[hold:hold + 1].copy()
-    return a
-
-
 def both(P):
     """Everything in the space of the body at rest: the hand there is where the skin's own hand is."""
     out = [[], [], [], [], [], []]
@@ -64,9 +56,9 @@ def both(P):
 
 def s2(P):
     R, p = P.umbrella
-    fist = np.mean([p[P.ix[f"R Finger{k}"]] for k in (1, 2, 3, 4)] + [p[P.ix["R Finger01"]]], 0)
+    fist = P.hollow(p, "R")
     head = p[P.ix["Head"]] + (0, .1, 0)
-    top = np.array([fist[0] * .55 + head[0] * .45, head[1] + .42, fist[2] * .45 + head[2] * .55])
+    top = np.array([fist[0] * .72 + head[0] * .28, head[1] + .40, fist[2] * .55 + head[2] * .45])
     d = unit(top - fist)
     s = Shape()
     dark = (.07, .07, .08)

@@ -57,7 +57,8 @@ def bike(fine=True):
         # handlebars swept back
         g = GRIPS * (x, 1, 1)
         s.rod(head_top + V(0, .10, .02), head_top + V(.16 * x, .13, .06), .011, .011, STEEL, j)
-        s.rod(head_top + V(.16 * x, .13, .06), g + V(0, 0, .05), .011, .011, STEEL, j)
+        s.rod(head_top + V(.16 * x, .13, .06), g + V(-.02 * x, .005, .13), .011, .011, STEEL, j)
+        s.rod(g + V(-.02 * x, .005, .13), g + V(0, 0, .05), .011, .011, STEEL, j)
         s.rod(g + V(0, 0, .05), g - V(0, .008, .08), .016, .016, DARK, j)
     s.rod(head_low + V(-.055, -.02, .005), head_low + V(.055, -.02, .005), .014, .014, OWN, j)
     s.rod(head_top, head_top + V(0, .10, .02), .013, .013, STEEL, j)

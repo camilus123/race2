@@ -49,7 +49,7 @@ static func finish() -> void:
 	WorkerThreadPool.wait_for_group_task_completion(_job)
 	_job = -1
 	moves = _head["moves"]
-	bikes = _made[-1]
+	bikes = _made[-1] if _made[-1] != null else []
 	var seen := DisplayServer.get_name() != "headless"
 	for k in (_head["people"] as Array).size():
 		var said: Dictionary = _head["people"][k]

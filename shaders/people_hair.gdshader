@@ -22,8 +22,9 @@ void fragment() {
 	vec4 t = texture(colour_tex, UV);
 	ALPHA = t.a;
 	ALPHA_SCISSOR_THRESHOLD = 0.4;
+	NORMAL = FRONT_FACING ? NORMAL : -NORMAL;      // seen from behind, a strip is lit as from the front
 	vec3 N = normalize(mat3(INV_VIEW_MATRIX) * NORMAL);
-	ALBEDO = t.rgb * (1.0 - 0.3 * smoothstep(0.1, 0.8, wetness));
+	ALBEDO = t.rgb * 0.9 * (1.0 - 0.3 * smoothstep(0.1, 0.8, wetness));
 	ROUGHNESS = 0.6;
 	SPECULAR = 0.25;
 	EMISSION = ALBEDO * street_light(wpos, N, high);

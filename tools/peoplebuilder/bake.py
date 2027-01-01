@@ -20,7 +20,7 @@ RIDE = 30                         # moments in one turn of the pedals
 # The bike, metres: the middle between its wheels on the ground is its zero, +z ahead. Also in thing shapes: bike.py
 CRANK, CRANK_LONG, PEDAL_OUT = np.array([0, .285, -.10]), .17, .13
 SADDLE = np.array([0, .97, -.30])
-GRIPS = np.array([.27, 1.06, .33])
+GRIPS = np.array([.26, 1.12, .09])
 
 
 def unit(v): return v / np.maximum(np.linalg.norm(v, axis=-1, keepdims=True), 1e-9)
@@ -30,6 +30,9 @@ def clean(R):
     """Nearest pure rotations."""
     u, _, v = np.linalg.svd(R)
     return u @ v
+
+
+def lean_by(a): return np.array([[1, 0, 0], [0, np.cos(a), -np.sin(a)], [0, np.sin(a), np.cos(a)]])
 
 
 def turn(a, b):
@@ -179,44 +182,81 @@ class Person(Skeleton):
         M[..., 1, 3] -= np.median(low)
         return M
 
+    def carry(self, R, p, k, T, about):
+        """Turns bone k and all on it by T about a place."""
+        todo = [k]
+        while todo:
+            b = todo.pop()
+            R[b], p[b] = T @ R[b], about + T @ (p[b] - about)
+            todo += [j for j, q in enumerate(self.parent) if q == b]
+
+    def limb(self, R, p, a, b, c, goal, bend):
+        """Two bones a-b-c: c goes to the goal, b towards `bend`."""
+        A = p[a].copy()
+        l1, l2 = np.linalg.norm(p[b] - p[a]), np.linalg.norm(p[c] - p[b])
+        d = np.linalg.norm(goal - A)
+        d2 = min(d, (l1 + l2) * .999)
+        way = (goal - A) / d
+        x = (l1 * l1 - l2 * l2 + d2 * d2) / (2 * d2)
+        h = np.sqrt(max(l1 * l1 - x * x, 0))
+        side = unit(bend - way * (bend @ way))
+        knee = A + way * x + side * h
+        self.carry(R, p, a, turn(p[b] - A, knee - A), A)
+        self.carry(R, p, b, turn(p[c] - p[b], A + way * d2 - p[b]), p[b].copy())
+
+    def hollow(self, p, s):
+        """The middle of a closed hand."""
+        return np.mean([p[self.ix[f"{s} Finger{k}{j}"]] for k in (1, 2, 3, 4) for j in ("", "1", "2")], 0)
+
+    def hold(self, R0, p0, s, rod, fingers, thumb, palm, bend):
+        """Hand s closes round a rod that goes through `rod`: where its knuckles point, where its thumb's side points, where its palm looks."""
+        ix, goal = self.ix, np.array(rod, float)
+        hand = ix[s + " Hand"]
+        knuckles = [ix[f"{s} Finger{k}"] for k in (1, 2, 3, 4)]
+        for turn_no in range(5):
+            R, p = R0.copy(), p0.copy()
+            self.limb(R, p, ix[s + " UpperArm"], ix[s + " Forearm"], hand, goal, np.array(bend, float))
+            self.carry(R, p, hand, turn(np.mean(p[knuckles], 0) - p[hand], np.array(fingers, float)), p[hand].copy())
+            along = unit(np.mean(p[knuckles], 0) - p[hand])
+            flat = lambda v: v - along * (v @ along)
+            self.carry(R, p, hand, turn(flat(p[knuckles[0]] - p[knuckles[3]]), flat(np.array(thumb, float))), p[hand].copy())
+            across = unit(np.cross(along, flat(np.array(palm, float))))
+            K = np.array([[0, -across[2], across[1]], [across[2], 0, -across[0]], [-across[1], across[0], 0]])
+            for k in "1234":
+                for end, q in (("", 1.05), ("1", 1.35), ("2", .8)):
+                    b = ix[f"{s} Finger{k}{end}"]
+                    # the fingers are a little bent already
+                    kid = next((j for j, o in enumerate(self.parent) if o == b), None)
+                    if kid is not None:
+                        v = unit(p[kid] - p[b]); before = p[b] - p[self.parent[b]]
+                        q -= np.clip(np.arctan2(unit(before) @ np.cross(across, v) * -1, unit(before) @ v), 0, q)
+                    self.carry(R, p, b, np.eye(3) + np.sin(q) * K + (1 - np.cos(q)) * K @ K, p[b].copy())
+            goal = goal + np.array(rod, float) - self.hollow(p, s)
+        return R, p
+
+    def sheltering(self, stand):
+        """The right arm that carries an umbrella: [1 frame of all rotations], for pose(arms=...)."""
+        from types import SimpleNamespace
+        R, p = self.pose(stand)
+        R, p = R[0], p[0]
+        rod = p[self.ix["R UpperArm"]] + (.03, -.17, .30)
+        R, p = self.hold(R, p, "R", rod, (.35, .15, 1.0), (0, 1.0, .1), (1.0, 0, -.2), (-.35, -1.0, -.3))
+        return SimpleNamespace(R=R[None], ix=self.ix)
+
     def ride(self, stand, waits=False):
         """On a bike, worked out from where saddle, pedals and handlebars are."""
         R0, p0 = self.pose(stand)
         R0, p0 = R0[0], p0[0]
         out_R, out_p = np.empty((RIDE, *R0.shape)), np.empty((RIDE, *p0.shape))
-        ix, kids = self.ix, [[j for j in range(len(self.names)) if self.parent[j] == k] for k in range(len(self.names))]
-        lean = lambda a: np.array([[1, 0, 0], [0, np.cos(a), -np.sin(a)], [0, np.sin(a), np.cos(a)]])
+        ix, carry, limb, lean = self.ix, self.carry, self.limb, lean_by
 
-        def carry(R, p, k, T, about):
-            """Turns bone k and all on it by T about a place."""
-            todo = [k]
-            while todo:
-                b = todo.pop()
-                R[b], p[b] = T @ R[b], about + T @ (p[b] - about)
-                todo += kids[b]
-
-        def limb(R, p, a, b, c, goal, bend):
-            """Two bones a-b-c: c goes to the goal, b towards `bend`."""
-            A = p[a].copy()
-            l1, l2 = np.linalg.norm(p[b] - p[a]), np.linalg.norm(p[c] - p[b])
-            d = np.linalg.norm(goal - A)
-            d2 = min(d, (l1 + l2) * .999)
-            way = (goal - A) / d
-            x = (l1 * l1 - l2 * l2 + d2 * d2) / (2 * d2)
-            h = np.sqrt(max(l1 * l1 - x * x, 0))
-            side = unit(bend - way * (bend @ way))
-            knee = A + way * x + side * h
-            carry(R, p, a, turn(p[b] - A, knee - A), A)
-            carry(R, p, b, turn(p[c] - p[b], A + way * d2 - p[b]), p[b].copy())
-
-        seat = None
         for f in range(RIDE):
             w = 2 * np.pi * f / RIDE
             R, p = R0.copy(), p0.copy()
             hip = ix["Pelvis"]
-            p += (SADDLE + (0, .115, .02) if not waits else np.array([0, p0[hip, 1] - .035, -.05])) - p[hip]
+            p += (SADDLE + (0, .115, -.02) if not waits else np.array([0, p0[hip, 1] - .010, -.05])) - p[hip]
             p[:, 0] += .012 * np.sin(w) * (not waits)
-            for b, a in (("Spine", .20), ("Spine1", .10), ("Spine2", .06), ("Neck", -.14), ("Head", -.16)):
+            for b, a in (("Spine", .24), ("Spine1", .13), ("Spine2", .08), ("Neck", -.19), ("Head", -.21)):
                 carry(R, p, ix[b], lean(a), p[ix[b]].copy())
             for s, side in (("L", 1), ("R", -1)):
                 a = w + (0 if side > 0 else np.pi)                   # turns forwards: over the top, then down in front
@@ -227,26 +267,11 @@ class Person(Skeleton):
                 ankle = pedal + (0, .105, 0) - ball * (0, 1, 1) + (0, .02, 0)
                 was = R[foot].copy(), p[toe] - p[foot]
                 if waits:                                          # both feet on the ground, one on each side
-                    ankle, tip = np.array([side * .19, p0[foot, 1], -.02]), np.arctan2(p0[foot, 1] - p0[toe, 1], np.linalg.norm((p0[toe] - p0[foot])[[0, 2]])) * 0
+                    ankle, tip = np.array([side * .17, p0[foot, 1], -.02]), np.arctan2(p0[foot, 1] - p0[toe, 1], np.linalg.norm((p0[toe] - p0[foot])[[0, 2]])) * 0
                 limb(R, p, ix[s + " Thigh"], ix[s + " Calf"], foot, ankle, np.array([side * .12, .25, 1.0]))
                 F = lean(tip) @ turn(unit(was[1] * (1, 0, 1)), np.array([side * .08, 0, 1.0])) @ was[0]
                 carry(R, p, foot, F @ R[foot].T, p[foot].copy())
-                hand = ix[s + " Hand"]
-                grip = GRIPS * (side, 1, 1) + (0, .055, -.075)
-                limb(R, p, ix[s + " UpperArm"], ix[s + " Forearm"], hand, grip, np.array([side * .55, -1.0, -.25]))
-                fingers = np.mean([p[ix[f"{s} Finger{k}"]] for k in (1, 2, 3, 4)], 0) - p[hand]
-                carry(R, p, hand, turn(fingers, np.array([side * -.02, -.25, 1.0])), p[hand].copy())
-                # palm down: turn about the line of the fingers until the thumb points inwards
-                along = unit(np.mean([p[ix[f"{s} Finger{k}"]] for k in (1, 2, 3, 4)], 0) - p[hand])
-                thumb = p[ix[f"{s} Finger1"]] - p[ix[f"{s} Finger4"]]
-                thumb -= along * (thumb @ along)
-                goal = np.array([-side, 0.0, 0.0]); goal = goal - along * (goal @ along)
-                carry(R, p, hand, turn(thumb, goal), p[hand].copy())
-                for k in "1234":                                   # round the grip
-                    across = unit(np.cross(along, np.array([0, -1.0, 0])))
-                    for b, q in ((f"{s} Finger{k}", 1.0), (f"{s} Finger{k}1", 1.1)):
-                        K = np.array([[0, -across[2], across[1]], [across[2], 0, -across[0]], [-across[1], across[0], 0]])
-                        carry(R, p, ix[b], np.eye(3) + np.sin(q) * K + (1 - np.cos(q)) * K @ K, p[ix[b]].copy())
+                R, p = self.hold(R, p, s, GRIPS * (side, 1, 1), (side * -.05, -.15, 1.0), (-side, 0, 0), (0, -1.0, 0), (side * .55, -1.0, -.25))
             out_R[f], out_p[f] = R, p
         return out_R, out_p
 
@@ -271,6 +296,33 @@ def tangents(co, n, uv, tri):
     return np.c_[T, np.sign((np.cross(n, T) * B).sum(1))]
 
 
+def under(co, tri):
+    """Triangles of clothes that lie under other clothes, which would poke through them in some movements."""
+    from scipy.spatial import cKDTree
+    a, b, c = (co[tri[:, k]] for k in range(3))
+    n = np.cross(b - a, c - a); big = np.linalg.norm(n, axis=1); n = n / np.maximum(big, 1e-12)[:, None]
+    mid = (a + b + c) / 3
+    tree = cKDTree(mid)
+    reach = np.linalg.norm(a - mid, axis=1).max() * 1.2 + .055
+    near = tree.query_ball_point(mid, min(reach, .14))
+    hidden = np.zeros(len(tri), bool)
+    for k in range(len(tri)):
+        q = np.array(near[k]); q = q[(n[q] @ n[k] > .3) & (q != k)]
+        if not len(q): continue
+        d = n[k]; e1, e2 = b[q] - a[q], c[q] - a[q]
+        h = np.cross(d, e2); det = (e1 * h).sum(1); det = np.where(np.abs(det) < 1e-12, 1e-12, det)
+        every = True
+        for o in (mid[k], *(mid[k] + (x[k] - mid[k]) * .95 for x in (a, b, c))):
+            s = o - a[q]; u = (s * h).sum(1) / det; w = np.cross(s, e1); v = (w @ d) / det; t = (w * e2).sum(1) / det
+            if not ((u >= 0) & (v >= 0) & (u + v <= 1) & (t > .0008) & (t < .055)).any():
+                every = False; break
+        hidden[k] = every
+    # not those next to one that can be seen: the edge of the upper cloth must not show a gap
+    key = np.unique(np.round(co * 2000).astype(int), axis=0, return_inverse=True)[1].reshape(-1)
+    open_ = np.zeros(key.max() + 1, bool); open_[key[tri[~hidden]].reshape(-1)] = True
+    return hidden & ~open_[key[tri]].any(1)
+
+
 def meshes(P, held):
     """For each level of detail [skin with head, hair], each one as [corner data, triangles]."""
     d, out = P.d, []
@@ -292,6 +344,10 @@ def meshes(P, held):
                 level.append(None)
                 continue
             head = np.array([kinds[m] == "head" for m in d[f"mat{l}"][use]])
+            keep = np.ones(len(tri), bool)
+            if "body" in names:
+                keep[~head] = ~under(co, d[f"lv{l}"][tri[~head]])
+                if l == 0: print("    %s: %d triangles under other clothes left out" % (P.name, (~keep).sum()))
             loop, hd = tri.reshape(-1), np.repeat(head, 3)
             uv = d[f"uv{l}"][loop].copy()
             uv[:, 1] = 1 - uv[:, 1]
@@ -302,6 +358,11 @@ def meshes(P, held):
             _, first, back = np.unique(key, axis=0, return_index=True, return_inverse=True)
             back = back.reshape(-1, 3)
             c, n, u = co[v[first]], d[f"n{l}"][loop][first], uv[first]
+            if "opacity" in names:                                # hair lies in strips that look any way: they take the light as the head does
+                out_ = unit(c - (P.p[P.ix["Head"]] + (0, .07, .02)))
+                n = unit(n)
+                n = unit(np.where((n * out_).sum(1, keepdims=True) < 0, -n, n) + .8 * out_)
+            back = back[keep]
             level.append([c, n, tangents(c, n, u, back), u, np.c_[hd[first] * 1.0, np.zeros(len(c))], bi[v[first]], bw[v[first]], back])
         if l < 3:                                                 # what it may hold: kind 2 and up in UV2.x
             pc, pn, pcol, pt, pk, pb = held
@@ -336,7 +397,7 @@ def main():
         text = M["text"][0]
         hold = len(text.R) // 2
         import props
-        arm = props.umbrella_arm(text, hold)
+        arm = P.sheltering(M["stand_a"][0])
         for n in names:
             speed, step = 0.0, 1
             if n.startswith("ride"):

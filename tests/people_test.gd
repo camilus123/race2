@@ -61,6 +61,8 @@ func _run() -> void:
 				var t := people._target(p, 0.0)
 				if Vector2(t.x - p.place.x, t.z - p.place.z).length() > (1.6 if p.bike != null else 0.9):
 					far_off += 1
+					if OS.get_cmdline_user_args().has("--tell") and far_off % 40 == 1:
+						print("    off: %d does %d at %.1f, %.1f, by %.2f m; way %d of %.1f m, cross %d, u %.2f, lane %.2f aim %.2f, next cross %d" % [p.number, p.does, p.place.x, p.place.z, Vector2(t.x - p.place.x, t.z - p.place.z).length(), people.ways.find(p.way), p.way.long, p.way.cross, p.u, p.lane, p.aim, p.next.cross])
 				if before.has(p):
 					var on: float = (before[p] as Vector3).distance_to(p.place)
 					moved += on
@@ -70,16 +72,22 @@ func _run() -> void:
 			for o in people.all:
 				if o.number < p.number and o.place.distance_squared_to(p.place) < 0.09:
 					close += 1
+					if OS.get_cmdline_user_args().has("--tell") and close % 50 == 1:
+						print("    close: %d does %d and %d does %d at %s, ways %d and %d, back %s %s, lane %.2f %.2f" % [p.number, p.does, o.number, o.does, p.place, people.ways.find(p.way), people.ways.find(o.way), p.back, o.back, p.lane, o.lane])
 			if k % 300 == 0 and Vector2(p.place.x - road.origin.x, p.place.z - road.origin.z).length() < 150.0:
 				var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(p.place + Vector3.UP * 1.2, p.place - Vector3.UP * 1.5, 1))
 				if hit.is_empty() or absf(hit["position"].y - p.place.y) > 0.13:
 					in_air += 1
+					if OS.get_cmdline_user_args().has("--tell") and not hit.is_empty():
+						print("    ground: %d does %d at %s, ground %.2f higher, %s %s" % [p.number, p.does, p.place, hit["position"].y - p.place.y, hit["collider"].name, hit["collider"].get_parent().name])
 					worst = "%s does %d at %s, ground %s" % [p.number, p.does, p.place, hit.get("position", "none")]
 		if k % 300 == 0:
 			await get_tree().physics_frame
 	var held := 0
 	for p in stuck:
 		held += 1 if stuck[p] > 8 else 0
+		if stuck[p] > 8 and OS.get_cmdline_user_args().has("--tell"):
+			print("    stuck: %d does %d for %d s at %s, way %d of %.1f m, u %.2f, lane %.2f, clip %s, next cross %d, with %s" % [p.number, p.does, stuck[p], p.place, people.ways.find(p.way), p.way.long, p.u, p.lane, p.clip, p.next.cross, p.way.on.map(func(o: People.Person) -> String: return "%d %d %.2f %s" % [o.number, o.does, o.u, o.back])])
 	print("  %d walk or ride, %.0f m in all, %d went over with green, %d without a light" % [before.size(), moved, people.crossed[0], people.crossed[1]])
 	_check(moved / before.size() > long * 0.5, "they get on")
 	_check(far_off < looked * 0.01, "off their way: %d of %d" % [far_off, looked])

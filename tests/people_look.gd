@@ -37,7 +37,7 @@ func _run() -> void:
 				at.y = (hit["position"] as Vector3).y
 			if first == Vector3.ZERO:
 				first = at
-			var riding: bool = q[1] == "ride"
+			var riding := String(q[1]).begins_with("ride")
 			for part in (2 if riding else 1):
 				var it := MeshInstance3D.new()
 				it.mesh = m.meshes[int(q[2])] if part == 0 else PeopleModels.bikes[0]

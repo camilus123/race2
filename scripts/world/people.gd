@@ -10,8 +10,10 @@ extends Node3D
 const FAR := 420.0                 # metres up to which they are drawn
 const LEVEL_TO: Array[float] = [13.0, 32.0, 75.0]      # metres to which each level of detail is drawn
 const SHADOW_TO := 110.0
+const SHADE_TO := 70.0
 const MIRROR_TO := 60.0
 const NEAR := 160.0                # up to here they move in every frame, beyond it in every eighth
+const JOIN := 2.5                  # metres before and after a corner over which they come together
 const ACROSS := 1.3                # metres of free width that somebody who stands about leaves to the others
 const CLOTHS: Array[Color] = [Color(0.012, 0.012, 0.016), Color(0.012, 0.012, 0.016), Color(0.02, 0.03, 0.08), Color(0.16, 0.015, 0.02), Color(0.02, 0.09, 0.06), Color(0.10, 0.10, 0.11), Color(0.30, 0.20, 0.03)]
 const PAINTS: Array[Color] = [Color(0.02, 0.02, 0.025), Color(0.03, 0.08, 0.20), Color(0.25, 0.02, 0.02), Color(0.03, 0.12, 0.08), Color(0.45, 0.45, 0.42), Color(0.30, 0.34, 0.36), Color(0.05, 0.20, 0.24)]
@@ -57,6 +59,8 @@ class Person:
 	var u := 0.0                         # metres along, in the direction they go
 	var lane := 0.5                      # where across the free width, 0 the left edge as they go and 1 the right one
 	var aim := 0.5
+	var sharp := false                   # the next way leads back nearly where they come from
+	var join := Vector3.ZERO             # from the start of their way to where they came onto it
 	var wait := 0.0
 	var level := -1
 	var seen := false                    # drawn at all just now
@@ -72,6 +76,8 @@ var sky: SkyEnv
 var all: Array[Person] = []
 var ways: Array[Way] = []
 var _paths: Array[Way] = []
+var _long_ways: Array[Array] = [[] as Array[Way], [] as Array[Way]]      # those on which people start: on foot, by bicycle
+var _metres := [0.0, 0.0]
 var _nodes := {}                         # number -> ways that meet there
 var _seats: Array = []
 var _stops: Array = []
@@ -90,6 +96,7 @@ var _cars: Array = []                    # [place, velocity] of those that move 
 var _looked := 0.0
 var _danger := Vector3.ZERO
 var _danger_goes := Vector3.ZERO
+var _shade: MultiMesh                    # the dark under everybody's feet, which holds them to the ground
 var jumped := 0                          # for the tests: how often somebody got out of a car's way
 var crossed := [0, 0]                    # and how many went over with green, and without a light
 
@@ -115,6 +122,20 @@ func build() -> void:
 	_rng.seed = 1130
 	_read(JSON.parse_string(FileAccess.get_file_as_string(Data.resolve(track.folder.path_join(String(_info["file"]))))))
 	_fill()
+	_shade = MultiMesh.new()
+	_shade.transform_format = MultiMesh.TRANSFORM_3D
+	var quad := PlaneMesh.new()
+	quad.size = Vector2.ONE
+	quad.material = ShaderMaterial.new()
+	(quad.material as ShaderMaterial).shader = load("res://shaders/people_shade.gdshader")
+	_shade.mesh = quad
+	_shade.instance_count = all.size()
+	var under := MultiMeshInstance3D.new()
+	under.multimesh = _shade
+	under.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	under.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	under.custom_aabb = AABB(_middle - Vector3.ONE * (_reach + 50.0), Vector3.ONE * (_reach + 50.0) * 2.0)
+	add_child(under)
 
 
 func _read(doc: Dictionary) -> void:
@@ -148,9 +169,9 @@ func _read(doc: Dictionary) -> void:
 
 func _fill() -> void:
 	# The ways by their length, so that everybody starts somewhere else.
-	var walk: Array[Way] = []
-	var ride: Array[Way] = []
-	var metres := [0.0, 0.0]
+	var walk: Array = _long_ways[0]
+	var ride: Array = _long_ways[1]
+	var metres := _metres
 	for q in ways:
 		if q.cross == -2 and q.long > 2.0:
 			(ride if q.bike else walk).append(q)
@@ -188,7 +209,7 @@ func _fill() -> void:
 	var met: Array[Vector3] = []
 	while pairs > 0 and tries < 400:
 		tries += 1
-		var q := walk[_rng.randi() % walk.size()]
+		var q: Way = walk[_rng.randi() % walk.size()]
 		var i := _rng.randi() % q.at.size()
 		if q.high[i] - q.low[i] < ACROSS + 1.1 or q.long < 8.0:
 			continue
@@ -238,9 +259,9 @@ func _shape(meshes: Array) -> MeshInstance3D:
 	return m
 
 
-func _go(p: Person, from: Array[Way], metres: float) -> void:
+func _go(p: Person, from: Array, metres: float) -> void:
 	var left := _rng.randf() * metres
-	for q in from:
+	for q: Way in from:
 		left -= q.long
 		if left <= 0.0 or q == from[-1]:
 			p.way = q
@@ -276,12 +297,23 @@ func _on_way(q: Way, back: bool, u: float, lane: float) -> Vector3:
 	return _spot(q, i, lerpf(q.low[i], q.high[i], lane)).lerp(_spot(q, i + 1, lerpf(q.low[i + 1], q.high[i + 1], lane)), f - i)
 
 
-## Where they will be so many metres on.
+## Where they will be so many metres on. Two ways seldom meet with the same width in the same place, so over the last and the
+## first metres everybody is led to the middle between the two.
 func _target(p: Person, ahead: float) -> Vector3:
 	var u := p.u + ahead
 	if u > p.way.long and p.next != null:
-		return _on_way(p.next, p.next_back, minf(u - p.way.long, p.next.long), p.lane)
-	return _on_way(p.way, p.back, u, p.lane)
+		u = minf(u - p.way.long, p.next.long)
+		return _on_way(p.next, p.next_back, u, p.lane) - _between(p) * (1.0 - smoothstep(0.0, JOIN, u))
+	var at := _on_way(p.way, p.back, u, p.lane) + p.join * (1.0 - smoothstep(0.0, JOIN, u))
+	if p.next != null and p.way.long - u < JOIN:
+		at += _between(p) * (1.0 - smoothstep(0.0, JOIN, p.way.long - u))
+	return at
+
+
+## Half of what lies between the end of their way and the start of the next.
+func _between(p: Person) -> Vector3:
+	var d := (_on_way(p.next, p.next_back, 0.0, p.lane) - _on_way(p.way, p.back, p.way.long, p.lane)) * 0.5
+	return Vector3(d.x, 0.0, d.z)
 
 
 ## Which way they take at the end of the one they are on.
@@ -309,6 +341,7 @@ func _choose(p: Person) -> void:
 	if p.next == null:                        # nowhere to go but back
 		p.next = p.way
 		p.next_back = not p.back
+	p.sharp = p.next == p.way or p.next.cross == -2 and out.dot(_start_way(p.next, p.next_back)) < -0.5
 
 
 func _dead_end(q: Way, back: bool) -> bool:
@@ -328,7 +361,7 @@ func _end_way(q: Way, back: bool) -> Vector2:
 func _pace(p: Person) -> float:
 	if p.does == RIDE:
 		return 3.4 + 1.5 * fmod(p.usual * 37.0, 1.0)
-	return float(p.model.clips[p.clip][3]) * p.rate if p.clip.begins_with("walk") else 0.0
+	return float(p.model.clips[_walk_clip(p)][3]) * p.usual
 
 
 func _walk_clip(p: Person) -> String:
@@ -413,6 +446,7 @@ func _process(dt: float) -> void:
 	if me is Car:
 		_danger = (me as Car).global_position
 		_danger_goes = (me as Car).linear_velocity
+	var dark := 0
 	for p in all:
 		if not p.there:
 			continue
@@ -423,6 +457,13 @@ func _process(dt: float) -> void:
 				_step(p, minf(p.owed, 0.25), d)
 				p.owed = 0.0
 		_show(p, d)
+		if d < SHADE_TO:
+			var b := Basis(Vector3.UP, p.facing)
+			var ahead := 0.36 if p.does == SIT else 0.0
+			b = b.scaled_local(Vector3(0.34, 1.0, 1.75) if p.bike != null else Vector3(0.62, 1.0, 0.74))
+			_shade.set_instance_transform(dark, Transform3D(b, p.place + Vector3(sin(p.facing) * ahead, 0.012, cos(p.facing) * ahead)))
+			dark += 1
+	_shade.visible_instance_count = dark
 	Perf.end("people", t0)
 
 
@@ -546,20 +587,25 @@ func _step(p: Person, dt: float, d: float) -> void:
 			_move(p, dt)
 
 
+func _wait(p: Person) -> void:
+	p.does = WAIT
+	p.wait = 0.3 + _rng.randf() * 0.6
+	p.speed = 0.0
+	if p.bike != null:
+		_pedal(p, 0.0)
+	else:
+		_stand(p)
+
+
 func _move(p: Person, dt: float) -> void:
 	var rides := p.does == RIDE
 	var left := p.way.long - p.u
 	# At a kerb: is it their turn?
-	if p.next.cross != -2 and p.way.cross == -2 and left < (1.3 + p.speed * 0.35 if rides else 0.55) and not _may_cross(p, p.next):
-		p.does = WAIT
-		p.wait = 0.3 + _rng.randf() * 0.6
-		if rides:
-			_pedal(p, 0.0)
-		else:
-			_stand(p)
-		p.speed = 0.0
+	if p.next.cross != -2 and (p.way.cross == -2 or p.next.cross != p.way.cross) and left < (1.3 + p.speed * 0.35 if rides else 0.55) and not _may_cross(p, p.next):
+		_wait(p)
 		return
 	var want := _pace(p)
+	var wide := p.way.high[0] - p.way.low[0]
 	# Those in front on the same way: past them on the freer side, or behind them.
 	for o in p.way.on:
 		if o == p or o.back != p.back:
@@ -569,11 +615,29 @@ func _move(p: Person, dt: float) -> void:
 					p.aim = clampf(p.aim + 0.25, 0.3, 1.0)         # keep to the right of who comes towards you
 			continue
 		var gap := o.u - p.u
-		if gap > 0.0 and gap < (3.5 if rides else 2.2) and absf(o.lane - p.lane) < 0.4:
-			if rides or p.way.high[0] - p.way.low[0] < 1.2:
-				want = minf(want, o.speed * 0.95)
+		if not rides and o.does == WAIT:
+			# Who waits to cross: behind them if it is the same crossing, past them if not.
+			var d := Vector2(o.place.x - p.place.x, o.place.z - p.place.z)
+			if gap > -0.3 and gap < 2.5:
+				if o.next != p.next:
+					if absf(o.lane - p.lane) * wide < 0.6:
+						p.aim = clampf(o.lane + (0.7 if o.lane < 0.5 else -0.7) / maxf(wide, 0.7), 0.0, 1.0)
+				elif d.length() < 0.75 and d.dot(Vector2(sin(p.facing), cos(p.facing))) > 0.0:
+					_wait(p)
+					return
+				elif absf(o.lane - p.lane) * wide < 0.6 and wide > 1.2:       # beside them, where there is room
+					p.aim = clampf(o.lane + (0.75 if o.lane < p.lane else -0.75) / wide, 0.0, 1.0)
+			continue
+		if rides and o.does == WAIT and o.next == p.next and gap > 0.0 and gap < 2.3:
+			_wait(p)
+			return
+		if gap > 0.0 and gap < (3.5 if rides else 2.2) and absf(o.lane - p.lane) * wide < 0.6:
+			if rides or wide < 1.2:
+				want = minf(want, o.speed * (0.95 if gap > 0.9 else 0.7))
 			elif o.speed < p.speed:
 				p.aim = clampf(o.lane + (0.5 if o.lane < 0.5 else -0.5), 0.05, 0.95)
+				if gap < 0.7:
+					want = minf(want, o.speed * 0.7)
 	p.lane = move_toward(p.lane, p.aim, dt * 0.22)
 	if rides:
 		if p.next.cross != -2 and left < 12.0 and p.way.cross == -2 and not _may_cross(p, p.next):
@@ -584,7 +648,14 @@ func _move(p: Person, dt: float) -> void:
 		p.speed = move_toward(p.speed, want, dt * 1.6)
 		_pedal(p, maxf(p.speed, 0.2))
 	else:
+		# Behind somebody slow the steps get slower too; behind somebody who stands, they stand.
+		var full := _pace(p)
+		if want < full * 0.3:
+			p.speed = 0.0
+			_stand(p)
+			return
 		p.speed = want
+		_play(p, _walk_clip(p), p.usual * snappedf(want / full, 0.1))
 	var to := _target(p, 1.6 if rides else 0.9)
 	var go := Vector2(to.x - p.place.x, to.z - p.place.z)
 	var off := angle_difference(p.facing, atan2(go.x, go.y))
@@ -594,9 +665,29 @@ func _move(p: Person, dt: float) -> void:
 		on *= 0.35
 	p.place.x += sin(p.facing) * on
 	p.place.z += cos(p.facing) * on
-	p.u += on * clampf(cos(off), 0.0, 1.0)
-	p.place.y = move_toward(p.place.y, _on_way(p.way, p.back, p.u, p.lane).y, dt * (2.0 if rides else 0.9))
-	if p.u >= p.way.long:
+	# How far along they are follows from where they really got to.
+	var here := _target(p, 0.0)
+	var along := _target(p, 0.3) - here
+	var ahead_of := Vector2(p.place.x - here.x, p.place.z - here.z).dot(Vector2(along.x, along.z).normalized())
+	p.u = maxf(p.u + clampf(ahead_of, -0.1, on * 1.5), 0.0)
+	p.place.y = move_toward(p.place.y, _on_way(p.way, p.back, p.u, p.lane).y, dt * (0.6 + p.speed))
+	if p.sharp and p.way.long - p.u < (2.0 if rides else 1.1):
+		# Right about: they turn where they are, or they would circle round the corner for ever.
+		if p.next == p.way and _elsewhere(p):
+			return
+		p.way.on.erase(p)
+		p.u = p.way.long - p.u if p.next == p.way else 0.0
+		p.way = p.next
+		p.back = p.next_back
+		var start := _on_way(p.way, p.back, 0.0, p.lane)
+		p.join = Vector3.ZERO if p.u > 0.0 else Vector3(p.place.x - start.x, 0.0, p.place.z - start.z)
+		if p.u > 0.0:
+			p.lane = 1.0 - p.lane
+			p.aim = _rng.randf_range(0.5, 0.95)
+		p.way.on.append(p)
+		_choose(p)
+	elif p.u >= p.way.long:
+		p.join = -_between(p)
 		p.u = minf(p.u - p.way.long, p.next.long)
 		p.way.on.erase(p)
 		p.way = p.next
@@ -605,6 +696,34 @@ func _move(p: Person, dt: float) -> void:
 		_choose(p)
 		if not rides and _rng.randf() < 0.3:
 			p.aim = _rng.randf_range(0.2, 0.95)
+
+
+## The ways end somewhere. Who gets there unseen goes on from another place, where nobody looks either.
+func _elsewhere(p: Person) -> bool:
+	if _in_sight(p.place):
+		return false
+	var old := p.way
+	p.way.on.erase(p)
+	for tries in 6:
+		_go(p, _long_ways[int(p.does == RIDE)], _metres[int(p.does == RIDE)])
+		if not _in_sight(p.place):
+			p.join = Vector3.ZERO
+			return true
+		p.way.on.erase(p)
+	p.way = old
+	p.back = p.next_back
+	p.u = 0.0
+	p.join = Vector3.ZERO
+	p.way.on.append(p)
+	_choose(p)
+	p.place = _target(p, 0.0)
+	return true
+
+
+func _in_sight(at: Vector3) -> bool:
+	var eye := get_viewport().get_camera_3d()
+	var d := eye.global_position.distance_to(at)
+	return d < 40.0 or d < FAR and eye.is_position_in_frustum(at + Vector3.UP)
 
 
 func _may_cross(p: Person, q: Way) -> bool:

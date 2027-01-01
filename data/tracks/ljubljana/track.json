@@ -3861,7 +3861,7 @@
    "bytes": 27594864
   }
  },
- "people": {"file": "walks.json", "walking": 90, "riding": 12, "sitting": 26, "waiting": 24, "talking": 12},
+ "people": {"file": "walks.json", "walking": 140, "riding": 16, "sitting": 30, "waiting": 34, "talking": 24},
  "close_look": {
   "things": "close_things.bin",
   "edges": "close_edges.png",

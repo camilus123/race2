@@ -178,7 +178,7 @@ def main():
         for a in ks[1:-1]: degree[a] += 1
         lines.append((ks, cross, how))
     halves = shapely.STRtree([LineString(p) for p, lat in half])
-    rows, lost = [], 0.0
+    rows, lost, steep = [], 0.0, 0.0
     for (ks, cross, how) in lines:
         cut = [0] + [i for i in range(1, len(ks) - 1) if degree[ks[i]] > 2] + [len(ks) - 1]
         for a, b in zip(cut, cut[1:]):
@@ -237,6 +237,16 @@ def main():
             if gap * STEP > 3.0 or jump > .6:
                 lost += l.length
                 continue
+            # down a bank or a flight of steps nobody walks here
+            y = H.at(q + side * ((lo + hi) / 2)[:, None], None)
+            if n > 4 and np.nanmax(np.r_[0, np.abs(y[4:] - y[:-4])]) > .9:
+                steep += l.length
+                continue
+            # it widens and narrows little by little, or they would be drawn sideways
+            far = np.abs(np.arange(n + 1)[:, None] - np.arange(n + 1)) * .15
+            slo, shi = (lo[None] - far).max(1), (hi[None] + far).min(1)
+            tight = shi - slo < .1
+            lo, hi = np.where(tight, lo, slo), np.where(tight, hi, shi)
             light = -1
             if cross:
                 mid = np.array(l.interpolate(.5, True).coords[0])
@@ -251,7 +261,7 @@ def main():
     for r in rows: lead[root(r["a"])] = root(r["b"])
     part_of = {}
     for r in rows: part_of[root(r["a"])] = part_of.get(root(r["a"]), 0) + len(r["q"]) * STEP
-    print("parts", sorted((round(v) for v in part_of.values()), reverse=True)[:12], "lost %.0f m" % lost)
+    print("parts", sorted((round(v) for v in part_of.values()), reverse=True)[:12], "lost %.0f m, too steep %.0f m" % (lost, steep))
     rows = [r for r in rows if part_of[root(r["a"])] > 150]
     # cycle paths, and the gaps between their ends, mostly at crossings, where they go on
     bikes = []

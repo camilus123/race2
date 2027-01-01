@@ -2,6 +2,7 @@ extends Node
 ## Many pictures along a road from one start: --street-shots=<list.json> --track=<id>
 ## The list: {"out": folder, "size": [w, h], "shots": [[name, metres along, right, up, back, turned left, pitch, hour or -1], ...]}
 ## A ninth number in a shot: the second at which the traffic lights' cycle stands for it; below zero: that many seconds later than the shot before.
+## "people": [[name, metres along, what they do (People.WALK ...), which one of those nearest to there, metres from them, turned round them, height, hour], ...]
 ## With "cost": true it also measures at each place what the graphics card spends on parts of the picture, by leaving one out at a time.
 
 var main: Node
@@ -43,6 +44,26 @@ func _run() -> void:
 			await get_tree().process_frame
 		if list.get("cost", false):
 			await _costs(String(s[0]))
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_jpg(String(list["out"]).path_join(String(s[0]) + ".jpg"), 0.9)
+	for s: Array in list.get("people", []):
+		var xf: Transform3D = main.track_world.transform_at(float(s[1]))
+		main.car.reset_to(xf)
+		main.track_world.streamer.prime(xf.origin)
+		main._fixed_time = float(s[7])
+		main.track_world.sky.set_time(float(s[7]))
+		cam.global_position = xf.origin + Vector3.UP * 3.0
+		await get_tree().create_timer(0.6).timeout
+		var some: Array = main.track_world.people.all.filter(func(p: People.Person) -> bool: return p.does == int(s[2]) and p.there)
+		some.sort_custom(func(a: People.Person, b: People.Person) -> bool: return a.place.distance_squared_to(xf.origin) < b.place.distance_squared_to(xf.origin))
+		if some.size() <= int(s[3]):
+			continue
+		var who: People.Person = some[int(s[3])]
+		for i in int(list.get("wait", 14)):
+			var a := who.facing + deg_to_rad(float(s[5]))
+			cam.global_position = who.place + Vector3(sin(a) * float(s[4]), float(s[6]), cos(a) * float(s[4]))
+			cam.look_at(who.place + Vector3.UP * 0.95)
+			await get_tree().process_frame
 		await RenderingServer.frame_post_draw
 		get_viewport().get_texture().get_image().save_jpg(String(list["out"]).path_join(String(s[0]) + ".jpg"), 0.9)
 	print("STREET SHOTS done: %d" % (list["shots"] as Array).size())

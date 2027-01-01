@@ -32,7 +32,7 @@ void fragment() {
 	float rough = 0.85;
 	float shine = 0.3;
 	if (kind < 1.5) {
-		c = texture(colour_tex, UV).rgb;
+		c = texture(colour_tex, UV).rgb * 0.9;
 		NORMAL_MAP = texture(relief_tex, UV).rgb;
 		NORMAL_MAP_DEPTH = 1.0;
 		if (kind > 0.5) {                            // the head
