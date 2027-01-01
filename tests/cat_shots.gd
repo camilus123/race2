@@ -44,9 +44,6 @@ func _run() -> void:
 		var t: TrackData = main.track_world.track
 		for stop in String(args["tour"]).split(";", false):
 			var v := stop.split_floats(",")
-			for old in cat.get_children():
-				if old is StaticBody3D:
-					old.queue_free()
 			cat.stand(main, {"at": v[0], "side": v[1], "turn": v[2]})
 			cam.fov = float(args.get("angle", 50.0))
 			var f := t.frame_at(v[0] - float(args.get("back", 40.0)))
@@ -87,6 +84,11 @@ func _run() -> void:
 		await get_tree().create_timer(3.0).timeout
 		for k in int(many[0]):
 			await get_tree().create_timer(many[1]).timeout
+			if args.has("along"):      # the camera goes with it
+				base = Transform3D(Basis(Vector3.UP, cat.walk.yaw), cat.global_position)
+				cam.global_position = base * Vector3(v[0], v[1], v[2])
+				cam.look_at(base * Vector3(v[3], v[4], v[5]))
+				await get_tree().process_frame
 			await RenderingServer.frame_post_draw
 			get_viewport().get_texture().get_image().save_jpg(String(args["cat-shots"]).path_join("film_%02d.jpg" % k), 0.92)
 		print("CAT film done")
