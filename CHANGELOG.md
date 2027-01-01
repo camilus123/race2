@@ -1203,3 +1203,11 @@ The CAT walks:
 - No house has nearly the same colour as its neighbour. Houses whose colour was set by hand keep it.
 - Frame rate at 3440x1440 (Ultra, FSR 4, busy traffic), before and now, one drive each. Heavy rain at 23:00: 92 and 96 at 7.3 km, 122 and 126 at 12 km, 109 and 109 at 13.3 km, 104 and 103 at 14.4 km. Clear day: 124 and 122 at 13.3 km, 128 and 131 at 14.4 km. Differences this small are within the scatter of such drives.
 - Not done: the shapes of the houses, their roofs and the small sheds are as they were. What each house got is drawn by lot from its kind and year, not taken from the real one.
+
+## The giant CAT is lighter on the graphics card (2027-01-02)
+
+- It looks the same: pictures before and after, in the same spot and pose, differ about as much as two pictures of the same version, or a little more without it being visible. Compared standing, in the middle of a step and sitting, by day, in heavy rain at night, and in the mirror of the puddles.
+- Short and distant hairs are drawn with fewer corners, and there are fewer hairs with distance: at 40 m there were about ten to each dot of the picture. Right up close every hair is still there.
+- The coat is sorted into 120 patches, so that the engine leaves out those outside the picture. The mirror of the puddles shows every fourth hair, wider.
+- Graphics card time at 3440x1440 (Ultra, Ljubljana), as frames a second without it, with it before, and with it now. Clear day: 160, 110 and 128 beside it, 162, 121 and 149 at 40 m, 137, 127 and 133 at 100 m, 146, 138 and 142 at 200 m. Heavy rain at 23:00: 153, 95 and 116 beside it, 156, 103 and 139 at 40 m, 129, 115 and 124 at 100 m.
+- Not gained: with the nose nearly in its fur (9 m from its middle) it is 117 instead of 111, as all hairs are needed there. Leaving out the hairs its own body hides brought almost nothing, because fur peeks past the edge everywhere.
