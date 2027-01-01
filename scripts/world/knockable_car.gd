@@ -6,6 +6,7 @@ extends RigidBody3D
 
 const WAKE_AT := 16.0       # metres from the player at which it becomes a real body
 const SLEEP_AT := 70.0
+const PARKED_TO := 250.0    # metres from the player up to which other racers wake one that is parked: only there is the ground beside the road solid
 const SNOW_EVERY := 60       # physics steps between two looks at the snow on it
 const SIMPLE_FROM := FleetVisual.FAR + 8.0      # from the player and the camera both: a little more than where only the far version shows
 
@@ -27,6 +28,8 @@ var _grip := PhysicsMaterial.new()
 var _hit_wait := 0.0
 var _unseen := 0                 # steps left to wait for the contact of a knock that has shown in its speed
 var _unseen_knock := 0.0
+var _unseen_by: Node3D
+var _racer := INF                # metres to the nearest of the other racers
 static var wide_road := true      # whether there is room for all of them; set with the track
 static var _narrow: Array = []
 static var _variants: Array = []
@@ -38,6 +41,16 @@ var _rests := 0                  # physics steps until it looks again
 var _snow_in := -1               # physics steps until the snow on it is looked at again; below zero: never, it is parked
 var _snowed := false             # it has got its first snow
 var _held := Vector3.ZERO       # the velocity it was last told to hold
+
+
+## All the cars on the road or beside it but the player's: these and those of the computer drivers.
+static func everyone() -> Array:
+	if Car.rivals.is_empty():
+		return all
+	var out: Array = []
+	out.append_array(all)
+	out.append_array(Car.rivals)
+	return out
 
 
 ## The vehicles listed in data/traffic/vehicles.json, each as often as its share says: {name, style, def, paints,
@@ -232,11 +245,12 @@ func _on_hit(_body: Node) -> void:
 		if _hit_wait <= 0.0 and closing > 3.0 and CrashFx.instance != null:
 			_hit_wait = 0.25
 			CrashFx.instance.hit(global_position.lerp(other.global_position, 0.5) + Vector3.UP * 0.55, closing * 0.4, self, other)
-		elif stood and _body == player:
+		elif stood and _body is Car:
 			# Struck while it stood. The first touch can be a mere scrape, or it is already pushed along as fast as
 			# the other: then its own speed, once a scrape no longer hides the knock, tells how hard it was.
 			_unseen = 9
 			_unseen_knock = 0.0
+			_unseen_by = _body as Node3D
 
 
 func _wreck() -> void:
@@ -313,6 +327,27 @@ func _carry_snow(dt: float) -> void:
 		visual.gather_snow(dt * SNOW_EVERY, Tunnels.depth_at(global_position))
 
 
+## How far the nearest of the other racers is, looked at every third step; `own` is how far the player is.
+func _nearest_racer(own: float) -> float:
+	if (Engine.get_physics_frames() + get_instance_id()) % 3 == 0:
+		_racer = INF
+		if cruise != Vector3.ZERO or crashed or own < PARKED_TO:
+			var here := global_position
+			for car in Car.rivals:
+				_racer = minf(_racer, here.distance_squared_to(car.global_position))
+			_racer = sqrt(_racer)
+	return _racer
+
+
+## The racer that is next to it.
+func _hit_by() -> Node3D:
+	var by := player
+	for car in Car.rivals:
+		if global_position.distance_squared_to(car.global_position) < global_position.distance_squared_to(by.global_position):
+			by = car
+	return by
+
+
 func _step(_dt: float) -> void:
 	if crashed:
 		_set_belly(false)
@@ -333,7 +368,10 @@ func _step(_dt: float) -> void:
 			_unseen_knock = maxf(_unseen_knock, linear_velocity.length())
 		if _unseen == 0 and _hit_wait <= 0.0 and _unseen_knock > 1.5 and CrashFx.instance != null:
 			_hit_wait = 0.25
-			CrashFx.instance.hit(global_position.lerp(player.global_position, 0.5) + Vector3.UP * 0.55, _unseen_knock, self, player)
+			var by := _unseen_by if is_instance_valid(_unseen_by) else player
+			CrashFx.instance.hit(global_position.lerp(by.global_position, 0.5) + Vector3.UP * 0.55, _unseen_knock, self, by)
+	if not Car.rivals.is_empty():
+		d = minf(d, _nearest_racer(d))
 	if not live:
 		if d < WAKE_AT:
 			live = true
@@ -359,6 +397,7 @@ func _step(_dt: float) -> void:
 		if linear_velocity.distance_to(_held) > 1.5:
 			_wreck()
 			if d < 6.0:
+				_unseen_by = _hit_by()
 				_unseen = 3
 				_unseen_knock = linear_velocity.distance_to(_held)
 			return

@@ -14,6 +14,7 @@ extends Node3D
 ## An instanced one may also have "make", which gives a node that shows it by itself, "size", its box, and "fold": true
 ## for a sign.
 
+const RACERS_TO := 200.0         # metres from the player up to which the other racers knock things down
 const CELL := 16.0
 const GROUND := 8             # collision layer of terrain and road
 const LOOSE := 16             # collision layer of things that have been knocked off
@@ -90,7 +91,11 @@ func restore() -> void:
 
 func _physics_process(_dt: float) -> void:
 	if car != null and car.linear_velocity.length() > 1.5:
-		_check_car()
+		_check_car(car)
+	for racer in Car.rivals:
+		# Only where the ground beside the road is solid, and somebody can see it.
+		if car != null and racer.linear_velocity.length() > 1.5 and racer.global_position.distance_squared_to(car.global_position) < RACERS_TO * RACERS_TO:
+			_check_car(racer)
 	var k := 0
 	while k < _folding.size():
 		if _fold(_items[_folding[k]]):
@@ -144,7 +149,8 @@ func _fold(it: Dictionary) -> bool:
 	var node: Node3D = it["node"]
 	var xf: Transform3D = it["xf"]
 	var dir: Vector3 = it["fold_dir"]
-	var gone := (car.global_position - (it["fold_from"] as Vector3)).dot(dir) if car != null else 99.0
+	var by: Variant = it.get("by")
+	var gone := ((by as Car).global_position - (it["fold_from"] as Vector3)).dot(dir) if is_instance_valid(by) and (by as Car).is_inside_tree() else 99.0
 	it["fold_time"] = float(it["fold_time"]) + 1.0 / Engine.physics_ticks_per_second
 	# The bumper, half a metre up, has come `gone` metres past the foot: that fixes the angle.
 	var angle := maxf(atan2(maxf(gone, 0.0), BUMPER), float(it["fold_angle"]))
@@ -159,12 +165,12 @@ func _fold(it: Dictionary) -> bool:
 	loose.angular_velocity = Vector3.UP * _rng.randf_range(-1.5, 1.5)
 	return true
 
-func _check_car() -> void:
-	var inv := car.global_transform.affine_inverse()
-	var half := car.def.collision_size * 0.5
-	var mid := car.def.collision_center
-	var p := car.global_position
-	var reach := car.linear_velocity.length() * 2.5 / Engine.physics_ticks_per_second
+func _check_car(by: Car) -> void:
+	var inv := by.global_transform.affine_inverse()
+	var half := by.def.collision_size * 0.5
+	var mid := by.def.collision_center
+	var p := by.global_position
+	var reach := by.linear_velocity.length() * 2.5 / Engine.physics_ticks_per_second
 	var cx := floori(p.x / CELL)
 	var cz := floori(p.z / CELL)
 	for dx in range(-1, 2):
@@ -180,7 +186,7 @@ func _check_car() -> void:
 				var local := inv * (at + Vector3.UP * 0.4) - mid
 				# A step or two before the car gets there, so that it is the car that hits it.
 				if absf(local.x) < half.x + 0.12 and absf(local.z) < half.z + 0.1 + reach and absf(local.y) < half.y + 1.0:
-					_knock_down(i)
+					_knock_down(i, by)
 
 
 ## Puts one of many there, or takes it away with a size of nothing. Where the places of all of them are known ("rows") they
@@ -200,12 +206,13 @@ func _stand(it: Dictionary, xf: Transform3D) -> void:
 	many.buffer = rows
 
 
-func _knock_down(i: int) -> void:
+func _knock_down(i: int, by: Car = car) -> void:
 	var it: Dictionary = _items[i]
+	it["by"] = by
 	it["down"] = true
 	broken += 1
 	var xf: Transform3D = it["xf"]
-	var flat := Vector3(car.linear_velocity.x, 0.0, car.linear_velocity.z)
+	var flat := Vector3(by.linear_velocity.x, 0.0, by.linear_velocity.z)
 	if CrashFx.instance != null:
 		CrashFx.instance.clatter(xf.origin + Vector3.UP * 0.5, flat.length())
 	if it.has("mm"):
@@ -218,13 +225,13 @@ func _knock_down(i: int) -> void:
 	if it.has("node"):
 		var way := flat.normalized()
 		if way == Vector3.ZERO:             # it hardly moves, or falls straight down on it: over the way it faces
-			way = Vector3(-car.global_basis.z.x, 0.0, -car.global_basis.z.z).normalized()
+			way = Vector3(-by.global_basis.z.x, 0.0, -by.global_basis.z.z).normalized()
 			if way == Vector3.ZERO:
 				way = Vector3.FORWARD
 		it["fold_dir"] = way
 		it["fold_speed"] = flat.length()
 		# Where the car is when its nose reaches the foot of the post.
-		var nose := car.def.collision_size.z * 0.5 + absf(car.def.collision_center.z)
+		var nose := by.def.collision_size.z * 0.5 + absf(by.def.collision_center.z)
 		it["fold_from"] = xf.origin - way * nose
 		it["fold_angle"] = 0.0
 		it["fold_time"] = 0.0
@@ -240,8 +247,8 @@ func _knock_down(i: int) -> void:
 	var ahead := flat.normalized()
 	var speed := flat.length()
 	# At the very edge of the car it is only grazed: thrown any further aside it came down on the slope and leapt.
-	var off := clampf((car.global_transform.affine_inverse() * xf.origin).x / maxf(car.def.collision_size.x * 0.5, 0.1), -1.0, 1.0)
-	var aside := car.global_transform.basis.x * off * (0.10 + 0.22 * minf(absf(off), 0.75)) * speed
+	var off := clampf((by.global_transform.affine_inverse() * xf.origin).x / maxf(by.def.collision_size.x * 0.5, 0.1), -1.0, 1.0)
+	var aside := by.global_transform.basis.x * off * (0.10 + 0.22 * minf(absf(off), 0.75)) * speed
 	post.linear_velocity = ahead * (speed * 1.05 + 0.5) + aside + Vector3.UP * 0.6
 	post.angular_velocity = Vector3.UP.cross(ahead) * minf(speed * 1.2, 11.0) + Vector3.UP * off * 2.5
 	_flying.append([post, 0.0, flat.length()])

@@ -265,11 +265,11 @@ func _step(dt: float) -> void:
 	# Other cars: one look under each front wheel, every fourth step, turn and turn about.
 	if weather != null and weather.puddles > 0.0 and track != null and car != null:
 		var n := 0
-		for other in KnockableCar.all:
+		for other: RigidBody3D in KnockableCar.everyone():
 			n += 1
 			if (n + _tick) % 4 != 0 or not other.visible or other.crashed:
 				continue
-			var ov := other.cruise if not other.live else other.linear_velocity
+			var ov: Vector3 = other.cruise if not other.live else other.linear_velocity
 			var ospeed := ov.length()
 			var away := other.global_position.distance_to(car.global_position)
 			if ospeed < walking or away > reach:
@@ -278,7 +278,7 @@ func _step(dt: float) -> void:
 			var ahead := -other.global_transform.basis.z
 			var hint: int = _hints.get(other, -1)
 			for side: float in [-1.0, 1.0]:
-				var at := other.global_position + oright * side * other.def.half_track + ahead * 1.2
+				var at: Vector3 = other.global_position + oright * side * other.def.half_track + ahead * 1.2
 				var got := water_at(at, hint)
 				hint = got[1]
 				var size := splash(got[0], ospeed)

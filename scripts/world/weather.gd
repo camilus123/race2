@@ -684,11 +684,11 @@ func _physics_process(dt: float) -> void:
 	# Other moving cars trail one cloud each.
 	# Those further off are looked at every fourth step, turn and turn about.
 	var turn := Engine.get_physics_frames()
-	for other in KnockableCar.all:
+	for other: RigidBody3D in KnockableCar.everyone():
 		turn += 1
 		if turn % 4 != 0 and (car == null or other.global_position.distance_squared_to(car.global_position) > 80.0 * 80.0):
 			continue
-		var going := wet and other.visible and other.cruise.length() > 11.0 and not other.crashed and Tunnels.shelter(other.global_position) <= 0.0
+		var going: bool = wet and other.visible and other.cruise.length() > 11.0 and not other.crashed and Tunnels.shelter(other.global_position) <= 0.0
 		var e: GPUParticles3D = _others.get(other)
 		if e == null:
 			if not going:

@@ -1134,3 +1134,17 @@ The giant CAT:
 - At 3440x1440 on Ultra it costs 2.8 ms a frame right beside it (118 instead of 177 frames a second), less further off and nothing where it is out of sight. Switched off, nothing of it is loaded or drawn.
 - It is made from nothing by `tools/catbuilder/`. New checks: `--cat-test`, `--cat-shots`, `--cat-find`.
 - Not done: it stays where it is and makes no sound.
+
+Races against computer drivers:
+
+- Race against others in the main menu: a race over the whole track against one to seven computer drivers, on all three tracks, with traffic, weather and snow as they are set. You start at the back of the grid.
+- The others drive cars you can choose too, about as quick on that track as yours, with the same engine, tyres and weight and no help. Easy, normal, hard and very hard set how much of the grip they use. Normal is about as quick as the best times driven so far with the Corsaire T4.
+- They follow a racing line, brake in time, overtake where there is room, keep right for oncoming cars, and slow down for rain and snow. If they get stuck they back off and go round, or are put back on the road.
+- On screen: your place, the order with the gaps in seconds, and the others on the small map. At the end there is a list of results.
+- Keep the field together (on by default): those far ahead of you ease off a little, those far behind try harder.
+- The three nearest opponents can be heard. How that sounds has only been measured, not listened to.
+- A car that blocks the road for an opponent for good is taken away: after 4 s if you cannot see it, after 12 s if you can.
+- What the drivers think and the sums of their tyres, springs and engines are done on other processor cores. The race comes out the same as on one core (compared over 1.5 to 2.5 km).
+- New check `--race-test`: a whole race with a computer driver in your car as well. In the last seven races, on all three tracks, with traffic, in heavy rain and in snowfall, nobody had to be put back on the road.
+- Frame rate at the start of a race in heavy rain at 23:00 with busy traffic (Ultra, 3440x1440, FSR 4), alone and with five opponents: Cormorant Coast 109 and 99, Ljubljana 120 and 97, Vršič 112 and 98. With seven on Vršič 88.
+- Not done: championships and other kinds of races. Races do not count for the best times. In traffic on Vršič the opponents still queue at times: up to 32 s of standing in a race of about 15 minutes. With opponents the frame rate stays below 120 in heavy rain.

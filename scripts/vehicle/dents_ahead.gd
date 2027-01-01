@@ -38,9 +38,9 @@ func _next() -> Array:
 		var work := car.visual.inside_to_work_out()
 		if not work.is_empty():
 			return work
-	for other in KnockableCar.all:
+	for other: RigidBody3D in KnockableCar.everyone():
 		if is_instance_valid(other) and is_instance_valid(other.visual):
-			var work := other.visual.inside_to_work_out()
+			var work: Array = other.visual.inside_to_work_out()
 			if not work.is_empty():
 				return work
 	return []
