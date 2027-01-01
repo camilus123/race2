@@ -9,6 +9,7 @@ const KINDS := ["bush", "tree", "rock", "tuft"]
 const CANDIDATES := {"bush": 520, "tree": 82, "rock": 420, "tuft": 3200}
 const RANGE := {"bush": 520.0, "tree": 1100.0, "rock": 520.0, "tuft": 130.0}
 const GROWN := "#grown"     # and its trees, where OpenLand draws them
+const GROWN_FAR := "#grown far"     # and those as OpenLand draws them from afar
 const SOLID := "#solid"     # key under which a chunk's tree trunks and big rocks are handed over
 const ROAD_CLEAR := 12.5   # metres from the centreline kept free of everything, unless the track says otherwise
 # Scanned models (Poly Haven, CC0) in data/props/<name>/<name>.gltf: [name, size in metres, sink].
@@ -351,13 +352,14 @@ func finish_chunk(parent: Node3D, data: Dictionary, size: float) -> void:
 	var keys: Array = data.keys()
 	if data.has(SOLID):
 		keys.erase(SOLID)
-		_jobs.append([parent, SOLID, data[SOLID], size])
+		_jobs.append([parent, SOLID, data[SOLID]])
 	if data.has(GROWN):
 		keys.erase(GROWN)
-		land.put_up(parent, data[GROWN])
+		land.put_up(parent, data[GROWN], data[GROWN_FAR] if data.has(GROWN_FAR) else land.far_batches(land.piece_of(parent.position), data[GROWN]))
+		keys.erase(GROWN_FAR)
 	keys.sort_custom(func(a: String, b: String) -> bool: return float(RANGE[a.get_slice(":", 0)]) > float(RANGE[b.get_slice(":", 0)]))
 	for key_s: String in keys:
-		_jobs.append([parent, key_s, data[key_s], size])
+		_jobs.append([parent, key_s, data[key_s] if data[key_s] is Array else _batches(key_s, data[key_s], size)])
 	total_batches += keys.size()
 	longest_queue = maxi(longest_queue, _jobs.size() - _next_job)
 
@@ -369,10 +371,17 @@ func pump(budget: int) -> void:
 		var job: Array = _jobs[_next_job]
 		_jobs[_next_job] = null
 		_next_job += 1
-		if is_instance_valid(job[0]):
-			_add_batch(job[0], job[1], job[2], job[3])
-			if Time.get_ticks_usec() - started >= budget:
-				break
+		if not is_instance_valid(job[0]):
+			if job[1] != SOLID:
+				let_go_of(job[2])
+			continue
+		if job[1] == SOLID:
+			_add_solid(job[0], job[2])
+		else:
+			for n: Node in job[2]:
+				(job[0] as Node3D).add_child(n)
+		if Time.get_ticks_usec() - started >= budget:
+			break
 	Perf.end("plants", started)
 	if _next_job >= _jobs.size():
 		_jobs.clear()
@@ -383,21 +392,46 @@ func waiting() -> int:
 	return _jobs.size() - _next_job
 
 
-func _add_batch(parent: Node3D, key_s: String, buf: PackedFloat32Array, size: float) -> void:
-	if key_s == SOLID:
-		_add_solid(parent, buf)
-		return
-	if true:
-		var parts := key_s.split(":")
-		var kind := parts[0]
-		if parts.size() == 1:
-			_add_instances(parent, kind, meshes[kind], buf, Vector3(size * 0.5, 0, size * 0.5), size, 0.0, RANGE[kind])
-			return
-		var pair: Dictionary = variants[kind][int(parts[1])]
-		var cell := size / int(CELLS[kind])
-		var centre := Vector3((int(parts[2]) + 0.5) * cell, 0, (int(parts[3]) + 0.5) * cell)
-		_add_instances(parent, kind, pair["near"], buf.duplicate(), centre, cell, 0.0, DETAIL_RANGE[kind])
-		_add_instances(parent, kind, pair["far"], buf, centre, cell, DETAIL_RANGE[kind], RANGE[kind])
+## Makes of what build_chunk() gave everything that the engine needs for drawing it, on a worker thread: then there is only
+## little left for finish_chunk() and pump() to do.
+func dress(data: Dictionary, corner: Vector3, size: float) -> void:
+	for key_s: String in data.keys():
+		if key_s == GROWN:
+			data[GROWN_FAR] = land.far_batches(land.piece_of(corner), data[GROWN])
+		elif key_s != SOLID:
+			data[key_s] = _batches(key_s, data[key_s], size)
+
+
+## For a piece of terrain that is not wanted any more.
+static func undress(data: Dictionary) -> void:
+	for key_s: String in data:
+		if data[key_s] is Array:
+			let_go_of(data[key_s])
+
+
+static func let_go_of(nodes: Array) -> void:
+	for n: Node in nodes:
+		n.free()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PREDELETE:
+		for k in range(_next_job, _jobs.size()):
+			if _jobs[k][2] is Array:
+				for n: Node in _jobs[k][2]:
+					n.free()
+
+
+func _batches(key_s: String, buf: PackedFloat32Array, size: float) -> Array:
+	var parts := key_s.split(":")
+	var kind := parts[0]
+	if parts.size() == 1:
+		return [_instances(kind, meshes[kind], buf, Vector3(size * 0.5, 0, size * 0.5), size, 0.0, RANGE[kind])]
+	var pair: Dictionary = variants[kind][int(parts[1])]
+	var cell := size / int(CELLS[kind])
+	var centre := Vector3((int(parts[2]) + 0.5) * cell, 0, (int(parts[3]) + 0.5) * cell)
+	return [_instances(kind, pair["near"], buf.duplicate(), centre, cell, 0.0, DETAIL_RANGE[kind]),
+			_instances(kind, pair["far"], buf, centre, cell, DETAIL_RANGE[kind], RANGE[kind])]
 
 
 ## Tree trunks and big rocks stop a car. One body for the whole piece of terrain, with its shapes
@@ -436,7 +470,7 @@ func _add_solid(parent: Node3D, buf: PackedFloat32Array) -> void:
 
 
 ## One instanced batch, shown between `from` and `to` metres from the camera.
-func _add_instances(parent: Node3D, kind: String, mesh: Mesh, buf: PackedFloat32Array, centre: Vector3, extent: float, from: float, to: float) -> void:
+func _instances(kind: String, mesh: Mesh, buf: PackedFloat32Array, centre: Vector3, extent: float, from: float, to: float) -> MultiMeshInstance3D:
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_colors = true
@@ -468,7 +502,7 @@ func _add_instances(parent: Node3D, kind: String, mesh: Mesh, buf: PackedFloat32
 		hi = maxf(hi, buf[i * 16 + 7])
 	mm.buffer = buf
 	mm.custom_aabb = AABB(Vector3(-extent * 0.5 - 8.0, lo - 3.0, -extent * 0.5 - 8.0), Vector3(extent + 16.0, hi - lo + 16.0, extent + 16.0))
-	parent.add_child(mi)
+	return mi
 
 
 # ---------------------------------------------------------------- scanned models

@@ -217,26 +217,36 @@ func solids(_piece: Vector2i, _origin_: Vector3) -> PackedFloat32Array:
 	return PackedFloat32Array()
 
 
-## The trees of a new piece of terrain. They go when it goes.
-func put_up(parent: Node3D, trees: PackedFloat32Array) -> void:
-	var piece := Vector2i(((Vector2(parent.position.x, parent.position.z) - _origin) / PIECE).round())
+func piece_of(corner: Vector3) -> Vector2i:
+	return Vector2i(((Vector2(corner.x, corner.z) - _origin) / PIECE).round())
+
+
+## The trees of a piece of terrain as they are drawn from afar, ready for put_up(). Runs on any thread.
+func far_batches(piece: Vector2i, trees: PackedFloat32Array) -> Array:
+	var made := _centred(trees, _middle(piece))
+	var nodes: Array = []
+	if not GrownCell.without.has("far"):
+		nodes.append(ready_batch(_grown.card, made, _middle(piece), PIECE, 30.0, false))
+		_mirrored(nodes[-1])
+	if not GrownCell.without.has("farshade"):
+		nodes.append(ready_batch(_grown.card_shade, made, _middle(piece), PIECE, 30.0, true))
+	return nodes
+
+
+## The trees of a new piece of terrain. They go when it goes. `nodes`: what far_batches() made of them.
+func put_up(parent: Node3D, trees: PackedFloat32Array, nodes: Array) -> void:
+	var piece := piece_of(parent.position)
 	take_down(piece)
 	_lock.lock()
 	_trees[piece] = trees
 	_lock.unlock()
 	_looked.x = INF                     # cells there may have waited for it
 	tree_count += trees.size() / 16
-	var made := _centred(trees, _middle(piece))
-	var nodes: Array = []
-	if not GrownCell.without.has("far"):
-		nodes.append(_batch(_grown.card, made, _middle(piece), PIECE, 30.0, false))
-		_mirrored(nodes[-1])
-	if not GrownCell.without.has("farshade"):
-		nodes.append(_batch(_grown.card_shade, made, _middle(piece), PIECE, 30.0, true))
 	for n: MultiMeshInstance3D in nodes:
 		var dark := n.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 		n.visibility_range_end = (shade_reach() if dark else TREES_SEEN) + PIECE * 0.75
 		(_grown_shades if dark else _cards).append(n)
+		add_child(n)
 	_nodes[piece] = nodes
 	if not parent.tree_exited.is_connected(take_down.bind(piece)):
 		parent.tree_exited.connect(take_down.bind(piece))
@@ -316,7 +326,11 @@ func prime(pos: Vector3) -> void:
 
 ## A cell gets its trees once the terrain under it is there.
 func _wanted(pos: Vector3) -> Array:
-	return super(pos).filter(func(w: Array) -> bool: return w[0] != "grown" or _trees.has(Vector2i(w[1].x / 4, w[1].y / 4)))
+	var all := super(pos)
+	_lock.lock()                        # this runs on another thread while terrain comes and goes
+	var there := all.filter(func(w: Array) -> bool: return w[0] != "grown" or _trees.has(Vector2i(w[1].x / 4, w[1].y / 4)))
+	_lock.unlock()
+	return there
 
 
 func setup(swap_radius: float) -> void:
@@ -676,12 +690,9 @@ func _put(name: String, mesh: Mesh, from: float, to: float) -> void:
 	reaches[name] = Vector2(from, to)
 
 
-func _place(layer: String, cell: Vector2i, grown: Dictionary) -> void:
+func _dress(layer: String, cell: Vector2i, grown: Dictionary) -> Array:
 	if layer == "grown":
-		super(layer, cell, grown)
-		return
-	if (_cells[layer] as Dictionary).has(cell):
-		return
+		return super(layer, cell, grown)
 	var nodes: Array = []
 	for key: String in grown:
 		var name := key.get_slice("/", 0)
@@ -689,9 +700,9 @@ func _place(layer: String, cell: Vector2i, grown: Dictionary) -> void:
 		for model: String in [name, name + "-", name + "~", name + "=", name + "#"]:
 			if not _models.has(model) or GrownCell.without.has(model):
 				continue
-			var n := _batch(_models[model], grown[key], _part_middle(cell, key), side, 2.5, model.ends_with("#"))
+			var n := ready_batch(_models[model], grown[key], _part_middle(cell, key), side, 2.5, model.ends_with("#"))
 			var r: Vector2 = reaches[model]
 			n.visibility_range_begin = maxf(r.x - side * 0.75, 0.0)
 			n.visibility_range_end = minf(r.y, LOW_TO[plants]) + side * 0.75
 			nodes.append(n)
-	_cells[layer][cell] = nodes
+	return nodes

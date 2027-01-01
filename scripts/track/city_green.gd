@@ -23,7 +23,6 @@ const LOW_SHADE := Vector2(80.0, 115.0)     # metres over which the shadows of h
 const LOW_BUSHES := [["bush0", [LowPlants.Twig.BUSH], 11], ["bush1", [LowPlants.Twig.BILBERRY, LowPlants.Twig.BEECH_3], 23]]       # the city's sheet has a hedge's twig in the place of the bilberry's
 const TURF := 16.0                # metres of a batch of grass: small, for all of a batch is worked out as finely as its nearest part needs
 const WIDER := 32.0               # and of grass further off, which needs no such care: fewer batches to draw
-const PUT_UP := 350               # microseconds a frame spent putting up what has grown
 const DOTS := 256                 # of a cell's map of what grows there, along each side
 const COLOURS := 33
 enum Low { BUSH, BUSH_2, HEDGE, FERN, HEDGE_END }
@@ -42,8 +41,6 @@ var _grass_at := {}               # cell -> [where in the file, how long]
 var _set := ""
 var _reaches := {}
 var _shown_once := false
-var _to_put: Array = []           # batches that have grown and wait to be put up: see _place()
-var _next_put := 0
 
 
 static func used(track: TrackData) -> bool:
@@ -321,7 +318,7 @@ func _turf(cell: Vector2i) -> Dictionary:
 		var blades := what != "flowers"
 		if what == "grass" or what == "lawn":
 			what += "/%d" % (int(v / TURF) * int(CELL / TURF) + int(u / TURF) + 1)
-		var list: Dictionary = odd if blades and i % 2 == 1 else out          # every other one first: see _place()
+		var list: Dictionary = odd if blades and i % 2 == 1 else out          # every other one first: see _dress()
 		if not list.has(what):
 			list[what] = PackedFloat32Array()
 		var buf: PackedFloat32Array = list[what]
@@ -533,69 +530,32 @@ func _side(key: String) -> float:
 	return CELL if not key.contains("/") else WIDER if key.begins_with("far ") else TURF
 
 
-## Notes what has to be put up for a cell. Doing it takes milliseconds, so follow() does it a little at a time.
-func _place(layer: String, cell: Vector2i, grown: Dictionary) -> void:
+func _dress(layer: String, cell: Vector2i, grown: Dictionary) -> Array:
 	if layer == "grown":
-		super(layer, cell, grown)
-		return
-	if (_cells[layer] as Dictionary).has(cell):
-		return
+		return super(layer, cell, grown)
 	var nodes: Array = []
-	_cells[layer][cell] = nodes
 	for key: String in grown:
 		if (grown[key][0] as PackedFloat32Array).is_empty():
 			continue
 		var name := key.get_slice("/", 0)
+		var side := _side(key)
 		for model: String in [name, name + "-", name + "~", name + "=", name + "#"]:
-			if _models.has(model) and not GrownCell.without.has(model):
-				_to_put.append([nodes, layer, cell, model, grown[key], _part_middle(cell, key), _side(key)])
-
-
-## Puts up what waits, for at most so many microseconds. Whether there was anything.
-func _put_up(budget: int) -> bool:
-	if _next_put >= _to_put.size():
-		return false
-	var began := Time.get_ticks_usec()
-	var t0 := Perf.begin()
-	while _next_put < _to_put.size():
-		var w: Array = _to_put[_next_put]
-		_to_put[_next_put] = null
-		_next_put += 1
-		var held: Variant = (_cells[w[1]] as Dictionary).get(w[2])
-		if held == null or not is_same(held, w[0]):
-			continue                    # let go of in the meantime
-		var model: String = w[3]
-		var side: float = w[6]
-		var n := _batch(_models[model], w[4], w[5], side, 5.0, model.ends_with("#"))
-		var r: Vector2 = _reaches[model]
-		n.visibility_range_begin = maxf(r.x - side * 0.75, 0.0)
-		n.visibility_range_end = r.y + side * 0.75
-		if model == "tall~" or model == "tall=":        # half as many as "far grass" and "far lawn" are from the start
-			n.multimesh.visible_instance_count = (n.multimesh.instance_count + 1) / 2
-		(w[0] as Array).append(n)
-		if Time.get_ticks_usec() - began >= budget:
-			break
-	if _next_put >= _to_put.size():
-		_to_put.clear()
-		_next_put = 0
-	Perf.end("putting up plants", t0)
-	return true
-
-
-func follow(pos: Vector3) -> void:
-	if _ready_to_draw and _put_up(PUT_UP if _to_put.size() - _next_put < 400 else PUT_UP * 3):
-		_set_detail()
-		_look_near()
-		_move_dots()
-		return
-	super(pos)
+			if not _models.has(model) or GrownCell.without.has(model):
+				continue
+			var n := ready_batch(_models[model], grown[key], _part_middle(cell, key), side, 5.0, model.ends_with("#"))
+			var r: Vector2 = _reaches[model]
+			n.visibility_range_begin = maxf(r.x - side * 0.75, 0.0)
+			n.visibility_range_end = r.y + side * 0.75
+			if model == "tall~" or model == "tall=":        # half as many as "far grass" and "far lawn" are from the start
+				n.multimesh.visible_instance_count = (n.multimesh.instance_count + 1) / 2
+			nodes.append(n)
+	return nodes
 
 
 ## Everything that grows anywhere here is shown once, too small to see, while the start is still being loaded: a street's kind of
 ## tree may be seen for the first time kilometres on, and that would hold up the picture.
 func prime(pos: Vector3) -> void:
 	super(pos)
-	_put_up(1 << 30)
 	if _shown_once or not _ready_to_draw or DisplayServer.get_name() == "headless":
 		return
 	_shown_once = true
