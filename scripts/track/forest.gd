@@ -1327,7 +1327,7 @@ global uniform vec3 view_origin;
 void vertex() {
 	VERTEX = tree_sway(VERTEX, MODEL_MATRIX, distance(MODEL_MATRIX[3].xz, view_origin.xz), TIME);
 }
-""" if tree else "shader_type spatial;\n%s\nvoid vertex() {\n\tfloat tall = length(MODEL_MATRIX[1].xyz);\n%s\n}\n" % [Scatter.SWAY_UNIFORMS, _sway_code()]
+""" if tree else "shader_type spatial;\n%s\nuniform vec2 ends = vec2(1e6, 2e6);\nglobal uniform vec3 view_origin;\nvoid vertex() {\n\tfloat tall = length(MODEL_MATRIX[1].xyz);\n\tVERTEX *= 1.0 - smoothstep(ends.x, ends.y, distance(MODEL_MATRIX[3].xz, view_origin.xz));\n%s\n}\n" % [Scatter.SWAY_UNIFORMS, _sway_code()]
 	var m := ShaderMaterial.new()
 	m.shader = _shades[tree]
 	m.set_shader_parameter("sway_bend", bend)

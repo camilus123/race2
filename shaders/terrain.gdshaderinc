@@ -30,6 +30,22 @@ uniform sampler2D block_heights : filter_nearest, repeat_disable;
 uniform sampler2D block_looks : filter_nearest, repeat_disable;   // the normal's east and south parts, how far the coarsest version is lowered, bare soil
 uniform int block_side = 33;
 uniform float block_step = 0.5;
+uniform vec2 melt_0 = vec2(1e6, 2e6);      // metres over which every point of the finest version sinks into the shape of the next one
+uniform vec2 melt_1 = vec2(1e6, 2e6);      // and those of the ones after that
+uniform vec2 melt_2 = vec2(1e6, 2e6);
+varying flat int block_row;
+varying vec2 block_spot;                   // the place in the block, in points
+const vec2 LOOKS_END = vec2(150.0, 260.0); // metres over which the ground stops being coloured and lit by the finest points and goes by those that are drawn
+
+// What the finest points say of the ground here, whichever version is drawn: grass, earth and rock stay where they are.
+vec4 look_here(vec2 spot, int row, int side) {
+	spot = clamp(spot, vec2(0.0), vec2(float(side) - 1.001));
+	ivec2 q = ivec2(spot);
+	vec2 f = spot - vec2(q);
+	int k = q.y * side + q.x;
+	return mix(mix(texelFetch(block_looks, ivec2(k, row), 0), texelFetch(block_looks, ivec2(k + 1, row), 0), f.x),
+			mix(texelFetch(block_looks, ivec2(k + side, row), 0), texelFetch(block_looks, ivec2(k + side + 1, row), 0), f.x), f.y);
+}
 uniform sampler2D stones_d : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D stones_n : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D heights_tex : filter_linear_mipmap, repeat_enable;     // how far rock (red) and stony ground (green) stand out
@@ -67,12 +83,36 @@ vec2 sunk(vec2 uv, vec2 way, vec4 which, float lod) {
 void vertex() {
 #ifdef BLOCKS
 	ivec2 q = ivec2(round(VERTEX.xz / block_step)) + (block_side - 1) / 2;
-	ivec2 at = ivec2(q.y * block_side + q.x, int(INSTANCE_CUSTOM.x + 0.5));
-	vec4 look = texelFetch(block_looks, at, 0);
+	int block_at = int(INSTANCE_CUSTOM.x + 0.5);
+	vec4 look = texelFetch(block_looks, ivec2(q.y * block_side + q.x, block_at), 0);
 	vec2 lean = (look.xy * 255.0 - 128.0) / 127.0;
-	NORMAL = vec3(lean.x, sqrt(max(1.0 - dot(lean, lean), 0.0001)), lean.y);
-	VERTEX.y = texelFetch(block_heights, at, 0).r - UV.y - UV.x * look.z * 255.0 * 0.05;
+	float up = texelFetch(block_heights, ivec2(q.y * block_side + q.x, block_at), 0).r - UV.x * look.z * 255.0 * 0.05;
 	soil = look.w;
+	block_row = block_at;
+	block_spot = vec2(q);
+	int apart = int(UV2.x + 0.5);          // points between two of this version; 0 where the versions do not melt
+	if (apart > 0 && apart < 8) {
+		float away = distance((MODEL_MATRIX * vec4(VERTEX.x, up, VERTEX.z, 1.0)).xyz, view_origin);
+		vec2 melt = apart == 1 ? melt_0 : apart == 2 ? melt_1 : melt_2;
+		float part = smoothstep(melt.x, melt.y, away);
+		if (part > 0.0) {
+			// Where the next version has no point, this one goes to the middle of the edge that is there: the triangles are
+			// cut from the north-east corner to the south-west one.
+			ivec2 odd = q & ivec2(apart);
+			ivec2 one = ivec2(q.x + odd.x, q.y - odd.y);
+			ivec2 two = ivec2(q.x - odd.x, q.y + odd.y);
+			ivec2 at_one = ivec2(one.y * block_side + one.x, block_at);
+			ivec2 at_two = ivec2(two.y * block_side + two.x, block_at);
+			vec4 look_there = (texelFetch(block_looks, at_one, 0) + texelFetch(block_looks, at_two, 0)) * 0.5;
+			float there = (texelFetch(block_heights, at_one, 0).r + texelFetch(block_heights, at_two, 0).r) * 0.5
+					- (apart == 4 ? look_there.z * 255.0 * 0.05 : 0.0);
+			up = mix(up, there, part);
+			lean = mix(lean, (look_there.xy * 255.0 - 128.0) / 127.0, part);
+			soil = mix(soil, look_there.w, part);
+		}
+	}
+	NORMAL = vec3(lean.x, sqrt(max(1.0 - dot(lean, lean), 0.0001)), lean.y);
+	VERTEX.y = up - UV.y;
 #endif
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	wnrm = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
@@ -91,6 +131,16 @@ void fragment() {
 		discard;
 	}
 	vec3 N = normalize(wnrm);
+#ifdef BLOCKS
+	float bare_soil = soil;
+	float by_finest = 1.0 - smoothstep(LOOKS_END.x, LOOKS_END.y, d);
+	if (by_finest > 0.0) {
+		vec4 finest = look_here(block_spot, block_row, block_side);
+		vec2 lean = (finest.xy * 255.0 - 128.0) / 127.0;
+		N = normalize(mix(N, vec3(lean.x, sqrt(max(1.0 - dot(lean, lean), 0.0001)), lean.y), by_finest));
+		bare_soil = mix(soil, finest.w, by_finest);
+	}
+#endif
 	float slope = 1.0 - N.y;
 	float big;
 	float mid;
@@ -213,7 +263,7 @@ void fragment() {
 		// Bare earth and stones where water runs down, where the bank is steep and in worn places; the grass ends on it in clods.
 		bool upright = slope > 0.27;                      // seen from its side, or the stones would be drawn out down the slope
 		float patchy = fbm2(wpos.xz * 0.23 + 3.0);
-		float bare = clamp(soil * 1.0 + smoothstep(0.62, 0.78, patchy) * 0.70 + smoothstep(0.10, 0.34, slope) * 0.45 * smoothstep(0.40, 0.65, patchy), 0.0, 1.0);
+		float bare = clamp(bare_soil + smoothstep(0.62, 0.78, patchy) * 0.70 + smoothstep(0.10, 0.34, slope) * 0.45 * smoothstep(0.40, 0.65, patchy), 0.0, 1.0);
 		grass *= 0.80 + 0.42 * noise(wpos.xz * 2.3) * near_w + 0.12;
 		// Where the grass is whole, or all is rock, nobody sees the stones: they are not even looked up there.
 		if (rock_w < 1.0 && bare + (grain * 0.35 + 0.175) * near_w > 0.42) {
@@ -229,7 +279,7 @@ void fragment() {
 			float g = dot(stony, vec3(0.333));
 			vec3 earth = mix(vec3(0.180, 0.126, 0.079), vec3(0.242, 0.187, 0.129), mid) * mix(1.0, 0.40 + 2.2 * g, 0.35 + 0.65 * pebbles);
 			earth = mix(earth, stony * vec3(1.05, 0.96, 0.84), 0.55 * smoothstep(0.45, 0.8, stands) * pebbles);
-			earth *= mix(1.0, 0.62, smoothstep(0.35, 0.9, soil));             // damp at the bottom of a gully
+			earth *= mix(1.0, 0.62, smoothstep(0.35, 0.9, bare_soil));             // damp at the bottom of a gully
 			vec3 en = unpack(textureGrad(stones_n, uv_s2, grad_s.xy, grad_s.zw)) * vec3(vec2(0.35 + 0.65 * pebbles), 1.0);
 			// The turf is thicker than the earth beside it and throws a little shade on it.
 			float rim = bare * (1.0 - bare) * 4.0;

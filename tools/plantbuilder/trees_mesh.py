@@ -185,3 +185,14 @@ def write_glb(path, name, parts):
     blob += b"\0" * (-len(blob) % 4)
     with open(path, "wb") as o:
         o.write(struct.pack("<4sIIII", b"glTF", 2, 12 + 8 + len(j) + 8 + len(blob), len(j), 0x4E4F534A) + j + struct.pack("<II", len(blob), 0x004E4942) + blob)
+
+
+def ranks(path):
+    """Of a file that write_glb() wrote, for its leaves and its bark: the rank of each corner, and the triangles."""
+    b = open(path, "rb").read()
+    n = struct.unpack("<I", b[12:16])[0]
+    doc, blob = json.loads(b[20:20 + n]), b[28 + n:]
+    def read(k, kind, wide):
+        a = doc["accessors"][k]
+        return np.frombuffer(blob, kind, a["count"] * wide, doc["bufferViews"][a["bufferView"]]["byteOffset"]).reshape(-1, wide)
+    return [dict(rank=read(p["attributes"]["TEXCOORD_3"], "<f4", 2)[:, 1], tri=read(p["indices"], "<u4", 1).reshape(-1, 3)) for p in doc["meshes"][0]["primitives"]]

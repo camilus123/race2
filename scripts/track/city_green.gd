@@ -7,9 +7,20 @@ extends Forest
 
 const TREE_BYTES := 12
 const LOW_BYTES := 8
-const LOW_TO := 260.0             # metres to which hedges and bushes are drawn
-const LOW_FULL := 17.0
-const LOW_HALF := 62.0
+# Hedges, bushes and grass are one and the same thing at every distance, as on the coast: see `thinning` in LowPlants and
+# LOW_THIN in OpenLand. Meshes: [metres to which it is drawn, share of the twigs or blades it has].
+const LOW_TO := 420.0             # metres to which hedges and bushes are drawn
+const LOW_FADE := 80.0            # half the metres over which the last of them shrink away
+const LOW_THIN := Vector4(17.0, 1.1, 0.13, 0.5)
+const LOW_MESHES := [[27.0, 1.0], [60.0, 0.68], [105.0, 0.28], [LOW_TO, 0.155]]
+const TURF_TO := 92.0
+const TURF_FADE := 20.0
+const TURF_THIN := Vector4(11.0, 0.658, 0.30, 0.63)
+const TURF_MESHES := [[16.0, 1.0], [32.0, 0.88], [56.0, 0.56], [TURF_TO, 0.385]]
+const TURF_GO := Vector2(16.0, 31.0)        # metres over which every other tuft shrinks away: from 32 on only the first half is there
+const VERSIONS := ["", "-", "~", "="]
+const LOW_SHADE := Vector2(80.0, 115.0)     # metres over which the shadows of hedges and bushes end
+const LOW_BUSHES := [["bush0", [LowPlants.Twig.BUSH], 11], ["bush1", [LowPlants.Twig.BILBERRY, LowPlants.Twig.BEECH_3], 23]]       # the city's sheet has a hedge's twig in the place of the bilberry's
 const TURF := 16.0                # metres of a batch of grass: small, for all of a batch is worked out as finely as its nearest part needs
 const WIDER := 32.0               # and of grass further off, which needs no such care: fewer batches to draw
 const PUT_UP := 350               # microseconds a frame spent putting up what has grown
@@ -104,7 +115,7 @@ func _note_beside() -> void:
 
 
 func _layers() -> Dictionary:
-	return {"grown": _grown.reach(_detail), "scrub": LOW_TO, "grass": GRASS_TO}
+	return {"grown": _grown.reach(_detail), "scrub": LOW_TO, "grass": TURF_TO}
 
 
 ## What is kept of it from one start to the next is of no use once one of its files is another.
@@ -337,10 +348,22 @@ func _turf(cell: Vector2i) -> Dictionary:
 		var to := "far %s/%d" % [what.get_slice("/", 0), (k / across) * wider / across * wider + (k % across) * wider / across + 1]
 		var all: PackedFloat32Array = out[what]
 		var half := (all.size() / 16 + 1) / 2 * 16
+		_mark(all, half)
+		out[what] = all
 		var first: PackedFloat32Array = out.get(to, PackedFloat32Array())
 		first.append_array(all.slice(0, half))
 		out[to] = first
+	if out.has("tall"):
+		var all: PackedFloat32Array = out["tall"]
+		_mark(all, (all.size() / 16 + 1) / 2 * 16)
+		out["tall"] = all
 	return out
+
+
+## A red below 0 tells the shader which tufts shrink away first.
+static func _mark(all: PackedFloat32Array, from: int) -> void:
+	for k in range(from + 12, all.size(), 16):
+		all[k] *= -1.0
 
 
 # ---------------------------------------------------------------- what they are drawn with
@@ -358,45 +381,51 @@ func _low_models() -> void:
 		return _set_range(m, false, bend, flutter, from, to, band_from, band_to)
 	for stiff: bool in [false, true]:
 		var bend := 0.10 if stiff else 0.30
-		var near: ShaderMaterial = made.call("", bend, 0.4, 0.0, LOW_FULL, 0.0, 6.0)
-		var mid: ShaderMaterial = made.call("", bend, 0.4, LOW_FULL, LOW_HALF, 6.0, 13.0)
-		var far: ShaderMaterial = made.call("", bend, 0.4, LOW_HALF, LOW_TO - 60.0, 13.0, 55.0)
-		mid.set_shader_parameter("plain", true)
-		far.set_shader_parameter("plain", true)
 		var dark := _shade_material(bend)
+		dark.set_shader_parameter("ends", LOW_SHADE)
+		var from := 0.0
+		for k in LOW_MESHES.size():
+			var to: float = LOW_MESHES[k][0]
+			var share: float = LOW_MESHES[k][1]
+			var last := k == LOW_MESHES.size() - 1
+			var m: ShaderMaterial = made.call("", bend, 0.4, from, to - (LOW_FADE if last else 0.0), 0.01, LOW_FADE if last else 0.01)
+			m.set_shader_parameter("thinning", LOW_THIN)
+			m.set_shader_parameter("plain", k > 0)
+			if stiff:
+				_put("hedge" + VERSIONS[k], _hedge(270, 0.26, share, m), from, to)
+				_put("hedge_end" + VERSIONS[k], _hedge_end(110, 0.27, share, m), from, to)
+			else:
+				for b: Array in LOW_BUSHES:
+					_put(b[0] + VERSIONS[k], LowPlants.heaps(b[2], b[1], 2, m, false, 1.0, share, true), from, to)
+			from = to
 		if stiff:
-			_put("hedge", _hedge(2, near), 0.0, LOW_FULL + 6.0)
-			_put("hedge-", _hedge(1, mid), LOW_FULL - 6.0, LOW_HALF + 13.0)
-			_put("hedge~", _hedge(0, far), LOW_HALF - 13.0, LOW_TO)
-			_put("hedge_end", _hedge_end(110, 0.27, near), 0.0, LOW_FULL + 6.0)
-			_put("hedge_end-", _hedge_end(44, 0.38, mid), LOW_FULL - 6.0, LOW_HALF + 13.0)
-			_put("hedge_end~", _hedge_end(12, 0.62, far), LOW_HALF - 13.0, LOW_TO)
-			_put("hedge#", _hedge(-1, dark), 0.0, 110.0)
-			continue
-		for b: Array in [["bush0", [LowPlants.Twig.BUSH], 11], ["bush1", [LowPlants.Twig.BILBERRY, LowPlants.Twig.BEECH_3], 23]]:       # the city's sheet has a hedge's twig in the place of the bilberry's
-			_put(b[0], LowPlants.heaps(b[2], b[1], 2, near), 0.0, LOW_FULL + 6.0)
-			_put(b[0] + "-", LowPlants.heaps(b[2], b[1], 1, mid), LOW_FULL - 6.0, LOW_HALF + 13.0)
-			_put(b[0] + "~", LowPlants.heaps(b[2], b[1], 0, far, false, 0.63), LOW_HALF - 13.0, LOW_TO)
-			_put(b[0] + "#", LowPlants.heaps(b[2], b[1], 0, dark, true), 0.0, 90.0)
-	var leafy: ShaderMaterial = made.call("", 1.0, 0.3, 0.0, GRASS_TO - 16.0, 0.0, 15.0)
-	_put("flowers", LowPlants.stalks(LowPlants.Twig.HERB, 3, leafy), 0.0, GRASS_TO)
-	_put("fern", LowPlants.fern(5, leafy), 0.0, GRASS_TO)
-	var blades: Array = []
-	for r: Array in [[0.0, GRASS_FULL, 0.0, 5.0], [GRASS_FULL, GRASS_TO - 16.0, 5.0, 15.0]]:
-		var m: ShaderMaterial = made.call("GRASS", 1.4, 0.3, r[0], r[1], r[2], r[3])
+			_put("hedge#", _hedge(0, 0.0, 1.0, dark), 0.0, LOW_SHADE.y)
+		else:
+			for b: Array in LOW_BUSHES:
+				_put(b[0] + "#", LowPlants.heaps(b[2], b[1], 0, dark, true), 0.0, LOW_SHADE.y)
+	var leafy: ShaderMaterial = made.call("", 1.0, 0.3, 0.0, TURF_TO - TURF_FADE, 0.0, TURF_FADE)
+	_put("flowers", LowPlants.stalks(LowPlants.Twig.HERB, 3, leafy), 0.0, TURF_TO)
+	_put("fern", LowPlants.fern(5, leafy), 0.0, TURF_TO)
+	var start := 0.0
+	for k in TURF_MESHES.size():
+		var to: float = TURF_MESHES[k][0]
+		var share: float = TURF_MESHES[k][1]
+		var last := k == TURF_MESHES.size() - 1
+		var m: ShaderMaterial = made.call("GRASS", 1.4, 0.3, start, to - (TURF_FADE if last else 0.0), 0.01, TURF_FADE if last else 0.01)
 		m.set_shader_parameter("tip", Vector3(1.0, 1.06, 0.90))
 		m.set_shader_parameter("airy", 0.7)
-		blades.append(m)
-	_put("grass", LowPlants.grass(3, 24, 2, 0.0065, 0.42, blades[0]), 0.0, GRASS_FULL + 6.0)
-	_put("far grass-", LowPlants.grass(3, 10, 2, 0.0170, 0.46, blades[1]), 0.0, GRASS_TO)
-	_put("tall", LowPlants.grass(9, 18, 3, 0.0050, 0.24, blades[0]), 0.0, GRASS_FULL + 6.0)
-	_put("tall-", LowPlants.grass(9, 7, 2, 0.0090, 0.24, blades[1]), 0.0, GRASS_TO)
-	_put("lawn", _lawn(5, 46, 0.0034, blades[0]), 0.0, GRASS_FULL + 6.0)
-	_put("far lawn-", _lawn(5, 14, 0.0125, blades[1]), 0.0, GRASS_TO)
+		m.set_shader_parameter("thinning", TURF_THIN)
+		m.set_shader_parameter("fewer", Vector4(TURF_GO.x, TURF_GO.y, 1.0, 1.0))
+		m.set_shader_parameter("others", 0.5)
+		var far := "far " if start >= 32.0 else ""          # larger batches, without the other half: see _turf()
+		_put(far + "grass" + VERSIONS[k], LowPlants.grass(3, 24, 2 if k < 3 else 1, 0.0065, 0.42, m, share), start, to)
+		_put(far + "lawn" + VERSIONS[k], _lawn(5, 46, 0.0034, m, share), start, to)
+		_put("tall" + VERSIONS[k], LowPlants.grass(9, 18, [3, 3, 2, 1][k], 0.0050, 0.24, m, share), start, to)
+		start = to
 
 
 ## Mown grass: many short blades cut at one height. One unit is half its width and its height.
-func _lawn(seed_value: int, blades: int, wide: float, mat: Material) -> ArrayMesh:
+func _lawn(seed_value: int, blades: int, wide: float, mat: Material, share: float) -> ArrayMesh:
 	var m := LowPlants.new()
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_value
@@ -411,6 +440,10 @@ func _lawn(seed_value: int, blades: int, wide: float, mat: Material) -> ArrayMes
 		var light := rng.randf_range(0.84, 1.14)
 		var warm := rng.randf_range(0.92, 1.08)
 		var n := side.normalized().cross(Vector3.UP + over).normalized()
+		var turn := LowPlants.rank(b)
+		if turn > share:
+			continue
+		var k := m.verts.size()
 		for j in 3:
 			var t := j / 2.0
 			for q: float in ([-1.0, 1.0] if j < 2 else [0.0]):
@@ -419,20 +452,20 @@ func _lawn(seed_value: int, blades: int, wide: float, mat: Material) -> ArrayMes
 				m.uvs.append(Vector2(0.0, t))
 				m.colours.append(Color(light * warm * 0.8, light * 0.8, light * 0.8, lerpf(0.45, 1.0, t)))
 				var s := side * q * wide * (1.0 - 0.45 * t)
-				m.sides.append_array([s.x, s.y, s.z, 0.0])
-		var k := b * 5
+				m.sides.append_array([s.x, s.y, s.z, 1.0 + turn])
 		m.corners.append_array([k, k + 1, k + 3, k, k + 3, k + 2, k + 2, k + 3, k + 4])
 	return m.done(mat)
 
 
-## A metre of clipped hedge along X, one unit wide and tall: twigs that stand out of a dark core. `detail`: 2 near by, 0 far
-## off, -1 for its shadow.
-func _hedge(detail: int, mat: Material) -> ArrayMesh:
+## A metre of clipped hedge along X, one unit wide and tall: twigs that stand out of a dark core. `many`: 0 for its shadow.
+## `share`: how much of them is there. Where a twig is goes by the golden ratio, so its turn to go must not, as it does in
+## LowPlants.rank(): or the twigs left would all be at one end.
+func _hedge(many: int, long: float, share: float, mat: Material) -> ArrayMesh:
 	var m := LowPlants.new()
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 77
-	var core := 0.36 if detail >= 0 else 0.42
-	var top := 0.86 if detail >= 0 else 0.92
+	var core := 0.36 if many > 0 else 0.42
+	var top := 0.86 if many > 0 else 0.92
 	for f: Array in [[Vector3(0, 0, core), Vector3.RIGHT, Vector3.UP], [Vector3(0, 0, -core), Vector3.LEFT, Vector3.UP], [Vector3(0, top, 0), Vector3.RIGHT, Vector3.FORWARD],
 			[Vector3(0.5, 0, 0), Vector3.FORWARD, Vector3.UP], [Vector3(-0.5, 0, 0), Vector3.BACK, Vector3.UP]]:
 		var out: Vector3 = (f[0] as Vector3).normalized() if (f[0] as Vector3).y == 0.0 else Vector3.UP
@@ -446,10 +479,6 @@ func _hedge(detail: int, mat: Material) -> ArrayMesh:
 			m.normals.append(out)
 			m.uvs.append(Vector2(2.0 + (p[0] as Vector3).x * 0.5, p[1]))
 			m.colours.append(Color(0.030, 0.046, 0.018, 0.35))
-	if detail < 0:
-		return m.done(mat)
-	var many: int = [22, 95, 270][detail]
-	var long: float = [0.62, 0.36, 0.26][detail]
 	for k in many:
 		# Both sides and the top, each spot as likely as the next.
 		var u := (fposmod(k * 0.6180339887, 1.0) - 0.5) * 1.06
@@ -467,12 +496,14 @@ func _hedge(detail: int, mat: Material) -> ArrayMesh:
 		var size := long * rng.randf_range(0.8, 1.2)
 		var light := rng.randf_range(0.80, 1.14)
 		var open := clampf(0.42 + 0.6 * at.y, 0.4, 1.0)
-		m.twig(LowPlants.Twig.BILBERRY if k % 3 else LowPlants.Twig.BUSH, at - out * size * 0.72, out, size, rng.randf() * TAU, Color(light * 0.92, light * 0.90, light * 0.86), open * 0.5, open, 1, 0.0, 1.2)
+		var turn := fposmod(k * 0.7548776662 + 0.31, 1.0)
+		if turn <= share:
+			m.twig(LowPlants.Twig.BILBERRY if k % 3 else LowPlants.Twig.BUSH, at - out * size * 0.72, out, size, rng.randf() * TAU, Color(light * 0.92, light * 0.90, light * 0.86), open * 0.5, open, 1, 0.0, 1.2, turn)
 	return m.done(mat)
 
 
 ## Twigs for the end of a hedge, over the bare core of its last metre.
-func _hedge_end(many: int, long: float, mat: Material) -> ArrayMesh:
+func _hedge_end(many: int, long: float, share: float, mat: Material) -> ArrayMesh:
 	var m := LowPlants.new()
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 91
@@ -482,7 +513,9 @@ func _hedge_end(many: int, long: float, mat: Material) -> ArrayMesh:
 		var size := long * rng.randf_range(0.8, 1.2)
 		var light := rng.randf_range(0.80, 1.14)
 		var open := clampf(0.42 + 0.6 * at.y, 0.4, 1.0)
-		m.twig(LowPlants.Twig.BILBERRY if k % 3 else LowPlants.Twig.BUSH, at - out * size * 0.72, out, size, rng.randf() * TAU, Color(light * 0.92, light * 0.90, light * 0.86), open * 0.5, open, 1, 0.0, 1.2)
+		var turn := fposmod(k * 0.7548776662 + 0.31, 1.0)
+		if turn <= share:
+			m.twig(LowPlants.Twig.BILBERRY if k % 3 else LowPlants.Twig.BUSH, at - out * size * 0.72, out, size, rng.randf() * TAU, Color(light * 0.92, light * 0.90, light * 0.86), open * 0.5, open, 1, 0.0, 1.2, turn)
 	return m.done(mat)
 
 
@@ -513,7 +546,7 @@ func _place(layer: String, cell: Vector2i, grown: Dictionary) -> void:
 		if (grown[key][0] as PackedFloat32Array).is_empty():
 			continue
 		var name := key.get_slice("/", 0)
-		for model: String in [name, name + "-", name + "~", name + "#"]:
+		for model: String in [name, name + "-", name + "~", name + "=", name + "#"]:
 			if _models.has(model) and not GrownCell.without.has(model):
 				_to_put.append([nodes, layer, cell, model, grown[key], _part_middle(cell, key), _side(key)])
 
@@ -537,7 +570,7 @@ func _put_up(budget: int) -> bool:
 		var r: Vector2 = _reaches[model]
 		n.visibility_range_begin = maxf(r.x - side * 0.75, 0.0)
 		n.visibility_range_end = r.y + side * 0.75
-		if model == "tall-":        # half as many, with wider blades, as "far grass" and "far lawn" are from the start
+		if model == "tall~" or model == "tall=":        # half as many as "far grass" and "far lawn" are from the start
 			n.multimesh.visible_instance_count = (n.multimesh.instance_count + 1) / 2
 		(w[0] as Array).append(n)
 		if Time.get_ticks_usec() - began >= budget:

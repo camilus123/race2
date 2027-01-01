@@ -38,9 +38,11 @@ The puddles' mirror (`scripts/world/mirror.gd`) shows the far pictures only, at 
 
 `coast_grow.py` grows them and `coast_twigs.py` draws their twigs and those of the scrub: three cypresses bent by the wind, two old ones, three pines and a young one, three oaks and three gums. They go through the same steps with `--set=coast`; their values are in `COAST` in `build_trees.py`, and what the trees before were like in `trees_before_coast.json`.
 
-Many are two to almost four times as wide as they are tall. `wide` in `trees.json` says how much wider than tall one unit of the model is drawn. Those with `broad` have pictures twice as wide as they are high, four in a row instead of eight; all pictures are half as fine as on Vršič, as these trees stay models for longer: 5 heights away, pines 4.6. `sway` and `shade_to` at the head of `trees.json` hold for the whole set: how fast these trees move, and how far away twigs throw shadows. With `metres` in `sway`, `bend` is how many metres the top leans in a gale and not an angle, so a large tree moves as far as a small one of its kind, as before.
+Many are two to almost four times as wide as they are tall. `wide` in `trees.json` says how much wider than tall one unit of the model is drawn. Those with `broad` have pictures twice as wide as they are high, four in a row instead of eight; all pictures are half as fine as on Vršič, as these trees stay models for longer: 10 heights away, pines and gums 9. `sway` and `shade_to` at the head of `trees.json` hold for the whole set: how fast these trees move, and how far away twigs throw shadows. With `metres` in `sway`, `bend` is how many metres the top leans in a gale and not an angle, so a large tree moves as far as a small one of its kind, as before.
 
 `scripts/track/open_land.gd` draws them, and the scrub and grass. Which tree stands where, how tall and how thick, still comes from `Scatter`, with the same random numbers as ever, so what a car can hit has not changed; a model is put so that its trunk stands on the solid one. `lean_deg` in `open_land` is where the wind bends them to.
+
+`deep_turn` lets the far pictures turn with the viewer: each spot is drawn where it would be seen from there, by the depth the picture holds. The city's have it too.
 
 ### The trees of the city
 

@@ -41,14 +41,14 @@ func done(mat: Material) -> ArrayMesh:
 
 
 ## A twig's picture: its foot at `foot`, pointing along `way`, `bend` metres lower at its tip than it would be.
-func twig(what: int, foot: Vector3, way: Vector3, long: float, roll: float, tint: Color, open_foot: float, open_tip: float, parts := 1, bend := 0.0, wide := 1.0) -> void:
+func twig(what: int, foot: Vector3, way: Vector3, long: float, roll: float, tint: Color, open_foot: float, open_tip: float, parts := 1, bend := 0.0, wide := 1.0, its_turn := -1.0) -> void:
 	way = way.normalized()
 	var side := way.cross(Vector3.UP)
 	side = (side.normalized() if side.length() > 0.05 else Vector3.RIGHT).rotated(way, roll) * long * 0.5 * wide
 	var out := (Vector3(foot.x, 0, foot.z) + way * long * 0.7 + Vector3.UP * 0.35).normalized()
 	var first := verts.size()
 	sides.resize(first * 4)
-	var turn := 1.0 + fposmod(first * 0.6180339887 * 0.25, 1.0)
+	var turn := 1.0 + (its_turn if its_turn >= 0.0 else fposmod(first * 0.6180339887 * 0.25, 1.0))
 	for k in parts + 1:
 		var t := float(k) / parts
 		if k > 0:
@@ -64,8 +64,15 @@ func twig(what: int, foot: Vector3, way: Vector3, long: float, roll: float, tint
 			colours.append(c)
 
 
-## A tuft of grass. Each blade is there as itself: a narrow strip that ends in a point and bends over.
-static func grass(seed_value: int, blades: int, joints: int, wide: float, spread: float, mat: Material) -> ArrayMesh:
+## When a part of a plant goes as the plant gets smaller on the screen, 0 to 1, the last ones first: spread all over it, so
+## that what is left has the same shape. A mesh with a smaller share of the parts just leaves out those that have gone.
+static func rank(k: int) -> float:
+	return fposmod(k * 0.6180339887 + 0.31, 1.0)
+
+
+## A tuft of grass. Each blade is there as itself: a narrow strip that ends in a point and bends over. `share`: how much of
+## it is there, see rank().
+static func grass(seed_value: int, blades: int, joints: int, wide: float, spread: float, mat: Material, share := 1.0) -> ArrayMesh:
 	var m := LowPlants.new()
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_value
@@ -81,6 +88,9 @@ static func grass(seed_value: int, blades: int, joints: int, wide: float, spread
 		var light := rng.randf_range(0.82, 1.16)
 		var warm := rng.randf_range(0.90, 1.08)
 		var at := func(t: float) -> Vector3: return foot + Vector3.UP * tall * (t - 0.18 * t * t * over.length() * 2.0) + over * tall * t * t
+		var turn := rank(b)
+		if turn > share:
+			continue
 		var first := m.verts.size()
 		for j in joints + 1:
 			var t := float(j) / joints
@@ -92,7 +102,7 @@ static func grass(seed_value: int, blades: int, joints: int, wide: float, spread
 				m.uvs.append(Vector2(0.0, t))
 				m.colours.append(Color(light * warm * 0.8, light * 0.8, light * 0.8, lerpf(0.30, 1.0, t)))
 				var s := side * q * wide * (1.0 - t * t)
-				m.sides.append_array([s.x, s.y, s.z, 0.0])
+				m.sides.append_array([s.x, s.y, s.z, 1.0 + turn])
 		for j in joints:
 			var k := first + j * 2
 			m.corners.append_array([k, k + 1, k + 3, k, k + 3, k + 2] if j < joints - 1 else [k, k + 1, k + 2])
@@ -201,8 +211,9 @@ static func bush(seed_value: int, twigs: Array, detail: int, mat: Material) -> A
 
 
 ## A shrub in the open: several unequal heaps grown into each other, and twigs that lie on the ground round about, so that
-## it has no edge below. `dark`: for its shadow, drawn in so far that none of it falls outside or into the shrub.
-static func heaps(seed_value: int, twigs: Array, detail: int, mat: Material, dark := false, fewer := 1.0) -> ArrayMesh:
+## it has no edge below. `dark`: for its shadow, drawn in so far that none of it falls outside or into the shrub. `share`:
+## how many of its twigs are there, see rank().
+static func heaps(seed_value: int, twigs: Array, detail: int, mat: Material, dark := false, fewer := 1.0, share := 1.0, by_rank := false) -> ArrayMesh:
 	var m := LowPlants.new()
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_value
@@ -233,7 +244,11 @@ static func heaps(seed_value: int, twigs: Array, detail: int, mat: Material, dar
 		var foot := (at * 0.8 if dark else at) - way * size * 0.75
 		foot.y = maxf(foot.y, -0.12)
 		var light := rng.randf_range(0.78, 1.16)
-		m.twig(twigs[k % twigs.size()], foot, way, size, rng.randf() * TAU, Color(light * rng.randf_range(0.92, 1.12), light, light * rng.randf_range(0.9, 1.05)), open * 0.55, open, 1, 0.0, 1.15)
+		var roll := rng.randf() * TAU
+		var tint := Color(light * rng.randf_range(0.92, 1.12), light, light * rng.randf_range(0.9, 1.05))
+		var turn := rank(k)
+		if turn <= share:
+			m.twig(twigs[k % twigs.size()], foot, way, size, roll, tint, open * 0.55, open, 1, 0.0, 1.15, turn if by_rank else -1.0)
 	return m.done(mat)
 
 
@@ -276,6 +291,13 @@ uniform sampler2D picture : source_color, filter_linear_mipmap_anisotropic, repe
 uniform sampler2D picture_plain : source_color, filter_linear_mipmap, repeat_disable;     // the same without the dear filter, for plants further off
 uniform bool plain = false;
 uniform bool by_twigs = false;        // one version gives way to the next twig by twig instead of dot by dot
+// One and the same plant at every distance: the smaller it is on the screen, the fewer of its twigs and blades are there,
+// and those that stay grow for the others. The meshes for further off only leave out what has gone by then.
+uniform vec4 thinning = vec4(0.0);        // metres to which it is whole (0: none of this), how fast it gets thinner from there, the least share of it, how much the rest grows
+uniform vec4 fewer = vec4(0.0);       // from and to how many metres every plant with a red below 0 shrinks away, and how much wider and taller the others grow for it
+uniform float others = 0.0;           // the share of those plants
+uniform bool dotted = false;          // at the ends of its stretch it changes with another plant, dot by dot. If not, each shrinks into the ground in its turn
+global uniform float dither_turn;
 uniform sampler2D relief : filter_linear_mipmap, repeat_disable;
 uniform sampler2D bark : source_color, filter_linear_mipmap, repeat_enable;
 varying vec3 normal_v;
@@ -290,7 +312,29 @@ void vertex() {
 		VERTEX = vec3(0.0);
 	} else {
 		float tall = length(MODEL_MATRIX[1].xyz);      // the models are one unit tall
-		if (by_twigs) {
+		float blade = 1.0;
+		if (thinning.x > 0.0) {
+			float keep = clamp(pow(thinning.x / max(d, thinning.x), thinning.y), thinning.z, 1.0);
+			float turn = fract(sin(dot(MODEL_MATRIX[3].xz, vec2(1.29898, 7.8233))) * 437.585453);
+			float gone = fewer.y > 0.0 ? smoothstep(fewer.x, fewer.y, d) : 0.0;
+			float size = dotted ? 1.0 : clamp((shown.y * 1.3 - turn) / 0.3, 0.0, 1.0);
+			bool other = COLOR.r < 0.0;
+			COLOR.r = abs(COLOR.r);
+			if (other) {
+				size *= clamp(((1.0 - gone) * 1.3 - turn) / 0.3, 0.0, 1.0);
+			}
+			float whole = clamp((keep * 1.12 - (CUSTOM0.w - 1.0)) / 0.12, 0.0, 1.0);
+			float grown = pow(keep * (1.0 - others * gone * (grass ? 1.0 : 0.0)), -thinning.w);
+			blade = whole * grown * size;
+			if (!grass) {
+				if (CUSTOM0.w > 0.5) {          // what has no twigs, such as the core of a hedge, stays as it is
+					VERTEX = CUSTOM0.xyz + (VERTEX - CUSTOM0.xyz) * whole * grown;
+				}
+				VERTEX *= other ? vec3(1.0) : mix(vec3(1.0), fewer.zwz, gone);
+			}
+			VERTEX *= size;
+		}
+		if (by_twigs && thinning.x <= 0.0) {
 			// The next one is nearly whole before the last one goes. What has no twigs is alike in both.
 			vec2 there = min(shown * 1.7, vec2(1.0));
 			if (grass) {
@@ -316,7 +360,7 @@ void vertex() {
 			NORMAL = normalize(vec3(NORMAL.x, NORMAL.y * tall / wide, NORMAL.z) * back);
 		} else if (grass) {
 			// Metres are the same for every tuft: a small one has blades as wide as a large one's.
-			VERTEX += CUSTOM0.xyz * max(1.0, d / %f) / length(MODEL_MATRIX[0].xyz);
+			VERTEX += CUSTOM0.xyz * blade * max(1.0, d / %f) / length(MODEL_MATRIX[0].xyz);
 		}
 %s
 	}
@@ -333,7 +377,7 @@ void vertex() {
 void fragment() {
 	vec2 dx = dFdx(UV);
 	vec2 dy = dFdy(UV);
-	if (!by_twigs && hidden(shown, FRAGCOORD.xy)) {
+	if (thinning.x > 0.0 ? dotted && hidden_now(shown, FRAGCOORD.xy, dither_turn) : !by_twigs && hidden(shown, FRAGCOORD.xy)) {
 		discard;
 	}
 	vec3 c = COLOR.rgb;

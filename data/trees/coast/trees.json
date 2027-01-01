@@ -4,6 +4,7 @@
   2,
   8
  ],
+ "deep_turn": true,
  "shade_to": 3.2,
  "sway": {
   "haste": 3.2,
@@ -25,13 +26,18 @@
     },
     {
      "starts": 1.5,
-     "leaves": 1474,
+     "leaves": 1744,
      "bark": 1620
     },
     {
      "starts": 3.0,
-     "leaves": 818,
-     "bark": 1276
+     "leaves": 1322,
+     "bark": 1620
+    },
+    {
+     "starts": 5.5,
+     "leaves": 1038,
+     "bark": 1604
     }
    ],
    "shade": {
@@ -93,9 +99,9 @@
    ],
    "kind": "cypress",
    "full_to": 1.0,
-   "pace": 0.85,
+   "pace": 0.4,
    "grow": 0.425,
-   "picture_from": 5.0,
+   "picture_from": 10.0,
    "thin": 0.25,
    "thin_far": 0.6,
    "pale": 1.0,
@@ -216,13 +222,18 @@
     },
     {
      "starts": 1.5,
-     "leaves": 1250,
+     "leaves": 1480,
      "bark": 1502
     },
     {
      "starts": 3.0,
-     "leaves": 694,
-     "bark": 1154
+     "leaves": 1122,
+     "bark": 1502
+    },
+    {
+     "starts": 5.5,
+     "leaves": 880,
+     "bark": 1486
     }
    ],
    "shade": {
@@ -284,9 +295,9 @@
    ],
    "kind": "cypress",
    "full_to": 1.0,
-   "pace": 0.85,
+   "pace": 0.4,
    "grow": 0.425,
-   "picture_from": 5.0,
+   "picture_from": 10.0,
    "thin": 0.25,
    "thin_far": 0.58,
    "pale": 1.0,
@@ -407,13 +418,18 @@
     },
     {
      "starts": 1.5,
-     "leaves": 1126,
+     "leaves": 1332,
      "bark": 1486
     },
     {
      "starts": 3.0,
-     "leaves": 624,
-     "bark": 1212
+     "leaves": 1010,
+     "bark": 1486
+    },
+    {
+     "starts": 5.5,
+     "leaves": 792,
+     "bark": 1470
     }
    ],
    "shade": {
@@ -475,9 +491,9 @@
    ],
    "kind": "cypress",
    "full_to": 1.0,
-   "pace": 0.85,
+   "pace": 0.4,
    "grow": 0.425,
-   "picture_from": 5.0,
+   "picture_from": 10.0,
    "thin": 0.25,
    "thin_far": 0.34,
    "pale": 1.0,
@@ -598,13 +614,18 @@
     },
     {
      "starts": 1.5,
-     "leaves": 1512,
+     "leaves": 1790,
      "bark": 1668
     },
     {
      "starts": 3.0,
-     "leaves": 838,
-     "bark": 1316
+     "leaves": 1356,
+     "bark": 1668
+    },
+    {
+     "starts": 5.5,
+     "leaves": 1064,
+     "bark": 1652
     }
    ],
    "shade": {
@@ -666,9 +687,9 @@
    ],
    "kind": "cypress",
    "full_to": 1.0,
-   "pace": 0.85,
+   "pace": 0.4,
    "grow": 0.425,
-   "picture_from": 5.0,
+   "picture_from": 10.0,
    "thin": 0.25,
    "thin_far": 0.1,
    "pale": 1.0,
@@ -789,13 +810,18 @@
     },
     {
      "starts": 1.5,
-     "leaves": 1364,
+     "leaves": 1616,
      "bark": 1464
     },
     {
      "starts": 3.0,
-     "leaves": 758,
-     "bark": 1208
+     "leaves": 1224,
+     "bark": 1464
+    },
+    {
+     "starts": 5.5,
+     "leaves": 960,
+     "bark": 1452
     }
    ],
    "shade": {
@@ -857,9 +883,9 @@
    ],
    "kind": "cypress",
    "full_to": 1.0,
-   "pace": 0.85,
+   "pace": 0.4,
    "grow": 0.425,
-   "picture_from": 5.0,
+   "picture_from": 10.0,
    "thin": 0.25,
    "thin_far": 0.36,
    "pale": 1.0,
@@ -980,13 +1006,18 @@
     },
     {
      "starts": 1.2,
-     "leaves": 920,
+     "leaves": 934,
      "bark": 1104
     },
     {
      "starts": 2.4,
-     "leaves": 510,
-     "bark": 916
+     "leaves": 746,
+     "bark": 1104
+    },
+    {
+     "starts": 5.0,
+     "leaves": 556,
+     "bark": 1088
     }
    ],
    "shade": {
@@ -1048,9 +1079,9 @@
    ],
    "kind": "pine",
    "full_to": 1.0,
-   "pace": 0.85,
+   "pace": 0.4,
    "grow": 0.45,
-   "picture_from": 4.6,
+   "picture_from": 9.0,
    "thin": 0.3,
    "thin_far": 1.0,
    "pale": 1.0,
@@ -1171,13 +1202,18 @@
     },
     {
      "starts": 1.2,
-     "leaves": 868,
+     "leaves": 882,
      "bark": 1362
     },
     {
      "starts": 2.4,
-     "leaves": 482,
-     "bark": 1156
+     "leaves": 704,
+     "bark": 1362
+    },
+    {
+     "starts": 5.0,
+     "leaves": 526,
+     "bark": 1362
     }
    ],
    "shade": {
@@ -1239,9 +1275,9 @@
    ],
    "kind": "pine",
    "full_to": 1.0,
-   "pace": 0.85,
+   "pace": 0.4,
    "grow": 0.45,
-   "picture_from": 4.6,
+   "picture_from": 9.0,
    "thin": 0.3,
    "thin_far": 0.77,
    "pale": 1.0,
@@ -1362,13 +1398,18 @@
     },
     {
      "starts": 1.2,
-     "leaves": 1100,
+     "leaves": 1118,
      "bark": 1122
     },
     {
      "starts": 2.4,
-     "leaves": 610,
-     "bark": 894
+     "leaves": 894,
+     "bark": 1122
+    },
+    {
+     "starts": 5.0,
+     "leaves": 666,
+     "bark": 1122
     }
    ],
    "shade": {
@@ -1430,9 +1471,9 @@
    ],
    "kind": "pine",
    "full_to": 1.0,
-   "pace": 0.85,
+   "pace": 0.4,
    "grow": 0.45,
-   "picture_from": 4.6,
+   "picture_from": 9.0,
    "thin": 0.3,
    "thin_far": 0.47,
    "pale": 1.0,
@@ -1553,13 +1594,18 @@
     },
     {
      "starts": 1.5,
-     "leaves": 2548,
+     "leaves": 3018,
      "bark": 2536
     },
     {
      "starts": 3.0,
-     "leaves": 1414,
-     "bark": 1780
+     "leaves": 2286,
+     "bark": 2536
+    },
+    {
+     "starts": 5.5,
+     "leaves": 1794,
+     "bark": 2536
     }
    ],
    "shade": {
@@ -1621,9 +1667,9 @@
    ],
    "kind": "oak",
    "full_to": 1.0,
-   "pace": 0.85,
+   "pace": 0.4,
    "grow": 0.44,
-   "picture_from": 5.0,
+   "picture_from": 10.0,
    "thin": 0.32,
    "thin_far": 0.77,
    "pale": 1.0,
@@ -1744,13 +1790,18 @@
     },
     {
      "starts": 1.5,
-     "leaves": 2212,
+     "leaves": 2618,
      "bark": 2160
     },
     {
      "starts": 3.0,
-     "leaves": 1226,
-     "bark": 1664
+     "leaves": 1984,
+     "bark": 2160
+    },
+    {
+     "starts": 5.5,
+     "leaves": 1558,
+     "bark": 2160
     }
    ],
    "shade": {
@@ -1812,9 +1863,9 @@
    ],
    "kind": "oak",
    "full_to": 1.0,
-   "pace": 0.85,
+   "pace": 0.4,
    "grow": 0.44,
-   "picture_from": 5.0,
+   "picture_from": 10.0,
    "thin": 0.32,
    "thin_far": 0.81,
    "pale": 1.0,
@@ -1935,13 +1986,18 @@
     },
     {
      "starts": 1.5,
-     "leaves": 1798,
+     "leaves": 2128,
      "bark": 1780
     },
     {
      "starts": 3.0,
-     "leaves": 998,
-     "bark": 1398
+     "leaves": 1614,
+     "bark": 1780
+    },
+    {
+     "starts": 5.5,
+     "leaves": 1266,
+     "bark": 1780
     }
    ],
    "shade": {
@@ -2003,9 +2059,9 @@
    ],
    "kind": "oak",
    "full_to": 1.0,
-   "pace": 0.85,
+   "pace": 0.4,
    "grow": 0.44,
-   "picture_from": 5.0,
+   "picture_from": 10.0,
    "thin": 0.32,
    "thin_far": 0.74,
    "pale": 1.0,
@@ -2126,13 +2182,18 @@
     },
     {
      "starts": 1.2,
-     "leaves": 998,
+     "leaves": 1014,
      "bark": 1088
     },
     {
      "starts": 2.4,
-     "leaves": 554,
-     "bark": 896
+     "leaves": 810,
+     "bark": 1088
+    },
+    {
+     "starts": 5.0,
+     "leaves": 604,
+     "bark": 1088
     }
    ],
    "shade": {
@@ -2194,9 +2255,9 @@
    ],
    "kind": "gum",
    "full_to": 1.0,
-   "pace": 0.85,
+   "pace": 0.4,
    "grow": 0.49,
-   "picture_from": 5.0,
+   "picture_from": 9.0,
    "thin": 0.5,
    "thin_far": 1.0,
    "pale": 1.0,
@@ -2319,13 +2380,18 @@
     },
     {
      "starts": 1.2,
-     "leaves": 1022,
+     "leaves": 1038,
      "bark": 1112
     },
     {
      "starts": 2.4,
-     "leaves": 566,
-     "bark": 826
+     "leaves": 830,
+     "bark": 1112
+    },
+    {
+     "starts": 5.0,
+     "leaves": 618,
+     "bark": 1088
     }
    ],
    "shade": {
@@ -2387,9 +2453,9 @@
    ],
    "kind": "gum",
    "full_to": 1.0,
-   "pace": 0.85,
+   "pace": 0.4,
    "grow": 0.49,
-   "picture_from": 5.0,
+   "picture_from": 9.0,
    "thin": 0.5,
    "thin_far": 1.0,
    "pale": 1.0,
@@ -2512,13 +2578,18 @@
     },
     {
      "starts": 1.2,
-     "leaves": 992,
+     "leaves": 1008,
      "bark": 1132
     },
     {
      "starts": 2.4,
-     "leaves": 550,
-     "bark": 806
+     "leaves": 806,
+     "bark": 1132
+    },
+    {
+     "starts": 5.0,
+     "leaves": 600,
+     "bark": 1132
     }
    ],
    "shade": {
@@ -2580,9 +2651,9 @@
    ],
    "kind": "gum",
    "full_to": 1.0,
-   "pace": 0.85,
+   "pace": 0.4,
    "grow": 0.49,
-   "picture_from": 5.0,
+   "picture_from": 9.0,
    "thin": 0.5,
    "thin_far": 1.0,
    "pale": 1.0,
@@ -2705,13 +2776,18 @@
     },
     {
      "starts": 1.2,
-     "leaves": 812,
+     "leaves": 824,
      "bark": 772
     },
     {
      "starts": 2.4,
-     "leaves": 450,
-     "bark": 628
+     "leaves": 658,
+     "bark": 772
+    },
+    {
+     "starts": 5.0,
+     "leaves": 490,
+     "bark": 772
     }
    ],
    "shade": {
@@ -2773,9 +2849,9 @@
    ],
    "kind": "pine",
    "full_to": 1.0,
-   "pace": 0.85,
+   "pace": 0.4,
    "grow": 0.45,
-   "picture_from": 4.6,
+   "picture_from": 9.0,
    "thin": 0.3,
    "thin_far": 0.77,
    "pale": 1.0,

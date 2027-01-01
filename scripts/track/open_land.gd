@@ -13,13 +13,30 @@ const TREES := [["cypress", "cypress_b", "cypress_c"], ["cypress_old", "cypress_
 const BY_WIND := ["cypress", "cypress_old"]        # kinds the wind has shaped: they all lean away from it
 const TREES_SEEN := 1100.0         # metres
 const SHADES_TO: Array[float] = [120.0, 200.0, 300.0, 400.0]      # metres to which trees throw shadows under a closed sky, by the plants setting
-const LOW_TO: Array[float] = [260.0, 340.0, 440.0, 520.0]         # metres to which there is scrub
+const LOW_TO: Array[float] = [260.0, 360.0, 540.0, 700.0]         # metres to which there is scrub
 const LOW_SHARE: Array[float] = [0.45, 0.70, 1.0, 1.0]            # and how much of it
 const LOW_STEP := 2.0              # metres between the places a bush may stand
-const LOW_FULL := 26.0
-const LOW_HALF := 80.0
-const HERBS_TO := 95.0             # stalks and mats
-const CLUMPS_TO := 170.0           # loose clumps of tall grass
+# A bush, and a tuft of grass, is one and the same thing at every distance: from LOW_THIN metres on it has fewer and fewer
+# twigs, which grow for the others, see `thinning` in LowPlants. Its meshes only leave out what has gone by then: [metres to
+# which it is drawn, share of the twigs it has].
+const LOW_THIN := Vector4(17.0, 1.1, 0.13, 0.5)
+const LOW_MESHES := [[27.0, 1.0], [60.0, 0.68], [105.0, 0.28], [INF, 0.155]]
+# From here on one bush in three stands for all of them, by the plants setting. Were it nearer, a slope seen from the road
+# would be bare until one is close to it.
+const LOW_ALONE: Array[float] = [150.0, 220.0, 310.0, 400.0]
+const LOW_GO := Vector2(0.55, 0.95)        # and over which part of the way there the other two shrink away
+const LOW_FADE := 80.0             # half the metres over which the last of them go
+const LOW_SHADE := Vector2(75.0, 120.0)     # and over which the shadows of all end
+const LAWN_THIN := Vector4(11.0, 0.658, 0.30, 0.63)
+const LAWN_MESHES := [[16.0, 1.0], [32.0, 0.88], [60.0, 0.56], [LAWN_TO, 0.37]]
+const LAWN_GO := Vector2(18.0, 46.0)        # every other tuft
+const LAWN_TO := 105.0
+const LAWN_FADE := 24.0            # half the metres over which the last tufts shrink away
+const VERSIONS := ["", "-", "~", "="]      # what the names of a plant's meshes end in, from near to far
+const LOW_WIDER := Vector2(1.55, 1.12)      # how much wider and taller the one in three gets
+const LOW_BUSHES := [["coyote", [CoastTwig.COYOTE], 11], ["sage", [CoastTwig.SAGE], 23], ["lupine", [CoastTwig.LUPINE, CoastTwig.SAGE], 37]]
+const HERBS_TO := 140.0            # stalks and mats
+const CLUMPS_TO := 260.0           # loose clumps of tall grass
 const ROAD_REACH := 24.0           # metres from the road's edge up to which it is known how far off it is
 const VERGE_FROM := 1.15           # metres from the road's edge where grass begins: up to there is gravel
 
@@ -34,6 +51,9 @@ var _road_at := PackedInt32Array()  # for each corner of the ground near the roa
 var _railed := PackedByteArray()    # for each point of the road whether a guard rail stands there: 1 left, 2 right
 var _broad: Image                   # the slow light and dark over the grass
 var _shown_once := false
+var _low_far: ShaderMaterial        # of the scrub far off
+var _low_last: ShaderMaterial       # of the bushes just before that
+var _low_near: Array[ShaderMaterial] = []        # of all bushes that are drawn one by one
 
 
 static func make(track: TrackData, scatter: Scatter) -> OpenLand:
@@ -78,7 +98,7 @@ func _layers() -> Dictionary:
 	if _own["bush"]:
 		layers["scrub"] = LOW_TO[plants]
 	if _own["tuft"]:
-		layers["grass"] = GRASS_TO
+		layers["grass"] = LAWN_TO
 	return layers
 
 
@@ -231,6 +251,21 @@ func take_down(piece: Vector2i) -> void:
 		_grown_shades.erase(n)
 		n.queue_free()
 	_nodes.erase(piece)
+
+
+func set_plants(level: int) -> void:
+	super(level)                        # cells already there are made anew for another setting
+	if _low_far == null:
+		return
+	var alone := LOW_ALONE[plants]
+	_low_last.set_shader_parameter("shown_to", alone)
+	_low_far.set_shader_parameter("shown_from", alone)
+	_low_far.set_shader_parameter("shown_to", LOW_TO[plants] - LOW_FADE)
+	for m in _low_near:
+		m.set_shader_parameter("fewer", Vector4(alone * LOW_GO.x, alone * LOW_GO.y, LOW_WIDER.x, LOW_WIDER.y))
+	for b: Array in LOW_BUSHES:
+		reaches[b[0] + VERSIONS[-1]].y = alone + 13.0
+	reaches["scrub"] = Vector2(alone - 13.0, LOW_TO[plants])
 
 
 func tree_range() -> float:
@@ -488,12 +523,14 @@ func _scrub(cell: Vector2i) -> Dictionary:
 				buf[buf.size() - 16 + k] = 0.0
 			buf[buf.size() - 9] = gap.y - 0.05
 		out[name] = buf
-		# Far off a third of them, wider, stand for all.
-		if name in ["coyote", "sage", "lupine"] and i % 3 == 0:
+		# Far off a third of them, wider, stand for all. The red of the others is below 0, by which the shader knows them.
+		if name in ["coyote", "sage", "lupine"] and i % 3 != 0:
+			buf[buf.size() - 4] *= -1.0
+		elif name in ["coyote", "sage", "lupine"]:
 			var far: PackedFloat32Array = out.get("scrub", PackedFloat32Array())
 			far.append_array(buf.slice(buf.size() - 16))
 			for k: int in [0, 2, 4, 5, 6, 8, 10]:
-				far[far.size() - 16 + k] *= 1.12 if k == 5 else 1.55
+				far[far.size() - 16 + k] *= LOW_WIDER.y if k == 5 else LOW_WIDER.x
 			var c: Color = {"coyote": Color(1, 1, 1), "sage": Color(1.50, 1.18, 1.85), "lupine": Color(1.10, 1.0, 1.35)}[name]
 			for k in 3:
 				far[far.size() - 4 + k] *= c[k]
@@ -507,7 +544,6 @@ func _grass(cell: Vector2i) -> Dictionary:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(cell) + 4712
 	var out := {}
-	var odd := {}
 	var x0 := _origin.x + cell.x * CELL
 	var z0 := _origin.y + cell.y * CELL
 	var looks := _looks(cell, 2.0)
@@ -564,9 +600,11 @@ func _grass(cell: Vector2i) -> Dictionary:
 		var blades := what == "grass" or what == "tall"
 		if what == "grass":
 			what = "grass/%d" % ((2 if x - x0 > CELL * 0.5 else 1) + (2 if z - z0 > CELL * 0.5 else 0))
-		var list: Dictionary = odd if blades and i % 2 == 1 else out          # every other one first: see Forest._place()
-		var buf: PackedFloat32Array = list.get(what, PackedFloat32Array())
+		var other := blades and i % 2 == 1          # every other one shrinks away sooner: the shader knows it by a red below 0
+		var buf: PackedFloat32Array = out.get(what, PackedFloat32Array())
 		_add(buf, x, z, own * 40.0 + roll * 7.0, s * (1.0 if what != "tall" else 0.8), s, 0.03, col)
+		if other:
+			buf[buf.size() - 4] *= -1.0
 		buf[buf.size() - 9] = gap.y - 0.03 * s
 		if gap.x > _track.shoulder + _track.verge:         # it stands on the slope, not on steps in it, and has its light
 			var east := clampf((_raster.height_at(x + 1.0, z) - _raster.height_at(x - 1.0, z)) * 0.5, -1.2, 1.2)
@@ -574,52 +612,63 @@ func _grass(cell: Vector2i) -> Dictionary:
 			var q := buf.size() - 16
 			buf[q + 4] = east * buf[q] + south * buf[q + 8]
 			buf[q + 6] = east * buf[q + 2] + south * buf[q + 10]
-		list[what] = buf
-	for what: String in odd:
-		var all: PackedFloat32Array = out.get(what, PackedFloat32Array())
-		all.append_array(odd[what])
-		out[what] = all
+		out[what] = buf
 	return out
 
 
 # ---------------------------------------------------------------- what they are drawn with
-## The models of everything lower than a tree: name -> [mesh, metres from and to which it is shown, half the bands
-## of both ends, whether it throws a shadow]. A name's versions follow each other: "", "-", and "#" is its shadow.
+## The models of everything lower than a tree: name -> [mesh, metres from and to which it is shown]. The versions of one name
+## follow each other: "", "-" and "~"; "#" is its shadow.
 func _low_models() -> void:
-	var kit := {}
-	var give := func(kind: String, bend: float, flutter: float, from: float, to: float, band_from: float, band_to: float) -> ShaderMaterial:
-		var key := [kind, bend, from, to]
-		if not kit.has(key):
-			var m := _set_range(LowPlants.material(kind, _sway_code(), _grown.twigs, _grown.twigs_relief), false, bend, flutter, from, to, band_from, band_to)
-			if kind == "GRASS":
-				m.set_shader_parameter("tip", Vector3(1.10, 1.06, 0.95))
-				m.set_shader_parameter("airy", 0.7)
-			kit[key] = m
-		return kit[key]
-	var near: ShaderMaterial = give.call("", 0.5, 0.7, 0.0, LOW_FULL, 0.0, 6.0)
-	var mid: ShaderMaterial = give.call("", 0.5, 0.7, LOW_FULL, LOW_HALF, 6.0, 13.0)
-	var far: ShaderMaterial = give.call("", 0.5, 0.7, LOW_HALF, 470.0, 13.0, 50.0)
+	var give := func(kind: String, bend: float, flutter: float, from: float, to: float, band: float, thin: Vector4) -> ShaderMaterial:
+		var m := _set_range(LowPlants.material(kind, _sway_code(), _grown.twigs, _grown.twigs_relief), false, bend, flutter, from, to, 0.01, band)
+		if kind == "GRASS":
+			m.set_shader_parameter("tip", Vector3(1.10, 1.06, 0.95))
+			m.set_shader_parameter("airy", 0.7)
+		m.set_shader_parameter("thinning", thin)
+		return m
+	const WHOLE := Vector4(1.0, 0.0, 1.0, 0.0)
 	var dark := _shade_material(0.5)
-	for b: Array in [["coyote", [CoastTwig.COYOTE], 11], ["sage", [CoastTwig.SAGE], 23], ["lupine", [CoastTwig.LUPINE, CoastTwig.SAGE], 37]]:
-		_put(b[0], LowPlants.heaps(b[2], b[1], 2, near), 0.0, LOW_FULL + 6.0)
-		_put(b[0] + "-", LowPlants.heaps(b[2], b[1], 1, mid), LOW_FULL - 6.0, LOW_HALF + 13.0)
-		_put(b[0] + "#", LowPlants.heaps(b[2], b[1], 1, dark, true), 0.0, LOW_HALF)
-	_put("scrub", LowPlants.heaps(11, [CoastTwig.COYOTE], 0, far), LOW_HALF - 13.0, 520.0)
-	var herbs: ShaderMaterial = give.call("", 1.0, 0.4, 0.0, HERBS_TO - 20.0, 0.0, 18.0)
+	dark.set_shader_parameter("ends", LOW_SHADE)
+	var from := 0.0
+	for k in LOW_MESHES.size():
+		var to: float = LOW_MESHES[k][0]
+		var last := k == LOW_MESHES.size() - 1
+		var m: ShaderMaterial = give.call("", 0.5, 0.7, from, to, 13.0 if last else 0.01, LOW_THIN)
+		_low_near.append(m)
+		if last:
+			_low_last = m
+		m.set_shader_parameter("others", 0.667)
+		m.set_shader_parameter("dotted", last)
+		for b: Array in LOW_BUSHES:
+			_put(b[0] + VERSIONS[k], LowPlants.heaps(b[2], b[1], 2, m, false, 1.0, float(LOW_MESHES[k][1]), true), from, to + (13.0 if last else 0.0))
+		from = to
+	for b: Array in LOW_BUSHES:
+		_put(b[0] + "#", LowPlants.heaps(b[2], b[1], 1, dark, true), 0.0, LOW_SHADE.y)
+	_low_far = give.call("", 0.5, 0.7, LOW_ALONE[3], LOW_TO[3] - LOW_FADE, LOW_FADE, WHOLE)          # see set_plants() for these distances
+	_low_far.set_shader_parameter("band_from", 13.0)
+	_low_far.set_shader_parameter("dotted", true)
+	_put("scrub", LowPlants.heaps(11, [CoastTwig.COYOTE], 0, _low_far), LOW_ALONE[3] - 13.0, LOW_TO[3])
+	var herbs: ShaderMaterial = give.call("", 1.0, 0.4, 0.0, HERBS_TO - 35.0, 35.0, WHOLE)
 	_put("ice", LowPlants.mat_of(CoastTwig.ICE_PLANT, 7, 14, herbs), 0.0, HERBS_TO)
 	_put("stalks", LowPlants.stalks(CoastTwig.BUCKWHEAT, 3, herbs), 0.0, HERBS_TO)
-	var bend := 2.2
-	var close: ShaderMaterial = give.call("GRASS", bend, 0.35, 0.0, GRASS_FULL, 0.0, 5.0)
-	var further: ShaderMaterial = give.call("GRASS", bend, 0.35, GRASS_FULL, GRASS_TO - 16.0, 5.0, 15.0)
-	var clumps: ShaderMaterial = give.call("GRASS", bend, 0.35, 0.0, CLUMPS_TO - 40.0, 0.0, 40.0)
-	_put("grass", LowPlants.grass(3, 18, 2, 0.0076, 0.42, close), 0.0, GRASS_FULL + 6.0)
-	_put("grass-", LowPlants.grass(3, 8, 2, 0.0196, 0.46, further), 0.0, GRASS_TO)
-	_put("tall", LowPlants.grass(9, 17, 3, 0.0063, 0.30, close), 0.0, GRASS_FULL + 6.0)
-	_put("tall-", LowPlants.grass(9, 7, 2, 0.0120, 0.30, further), 0.0, GRASS_TO)
+	const BEND := 2.2
+	from = 0.0
+	for k in LAWN_MESHES.size():
+		var to: float = LAWN_MESHES[k][0]
+		var last := k == LAWN_MESHES.size() - 1
+		var m: ShaderMaterial = give.call("GRASS", BEND, 0.35, from, to - (LAWN_FADE if last else 0.0), LAWN_FADE if last else 0.01, LAWN_THIN)
+		m.set_shader_parameter("fewer", Vector4(LAWN_GO.x, LAWN_GO.y, 1.0, 1.0))
+		m.set_shader_parameter("others", 0.5)
+		var share: float = LAWN_MESHES[k][1]
+		_put("grass" + VERSIONS[k], LowPlants.grass(3, 18, 2 if k < 2 else 1, 0.0076, 0.44, m, share), from, to)
+		_put("tall" + VERSIONS[k], LowPlants.grass(9, 17, [3, 2, 1, 1][k], 0.0063, 0.30, m, share), from, to)
+		from = to
+	var clumps: ShaderMaterial = give.call("GRASS", BEND, 0.35, 0.0, CLUMPS_TO - 60.0, 60.0, Vector4(14.0, 0.5, 0.25, 0.6))
 	_put("clump", LowPlants.grass(17, 34, 3, 0.0070, 0.55, clumps), 0.0, CLUMPS_TO)
-	var blooms: ShaderMaterial = give.call("", 1.4, 0.3, 0.0, GRASS_TO - 16.0, 0.0, 15.0)
-	_put("poppies", LowPlants.stalks(CoastTwig.FLOWERS, 3, blooms), 0.0, GRASS_TO)
-	_put("lupines", LowPlants.stalks(CoastTwig.LUPINE, 3, blooms), 0.0, GRASS_TO)
+	var blooms: ShaderMaterial = give.call("", 1.4, 0.3, 0.0, LAWN_TO - LAWN_FADE, LAWN_FADE, WHOLE)
+	_put("poppies", LowPlants.stalks(CoastTwig.FLOWERS, 3, blooms), 0.0, LAWN_TO)
+	_put("lupines", LowPlants.stalks(CoastTwig.LUPINE, 3, blooms), 0.0, LAWN_TO)
 
 
 func _put(name: String, mesh: Mesh, from: float, to: float) -> void:
@@ -637,14 +686,12 @@ func _place(layer: String, cell: Vector2i, grown: Dictionary) -> void:
 	for key: String in grown:
 		var name := key.get_slice("/", 0)
 		var side := CELL if name == key else CELL * 0.5
-		for model: String in [name, name + "-", name + "#"]:
+		for model: String in [name, name + "-", name + "~", name + "=", name + "#"]:
 			if not _models.has(model) or GrownCell.without.has(model):
 				continue
 			var n := _batch(_models[model], grown[key], _part_middle(cell, key), side, 2.5, model.ends_with("#"))
 			var r: Vector2 = reaches[model]
 			n.visibility_range_begin = maxf(r.x - side * 0.75, 0.0)
 			n.visibility_range_end = minf(r.y, LOW_TO[plants]) + side * 0.75
-			if model == "grass-" or model == "tall-":        # half as many, with wider blades
-				n.multimesh.visible_instance_count = (n.multimesh.instance_count + 1) / 2
 			nodes.append(n)
 	_cells[layer][cell] = nodes

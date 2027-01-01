@@ -14,6 +14,7 @@ var block := 32                 # quads along the side of a block
 var step := 0.5                 # metres between points
 var full_to: float = LEVELS[0][1]   # metres to which every point is drawn
 var levels: Array = LEVELS
+var melts := PackedVector2Array()   # for each version but the last: metres over which its points sink into the shape of the next one, so that nobody sees it take over
 var _raster: TerrainRaster
 var _looks := PackedByteArray() # slope east, slope south, how far a point goes down in the coarsest version
 var _tiles := {}                # Vector2i -> Array of [index, x, z]
@@ -71,6 +72,9 @@ func show_with(material: ShaderMaterial) -> void:
 	material.set_shader_parameter("block_looks", ImageTexture.create_from_image(Image.create_from_data(side * side, count, false, Image.FORMAT_RGBA8, _looks)))
 	material.set_shader_parameter("block_side", side)
 	material.set_shader_parameter("block_step", step)
+	if not melts.is_empty():
+		for k in 3:
+			material.set_shader_parameter("melt_%d" % k, melts[k])
 	var meshes: Array[ArrayMesh] = []
 	for level: Array in levels:
 		meshes.append(_sheet(int(level[0]), float(level[2]), material))
@@ -140,11 +144,16 @@ func _sheet(every: int, hem: float, material: Material) -> ArrayMesh:
 			ix.append_array([a, b, c + 1, a, c + 1, c, a, c + 1, b, a, c, c + 1])
 	normals.resize(verts.size())
 	normals.fill(Vector3.UP)
+	var apart := PackedVector2Array()
+	apart.resize(verts.size())
+	apart.fill(Vector2(every, 0.0))
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = verts
 	arrays[Mesh.ARRAY_NORMAL] = normals
 	arrays[Mesh.ARRAY_TEX_UV] = hang
+	if not melts.is_empty():
+		arrays[Mesh.ARRAY_TEX_UV2] = apart
 	arrays[Mesh.ARRAY_INDEX] = ix
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
