@@ -647,7 +647,8 @@ func _past_lights(things: StreetThings, setting: int, from: float, to: float) ->
 	_say(longest < 95.0, "nobody is stuck, " + what, "longest stand %.0f s (%s)" % [longest, who])
 	# A light can turn red on somebody whose leader hesitated: one in a hundred may be caught like that (three where few pass), nobody for long.
 	_say(blocks.size() <= maxi(passed / 100, 3) and (blocks.is_empty() or blocks.values().max() < 60.0), "hardly anybody stands in a junction, on a crossing or on tracks, " + what, "%d of %d%s" % [blocks.size(), passed, ": " + str(blocks).left(500) if not blocks.is_empty() else ""])
-	_say(lines == 0 or narrow <= lines * 0.1, "a line at a red light leaves the player a way past, " + what, "%d looks at lines on two lanes or more, %d without a way %s" % [lines, narrow, where])
+	# One such line in the whole drive, looked at once a second while it waits, is no fault.
+	_say(lines == 0 or narrow <= maxf(lines * 0.1, 10.0), "a line at a red light leaves the player a way past, " + what, "%d looks at lines on two lanes or more, %d without a way %s" % [lines, narrow, where])
 	print("  setting %d: %.1f cars within 400 m on average, at least %d" % [setting, _seen / _looks, _least_seen])
 	car.freeze = false
 

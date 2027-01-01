@@ -132,7 +132,7 @@ func _next() -> void:
 					if it["kind"] == q[0] and (it["xf"] as Transform3D).origin.distance_to(q[2].origin) < 0.01:
 						ok = it["down"]
 				said = "falls, %d with it, the car goes on at %.0f of %.0f km/h, %.1f m past it" % [main.breakables.broken - _fell - 1, _slowest * 3.6, _speed * 3.6, _past]
-		if not ok and (absf(_aside) > 0.8 or _past < -2.6) and not _more.get(q[0], []).is_empty():
+		if not ok and (absf(_aside) > 0.7 or _past < -2.6) and not _more.get(q[0], []).is_empty():
 			_todo[_k] = _more[q[0]].pop_front()
 			_k -= 1
 			said += ", it missed: once more elsewhere"

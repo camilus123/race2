@@ -25,8 +25,7 @@ const BESIDE := 0.45            # metres kept to a thing somebody drives round
 const EASY := 2.0               # m/s2 at which a driver brakes for a red light seen in time
 const FIRM := 4.0               # and the most for one that turns amber: whoever would need more drives through
 const SHARE: Array[float] = [1.1, 0.5, 1.1, 1.3]         # of the turns that fall due in a step, how many are taken in each of four
-const LATE := Vector2(0.1, 1.3)     # seconds after the light has turned red in which one in a hurry still crosses the line
-const LATE_ONE_IN := 2          # who could, does: one in so many
+const LATE := Vector2(0.1, 1.6)     # seconds after the light has turned red in which one in a hurry still crosses the line
 const DOZES_ONE_IN := 9         # and so many of those first in line do not see at once that it is green
 const HEARD := 130.0            # metres from the player within which somebody uses the horn
 const LONG := 3.6               # half the length from which on a vehicle is laid over its two axles in a bend
@@ -1797,13 +1796,13 @@ func _mind_lights(dr: LaneDriver) -> void:
 
 
 ## Who comes to a light that has just turned amber, would reach it just after it has turned red and has nobody before it
-## sometimes drives on all the same. Nobody with a lorry or a bus does.
+## drives on all the same. Nobody with a lorry or a bus does.
 func _in_a_hurry(dr: LaneDriver, light: int, way: float) -> bool:
 	if dr.lorry or dr.half > LONG or dr.speed < 8.0 or not _goes_before(dr, way, 25.0) or dr.round_until >= 0.0 or dr.to_lane != null or dr.recover > 0.0:
 		return false
 	var amber := _stays_green(light) + StreetThings.AMBER - maxf(fposmod(_second(light) - _lights.signals[light * 8 + 5], _lights.cycle) - _lights.signals[light * 8 + 6], 0.0)
 	var after := way / dr.speed - amber
-	return after > LATE.x and after < LATE.y and hash(dr.slot * 977 + dr.dir * 31 + light * 7 + _tick / 4800) % LATE_ONE_IN == 0
+	return after > LATE.x and after < LATE.y
 
 
 ## Whoever is before it is over the line of a light already and drives on, or is so many metres past that.

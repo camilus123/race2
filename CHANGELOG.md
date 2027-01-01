@@ -1216,3 +1216,10 @@ Races against computer drivers:
 - A wreck's whirling, turning over and rising are limited, as the player's car has long had it for its spin. How far it is pushed along is as before, and the player's car is untouched.
 - New check `--crash-test --hits`: 9 kinds of vehicle struck standing, from behind, head-on, from the side and aslant, at 10 to 55 m/s, over 500 blows. `--crash-test --rampage=200 --with-traffic` drives into the track's own traffic.
 - The giant CAT is on by default. Existing players get it once as well; whoever then switches it off keeps it off. Tests run without it unless `--cat` is given.
+
+## Ljubljana: denser traffic, horns, late drivers (2027-01-01)
+
+- The highest traffic setting has 69 other cars around the player instead of 41 (38 on the player's way, 31 on the opposite one).
+- Who reaches a light up to 1.6 s after it has turned red, with nobody in the way, drives on all the same. Lorries and buses never do. Nobody else drives through on red.
+- Drivers use their horns: a tap for somebody who does not see that it is green, the usual one or a long one for a racer who stands in the way, for a wreck, for somebody who makes them brake hard and for whoever slips through on red. Only near the player, never two at once, each car with its own pitch. New sounds `horn_tap.wav` and `horn_long.wav`, made by `build_sounds.py`.
+- `--traffic-test`: late drivers are counted apart from those who drive through on red by mistake (none may), and those behind a standing player have to use the horn now and then, but not all the time. One line at a red light a drive may leave no way past. `--things-test` tries another place when the car passes 0.7 m beside a thing instead of 0.8 m: one fence was missed by just that.
