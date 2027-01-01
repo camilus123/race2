@@ -1029,11 +1029,16 @@ func _free(dr: LaneDriver, order: Array, lo: float, hi: float, hurry: float, pas
 			var waits := o.speed < 0.1 and o.waited > 2.0 and o.round_until < 0.0
 			lo = all_lo + (0.35 if waits and away < 0.0 else 0.0)
 			hi = all_hi - (0.35 if waits and away > 0.0 else 0.0)
-		var on := _drift(o, dr.road, dr.u) if o != dr and o.s < dr.s and dr.s - o.s < 160.0 else 0.0
+		var on := 0.0
+		if o != dr and absf(dr.s - o.s) < 160.0:
+			if o.s < dr.s:
+				on = _drift(o, dr.road, dr.u)
+			elif not past_things:       # the lanes may swing aside together before it gets there
+				on = -_drift(dr, o.road, o.u)
 		if o == dr or o.hi + on + MARGIN * 0.5 < lo or o.lo + on - MARGIN * 0.5 > hi:
 			if o == dr or o.to_lane == null:
 				continue
-			var there := o.to_lane.at(o.u) + o.road.side
+			var there := o.to_lane.at(o.u) + o.road.side + (on if o.s > dr.s else 0.0)
 			if there + o.wide * 0.5 < lo or there - o.wide * 0.5 > hi:
 				continue
 		if absf(o.s - dr.s) > 160.0 or not _together(dr.road, dr.s, o.road, o.s):
@@ -1133,7 +1138,7 @@ func _consider(dr: LaneDriver, order: Array, want: float) -> void:
 			# It has to be better there: nobody slow, and nothing that stands.
 			var worth := true
 			for o: LaneDriver in order:
-				if o != dr and o.s > dr.s and o.s - dr.s < 40.0 + dr.speed * 2.0 and absf((o.lo + o.hi) * 0.5 - middle) < 1.8 and o.speed < want * 0.9 and _together(dr.road, dr.s, o.road, o.s):
+				if o != dr and o.s > dr.s and o.s - dr.s < 40.0 + dr.speed * 2.0 and absf((o.lo + o.hi) * 0.5 - _drift(dr, o.road, o.u) - middle) < 1.8 and o.speed < want * 0.9 and _together(dr.road, dr.s, o.road, o.s):
 					worth = false
 			for thing: Thing in _things[dr.road.stream]:
 				if thing.s > dr.s and thing.s - dr.s < 40.0 + dr.speed * 4.0 and thing.v < want * 0.9 and thing.lo - MARGIN < middle + dr.wide * 0.5 and thing.hi + MARGIN > middle - dr.wide * 0.5:
@@ -1776,7 +1781,8 @@ func _mind_lights(dr: LaneDriver) -> void:
 		if way < 0.0 and dr.speed > 1.5:
 			continue                    # past the line already
 		if dr.late == int(stop[1]):
-			if dr.speed > 5.0 and _goes_before(dr, way, 15.0) and shows != "red_amber":
+			# It gives up if it is held up, as long as it can still stop before the line.
+			if way < dr.speed * dr.speed / (2.0 * HARD) + 0.5 or (dr.speed > 5.0 and _goes_before(dr, way, 15.0) and _after_red(stop[1], way, dr.speed) < LATE.y + 0.2):
 				continue
 			dr.late = -1                # held up: it is too late after all
 		elif shows == "amber" and dr.ease == 0.0 and _in_a_hurry(dr, stop[1], way):
@@ -1800,14 +1806,19 @@ func _mind_lights(dr: LaneDriver) -> void:
 func _in_a_hurry(dr: LaneDriver, light: int, way: float) -> bool:
 	if dr.lorry or dr.half > LONG or dr.speed < 8.0 or not _goes_before(dr, way, 25.0) or dr.round_until >= 0.0 or dr.to_lane != null or dr.recover > 0.0:
 		return false
-	var amber := _stays_green(light) + StreetThings.AMBER - maxf(fposmod(_second(light) - _lights.signals[light * 8 + 5], _lights.cycle) - _lights.signals[light * 8 + 6], 0.0)
-	var after := way / dr.speed - amber
+	var after := _after_red(light, way, dr.speed)
 	return after > LATE.x and after < LATE.y
+
+
+## How many seconds after a light that is amber or has just been so has turned red somebody gets to its line.
+func _after_red(light: int, way: float, speed: float) -> float:
+	var since := fposmod(_second(light) - _lights.signals[light * 8 + 5], _lights.cycle) - _lights.signals[light * 8 + 6]       # it is amber
+	return way / speed + since - StreetThings.AMBER
 
 
 ## Whoever is before it is over the line of a light already and drives on, or is so many metres past that.
 func _goes_before(dr: LaneDriver, way: float, past: float) -> bool:
-	return dr.leader_gap > way + (1.0 if dr.leader_v > 6.0 and not dr.leader_still else past)
+	return dr.leader_gap > way + (1.0 if dr.leader_v > 8.0 and not dr.leader_still else past)
 
 
 ## It is over the line: somebody who stands there and sees it lets it know.
