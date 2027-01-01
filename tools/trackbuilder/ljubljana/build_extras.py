@@ -103,9 +103,10 @@ class Free:
         return ((d < room) & (np.abs(self.z[i] - np.asarray(z)[..., None]) < 2.0)).any(-1)
 
 
-def deck(S, poly, lines, top, kind, white, wall, thick, dry=0.0, free=None, steel=0.0):
+def deck(S, poly, lines, top, kind, white, wall, thick, dry=0.0, free=None, steel=0.0, walled=None):
     """A bridge deck: its surface, its underside, walls along its sides, open where a lane goes through them.
-    steel: so thick is the slab where girders carry it; its sides are a girder and a riveted railing then."""
+    steel: so thick is the slab where girders carry it; its sides are a girder and a riveted railing then.
+    walled(point): whether a wall stands there already."""
     cuts = [(k, g) for k, g in (("paint", white), (kind, poly.difference(white))) if not g.is_empty]
     rings = []
     for _, g in cuts:
@@ -144,6 +145,8 @@ def deck(S, poly, lines, top, kind, white, wall, thick, dry=0.0, free=None, stee
             w = np.array(l.interpolate(min(s + 1, l.length)).coords[0]) - np.array(l.interpolate(max(min(s + 1, l.length) - 2, 0)).coords[0])
             along = abs(d @ w) / max(np.hypot(*d) * np.hypot(*w), 1e-9) > .75
             h = wall if along else 0.0
+            if h and walled and walled((a + b) / 2):
+                h = 0.0
             if h and free and free.near([a, (a + b) / 2, b], [za, za, zb]).any():
                 h = 0.0
             if steel:
@@ -355,8 +358,11 @@ def extras(G, K, white, blocks_shape):
             poly = max(shapely.get_parts(poly.difference(ours)), key=lambda q: q.area)
         near = [q for q in white if q.intersects(poly)]
         paint = shapely.intersection(shapely.union_all(near), poly.buffer(-.5)) if near else Polygon()
+        def barrier(p):                                    # beside our own bridge its barrier is enough: two of them ran into each other
+            m = int(G.tree.query(p)[1])
+            return any(a <= m <= b for a, b, *_ in G.info["bridges"]) and abs((p - R.p[m]) @ R.right[m]) < R.w[m] / 2 + 1.1
         S = Solid(K)
-        deck(S, poly, [np.array(body.coords)], found[0], "road", paint, .9, 1.2, free=free)
+        deck(S, poly, [np.array(body.coords)], found[0], "road", paint, .9, 1.2, free=free, walled=barrier)
         decks.append((poly, found[0], 1.2))
         if l.length > 45:
             piers(S, body.coords, w["width"], found[0], G.scan, 1.2)

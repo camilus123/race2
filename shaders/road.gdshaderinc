@@ -16,6 +16,7 @@ uniform vec4 paint_rows = vec4(1600.0, 5.0, 11.2, 0.1);                     // m
 uniform float paint_across = 0.05;               // metres of a texel across
 uniform sampler2D slab_d : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform float tunnel_lit = 1.0;
+uniform vec4 red_rows[2];                       // red bands across: metre at the road's middle, metres further for each to the left, half the width (0: none)
 #elif !defined(ALPINE)
 uniform sampler2D grass_d : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D grass_n : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
@@ -333,6 +334,15 @@ void fragment() {
 		white = 0.0;
 		yellow = 0.0;
 	}
+#ifdef STREET
+	for (int i = 0; i < 2; i++) {
+		if (red_rows[i].z > 0.0) {
+			float beyond = abs(UV.y - red_rows[i].x - red_rows[i].y * off_left) - red_rows[i].z;
+			float soft = max(fwidth(UV.y), 0.02);
+			c = mix(c, vec3(0.33, 0.085, 0.065) * (0.75 + 0.5 * dot(asphalt_raw, vec3(0.333))), (1.0 - smoothstep(-soft, soft, beyond)) * wear * 0.92);
+		}
+	}
+#endif
 	c = mix(c, vec3(0.78, 0.78, 0.75), white * wear);
 	c = mix(c, vec3(0.80, 0.58, 0.07), yellow * wear);
 	float on_road = smoothstep(-0.02, 0.02, edge_uv.x) * (1.0 - smoothstep(0.98, 1.02, edge_uv.x));

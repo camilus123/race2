@@ -42,6 +42,8 @@
   "wall_foot": [[11531, 11538, -8.4, -5.9]],
   "even_out_note": "lumps of the scan taken away: [metre, right of the middle, radius], or the ground made even along the road: [from, to, right from, right to]",
   "even_out": [[2898, -25.3, 6], [12712.6, 28.2, 8], [13893, -17, 7], [2780, 2980, -28, -15]],
+  "smooth_out_note": "banks the scan made jagged, drawn even: [from, to, right from, right to, metres of softness]: the edge of the raised car park at Aldi",
+  "smooth_out": [[6554, 6588, -64, -20, 2.5]],
   "tubes_note": "from, to: metres of the driven road where the front walls stand. axis: how far the tube's middle lies to the right of the road's; half: its half width, where it does not follow the road's. beside: the other carriageway's tube, found on the map by its name",
   "tubes": [
     {"name": "Predor Debeli hrib", "from": 220, "to": 589, "shape": "arch", "height": 7.0, "front": ["collar", "collar"], "beside": 7.0},

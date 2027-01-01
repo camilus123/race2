@@ -460,6 +460,10 @@ def locker():
     for y in (.45, .8, 1.15, 1.5, 1.8):
         m.box(-a + .03, a - .03, y - .008, y + .008, .3, .306, DARK)
     m.box(-.2, .2, 1.05, 1.6, .3, .32, DARK)
+    for k in range(5):                                          # its back: sheets of metal and a pale band
+        m.box(-a + .35 * 2 * k + .33, -a + .35 * 2 * k + .345, .05, 2.05, -.306, -.3, DARK)
+    m.box(-a, a, 1.45, 1.75, -.308, -.3, (.90, .90, .88))
+    m.box(-a, a, -.1, .12, -.308, -.3, DARK)
     m.box(-a - .1, a + .1, 2.1, 2.18, -.35, .75, DARK)
     return m.stop(-a, a, -.1, 2.1, -.3, .3)
 

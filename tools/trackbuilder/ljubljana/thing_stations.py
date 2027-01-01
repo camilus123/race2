@@ -59,8 +59,40 @@ def tower_lidl():
     return im
 
 
+def ad_wide(k):
+    """Five more wide ones."""
+    back, ink, big, small = (((34, 92, 58), (250, 246, 226), "POLETJE V GORAH", "koče so odprte"), ((206, 74, 40), (255, 250, 240), "KONCERT NA TRGU", "sobota ob 20h"),
+                             ((244, 240, 226), (40, 52, 90), "KNJIGA ZA ZIMO", "nove zgodbe"), ((96, 170, 196), (255, 255, 255), "S KOLESOM V SLUŽBO", "vsak dan malo"), ((62, 40, 34), (246, 206, 110), "MED IZ GOZDA", "naravnost od čebel"))[k]
+    im, d = ground(504, 238, back)
+    if k == 0:
+        for x, h, c in ((250, 96, (74, 132, 96)), (330, 130, (120, 160, 132)), (420, 104, (90, 146, 112))):
+            poly(d, [(x - 110, 238), (x, 238 - h), (x + 110, 238)], c)
+            poly(d, [(x - 24, 238 - h * .78), (x, 238 - h), (x + 24, 238 - h * .78)], (240, 244, 244))
+    elif k == 1:
+        for i in range(9):
+            h = (40, 74, 58, 96, 66, 104, 52, 82, 36)[i]
+            d.rectangle([v * S for v in (268 + i * 24, 214 - h, 284 + i * 24, 214)], fill=(255, 214 - i * 8, 120))
+    elif k == 2:
+        for i, c in enumerate(((180, 50, 46), (46, 110, 140), (226, 170, 50), (70, 120, 70), (120, 70, 120))):
+            d.rectangle([v * S for v in (300 + i * 34, 96 + (i % 3) * 10, 330 + i * 34, 210)], fill=c)
+    elif k == 3:
+        for x in (320, 430):
+            oval(d, x, 176, 40, (30, 50, 70))
+            oval(d, x, 176, 33, back)
+        for p, q in (((320, 176), (352, 122)), ((352, 122), (412, 122)), ((412, 122), (374, 176)), ((374, 176), (320, 176)), ((374, 176), (346, 112)), ((430, 176), (406, 106))):
+            d.line([v * S for v in (*p, *q)], fill=(200, 40, 40), width=5 * S)
+    else:
+        for i in range(8):
+            oval(d, 330 + (i % 4) * 44 + (i // 4) * 22, 136 + (i // 4) * 42, 23, (226, 150 + i * 6, 40))
+    text(d, (24, 26, 440, 70), big, ink)
+    text(d, (24, 90, 250, 114), small, ink)
+    return im
+
+
 def ad(k):
-    """Advertisements in our own words. 0 to 2: wide ones for the billboards; 3 and 4: tall ones."""
+    """Advertisements in our own words. 0 to 2 and 5 to 9: wide ones for the billboards; 3 and 4: tall ones."""
+    if k > 4:
+        return ad_wide(k - 5)
     if k < 3:
         back, ink, big, small = (((236, 236, 230), (190, 30, 40), "NOVA KUHINJA", "salon v centru mesta"), ((24, 60, 120), (250, 250, 250), "MORJE JE BLIZU", "vlak vsako uro"),
                                  ((250, 196, 30), (40, 40, 44), "SVEŽ KRUH", "vsak dan od 5h"))[k]
@@ -119,7 +151,7 @@ def to_the_left(word):
     return im
 
 
-FACES = {"petrol": prices_petrol, "mol": prices_mol, "lidl": tower_lidl, "no stopping": no_stopping, "one way": one_way, "to Policija": lambda: to_the_left("Policija"), "to LIDL": lambda: to_the_left("LIDL"), **{f"ad {k}": (lambda k=k: ad(k)) for k in range(5)}}
+FACES = {"petrol": prices_petrol, "mol": prices_mol, "lidl": tower_lidl, "no stopping": no_stopping, "one way": one_way, "to Policija": lambda: to_the_left("Policija"), "to LIDL": lambda: to_the_left("LIDL"), **{f"ad {k}": (lambda k=k: ad(k)) for k in range(10)}}
 def flag_narrow():
     im, d = ground(70, 185, (150, 30, 70))
     oval(d, 35, 40, 18, (240, 200, 90))

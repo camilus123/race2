@@ -501,12 +501,19 @@ class Baked:
         stood = {}                                                 # place of a mast that stands -> height
         arms = spans = missing = 0
 
-        def stands(p, f):
+        def stands(p, f, q):
+            """Puts a mast at p for the track at q, and gives its height; not on the slope of a bank far below the track."""
             key = tuple(np.round(p, 1))
             if key in stood:
                 return stood[key]
             z, kind = P.ground(p)
+            above = P.ground(p, top=True)[0]
+            if z[0] < above[0] < z[0] + 1:                          # at the foot of a bridge's end: on it, not inside it
+                z = above
             if P.by_drive(p[None])[2][0] < 1.2 or kind[0] in (ROAD, PAINT, WATER, DRIVEN) or P.house_near(p, .3) or P.paved_near(p, .5) or P.in_lane(p, .5, float(z[0])):
+                return None
+            on = np.array([q + np.array([f[1], -f[0]]) * v for v in (-3, 0, 3)])      # the bridge as drawn has gaps
+            if P.ground(on, top=True)[0].max() - float(z[0]) > 1.2:
                 return None
             for q in stood:
                 if np.hypot(q[0] - p[0], q[1] - p[1]) < 3:
@@ -527,7 +534,7 @@ class Baked:
                     if 1.7 < d < 7.5 and abs(s - at) < 22 and (last is None or s > last[0] + 25):
                         q = np.array(l.interpolate(s).coords[0])
                         if found is None or abs(s - at) < abs(found[0] - at):
-                            h = stands(masts[i], unit(q - masts[i]))
+                            h = stands(masts[i], unit(q - masts[i]), q)
                             if h is not None:
                                 found = (s, q, masts[i], h)
                 if found is None:
@@ -543,7 +550,7 @@ class Baked:
                             near = [np.array(k) for k in stood if np.hypot(k[0] - m[0], k[1] - m[1]) < 4]
                             m = near[0] if near else m
                             if 1.8 < np.hypot(*(m - q)) < 8:
-                                h = stands(m, unit(q - m))
+                                h = stands(m, unit(q - m), q)
                                 if h is not None:
                                     found = (s, q, m, h)
                                     break

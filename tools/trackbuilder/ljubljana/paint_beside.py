@@ -76,6 +76,8 @@ class Oncoming:
         if not os.path.exists(f):
             return
         q = json.load(open(f, encoding="utf-8"))["pieces"]
+        gap = [k for k in range(1, len(q)) if q[k]["at"][0] - q[k - 1]["at"][-1] > 500]
+        q = q[:gap[0]] if gap else q                               # Zaloska; in the other streets the map's lanes will do
         a, b = int(q[0]["at"][0]), int(q[-1]["at"][-1])
         L = json.load(open(os.path.join(HERE, "..", "..", "..", "data", "tracks", "ljubljana", "lanes.json"), encoding="utf-8"))
         road = next(v for v in L["roads"] if v["name"] == "opposite")
@@ -123,11 +125,17 @@ class Oncoming:
         return p + self.right[i] * (near - lat) if abs(near - lat) < 1.9 else p
 
 
-def arrows_and_stops(s, zone, across):
+STOPS = []                           # from a stop line to behind its crossing: no lane line goes there
+
+
+def arrows_and_stops(s, zone, across, own=(), gone=(), over=()):
     """Arrows by the map's turn lanes and a stop line where such a street ends at a junction."""
     from build_paint import arrow
     joined, out = next_way(s), []
-    cross = [LineString(c[0]) for c in s["crossings"]]
+    # Zebras by hand count like those of the map; where the map's own is not painted, rows of blocks lie as far as 3 m before it.
+    cross = [LineString(c[0]) for c in s["crossings"]] + list(own)
+    before_it = [6.2 if any(l.distance(q) < 1.5 for q in gone) else 3.4 for l in cross[:len(s["crossings"])]] + [3.4] * len(own)
+    painted = shapely.STRtree(list(over))
     tree = shapely.STRtree(cross)
     for w in s["ways"]:
         if w["inside"] > .8 or w["kind"] in SMALL or w["bridge"] and w["kind"] in FAST:
@@ -141,11 +149,12 @@ def arrows_and_stops(s, zone, across):
             if on or not zone.intersects(LineString(p)):
                 continue
             l = LineString(p)
-            before = l
+            before, used = l, [w]
             for _ in range(2):                              # some pieces before it, for the second row of arrows
-                prev = [(v, e) for v, e in joined[tuple(np.round(np.array(before.coords)[0], 1))] if v is not w and turn in (v.get("turn"), v.get("turn_back")) and before.length < 70]
+                prev = [(v, e) for v, e in joined[tuple(np.round(np.array(before.coords)[0], 1))] if not any(v is u for u in used) and turn in (v.get("turn"), v.get("turn_back")) and before.length < 70]
                 if len(prev) != 1:
                     break
+                used.append(prev[0][0])
                 q = prev[0][0]["line"] if prev[0][1] == -1 else prev[0][0]["line"][::-1]
                 before = LineString(np.vstack([q[:-1], np.array(before.coords)]))
             l = before
@@ -153,8 +162,8 @@ def arrows_and_stops(s, zone, across):
             n = int(w["lanes"]) or len(lanes)
             each = 3.1
             at = l.length - 9.0
-            hits = [l.project(q) for j in tree.query(l.buffer(1)) for q in [l.intersection(cross[j])] if q.geom_type == "Point" and l.length - l.project(q) < 40]
-            stop = min(hits) - 3.4 if hits else at
+            hits = [l.project(q) - before_it[j] for j in tree.query(l.buffer(1)) for q in [l.intersection(cross[j])] if q.geom_type == "Point" and l.length - l.project(q) < 40]
+            stop = min(hits) if hits else at
             if stop < 8:
                 continue
             first = -n / 2 * each if w["oneway"] else 0.0 if forward and n == 2 * len(lanes) else n / 2 * each - len(lanes) * each
@@ -162,6 +171,8 @@ def arrows_and_stops(s, zone, across):
             q, way, _ = place(stop, 0)
             # Where the street only goes on with other arrows nobody stops.
             if hits or len(joined[tuple(np.round(p[-1], 1))]) != 2:
+                deep = 5.7 if not hits else min(8.5, 2.3 + max(before_it[j] for j in tree.query(l.buffer(1), predicate="intersects")))
+                STOPS.extend(laid([[(0, .2 - first), (deep, .2 - first), (deep, -first - len(lanes) * each - .2), (0, -first - len(lanes) * each - .2)]], q, way))
                 out += laid([[(0, -first), (.5, -first), (.5, -first - len(lanes) * each), (0, -first - len(lanes) * each)]], q, way)
             for k, lane in enumerate(lanes):
                 got = lane.split(";")
@@ -174,7 +185,81 @@ def arrows_and_stops(s, zone, across):
                     if d > 3:
                         q, way, _ = place(d, 0)
                         left = np.array([-way[1], way[0]]) / np.hypot(*way)
-                        out += laid(arrow(kind), across.fit(q - left * (first + (k + .5) * each)), way)
+                        made = laid(arrow(kind), across.fit(q - left * (first + (k + .5) * each)), way)
+                        if not any(len(painted.query(g, predicate="intersects")) for g in made):      # never on a zebra
+                            out += made
+    return out
+
+
+def bus():
+    """The word on the road at a bus stop, 4 m long as one drives over it."""
+    B = [[(0, .72), (4, .72)], [(0, .72), (0, .36), (.5, .26), (1.5, .26), (2, .4), (2, .72)], [(2, .4), (2.5, .28), (3.5, .28), (4, .38), (4, .72)]]
+    U = [[(4, .24), (.6, .24), (0, .1), (0, -.1), (.6, -.24), (4, -.24)]]
+    S = [[(.6, -.3 + .02), (0, -.42), (0, -.6), (.6, -.74), (1.5, -.74), (2.5, -.28), (3.4, -.28), (4, -.42), (4, -.6), (3.4, -.74)]]
+    g = shapely.union_all([LineString([(x / 4, y) for x, y in l]).buffer(.055, cap_style="square", join_style="mitre", mitre_limit=2) for l in B + U + S])
+    return shapely.affinity.scale(g, 4, 1.3, origin=(0, 0))
+
+
+def along_drive(R):
+    """Gives places from metres of the drive and metres to the left of it."""
+    at = np.arange(R.n)
+
+    def put(m, off):
+        m, off = np.asarray(m, float), np.asarray(off, float)[:, None]
+        P = np.column_stack([np.interp(m, at, R.p[:, k]) for k in (0, 1)])
+        return P - np.column_stack([np.interp(m, at, R.right[:, k]) for k in (0, 1)]) * off
+    return put
+
+
+def rows(letter):
+    """The lines of beside.txt that begin with a letter, as numbers."""
+    import os
+    return [[float(v) for v in raw.split("#")[0].split()[1:]] for raw in open(os.path.join(HERE, "beside.txt"), encoding="utf-8") if raw.startswith(letter + " ")]
+
+
+def bent(put, q):
+    """A line through metre, left, metre, left ..."""
+    return LineString(put(q[0::2], q[1::2]))
+
+
+def zebra(l, half):
+    return [shapely.ops.substring(l, a, a + .5).buffer(half, cap_style="flat") for a in np.arange(.25, l.length - .4, 1.0)]
+
+
+def by_hand(R):
+    """beside.txt: crossings as the photo has them (white), what is yellow at bus stops, and red bands for bicycles."""
+    put = along_drive(R)
+    white, yellow = [], []
+    for q in rows("D"):
+        l = bent(put, q)
+        white += [shapely.ops.substring(l, a, a + .5).buffer(.25, cap_style="flat") for a in np.arange(.25, l.length - .4, 1.0)]
+    for q in rows("Z"):
+        white += zebra(bent(put, q[1:]), q[0] / 2)
+    for q in rows("J"):
+        yellow += dashes(bent(put, q), 0, .22, 1, 1)
+    for q in rows("K"):
+        yellow.append(bent(put, q).buffer(.13, cap_style="flat"))
+    for m, near, far in rows("E"):
+        yellow.append(bent(put, [m, near, m, far]).buffer(.25, cap_style="flat"))
+    word = bus()
+    for m, off in rows("O"):
+        a, b = put([m + 2, m + 1], [off, off])                     # read by those who come towards the drive
+        way = (b - a) / np.hypot(*(b - a))
+        yellow += list(shapely.get_parts(shapely.affinity.affine_transform(word, [way[0], -way[1], way[1], way[0], a[0], a[1]])))
+    return white, yellow
+
+
+def red_bands(R):
+    put = along_drive(R)
+    return [bent(put, q[1:]).buffer(q[0] / 2, cap_style="flat", join_style="mitre") for q in rows("R")]
+
+
+def red_on_drive():
+    """The same bands on the drive itself, for its shader: metre at the drive's middle, metres further for each to the left, half the width."""
+    out = []
+    for q in rows("R"):
+        at = lambda left: float(np.interp(left, *zip(*sorted(zip(q[2::2], q[1::2])))))
+        out.append([round(at(0), 2), round((at(5) - at(-5)) / 10, 4), q[0] / 2])
     return out
 
 
@@ -337,19 +422,41 @@ def beside(s, zone, R):
         out = [(k, v, fast, half) for k, q, fast, half in out for v in ([q] if s["ways"][k]["bridge"] or not across.band.intersects(q) else shapely.get_parts(q.difference(across.band))) if not v.is_empty]
     out = apart(s["ways"], out)
     high, out = [q for k, q in out if s["ways"][k]["bridge"]], [q for k, q in out if not s["ways"][k]["bridge"]]
-    for line, kind, marks, hw, bike, width in s["crossings"]:
+    put = along_drive(R)
+    none = [Point(put([q[0]], [q[1]])[0]) for q in rows("N")]
+    white, yellow = by_hand(R)
+    own = [bent(put, q[1:]) for q in rows("Z")]
+    areas = [l.buffer(q[0] / 2, cap_style="flat") for l, q in zip(own, rows("Z"))]
+    over = [bent(put, q[1:]).buffer(q[0] / 2 + .4, cap_style="flat") for q in rows("Z")] + [bent(put, q[1:]).buffer(q[0] / 2 + .4, cap_style="flat") for q in rows("R")]
+    for line, kind, marks, hw, bike, width in sorted(s["crossings"], key=lambda q: q[1] != "traffic_signals"):
         if kind in ("unmarked", "no") or marks == "no" or hw == "cycleway":
             continue
         l = LineString(line)
-        for a in np.arange(.25, l.length - .4, 1.0):
-            bars.append(shapely.ops.substring(l, a, a + .5).buffer(2.0, cap_style="flat"))
+        if any(l.distance(q) < 1.5 for q in none):
+            continue
+        area = l.buffer(2.0, cap_style="flat")
+        near = [q for q in areas if q.intersects(area)]          # where two meet at a corner only one is painted
+        bars += [q for q in zebra(l, 2.0) if not any(q.intersection(v).area > .02 for v in near)]
+        areas.append(area)
+        over.append(l.buffer(2.4, cap_style="flat"))
     global YELLOW
     out, YELLOW = bus_lines(R, out)
-    marks = arrows_and_stops(s, zone, across)
+    YELLOW = YELLOW + yellow
+    marks = arrows_and_stops(s, zone, across, own, none, over)
+    # Nobody paints a lane line over a crossing, nor on from a stop line to it.
+    over += STOPS
+    lines = out + (across.lines() if across.band is not None else [])
+    tree, cut, n = shapely.STRtree(over), [], 0
+    for q in lines:
+        near = [over[j] for j in tree.query(q, predicate="intersects")]
+        n += len(near) > 0
+        cut += [v for v in shapely.get_parts(q.difference(shapely.union_all(near))) if v.geom_type == "Polygon" and v.area > .1] if near else [q]
+    out = cut
+    print(f"  {n} lane lines cut at {len(STOPS)} stop lines and {len(over) - len(STOPS)} crossings")
     bays = more_bays(s, zone)
     read = read_off(R)
     print(f"  beside the drive: {len(marks)} parts of arrows and stop lines, {len(bays)} lines of bays, {len(read)} parts read off the photo")
-    bars += marks + bays + read + (across.lines() if across.band is not None else [])
+    bars += marks + bays + read + white
     for q in s["spaces"]:
         bars.append(shapely.boundary(q).buffer(.05, cap_style="flat", join_style="mitre"))
     return [q for q in out + bars if not q.is_empty], [q for q in high if not q.is_empty]

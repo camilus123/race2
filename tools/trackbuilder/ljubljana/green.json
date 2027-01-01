@@ -12,7 +12,9 @@
  "white_line_between": [[9400, 11480]],
  "no_bushes_note": "[from, to, metres to the right: near, far]: mown lawn in the photo, no bushes",
  "no_bushes": [[8434, 8592, 7, 24], [10212, 10250, 12, 25], [10220, 10330, 11, 24]],
- "lawns_note": "[from, to, metres to the right: near, far]: grass by hand, for build_streets.py: under the row of trees at 10,150 m; the strip between the directions of Tivolska at 12,900 m, which the map leaves gaps in",
- "lawns": [[10152, 10205, -12.2, -10.6], [10205, 10262, -11.8, -10.0], [12812, 12992, -7.15, -5.7], [9712, 9731, 7.9, 11.2], [9736.5, 9742, 7.9, 11.2], [9754, 9772, 7.9, 11.2], [9776, 9789, 7.9, 11.2], [9797, 9808, 7.9, 11.2], [9829, 9848, 7.9, 11.2], [9861, 9884, 7.9, 11.2], [9888, 9903, 7.9, 11.2], [9907, 9920, 7.9, 11.2], [9924, 9936, 7.9, 11.2], [9941, 9957, 7.9, 11.2], [9962, 9972, 7.9, 11.2], [9996, 10008, 7.9, 11.2], [10010, 10022, 7.9, 11.2]],
+ "own_trees_note": "[metre, right, height, width, model]: single trees seen in pictures that neither the map nor the scan gave: the dark conifers behind the house with the red roof",
+ "own_trees": [[13236, 47.5, 23, 7.5, "spruce_old"], [13238.5, 54, 21, 7, "spruce_old"], [13216.5, 27.5, 13, 4.5, "spruce_full"]],
+ "lawns_note": "[from, to, metres to the right: near, far]: grass by hand, for build_streets.py: under the row of trees at 10,150 m",
+ "lawns": [[9761, 9799, -9.5, -7.1], [10152, 10205, -12.2, -10.6], [10205, 10262, -11.8, -10.0], [9712, 9731, 7.9, 11.2], [9736.5, 9742, 7.9, 11.2], [9754, 9772, 7.9, 11.2], [9776, 9789, 7.9, 11.2], [9797, 9808, 7.9, 11.2], [9829, 9848, 7.9, 11.2], [9861, 9884, 7.9, 11.2], [9888, 9903, 7.9, 11.2], [9907, 9920, 7.9, 11.2], [9924, 9936, 7.9, 11.2], [9941, 9957, 7.9, 11.2], [9962, 9972, 7.9, 11.2], [9996, 10008, 7.9, 11.2], [10010, 10022, 7.9, 11.2]],
  "genus": {"Tilia": "lime", "Platanus": "plane", "Aesculus": "chestnut", "Betula": "birch", "Acer": "maple", "Quercus": "wood", "Fagus": "wood", "Populus": "column", "Carpinus": "column", "Picea": "spruce_full", "Pinus": "spruce_old", "Abies": "spruce_full"}
 }

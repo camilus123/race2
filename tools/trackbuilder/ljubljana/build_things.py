@@ -205,6 +205,8 @@ class Things:
         want[5950:R.n] = 3
         for a, b, how in self.cfg["lit"]:
             want[a:b] = {-1: 1, 1: 2, 0: 3}[how]
+        for a, b in self.cfg.get("lamps_as_mapped", []):         # the map has them all, further apart than elsewhere
+            want[a:b] = 0
         i = 0
         while i < R.n:
             if want[i] and not P.inside[i] and tree.query(R.p[i])[0] > 20.5:

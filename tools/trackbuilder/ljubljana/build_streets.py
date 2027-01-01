@@ -117,6 +117,17 @@ class Ground:
                 new = (w * part.ravel()[ring]).sum(1) / w.sum(1)
                 t = 1 - smooth(q[2] - 2, q[2] + 1, d)
             s[r0:r1, c0:c1] = (part.ravel() * (1 - t) + new * t).reshape(part.shape)
+        for a, b, near, far, soft in self.cfg.get("smooth_out", []):      # a jagged bank becomes an even one
+            m = np.arange(a, b + 1)
+            r, c = at(np.concatenate([R.p[m] + R.right[m] * o for o in (near, far)]).T)
+            r0, r1, c0, c1 = (int(v) for v in (r.min() - 9, r.max() + 9, c.min() - 9, c.max() + 9))
+            part = s[r0:r1, c0:c1].astype(float)
+            yy, xx = np.mgrid[r0:r1, c0:c1]
+            p = np.column_stack([self.x0 + xx.ravel(), self.y1 - yy.ravel()])
+            k = self.tree.query(p)[1]
+            o = ((p - R.p[k]) * R.right[k]).sum(1)
+            t = np.minimum(smooth(0, 3, np.minimum(k - a, b - k).astype(float)), smooth(0, 3, np.minimum(o - near, far - o))).reshape(part.shape)
+            s[r0:r1, c0:c1] = part * (1 - t) + gaussian_filter(part, soft) * t
         return s
 
     def without_holes(self, s, o):
@@ -263,7 +274,7 @@ def height(label, p):
         return n.min(0) - .05
     if label in ("road", "park", "paint", "yellow", "ballast", "gutter"):
         return base
-    if label in ("strip", "strip_kerb"):                    # the raised strip between two directions: on the road, not beside it
+    if label in ("strip", "strip_paved", "strip_kerb"):                    # the raised strip between two directions: on the road, not beside it
         return base + STRIP_UP
     return base + G.lift(p, s, beyond, border_distance(p)) + (.025 if label == "edging" else 0)
 
@@ -404,7 +415,7 @@ def make(key):
             gx, gy = gx + (sx - gx) * t, gy + (sy - gy) * t
         n = np.column_stack([-gx, np.ones(len(p)), gy])
         n /= np.linalg.norm(n, axis=1)[:, None]
-        kind = {"cap": "rough", "under": "gravel", "bay": "park", "apron": "concrete", "strip": "lawn", "strip_kerb": "old_kerb", "edging": "kerb"}.get(names[k], names[k])
+        kind = {"cap": "rough", "under": "gravel", "bay": "park", "apron": "concrete", "strip": "lawn", "strip_paved": "concrete", "strip_kerb": "old_kerb", "edging": "kerb"}.get(names[k], names[k])
         verts.append(np.column_stack([p[:, 0] - x0, H[k][use], y1 - p[:, 1]]))
         normals.append(n)
         kinds = np.full(len(p), float(K[kind]))
@@ -540,8 +551,8 @@ def layers_of(key):
     # What is steep under a bridge over the drive is paved with concrete, also where the map's road or path runs on over it.
     # The strip between the two directions of a street lies over everything, also over the edge of the drive's own ribbon,
     # and on its far side dust and old concrete make a pale band along the kerb.
-    strip, whole_strip = U("strip"), U("strip_whole")
-    order = [("strip", strip), ("strip_kerb", minus(whole_strip, strip)), ("gutter", minus(U("strip_side"), whole_strip, whole)), ("under", U("under")), ("ribbon", ribbon), ("cap", U("cap")), ("apron", minus(both_of(steep, U("roof")), whole)), ("yellow", both_of(U("yellow"), cars)), ("paint", white), ("road", cars), ("kerb", kerb), ("mark", mark), ("edging", edging), ("apron", aprons), ("water", water), ("ballast", U("ballast")), ("lawn", island),
+    strip, strip_top, whole_strip = U("strip"), U("strip_paved"), U("strip_whole")
+    order = [("strip", strip), ("strip_paved", strip_top), ("strip_kerb", minus(whole_strip, strip, strip_top)), ("gutter", minus(U("strip_side"), whole_strip, whole)), ("under", U("under")), ("ribbon", ribbon), ("cap", U("cap")), ("apron", minus(both_of(steep, U("roof")), whole)), ("yellow", both_of(U("yellow"), cars)), ("red", both_of(U("red"), cars)), ("paint", white), ("road", cars), ("kerb", kerb), ("mark", mark), ("edging", edging), ("apron", aprons), ("water", water), ("ballast", U("ballast")), ("lawn", island),
              ("lawn", lawn), ("park", park), ("bay", bays), ("path", U("cycle")), ("slab", U("slab")), ("path", pave), ("gravel", U("gravel")), ("court", U("court")), ("yard", house), ("forest", U("forest")), ("rough", rough),
              ("field", U("farm")), ("lawn", both_of(green, town)), ("rough", green), ("slab", both_of(slabs, town))]
     # What nothing is known of is asphalt in town. But no bank is: there grass grows. And a narrow strip of it belongs
@@ -612,7 +623,8 @@ def layers():
         m = np.clip(m, 0, R.n - 1)
         return np.column_stack([np.interp(m, at, R.p[:, k]) - np.interp(m, at, R.right[:, k]) * off for k in (0, 1)])
     parts = strips(left_of)
-    give["strip"], give["strip_whole"] = [q[3] for q in parts], [q[4] for q in parts]
+    give["strip"], give["strip_paved"] = [q[3] for q in parts if q[0] != "paved"], [q[3] for q in parts if q[0] == "paved"]
+    give["strip_whole"] = [q[4] for q in parts]
     give["strip_side"] = [q[4].buffer(.4, join_style="mitre", mitre_limit=1.5) for q in parts if q[0] == "grass"]
     if parts:                                               # the scraps of lawn the map and the photo gave for it before
         band = shapely.union_all([q[4].buffer(1.6) for q in parts])
@@ -632,7 +644,7 @@ def layers():
     # above grey), and a thin raised edging of stone parts them, no white line.
     give["cycle_line"], give["edging"] = cycle_signs(s, zone), s["cycle_line"]
     import paint_beside
-    give["yellow"] = paint_beside.YELLOW
+    give["yellow"], give["red"] = paint_beside.YELLOW, paint_beside.red_bands(R)
     # Street photos: from Kajuhova to the railway a thin white line parts them, not a stone.
     for a, b in json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "green.json"), encoding="utf-8")).get("white_line_between", []):
         there = [q for q in give["edging"] if q.distance(LineString(R.p[a:b])) < 14 and a < cKDTree(R.p).query(np.array(q.centroid.coords[0]))[1] < b]

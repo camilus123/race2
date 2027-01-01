@@ -3709,7 +3709,19 @@
   "wear": "wear.png",
   "kinds": "kinds.png",
   "grown": "grown.png",
-  "tint": "photo_tint.jpg"
+  "tint": "photo_tint.jpg",
+  "red_rows": [
+   [
+    13173.4,
+    -0.055,
+    0.65
+   ],
+   [
+    13191.4,
+    0.0625,
+    0.55
+   ]
+  ]
  },
  "skyline": {
   "file": "skyline.bin",

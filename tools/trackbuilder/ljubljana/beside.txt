@@ -5,6 +5,14 @@
 # Y from to near far                        the dashes between near and far metres to the left are a solid yellow line: a bus lane
 # B from to offset                          a row of white blocks of half a metre, one every metre
 # A metre kind@offset ...                     arrows: S, L, R, LS, RS; "-" = the other way
+# N metre left                              no zebra on the map's crossing there: the photo has only rows of blocks, or one elsewhere
+# D metre left metre left ...                a row of white blocks across the road, one every metre
+# Z width metre left metre left ...          a zebra where the photo has it
+# R width metre left metre left ...          a red band for bicycles, over the drive too (two at most)
+# J metre left metre left ...                yellow dashes at a bus stop
+# K metre left metre left ...                a solid yellow line
+# E metre near far                           a yellow bar at the end of a bus stop
+# O metre left                               BUS, to be read by those who come towards the drive
 H 4563 20.3 18.5 4612 23.2 21.6
 H 5112 24.3 22.4 5157 21.0 19.4
 H 5863 30.0 28.8 5918 39.4 36.8
@@ -14,4 +22,43 @@ A 4765 S@-27.6
 A 4946 -S@39.8
 A 4978 -S@37.4
 B 8476 8488.6 -6
-Y 14590 15345 6 14
+Y 14711.5 15345 6 14
+K 14711.5 11.6 14708.3 15.2
+# Tivolska and Celovska: the crossing with Gosposvetska has a red band for bicycles beside each zebra.
+N 13172.5 12
+N 13192.5 12
+N 13173.5 -7.5
+Z 3.8 13170.6 20 13170.5 5
+Z 3.6 13194.1 27 13194.4 15 13194.6 5
+R 1.3 13172.4 20 13172.6 15 13173 8 13173.4 0 13173.7 -5
+R 1.1 13190.5 30 13192.3 22 13192.3 15 13191.9 8 13191.4 0 13190.9 -8
+D 13173.6 19 13173.8 12 13174.9 4.9
+D 13191.4 22 13191.4 15 13190.6 4.9
+# The crossing with Kajuhova: one zebra right across Zaloska, in line with the drive's own.
+N 8701.5 10
+Z 4 8697.9 14.4 8698.6 10 8699.2 5.2
+D 8701.3 13 8702.5 9 8703.9 5.3
+# The crossing with Litostrojska: no zebra, only rows of blocks from one pavement to the other.
+N 15414.5 10
+N 15454 10
+N 15442 22
+N 15427 -10.5
+D 15413.5 17 15410 4.2
+D 15417.3 17 15414 4.2
+D 15419.6 17 15417 8 15416.8 4.2
+D 15406.8 -4.2 15406.2 -6
+D 15410.8 -4.2 15409.5 -7.2
+D 15455.2 13.7 15452.6 5 15449.4 -4.2
+D 15458.3 11.8 15453 -.2
+D 15429 21.2 15440 20.2 15444 19 15447 15.5 15449 12 15448.7 9 15447.9 4.2
+D 15443.9 -4.2 15443 -6.5
+D 15432 23 15453 20
+D 15422 -8.7 15444 -8.3
+D 15413 -10.8 15441 -10.4
+# Bus stop of the other direction. (Those at 13,740, 14,150, 14,940 and 15,390 m lie in bays that the map does not have.)
+J 15868.5 15.55 15900 15.4 15933 15.1
+E 15868.3 15.6 18.4
+O 15876 16.9
+O 15888 16.9
+O 15900 16.9
+O 15912 16.9

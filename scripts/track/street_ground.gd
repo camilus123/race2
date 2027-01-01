@@ -129,6 +129,11 @@ static func bind_road(m: ShaderMaterial, track: TrackData) -> void:
 		w = roundi(w * texel / 0.2)           # the second picture has squares of 20 cm
 		h = roundi(h * across / 0.2)
 	m.set_shader_parameter("paint_across", across)
+	var red: Array[Vector4] = [Vector4.ZERO, Vector4.ZERO]
+	var bands: Array = where.get("red_rows", [])
+	for i in mini(bands.size(), 2):
+		red[i] = Vector4(bands[i][0], bands[i][1], bands[i][2], 0.0)
+	m.set_shader_parameter("red_rows", red)
 	m.set_shader_parameter("paint_rows", Vector4(row, margin, half, texel))
 	var wear := Image.load_from_file(ProjectSettings.globalize_path(Data.resolve(track.folder.path_join(String(where["wear"])))))
 	m.set_shader_parameter("wear_tex", ImageTexture.create_from_image(wear))

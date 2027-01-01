@@ -411,7 +411,7 @@ class Put:
         return True
 
     def put(self, kind, p, f, own=(0, 0, 0, 0), keep=.3, scale=1.0):
-        if self.G.step(p) > .25 or any((p[0] - x) ** 2 + (p[1] - z) ** 2 < r * r for x, z, r in NOT_HERE):
+        if self.G.step(p) > (.2 if kind[:4] == "weed" else .25) or any((p[0] - x) ** 2 + (p[1] - z) ** 2 < r * r for x, z, r in NOT_HERE):
             self.steep += 1
             return
         self.rows.append((kind, float(p[0]), self.G.height(p), float(p[1]), f, own, scale))

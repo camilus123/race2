@@ -1,9 +1,9 @@
-"""The raised grass strip between the two directions of Zaloska, measured on the aerial photo: median.json.
+"""The raised strips between the two directions of Zaloska, Tivolska and Celovska, measured on the aerial photo: median.json.
 
     python -X utf8 tools/trackbuilder/ljubljana/measure_median.py [--check <picture.jpg>]        (after road.py)
 
 READ holds what was read by eye off the photo straightened along the drive: a piece on each line, from and to in metres
-of the drive, g grass or r a small refuge between a crossing and a junction, then metre, right and left edge of the
+of the drive, g grass, r a small refuge between a crossing and a junction or p an island paved with concrete, then metre, right and left edge of the
 grass in metres LEFT of the drive's middle. Each edge is then put on the steepest change of brightness within 45 cm,
 averaged along 6 m. The kerb stands outside these edges. build_streets.py lays the strip, build_things.py puts lamps and
 signs into it, build_lanes.py hands its place on to the traffic. Processor only, half a minute."""
@@ -33,7 +33,23 @@ READ = """
 8377 8380.5 r | 8377 5.5 6.5,8380.5 5.6 6.3
 8405.5 8409.5 r | 8405.5 3.6 4,8409.5 3.4 4.4
 8419 8696.5 g | 8419 3.65 4.05,8440 3.75 4.2,8450 3.6 4.4,8465 3.6 5.2,8475 3.5 5.4,8490 3.5 5,8510 3.4 4.6,8540 3.4 4.5,8560 3.5 4.7,8580 3.7 5.1,8600 3.4 5.3,8620 2.9 5.4,8630 2.8 5.4,8640 3.1 5.5,8650 4.6 5.7,8655 5.1 5.9,8690 5.6 6.2,8694 5.9 6.7,8696.5 6.1 7
+12813 13036.5 g | 12813 4.1 5.2,12818 4.1 5.3,12835 4.3 5.4,12845 4.6 5.6,12855 4.9 5.9,12870 5.6 6.7,12905 5.95 6.75,12930 5.9 6.8,12960 5.85 6.7,12985 5.7 6.5,12990 5.75 6.75,13000 5.65 7.2,13010 5.6 7.7,13020 5.5 8,13036.5 5.35 8
+13044 13167.5 g | 13044 5.4 8,13050 5.55 8.2,13060 5.8 8.3,13070 5.9 8.4,13090 6 8.4,13105 5.9 8.3,13118 6.2 8,13130 6.3 8.2,13140 6.5 8.5,13150 6.7 9.1,13160 6.75 10.1,13167.5 7.2 10.9
+13196.5 13245 g | 13196.5 5.1 5.9,13200 4.4 5.3,13205 4.3 5.1,13215 4.5 5.2,13225 4.7 5.8,13235 5.1 6.05,13245 5.2 6.1
+13245.4 13248 p | 13245.4 5.2 5.9,13248 5.1 5.8
+14626.5 15014.5 g | 14626.5 4 4.55,14752 4 4.6,14770 3.9 5.5,14780 3.8 6.1,14790 3.75 6.7,14800 3.7 7,14810 3.7 7.2,15014.5 3.8 7.3
+15021 15243 g | 15021 3.9 7.3,15243 4 7.35
+15251 15299 g | 15251 4.05 7.35,15260 4.05 7.3,15285 4.3 7.15,15290 4.8 7.15,15295 5.2 7.1,15299 5.9 7.1
+15299.4 15404 p | 15299.4 6.2 7.1,15305 6.35 7.15,15335 6.3 7.15,15345 6.1 7.1,15365 6.15 6.8,15404 6.3 7
+15415.5 15422 p | 15415.5 6.5 7.3,15419 6.45 7.15,15422 6.55 6.75
+15443 15447 p | 15443 5.1 5.55,15447 4.1 4.8
+15457 15745.9 g | 15457 4.1 4.7,15490 3.95 4.6,15535 3.95 5.35,15545 3.95 5.85,15555 3.95 6.35,15565 3.95 6.85,15575 3.95 7.2,15585 3.95 7.45,15692 4 7.85,15715 4.3 7.9,15730 4.65 8,15740 5.3 7.9,15745.9 6.05 7.85
+15746.3 15805.3 p | 15746.3 6.2 7.75,15755 6.5 7.75,15765 7 7.75,15785 7.1 7.75,15805.3 7.2 7.75
+15812 15814.3 p | 15812 7.2 7.9,15814.3 7.2 7.9
+15838.5 15842 p | 15838.5 4.8 5.1,15842 4.8 5.4
+15849 15954.5 p | 15849 4.6 5.4,15880 4.6 5.35,15905 4.35 5.1,15920 4.3 5,15935 4.4 5.05,15945 4.75 5.5,15954.5 5.45 6.15
 """
+KIND = {"g": "grass", "r": "refuge", "p": "paved"}
 STEP = 2.0
 
 
@@ -48,7 +64,7 @@ def main():
         at = np.unique(np.concatenate([[a], np.arange(np.ceil(a), b, STEP), [b]]))
         edges = [np.interp(at, rows[:, 0], rows[:, k]) for k in (1, 2)]
         if kind == "g" and b - a > 30:
-            u, off = np.arange(a, b, .25), np.arange(1.8, 8.6, .05)
+            u, off = np.arange(a, b, .25), np.arange(1.8, max(8.6, rows[:, 2].max() + 1), .05)
             p = line.at(np.repeat(u[:, None], len(off), 1).ravel(), -np.repeat(off[None], len(u), 0).ravel())
             bright = median_filter(photo.sample(p[:, 0], p[:, 1]).mean(1).reshape(len(u), len(off)), (5, 3))
             rise = np.gradient(gaussian_filter(bright, (8, 1.2)), off, axis=1)
@@ -62,13 +78,13 @@ def main():
                 seen = np.isfinite(move)
                 move = median_filter(np.interp(at, at[seen], move[seen]), 9, mode="nearest")
                 edge += gaussian_filter1d(move, 2.0, mode="nearest")
-        pieces.append({"kind": "grass" if kind == "g" else "refuge", "at": at.round(1).tolist(), "right": edges[0].round(2).tolist(), "left": edges[1].round(2).tolist()})
+        pieces.append({"kind": KIND[kind], "at": at.round(1).tolist(), "right": edges[0].round(2).tolist(), "left": edges[1].round(2).tolist()})
     text = ",\n  ".join(json.dumps(p) for p in pieces)
     with open(os.path.join(HERE, "median.json"), "w", encoding="utf-8", newline="\n") as f:
-        f.write('{"_about": "Written by measure_median.py: the grass between the two directions of Zaloska; metres along the drive, and metres left of its middle",\n "kerb_m": 0.2, "height_m": 0.13,\n "pieces": [\n  ' + text + "]}\n")
+        f.write('{"_about": "Written by measure_median.py: the raised strips between the two directions of Zaloska, Tivolska and Celovska; metres along the drive, and metres left of its middle",\n "kerb_m": 0.2, "height_m": 0.13,\n "pieces": [\n  ' + text + "]}\n")
     g = [p for p in pieces if p["kind"] == "grass"]
     wide = np.concatenate([np.array(p["left"]) - p["right"] for p in g])
-    print(f"  median.json: {len(g)} pieces of grass and {len(pieces) - len(g)} refuges, {sum(p['at'][-1] - p['at'][0] for p in pieces):.0f} m, {np.percentile(wide, 5):.1f} to {wide.max():.1f} m wide, middle {np.median(wide):.1f}")
+    print(f"  median.json: {len(g)} pieces of grass and {len(pieces) - len(g)} refuges and paved islands, {sum(p['at'][-1] - p['at'][0] for p in pieces):.0f} m, {np.percentile(wide, 5):.1f} to {wide.max():.1f} m wide, middle {np.median(wide):.1f}")
     if "--check" in sys.argv:
         check(line, photo, pieces, sys.argv[sys.argv.index("--check") + 1])
 

@@ -290,11 +290,12 @@ class Clear:
                 np.minimum.at(out, i[m], 2 * np.maximum(gap[m], 0) / share[m])
         return out
 
-    def beside(self, x, y, need, most=2.6):
-        """Moves what stands in one of the things out of it; and which could not be moved so far. `need`: metres beyond the thing's own room."""
+    def beside(self, x, y, need, most=2.6, posts=0.0):
+        """Moves what stands in one of the things out of it; and which could not be moved so far. `need`: metres beyond the thing's own room;
+        `posts`: more of it beside lamps, signals and other poles, which a trunk right beside them seems to grow into."""
         kind, at, room = self.things
         m = ~np.isin(kind, ON_RAILS + ("lamp head",))
-        at, room = at[m], room[m]
+        at, room = at[m], room[m] + posts * np.array([str(k).startswith(("lamp", "signal", "pole")) for k in kind[m]])
         p0 = np.column_stack([x, y])
         p, left = p0.copy(), np.zeros(len(x), bool)
         for turn in range(5):
@@ -438,6 +439,7 @@ def main():
     f = os.path.join(OUT, "street_places.json")            # the beds that build_things.py made for young trees
     if os.path.exists(f):
         mapped += [(np.array([x, -z]), {"height": high, "genus": genus, **(dict(zip(("wide", "model"), own)))}) for x, z, high, genus, *own in json.load(open(f, encoding="utf-8")).get("trees", [])]
+    mapped += [(C.R.p[m0] + C.R.t[m0] * (m - m0) + C.R.right[m0] * right, {"height": high, "wide": wide, "model": model}) for m, right, high, wide, model in hand.get("own_trees", []) for m0 in [int(m)]]
     p = np.array([q[0] for q in mapped])
     tags = [q[1] for q in mapped]
     ok = box(p)
@@ -556,7 +558,7 @@ def main():
         row[i] = np.array([ix(k) for k in others])[fit.argmin(1)]
     diam = np.clip(diam, .60 * native[row] * tall, 1.36 * native[row] * tall)
     # Out of the way. A tree of the map a little inside a lane is moved out of it, others are not there.
-    x, y, stuck = C.beside(X, Y, np.maximum(.1 + .012 * tall, trunk(diam, row, profiles) + .02))
+    x, y, stuck = C.beside(X, Y, np.maximum(.1 + .012 * tall, trunk(diam, row, profiles) + .02), posts=.6)
     say(int(((x != X) | (y != Y)).sum()), "moved out of what stands in the streets")
     X, Y = x, y
     # Out of the noise walls, each to its own side.

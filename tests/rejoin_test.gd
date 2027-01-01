@@ -5,7 +5,7 @@ extends Node
 ## With --strip it drives over the raised strip between two directions instead, where the track has one: at 60 and 150 km/h,
 ## slanting over to the other side. The car has to get across without a wall, a leap or a roll.
 
-const STRIP_SPOTS := {60.0: [6238.0, 7300.0, 8190.0], 150.0: [6250.0, 7300.0, 8190.0]}          # between two lamps
+const STRIP_SPOTS := {60.0: [6238.0, 7300.0, 8190.0, 14838.0, 15585.0], 150.0: [6250.0, 7300.0, 8190.0, 14868.0, 15473.0]}          # between two lamps
 const SPOTS := [600.0, 2500.0, 6000.0, 9500.0, 14500.0, 17500.0]
 
 var main: Node
