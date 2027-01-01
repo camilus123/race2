@@ -84,6 +84,7 @@ func _watch() -> void:
 					_blinked += 1
 			# Which way it goes, against the way its road is driven.
 			var way: Vector3 = here - old[0]
+			way.y = 0.0             # two roads may meet a few centimetres apart in height
 			if way.length() > 0.05 and way.normalized().dot(dr.road.along[int(dr.u)]) < 0.3:
 				_wrong.append("%s %d m" % [dr.road.name, dr.u])
 				if OS.get_cmdline_user_args().has("--tell"):
@@ -952,21 +953,40 @@ func _cost() -> void:
 	var all := 0
 	var steps := 0
 	var took := PackedInt32Array()
+	var worst: Array = []
 	for part: Array in [[7300.0, 8400.0], [10600.0, 11700.0], [13400.0, 14400.0]]:
 		one.reset()
+		main.car.global_transform = t.frame_at(part[0], 1.0)
+		for k in 4:         # all are put on the road in the first steps: not counted
+			await get_tree().physics_frame
+			one._step(1.0 / 120.0)
 		var u: float = part[0]
 		while u < part[1]:
 			u += 16.0 / 120.0
 			main.car.global_transform = t.frame_at(u, 1.0)
 			main.car.linear_velocity = -main.car.global_basis.z * 16.0
 			await get_tree().physics_frame
+			var had: Dictionary = one.get("spent").duplicate() if one.get("spent") != null else {}
 			var from := Time.get_ticks_usec()
 			one._step(1.0 / 120.0)
 			took.append(Time.get_ticks_usec() - from)
 			all += took[-1]
 			steps += 1
+			if one.get("spent") != null and took[-1] > 900:
+				var line := {}
+				for what: String in one.get("spent"):
+					var more: int = one.get("spent")[what] - had.get(what, 0)
+					if more > 20 or what in ["drives", "rolls"]:
+						line[what.strip_edges()] = more
+				line["live"] = one.drivers.filter(func(d: LaneTraffic.LaneDriver) -> bool: return d.car.live).size()
+				line["round"] = one.drivers.filter(func(d: LaneTraffic.LaneDriver) -> bool: return d.round_until >= 0.0 or d.over).size()
+				worst.append("%5d us at %.0f m, step %d: %s" % [took[-1], u, one._tick % 2, line])
+	if not worst.is_empty():
+		print("  %d steps over 0.9 ms" % worst.size())
+		for k in range(0, worst.size(), maxi(worst.size() / 40, 1)):
+			print("  ", worst[k])
 	took.sort()
-	print("LANE TRAFFIC COST: %.3f ms a step, the middle one %.3f, one in a hundred over %.3f, %.3f at most" % [all / 1000.0 / steps, took[steps / 2] / 1000.0, took[steps * 99 / 100] / 1000.0, took[-1] / 1000.0])
+	print("LANE TRAFFIC COST: %.3f ms a step, the middle one %.3f, one in a hundred over %.3f, %.3f at most, %d of %d over 1.5" % [all / 1000.0 / steps, took[steps / 2] / 1000.0, took[steps * 99 / 100] / 1000.0, took[-1] / 1000.0, Array(took).filter(func(us: int) -> bool: return us > 1500).size(), steps])
 	if one.get("spent") != null:
 		for what: String in one.get("spent"):
 			print("  %s: %.4f %s" % [what, one.get("spent")[what] / float(steps) / (1.0 if what in ["drives", "rolls"] else 1000.0), "a step" if what in ["drives", "rolls"] else "ms a step"])

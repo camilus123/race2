@@ -24,6 +24,7 @@ const MARGIN := 0.3             # metres to the side that count as being in the 
 const BESIDE := 0.45            # metres kept to a thing somebody drives round
 const EASY := 2.0               # m/s2 at which a driver brakes for a red light seen in time
 const FIRM := 4.0               # and the most for one that turns amber: whoever would need more drives through
+const SHARE: Array[float] = [1.1, 0.5, 1.1, 1.3]         # of the turns that fall due in a step, how many are taken in each of four
 const LONG := 3.6               # half the length from which on a vehicle is laid over its two axles in a bend
 
 
@@ -124,6 +125,16 @@ class LaneDriver:
 	var owed := 0               # steps it has still to move
 	var due := 0.0              # seconds since that was last done
 	var want := 0.0             # the speed it had then in mind
+	# Only where there are very many, see _move_many():
+	var since := 99             # steps since its last turn
+	var turns := 2              # and after how many it is due
+	var place := 0              # in its stream's order
+	var far := false            # beyond FAR
+	var on := 0.0               # metres it goes on in a step until its next turn
+	var glide := Vector3.ZERO   # and where that takes it
+	var till := -1.0            # the metre from which it needs a turn at once: its lane ends
+	var body := false           # was a real body in the step before
+	var tried := 0              # places tried for it so far
 	var braking := false
 
 
@@ -151,6 +162,11 @@ var _shared: Array = [[], []]   # stretches where the opposite lanes lie on the 
 var _crossings: Array = []      # [road, lane name, metre, road, lane name, metre, how long they are too close]
 var _lights: StreetThings       # whose traffic lights are minded
 var _within := {}               # kinds that keep to a part of the drive: name -> for each stream the metres they may be on
+var _me: Array = [0.0, 0.0]      # the player's metre along the drive and along the opposite way
+var _my_speed := 0.0
+var _fill := false              # it has just been put somewhere else
+var _rate := 0.0                # how many have their turn in a step on average
+var _may := 0.0                 # how many drivers may still have their turn, see _move_many()
 var _order: Array = []          # all drivers as they were last in order: then little is left to sort
 var _streams: Array = [[], []]
 var _things: Array = [[], []]
@@ -527,9 +543,12 @@ func _belongs(dr: LaneDriver, q: Road, u: float) -> bool:
 
 
 ## Looks for a free place for a driver and puts it there. fill: anywhere around the player, for the start of a run.
-func _enter(dr: LaneDriver, me: Array, my_speed: float, fill: bool) -> bool:
+## A few places at a time where there are many (some): dr.tried counts them.
+func _enter(dr: LaneDriver, me: Array, my_speed: float, fill: bool, some := false) -> bool:
 	var stream := 0 if dr.dir > 0 else 1
-	for attempt in 8:
+	for one in (2 if some and not fill else 8):
+		var attempt := dr.tried
+		dr.tried = (dr.tried + 1) & 7
 		var before: float
 		if _near_first:
 			before = (25.0 + 45.0 * dr.slot) * (1.0 if dr.dir < 0 else 0.8) + attempt * 17.0
@@ -623,6 +642,11 @@ func _enter(dr: LaneDriver, me: Array, my_speed: float, fill: bool) -> bool:
 		dr.limit = INF
 		dr.cruise = speed * dr.keen
 		dr.owed = 0
+		dr.since = 99
+		dr.turns = 2
+		dr.on = 0.0
+		dr.body = false
+		dr.tried = 0
 		if _still:
 			dr.keen = 0.0
 			dr.cruise = 0.0
@@ -1112,11 +1136,11 @@ func _open_ground(dr: LaneDriver, lat: float, end: float) -> bool:
 	var space := get_world_3d().direct_space_state
 	var ask := PhysicsShapeQueryParameters3D.new()
 	var box := BoxShape3D.new()
-	box.size = Vector3(dr.wide + 0.5, 0.9, 3.2)
+	box.size = Vector3(dr.wide + 0.5, 1.1, 3.2)
 	ask.shape = box
 	ask.collision_mask = 1
 	var u := dr.u + 3.0
-	while u < end + dr.half + 3.0:
+	while u < end + dr.half * 2.0 + 4.5:          # as far as its nose comes before it turns in again
 		var at := clampf(u, 0.0, dr.road.last())
 		var pos := _place(dr.road, at, lat)
 		for aside: float in [-0.45, 0.45]:
@@ -1124,7 +1148,7 @@ func _open_ground(dr: LaneDriver, lat: float, end: float) -> bool:
 			var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(foot + Vector3.UP * 1.5, foot + Vector3.DOWN * 1.5, Breakables.GROUND))
 			if hit.is_empty() or absf(hit["position"].y - foot.y) > 0.4:
 				return false
-		ask.transform = Transform3D(Basis.looking_at(dr.road.along[int(at)], Vector3.UP), pos + Vector3.UP * 0.95)
+		ask.transform = Transform3D(Basis.looking_at(dr.road.along[int(at)], Vector3.UP), pos + Vector3.UP * 0.85)
 		for hit: Dictionary in space.intersect_shape(ask, 8):
 			var what: CollisionObject3D = hit["collider"]
 			if what != dr.car and not (what is Car) and not (what is KnockableCar):        # rails belong to the ground: the box begins above what one can drive over
@@ -1208,6 +1232,11 @@ func _edges(q: Road, u: float) -> Vector4:
 		lo = maxf(lo, -w)
 		hi = w if hi > w - 3.5 else hi            # the strip at the edge too, where the road is wider than its lanes
 	return Vector4(lo, hi, own, 0.0)
+
+
+## Whether those who come the other way drive on the same surface here, and not beyond a wall or a strip of grass.
+func _both_ways(dr: LaneDriver) -> bool:
+	return dr.road.number < 2 and _shared[dr.road.number].any(func(part: Array) -> bool: return dr.u > part[0] and dr.u < part[1])
 
 
 func _nobody_comes(dr: LaneDriver, end: float) -> bool:
@@ -1492,20 +1521,40 @@ func _step(dt: float) -> void:
 	if _lights == null and StreetThings.instance != null and not StreetThings.instance.signals.is_empty():
 		_read_lights(StreetThings.instance)
 	var dark := sky != null and sky.sun_elevation < 4.0
-	var many := amount > 1 and drivers.size() > 40      # then each gets its turn less often
-	if many and _tick % 2 == 1 and not _all.is_empty():
-		_move(dt, dark, true, true)     # who comes and goes, and in what order they drive, is looked at every other step
-		return
+	var many := amount > 1 and drivers.size() > 40      # then the work is spread over the steps
+	var phase := _tick & 3
+	if not many or _all.is_empty():
+		_find_player()
+		_find_things()
+		_line_up(dt, many)
+	elif phase == 1 and not _fill:
+		_line_up(dt * 4.0, true)
+	elif phase & 1 == 0:
+		_find_player()
+		_find_things()
+		if _fill:
+			_line_up(dt, true)
+	if many:
+		_move_many(dt, dark, phase)
+	else:
+		_move(dt, dark)
+
+
+## Where the player is along the drive, and whether it has been put somewhere else.
+func _find_player() -> void:
 	_hint = track.nearest_index(target.global_position, _hint)
 	if track.points[_hint].distance_squared_to(target.global_position) > 60.0 * 60.0:
 		_hint = track.nearest_index(target.global_position)
 	var ours := _hint * track.spacing
-	var me: Array = [ours, _opposite(ours)]
-	var fill := _was_at < 0.0 or absf(ours - _was_at) > 100.0
+	_me = [ours, _opposite(ours)]
+	_fill = _was_at < 0.0 or absf(ours - _was_at) > 100.0
 	_was_at = ours
-	var velocity := (target as RigidBody3D).linear_velocity if target is RigidBody3D else Vector3.ZERO
-	var my_speed := velocity.dot(track.tangent(_hint))
 
+
+## What stands or drives in the way that is not one of the drivers here.
+func _find_things() -> void:
+	var velocity := (target as RigidBody3D).linear_velocity if target is RigidBody3D else Vector3.ZERO
+	_my_speed = velocity.dot(track.tangent(_hint))
 	_things = [[], []]
 	var def: Variant = target.get("def")
 	_add_thing(target, (def as CarDefinition).collision_size if def is CarDefinition else Vector3(1.8, 1.4, 4.4), velocity)
@@ -1519,9 +1568,15 @@ func _step(dt: float) -> void:
 		if dr.active and dr.d >= 0.0 and dr.over and not dr.car.crashed:
 			_add_thing(dr.car, dr.car.def.collision_size, -dr.car.global_basis.z * dr.speed, maxf(dr.round_until + 9.0 - dr.s, 3.0) if dr.round_until >= 0.0 else 7.0)
 
-	# Who drives, in order along each stream.
+
+## Who drives, in order along each stream: some go, others come. dt: seconds since that was last looked at.
+func _line_up(dt: float, many: bool) -> void:
+	var me := _me
+	var my_speed := _my_speed
+	var fill := _fill
 	var all: Array = []
 	var standing := 0
+	_rate = 0.0
 	var tries := 0               # to find a place, this step
 	_streams = [[], []]
 	if _order.size() != drivers.size():
@@ -1531,12 +1586,12 @@ func _step(dt: float) -> void:
 		if not dr.active:
 			continue
 		if dr.gone > 0:
-			dr.gone -= 2 if many else 1
+			dr.gone -= 4 if many else 1
 			continue
 		if dr.car.crashed:
-			_wrecked(dr, dt * (2.0 if many else 1.0))
+			_wrecked(dr, dt)
 			continue
-		if dr.d >= 0.0 and (not many or (_tick / 2 + dr.slot) % 2 == 0):
+		if dr.d >= 0.0:
 			var before := _before(dr, me)
 			if (before > AHEAD + 60.0 or before < -BEHIND - 30.0 or (dr.dir < 0 and before < -BEHIND * 0.75)) and dr.car.global_position.distance_squared_to(target.global_position) > 250.0 * 250.0:
 				dr.d = -1.0
@@ -1546,7 +1601,7 @@ func _step(dt: float) -> void:
 				_park(dr.car)
 			elif dr.stands > 1.0:
 				if dr.dir > 0 and before < 0.0:
-					standing += 4 if many else 1
+					standing += 2 if many else 1
 				# A line that does not move is thinned out from its end, where the player does not see it.
 				if dr.stands > (40.0 if _lights == null else 100.0) and dr.car.global_position.distance_squared_to(target.global_position) > 60.0 * 60.0 and not _in_view(dr.car.global_position):
 					dr.d = -1.0
@@ -1558,12 +1613,12 @@ func _step(dt: float) -> void:
 			continue
 		if dr.d < 0.0:
 			tries += 1
-			if tries > (1 if many else 2) and not fill or not _enter(dr, me, my_speed, fill):
+			if tries > (1 if many else 2) and not fill or not _enter(dr, me, my_speed, fill, many):
 				if dr.car.visible:
 					_park(dr.car)
-				dr.gone = 20 + dr.slot * (1 if amount < 2 else 3)
+				dr.gone = 20 + dr.slot * (1 if amount < 2 else 3) if dr.tried == 0 else 4
 				continue
-		if dr.car.live:
+		if dr.car.live and not many:
 			_read_back(dr)
 		all.append(dr)
 		_streams[dr.road.stream].append(dr)
@@ -1575,6 +1630,11 @@ func _step(dt: float) -> void:
 				order[at + 1] = order[at]
 				at -= 1
 			order[at + 1] = dr
+		if many:
+			for k in order.size():
+				var dr: LaneDriver = order[k]
+				dr.place = k
+				_rate += 1.0 / dr.turns
 	_queue = standing
 	_order = _streams[0] + _streams[1]
 	if _order.size() < drivers.size():
@@ -1585,7 +1645,6 @@ func _step(dt: float) -> void:
 			if not driving.has(dr):
 				_order.append(dr)
 	_all = all
-	_move(dt, dark, many, false)
 
 
 ## A real body for the moment: where has physics put it?
@@ -1598,18 +1657,12 @@ func _read_back(dr: LaneDriver) -> void:
 
 
 ## Everybody drives on. Those further off think and turn only every second or fourth step; in between they go on as
-## they were. many: there are so many that each has its turn less often still; between: a step in which the order they
-## drive in is the one of the step before.
-func _move(dt: float, dark: bool, many: bool, between: bool) -> void:
+## they were.
+func _move(dt: float, dark: bool) -> void:
 	var here := target.global_position
 	for order: Array in _streams:
 		for place in order.size():
 			var dr: LaneDriver = order[place]
-			if between:
-				if dr.d < 0.0 or dr.car.crashed or not dr.active:
-					continue
-				if dr.car.live:
-					_read_back(dr)
 			var away := dr.car.global_position.distance_squared_to(here)
 			dr.near = dr.car.live or away < FULL * FULL
 			dr.due += dt
@@ -1617,12 +1670,8 @@ func _move(dt: float, dark: bool, many: bool, between: bool) -> void:
 			dr.fine = away < HALF * HALF
 			var remote := away > REMOTE * REMOTE
 			var turns := 1 if dr.near else (2 if dr.fine else (8 if remote else 4))
-			if many:
-				turns = 1 if away < 9.0 * 9.0 else (2 if away < 20.0 * 20.0 else (3 if dr.near else (6 if dr.fine else (12 if remote else 8))))
-				if dr.speed < 0.1 and not dr.car.live:
-					turns = maxi(turns * 2, 6)
-			if dr.half > LONG and turns > 2 and dr.speed > 0.1 and absf(dr.road.bend[clampi(int(dr.u), 0, dr.road.bend.size() - 1)]) > 0.02:
-				turns = 2           # a long one is turned as it goes in a sharp bend
+			if _long_in_bend(dr):
+				turns = mini(turns, 2)
 			if dr.car.live or (_tick + dr.slot) % turns == 0 or not dr.car.visible or dr.round_until >= 0.0 or dr.over:
 				if dr.owed > 1:
 					_roll(dr, dt * (dr.owed - 1))
@@ -1631,14 +1680,93 @@ func _move(dt: float, dark: bool, many: bool, between: bool) -> void:
 				if dr.d >= 0.0:
 					_pose_car(dr, dark, dr.due)
 				dr.due = 0.0
-			elif many and dr.speed < 0.01 and dr.want < 0.01:
-				dr.owed = 0
-			elif between:
-				if away < FAR * FAR and dr.u < minf(dr.lane.to, dr.road.last()) - 2.0:
-					dr.car.global_position += dr.car.cruise * dt      # its place on the road is worked out in the next step
 			elif away < FAR * FAR or (_tick + dr.slot) % (4 if remote else 2) == 0:
 				_roll(dr, dt * dr.owed)
 				dr.owed = 0
+
+
+## A long one is turned as it goes in a sharp bend.
+func _long_in_bend(dr: LaneDriver) -> bool:
+	return dr.half > LONG and dr.speed > 0.1 and absf(dr.road.bend[clampi(int(dr.u), 0, dr.road.bend.size() - 1)]) > 0.02
+
+
+## The same where there are very many. Each has its turn, to think and be turned, after a number of steps that depends on
+## how far away it is, and only so many have it in one step: those who are latest first. In between they glide on, and
+## are put on their line again at their next turn. phase: which of the four steps this is, for the work of lining up is done in one
+## of them and that of finding what stands in the way in two others.
+func _move_many(dt: float, dark: bool, phase: int) -> void:
+	var due: Array = []
+	for dr: LaneDriver in _all:
+		dr.since += 1
+		if dr.since >= dr.turns or dr.u >= dr.till:
+			due.append(dr)
+		elif dr.car.live:
+			dr.body = true
+		elif dr.on > 0.0 or dr.body:
+			_glide(dr)
+	_may = minf(_may + _rate * SHARE[phase], _rate * 2.0 + 1.0)
+	if due.size() > 1 and due.size() > _may:
+		due.sort_custom(func(a: LaneDriver, b: LaneDriver) -> bool: return a.since * b.turns > b.since * a.turns)
+	var here := target.global_position
+	for dr: LaneDriver in due:
+		if dr.d < 0.0 or dr.car.crashed or not dr.active:
+			continue
+		if _may < 0.5 and dr.since < dr.turns * 2 and dr.since < 90 and dr.u < dr.till:
+			if not dr.car.live and dr.on > 0.0:
+				_glide(dr)
+			continue
+		_may -= 1.0
+		var steps := dr.since if dr.since < 90 else 1
+		dr.since = 0
+		if dr.car.live or dr.body:        # a real body for the moment, or until now, moved by the engine's physics
+			_read_back(dr)
+			dr.body = dr.car.live
+		elif steps > 1:
+			dr.off += dr.slide * dt * (steps - 1)
+			dr.lat = dr.lane.at(dr.u) + dr.off
+		if steps > 1:
+			dr.speed = move_toward(dr.speed, dr.want, (HARD if dr.want < dr.speed else (1.3 if dr.lorry else 2.3)) * dt * (steps - 1))
+			dr.rolled += dr.speed * dt * (steps - 1)
+			dr.lift = move_toward(dr.lift, dr.lift_to, dt * (steps - 1))
+		var away := dr.car.global_position.distance_squared_to(here)
+		dr.near = dr.car.live or away < FULL * FULL
+		dr.fine = away < HALF * HALF
+		dr.far = away > FAR * FAR
+		_drive(dr, _streams[dr.road.stream], dr.place, _all, dt * steps)
+		if dr.d < 0.0:
+			continue
+		_pose_car(dr, dark, dt * steps)
+		dr.turns = 2 if away < 20.0 * 20.0 or dr.car.live or dr.round_until >= 0.0 or dr.over else (4 if dr.near else (6 if dr.fine else (16 if away > REMOTE * REMOTE else 10)))
+		if _long_in_bend(dr):
+			dr.turns = 2
+		elif dr.speed < 0.1 and not dr.car.live:
+			dr.turns = maxi(dr.turns * 2, 8)
+		var bend := dr.road.bend
+		var i := clampi(int(dr.u), 0, bend.size() - 1)
+		if dr.turns > 4 and dr.speed > 0.1 and maxf(absf(bend[i]), absf(bend[mini(i + 1 + int(dr.speed * 0.13), bend.size() - 1)])) > 0.02:
+			dr.turns = 4            # and turned as it goes in a sharp bend
+		dr.on = dr.speed * dt / clampf(1.0 - bend[i] * dr.lat, 0.3, 3.0) if dr.speed > 0.01 else 0.0
+		dr.till = minf(dr.lane.to, dr.road.last()) - dr.on - 0.02
+		# Towards where it will be by its next turn, so that it does not have to be put right then.
+		var there := dr.u + dr.on * dr.turns
+		if dr.turns > 2 and there < dr.till:
+			dr.glide = (_place(dr.road, there, dr.lane.at(there) + dr.off + dr.slide * dt * dr.turns) - _place(dr.road, dr.u, dr.lat)) / dr.turns
+		else:
+			dr.glide = dr.car.cruise * dt
+
+
+## A step between two turns: straight on as it was going. Far away it is moved every other step.
+func _glide(dr: LaneDriver) -> void:
+	if dr.body:
+		dr.body = false
+		_read_back(dr)          # goes on from where physics left it
+		return
+	dr.u += dr.on
+	dr.s += dr.on
+	if not dr.far:
+		dr.car.global_position += dr.glide
+	elif dr.since & 1 == 0:
+		dr.car.global_position += dr.glide * 2.0
 
 
 ## A step of a car that is far away: on along its lane, nothing else.
@@ -1742,7 +1870,7 @@ func _drive(dr: LaneDriver, order: Array, place: int, all: Array, since: float) 
 			_go_round(dr, order)
 	elif dr.s > dr.round_until or dr.s < dr.round_until - 120.0:
 		var home := dr.lane.at(dr.u)
-		if dr.s > dr.round_until and not dr.over and not _free(dr, order, minf(home, dr.lat) + road.side - dr.wide * 0.5 - 0.2, maxf(home, dr.lat) + road.side + dr.wide * 0.5 + 0.2, 0.4, true):
+		if dr.s > dr.round_until and (not dr.over or not _both_ways(dr) or _nobody_comes(dr, dr.u + 12.0)) and not _free(dr, order, minf(home, dr.lat) + road.side - dr.wide * 0.5 - 0.2, maxf(home, dr.lat) + road.side + dr.wide * 0.5 + 0.2, 0.4, true):
 			dr.round_until += 2.0           # somebody is beside it there: a little further on
 		else:
 			dr.round_until = -1.0

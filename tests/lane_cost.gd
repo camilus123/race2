@@ -59,9 +59,9 @@ func _roll(dr: LaneDriver, dt: float) -> void:
 	spent["rolls"] = spent.get("rolls", 0) + 1
 
 
-func _enter(dr: LaneDriver, me: Array, my_speed: float, fill: bool) -> bool:
+func _enter(dr: LaneDriver, me: Array, my_speed: float, fill: bool, some := false) -> bool:
 	var t0 := Time.get_ticks_usec()
-	var ok := super(dr, me, my_speed, fill)
+	var ok := super(dr, me, my_speed, fill, some)
 	_took("enter", t0)
 	return ok
 

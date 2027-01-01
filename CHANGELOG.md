@@ -1133,6 +1133,11 @@ Ljubljana after the third round of checks:
 - Trees keep more than half a metre away from lamps and signals, those at 9,780 m stand on grass, and the plane trees show no bare pale bough any more. Railway masts no longer stand far below their tracks.
 - Checked: the strip on Celovška crossed at 60 and 150 km/h at two places each, both ways: the car keeps 147 to 148 of 150 km/h, its body rises by 10 to 28 cm and it stays upright. Nobody gets through 69 walls, none of 102 things behaves wrongly when hit, 288 runs along the walls under the bridges end well, no tree touches a wire. Looked at by day, at night, in rain and in deep snow.
 - **Not done:** the bus bays of the other direction at 13,740, 14,150, 14,940 and 15,390 m (the map has no bays there, so their yellow paint is missing too); the graffiti wall at 15,560 m (newer aerial photo shows a hedge and parking places there).
+- **The dense traffic costs less, and drives as before.** In Ljubljana at the highest traffic setting each vehicle now takes its turn to think and steer after a number of steps that depends on how far from you it is, and the turns are spread evenly instead of falling together. In between it glides on along its line. Measured alone it takes 0.40 ms a step on average instead of 0.56, and one step in a hundred takes more than 0.79 ms instead of 1.17. The first version, with about half the vehicles near you, took 0.47 and 0.74.
+- City buses between 16 and 55 m away have fewer triangles: 21,725 instead of 25,984. Close by and far away they are as before.
+- Nobody swings back to its own side in front of somebody who comes the other way, and whoever goes round something now looks far enough ahead for posts and rails before it turns in again.
+- Speed in heavy rain at 23:00, Ultra, 3440x1440, highest traffic, mean of two runs each: from 7,300 m 118.5 frames a second (before 118), from 13,300 m 119 (110.5). The slowest hundredth of the frames: 60 frames a second (54.5) and 75.5 (59.5).
+- Not done: a car that was wrecked and comes back further on still costs one slow step of about 10 ms while its dents are taken out.
 
 The giant CAT:
 

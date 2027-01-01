@@ -1,6 +1,7 @@
 """A low city bus of twelve metres in the green of Ljubljana's: tall panes in one dark band, three doors on the right, the number of its
 line in amber over the windscreen, and a white line under the glass."""
 from fleet import *
+from mesh import thin
 
 TYRE, RIM = .485, .290
 AF, AR = -3.260, 2.640
@@ -32,26 +33,28 @@ def line(x0, z0, z1, y0, y1, mat='white_plastic'):
 
 
 def build(d):
-    c = Coach(d, body, (-1.36, .20, L0 - .12), (1.36, 3.14, L1 + .12), detail=((.0055, .060, .11), (.015, .14, .16), (.030, .28, .24)))        # large and plain: coarser than a car
+    c = Coach(d, body, (-1.36, .20, L0 - .12), (1.36, 3.14, L1 + .12), detail=((.0055, .060, .11), (.020, .16, .16), (.030, .28, .24)))        # large and plain: coarser than a car
     c.give, c.fine = (.34, .40, .40)[d], (.12, .24, .40)[d]
     c.grid = (.12, .010, .14)
     c.arches(circle_arch(ARCH, ARCH_Y, AF, AR), .022)
     c.side_windows(FRAME, PANES, .95, .9, .3)
+    if d == 1:          # one opening in the lining for all panes: their outlines are what it has most of its triangles for
+        c.openings[:] = [(seen(FRAME, SIDE), c.openings[0][1])]
     front, tail = (lambda P, N: (N[:, 2] < -.4) & (P[:, 2] < L0 + .5) & (P[:, 1] > .32)), (lambda P, N: (N[:, 2] > .4) & (P[:, 2] > L1 - .4) & (P[:, 1] > .32))
     c.screen(WS, front, .022)
     c.screen(RS, tail, .022)
     c.glaze()
     # lamps
     c.s.cut(seen(rounded([(-1.120, .560), (1.120, .560), (1.120, .840), (-1.120, .840)], .060), FRONT, False), 'mask', front, 'body', c.fine)
-    c.lamp(lambda P: np.hypot(np.abs(P[:, 0]) - .800, P[:, 1] - .700) - .092, 'lamp', front, only='mask', rim='chrome', fine=(.03, .05, .07)[d])
-    c.lamp(rounded([(.935, .620), (1.060, .620), (1.060, .780), (.935, .780)], .020), 'amber', front, only='mask', fine=(.035, .05, .07)[d])
+    c.lamp(lambda P: np.hypot(np.abs(P[:, 0]) - .800, P[:, 1] - .700) - .092, 'lamp', front, only='mask', rim='chrome', fine=(.03, .06, .07)[d])
+    c.lamp(rounded([(.935, .620), (1.060, .620), (1.060, .780), (.935, .780)], .020), 'amber', front, only='mask', fine=(.035, .07, .07)[d])
     c.add(c.s.part('mask', 'trim'))
     for kind, u, v in (('tail', 1.020, 1.240), ('amber', 1.260, 1.420), ('reverse', .900, 1.000)):
-        c.lamp(rounded([(1.010, u), (1.150, u), (1.150, v), (1.010, v)], .012), kind, tail, fine=(.03, .045, .07)[d])
+        c.lamp(rounded([(1.010, u), (1.150, u), (1.150, v), (1.010, v)], .012), kind, tail, fine=(.03, .07, .07)[d])
     c.patch(seen(rounded([(-.880, .620), (.880, .620), (.880, 1.420), (-.880, 1.420)], .03), FRONT, False), 'engine', 'trim', tail)
     c.finish_sheets(.36)
-    if d < 2:
-        for y in np.linspace(.70, 1.34, 7 if d == 0 else 4):
+    if d == 0:
+        for y in np.linspace(.70, 1.34, 7):
             c.add(box((0, y, L1 + .004), (1.66, .030, .016), 'grille'))
     # over the windscreen, and at the back and the side: the number of its line and where it goes
     def board(x, y, z, wide, high, way, marks):
@@ -72,13 +75,13 @@ def build(d):
             c.add(line(w + .006, m - .014, m + .014, .36, 2.36, 'rubber'), line(w - .006, a - .012, a + .012, .36, 2.46, 'rubber'), line(w - .006, b - .012, b + .012, .36, 2.46, 'rubber'))
     # the white line, broken by the doors
     stops = [L0 + .32] + [q for a, b in DOORS for q in (a - .02, b + .02)] + [L1 - .22]
-    n = (.34, .5, 2.)[d]
+    n = (.34, 2., 2.)[d]
     c.add(slab((-WIDE - .001, .960, 0), (.008, .070, L1 - L0 - .54), 'white_plastic', n))
     for a, b in zip(stops[::2], stops[1::2]):
         if b - a > .1:
             c.add(slab((WIDE + .001, .960, (a + b) / 2), (.008, .070, b - a), 'white_plastic', n))
     # roof: air conditioning and hatches
-    c.add(box((0, 3.060, -1.900), (1.62, .20, 2.30), 'white_plastic', .07 if d < 2 else 0), box((0, 3.030, 3.700), (1.50, .15, 1.50), 'white_plastic', .05 if d < 2 else 0))
+    c.add(box((0, 3.060, -1.900), (1.62, .20, 2.30), 'white_plastic', .07 if d == 0 else 0), box((0, 3.030, 3.700), (1.50, .15, 1.50), 'white_plastic', .05 if d == 0 else 0))
     c.plates((0, .470, L0 - .012), (0, .520, L1 + .006))
     if d == 0:
         g = lambda x, y: (x, y, c.front(abs(x), y, z0=L0 - .5, z1=L0 + 1.5) - .014)
@@ -86,11 +89,11 @@ def build(d):
     c.mirrors((1.330, 2.180, L0 - .060), (.090, .190, .040), arm=.05)
     c.underneath((AF, AR), ARCH, ARCH_Y, y=.33, x_in=.72, floor=.42, pipe=(-.80, 5.6), ends=(L0 + .25, L1 - .25))
     c.inside(lambda q: q[:, 1] > .60, .38, (L0 + .30, L1 - .35), 1.02, 1.12, dash=(1.060, L0 + .52, 1.9, .40, .30), seats=[(-.68, .94, -4.700)],
-             wheel=((-.68, 1.180, -5.170), .235, 62))
+             wheel=((-.68, 1.180, -5.170), .235, 62) if d == 0 else None)
     if d < 2:
         blue, rail = (.12, .30, .22), (.90, .74, .12)
         for z in (-2.45, -1.65, .95, 1.75, 2.55, 3.35, 4.9):
-            for x in (-.92, -.48) + ((.48, .92) if not any(a - .3 < z < b + .3 for a, b in DOORS) else ()):
+            for x in (-.92, -.48)[:2 - d] + ((.48, .92)[d:] if not any(a - .3 < z < b + .3 for a, b in DOORS) else ()):
                 c.add(tint(box((x, .82, z), (.40, .07, .40), 'cloth'), *blue, mat='cloth'), tint(box((x, 1.12, z + .20), (.40, .58, .06), 'cloth'), *blue, mat='cloth'))
             if d == 0:
                 c.add(tint(box((-.27, 1.52, z + .20), (.028, 2.28, .028), 'white_plastic'), *rail))
@@ -100,7 +103,11 @@ def build(d):
     x = 1.075
     if d == 2:
         return {'body': c.body() + wheels_far(TYRE, .275, RIM, [(x, AF), (x, AR)])}, {}
-    return {'body': c.body(), 'wheel_a': deep(TYRE, .275, RIM, .110, d, 10, .090), 'wheel_b': deep(TYRE, .275, RIM, .085, d, 10, .100, (.60, .60, .58)),
+    shell = c.body()
+    if d == 1:          # dents do not show from 22 m: the inside needs no points for them
+        inside = ('headlining', 'dash', 'carpet', 'liner', 'under', 'trim')
+        shell = [p for p in shell if p.mat not in inside] + [thin(p, .030, 1.5) for p in c.P if p is not None and len(p.T) and p.mat in inside]
+    return {'body': shell, 'wheel_a': deep(TYRE, .275, RIM, .110, d, 10, .090), 'wheel_b': deep(TYRE, .275, RIM, .085, d, 10, .100, (.60, .60, .58)),
             'driver': driver(-.68, .94, -4.700, (.30, .42, .55), (.12, .10, .08), (-.68, 1.180, -5.170))}, {
         'real': [11.95, 2.50, 3.12, 5.90], 'half_width': WIDE + .012, 'half_width_mirrors': 1.43, 'height': 3.160, 'nose': L0 - .10, 'tail': L1 + .015,
         'wheels': {'radius': TYRE, 'half_track': x, 'front_z': AF, 'rear_z': AR}, 'headlights': [.800, .700, L0 + .02],
