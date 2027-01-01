@@ -160,6 +160,8 @@ Crashes into a parked car and an oncoming car are checked for sane results (both
 
 ```powershell
 .\.tools\concept-engine\editor\godot.windows.editor.x86_64.console.exe --headless --path . --fixed-fps 120 -- --crash-test
+# each kind of traffic car struck from all sides at four speeds: none may be thrown into the air (8 minutes); --tell lists every blow
+.\.tools\concept-engine\editor\godot.windows.editor.x86_64.console.exe --headless --path . --fixed-fps 120 -- --crash-test --hits
 .\.tools\concept-engine\editor\godot.windows.editor.x86_64.console.exe --headless --path . --fixed-fps 120 -- --knock-test
 ```
 

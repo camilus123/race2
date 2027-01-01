@@ -1183,3 +1183,10 @@ Races against computer drivers:
 - Ljubljana's street and bank trees stay models for 5 heights instead of 2.3, those of its woods for 3.2 instead of 1.8, and their pictures turn too. Its bushes, hedges, lawns and rough grass (`city_green.gd`) come from one source as on the coast: bushes and hedges reach 420 m, grass 92 m. Vrsic is as it was.
 - `build_trees.py --only=values` also works out where the levels of a tree change.
 - The coast's bushes are all there up to 220 m (plants setting: ultra), then one in three stands for the others more and more up to 400 m, and the last fade out around 620 m. Before, two in three were gone by 130 m, and slopes stood bare until one was close.
+
+## Other cars stay on the ground, the CAT is on (2027-01-01)
+
+- Other cars that are hit no longer fly off (`knockable_car.gd`). The body of a driven car ends 0.2 m higher, clear of the road. When something hit it, that body reached down again all at once, into the car that had hit it, and the two were flung apart: a plain hit from behind could throw a car 2.5 m into the air. It now comes down little by little.
+- A wreck's whirling, turning over and rising are limited, as the player's car has long had it for its spin. How far it is pushed along is as before, and the player's car is untouched.
+- New check `--crash-test --hits`: 9 kinds of vehicle struck standing, from behind, head-on, from the side and aslant, at 10 to 55 m/s, over 500 blows. `--crash-test --rampage=200 --with-traffic` drives into the track's own traffic.
+- The giant CAT is on by default. Existing players get it once as well; whoever then switches it off keeps it off. Tests run without it unless `--cat` is given.

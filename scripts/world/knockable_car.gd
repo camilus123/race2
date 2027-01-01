@@ -10,6 +10,12 @@ const PARKED_TO := 250.0    # metres from the player up to which other racers wa
 const SNOW_EVERY := 60       # physics steps between two looks at the snow on it
 const SIMPLE_FROM := FleetVisual.FAR + 8.0      # from the player and the camera both: a little more than where only the far version shows
 
+# What a knock may do to it at most. The engine alone lets a corner that digs into the road fling a car into the air.
+const MOST_SPIN := 6.5      # radians a second about its own upright axis
+const MOST_TUMBLE := 3.5    # and over its side or its nose
+const MOST_UP := 2.2        # metres a second away from the road: about a quarter of a metre high
+const BELLY_DOWN := 0.9     # metres a second at which the body of one just hit reaches down again
+
 const RESTS_FROM := 150.0   # metres from the player from which on it looks about itself only every eighth step
 static var all: Array[KnockableCar] = []
 static var _eye_at := Vector3.ZERO
@@ -36,7 +42,8 @@ static var _variants: Array = []
 static var _by_name := {}        # all that are listed, those too that only drive where a track asks for them (share 0)
 static var _next_variant := 0
 var _belly := 0.0               # metres its body ends higher up while it drives; see raise_belly
-var _belly_up := false
+var _belly_now := 0.0           # and how much of that there is at the moment
+var _stood_on := Vector3.UP     # which way was up from the road when it was hit
 var _rests := 0                  # physics steps until it looks again
 var _snow_in := -1               # physics steps until the snow on it is looked at again; below zero: never, it is parked
 var _snowed := false             # it has got its first snow
@@ -187,15 +194,15 @@ static func create(def: CarDefinition, paint: Color, moving: bool, style := "sal
 ## height is held for it then. Once something has hit it, it stands on that body, which reaches all the way down again.
 func raise_belly(by: float) -> void:
 	_belly = by
-	_set_belly(true)
+	_set_belly(by)
 
 
-func _set_belly(up: bool) -> void:
-	if _belly <= 0.0 or up == _belly_up:
+func _set_belly(up: float) -> void:
+	var by := up - _belly_now
+	if by == 0.0:
 		return
-	_belly_up = up
+	_belly_now = up
 	var body := get_child(1) as CollisionShape3D
-	var by := _belly if up else -_belly
 	(body.shape as BoxShape3D).size.y -= by
 	body.position.y += by * 0.5
 
@@ -226,7 +233,7 @@ func restore(xf: Transform3D) -> void:
 	freeze = true
 	live = false
 	crashed = false
-	_set_belly(true)
+	_set_belly(_belly)
 	visual.set_blink(false, false)
 	gravity_scale = 1.0
 	linear_velocity = Vector3.ZERO
@@ -254,6 +261,8 @@ func _on_hit(_body: Node) -> void:
 
 
 func _wreck() -> void:
+	if not crashed:
+		_stood_on = global_transform.basis.y
 	crashed = true
 	gravity_scale = 1.0
 	visual.set_blink(true, true)    # hazard lights
@@ -263,6 +272,8 @@ func _wreck() -> void:
 func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 	if not live:
 		return
+	if crashed:
+		_hold_down(state)
 	_hit_wait -= state.step
 	if _hit_wait > 0.0 or CrashFx.instance == null:
 		return
@@ -286,6 +297,18 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 			CrashFx.instance.hit(at, knock, self, other as RigidBody3D)
 			_hit_wait = 0.25
 		return
+
+
+## Keeps a wreck from whirling and from taking off; how far it is pushed along is left alone.
+func _hold_down(state: PhysicsDirectBodyState3D) -> void:
+	var own_up := state.transform.basis.y
+	var whirl := state.angular_velocity.dot(own_up)
+	var tumble := state.angular_velocity - own_up * whirl
+	if absf(whirl) > MOST_SPIN or tumble.length() > MOST_TUMBLE:
+		state.angular_velocity = own_up * clampf(whirl, -MOST_SPIN, MOST_SPIN) + tumble.limit_length(MOST_TUMBLE)
+	var rises := state.linear_velocity.dot(_stood_on)
+	if rises > MOST_UP:
+		state.linear_velocity -= _stood_on * (rises - MOST_UP)
 
 
 ## Where the camera is.
@@ -349,8 +372,9 @@ func _hit_by() -> Node3D:
 
 
 func _step(_dt: float) -> void:
-	if crashed:
-		_set_belly(false)
+	if crashed and _belly_now > 0.0:
+		# Little by little: all at once it would reach into the car that hit it, and the two would be flung apart.
+		_set_belly(maxf(_belly_now - BELLY_DOWN * _dt, 0.0))
 	if player == null or not is_instance_valid(player):
 		return
 	var d := global_position.distance_to(player.global_position)

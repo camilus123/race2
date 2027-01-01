@@ -22,15 +22,16 @@ func _say(ok: bool, what: String) -> void:
 func _run() -> void:
 	_car = main.car
 	main.controls.scripted = true
-	var was := bool(Save.settings.get("giant_cat", false))
+	var was := bool(Save.settings.get("cat", false))
 	main._args.erase("cat")
+	_say(Save.DEFAULTS["cat"] == true, "it is there for whoever has not switched it off")
 	for on: bool in [true, false, true]:
-		Save.settings["giant_cat"] = on
+		Save.settings["cat"] = on
 		Cat.follow(main)
 		await get_tree().process_frame
 		await get_tree().process_frame
 		_say((Cat.here != null) == on and main.world.get_node_or_null("Cat") != null == on, "the switch %s it" % ["takes away", "brings in"][int(on)])
-	Save.settings["giant_cat"] = was
+	Save.settings["cat"] = was
 	var cat := Cat.here
 	var t: TrackData = main.track_world.track if main.track_world != null else null
 	var place := Transform3D(cat.global_basis.orthonormalized(), cat.global_position)

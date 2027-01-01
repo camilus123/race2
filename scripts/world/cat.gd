@@ -55,7 +55,7 @@ var _dice := RandomNumberGenerator.new()
 
 ## Brings the CAT in or takes it away, as the setting is. Called when settings change and at the start.
 static func follow(main: Node) -> void:
-	var on: bool = bool(Save.settings.get("giant_cat", false)) or main._args.has("cat")
+	var on: bool = bool(Save.settings.get("cat", true)) or main._args.has("cat")
 	if not on:
 		if here != null and is_instance_valid(here):
 			here.queue_free()

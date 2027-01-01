@@ -3,6 +3,8 @@ extends Node
 ## cars, that speed is lost, and that nothing is thrown into the air:
 ##   godot --headless --path . --fixed-fps 120 -- --crash-test
 ## --other=<name> takes another of the vehicles in data/traffic instead of the saloon.
+## --hits only hits each kind of vehicle from many sides at many speeds (with --tell every blow is listed) and checks that none
+## is thrown higher or faster than such a blow can throw it.
 
 var main: Node
 var _failures := 0
@@ -35,7 +37,198 @@ func _straightest(t: TrackData, length: float, not_at: float) -> float:
 	return best
 
 
+## Blow after blow: each kind of vehicle, standing, driving ahead, coming the other way and crossing, struck in the middle
+## and at a corner, at four speeds.
+func _hits() -> void:
+	var car: Car = main.car
+	var t: TrackData = main.track_world.track
+	var tell := OS.get_cmdline_user_args().has("--tell")
+	var spot := _straightest(t, 300.0, -1.0)
+	var road := t.frame_at(spot, 0.0)
+	main.track_world.streamer.prime(road.origin)
+	var there := t.frame_at(spot + 40.0, 0.0)
+	var ahead := (there.origin - road.origin).normalized()       # along the slope of the road
+	main.controls.scripted = true
+	main.controls.throttle = 0.0
+	main.controls.steer = 0.0
+	print("  at %.0f m, the player's car weighs %.0f kg" % [spot, car.mass])
+	var blows := 0
+	var missed := 0
+	var bad: Array = []
+	var highest := 0.0
+	var fastest := 0.0
+	var only := ""
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--other="):
+			only = arg.get_slice("=", 1)
+	var kinds: Array = []
+	for v: Dictionary in Data.load_json("traffic/vehicles.json")["vehicles"]:
+		if only == "" or v["model"] == only:
+			kinds.append(v["model"])
+	for kind: String in kinds:
+		var def: CarDefinition = KnockableCar.named(kind)["def"]
+		# [what, its speed, how far it is turned from the way the player drives]
+		for how: Array in [["standing", 0.0, 0.0], ["ahead", 12.0, 0.0], ["oncoming", 14.0, PI], ["crossing", 9.0, PI * 0.5], ["aslant", 9.0, PI * 0.25]]:
+			for speed: float in [10.0, 20.0, 35.0, 55.0]:
+				if speed < float(how[1]) + 3.0 and float(how[2]) == 0.0:
+					continue
+				for side: float in [0.0, 0.5, 0.85]:
+					var moving := float(how[1]) > 0.0
+					var other := KnockableCar.create(def, Color(0.2, 0.3, 0.6), moving)
+					if moving:
+						other.raise_belly(0.22)
+					main.add_child(other)
+					var at := there.origin + Vector3.UP * (0.04 if moving else 0.0)
+					var way := ahead.rotated(Vector3.UP, float(how[2]))
+					var wide := (def.collision_size.x * absf(cos(float(how[2]))) + def.collision_size.z * absf(sin(float(how[2])))) * 0.5 + 0.85
+					at += ahead.cross(Vector3.UP).normalized() * wide * side
+					var cruise := way * float(how[1])
+					var long := minf(0.5, 26.0 / maxf((ahead * speed - cruise).dot(ahead), 1.0))     # seconds until they meet, roughly
+					other.global_transform = Transform3D(Basis.looking_at(way, Vector3.UP), at)
+					other.reset_physics_interpolation()
+					var reach := 2.2 + def.collision_size.z * 0.5
+					car.visual.repair()
+					car.reset_to(Transform3D(road.basis, at - ahead * (reach + (ahead * speed - cruise).dot(ahead) * long) - ahead.cross(Vector3.UP).normalized() * wide * side + Vector3.UP * 0.35))
+					car.linear_velocity = ahead * speed
+					other.cruise = cruise
+					var foot := 0.0
+					var hit := -1
+					var high := 0.0
+					var fast := 0.0
+					var up := 0.0
+					var spin := 0.0
+					var closing := 0.0
+					var mine := 0.0
+					for tick in 420:
+						if hit < 0:
+							closing = (ahead * speed - cruise).length()
+							foot = other.global_position.y
+							if tick < 30:
+								car.linear_velocity = Vector3(ahead.x * speed, car.linear_velocity.y, ahead.z * speed)
+							if other.live and moving:
+								other.cruise = cruise
+							if not other.live and moving:
+								other.global_position += cruise / 120.0
+						await get_tree().physics_frame
+						if hit < 0 and other.crashed:
+							hit = tick
+						if hit >= 0:
+							high = maxf(high, other.global_position.y - foot)
+							up = maxf(up, other.linear_velocity.y)
+							if tick < hit + 15:         # later the ground has slowed it too
+								fast = maxf(fast, (other.linear_velocity - cruise).length())
+							if tick > hit + 2:          # the blow itself may give it any spin, for one step
+								spin = maxf(spin, other.angular_velocity.length())
+							mine = maxf(mine, car.linear_velocity.y)
+							if tick > hit + 240:
+								break
+						elif tick > 200:
+							break
+					other.queue_free()
+					await get_tree().physics_frame
+					if hit < 0:
+						missed += 1
+						continue
+					blows += 1
+					# What two bodies that do not spring apart at all, and a little more for those that do, can come to.
+					var fair := closing * car.mass / (car.mass + def.mass) * 1.25 + 1.5
+					var line := "%s %s, %.0f m/s, %.2f aside: closing %.0f m/s, it changed by %.1f (fair %.1f), up %.1f m/s, %.2f m high, spin %.1f, the player up %.1f m/s" % [kind, how[0], speed, side, closing, fast, fair, up, high, spin, mine]
+					highest = maxf(highest, high)
+					fastest = maxf(fastest, fast / fair)
+					# One that was driving may also come to a stop, and a tall one rises as it lies down on its side.
+					var wrong := high > 1.0 + 0.5 * maxf(def.collision_size.y - 1.5, 0.0) or up > 3.5 or spin > 9.0 or fast > Vector2(fair, cruise.length()).length()
+					if tell:
+						print("    %s %s" % ["!!" if wrong else "  ", line])
+					if wrong:
+						bad.append(line)
+	_failures += bad.size()
+	for line: String in bad:
+		if not tell:
+			print("    " + line)
+	print("  [%s] nobody is thrown too far: %d blows, %d missed, %d wrong, highest %.2f m, at most %.2f of what is fair" % ["ok" if bad.is_empty() and blows > 20 else "FAIL", blows, missed, bad.size(), highest, fastest])
+
+
+## Into the traffic of the track itself, again and again (--rampage=<times>, with --with-traffic): who is thrown how far, and
+## by what.
+func _rampage(times: int) -> void:
+	var car: Car = main.car
+	var t: TrackData = main.track_world.track
+	var dice := RandomNumberGenerator.new()
+	dice.seed = 5
+	main.controls.scripted = true
+	main.controls.throttle = 0.0
+	main.controls.steer = 0.0
+	var thrown := 0
+	var struck := 0
+	var alone := 0
+	var most := [0.0, 0.0, 0.0]
+	for turn in times:
+		var d := dice.randf_range(t.start_dist + 200.0, t.finish_dist - 300.0)
+		car.reset_to(t.frame_at(d, 0.0).translated(Vector3.UP * 0.5))
+		main.track_world.streamer.prime(car.global_position)
+		for wait in 90:
+			await get_tree().physics_frame
+		var aim: KnockableCar = null
+		for other in KnockableCar.all:
+			var far := other.global_position.distance_to(car.global_position)
+			if other.visible and other.cruise != Vector3.ZERO and not other.crashed and far > 15.0 and far < 400.0 and (aim == null or far < aim.global_position.distance_to(car.global_position)):
+				aim = other
+		if aim == null:
+			alone += 1
+			continue
+		var speed: float = [14.0, 25.0, 40.0, 55.0][turn % 4]
+		var from := aim.cruise.normalized().rotated(Vector3.UP, [0.0, PI, PI * 0.25, PI * 0.5, PI * 0.8][turn % 5])
+		var long := 0.45
+		var start := aim.global_position + aim.cruise * long - from * (speed * long) + from.cross(Vector3.UP) * dice.randf_range(-0.9, 0.9)
+		car.visual.repair()
+		car.reset_to(Transform3D(Basis.looking_at(Vector3(from.x, 0.0, from.z).normalized(), Vector3.UP), start + Vector3.UP * 0.5))
+		car.linear_velocity = Vector3(from.x, 0.0, from.z).normalized() * speed
+		var before := {}         # its velocity in the step before
+		var foot := {}
+		var told := {}
+		var were := 0
+		for other in KnockableCar.all:
+			were += int(other.crashed)
+		for tick in 480:
+			await get_tree().physics_frame
+			for other in KnockableCar.all:
+				if not other.crashed:
+					before.erase(other)
+					continue
+				var v := other.linear_velocity
+				if not before.has(other):
+					before[other] = v
+					foot[other] = other.global_position.y
+				var jump: float = (v - before[other]).length()
+				before[other] = v
+				var high: float = other.global_position.y - foot[other]
+				most = [maxf(most[0], v.y), maxf(most[1], other.angular_velocity.length()), maxf(most[2], high)]
+				if (jump > 25.0 or v.y > 4.0 or (other.angular_velocity.length() > 9.0 and jump < 5.0) or high > 1.2) and not told.has(other):
+					told[other] = true
+					thrown += 1
+					var near := []
+					for them in KnockableCar.all:
+						var gap := them.global_position.distance_to(other.global_position)
+						if them != other and them.visible and gap < 9.0:
+							near.append("%s %.1f m %s %.0f m/s" % [them.def.model.get_slice("/", 1), gap, "wreck" if them.crashed else ("body" if them.live else "FROZEN"), them.linear_velocity.length() if them.live else them.cruise.length()])
+					print("    %d at %.0f m, aimed at %.0f m/s, tick %d: %s jump %.1f, v %s, spin %.1f, %.2f m high, %.1f m from the player (%.0f m/s), near: %s" % [turn, d, speed, tick, other.def.model.get_slice("/", 1), jump, v.snappedf(0.1), other.angular_velocity.length(), high, other.global_position.distance_to(car.global_position), car.linear_velocity.length(), near])
+		struck += before.size() - were          # a parked one stays as it was left, all the while
+		if before.size() - were > 6:
+			print("    %d at %.0f m, aimed at %.0f m/s: %d wrecks" % [turn, d, speed, before.size() - were])
+	print("  rampage: %d times nobody near, %d struck, %d thrown; fastest up %.1f m/s, most spin %.1f, highest %.2f m" % [alone, struck, thrown, most[0], most[1], most[2]])
+
+
 func _run() -> void:
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--rampage="):
+			await _rampage(int(arg.get_slice("=", 1)))
+			get_tree().quit(0)
+			return
+	if OS.get_cmdline_user_args().has("--hits"):
+		await _hits()
+		print("CRASH TEST %s (%d failed)" % ["PASSED" if _failures == 0 else "FAILED", _failures])
+		get_tree().quit(1 if _failures > 0 else 0)
+		return
 	var car: Car = main.car
 	var c: CarInput = main.controls
 	var t: TrackData = main.track_world.track

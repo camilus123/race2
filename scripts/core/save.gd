@@ -45,7 +45,7 @@ const DEFAULTS := {
 	"motion_blur": true,
 	"traffic": true,
 	"traffic_amount": 1,
-	"giant_cat": false,          # a tabby bigger than an elephant stands beside the track
+	"cat": true,                 # a tabby bigger than an elephant stands beside the track. Was "giant_cat", off: under a new name it is on for everybody once
 	"minimap": true,
 	"rivals": 5,                 # in a race: how many computer drivers, how good they are (easy, normal, hard, very hard)
 	"rival_skill": 1,
@@ -88,6 +88,7 @@ func use_test_dir() -> void:
 		if FileAccess.file_exists(dir + f):
 			DirAccess.remove_absolute(ProjectSettings.globalize_path(dir + f))
 	settings = DEFAULTS.duplicate(true)
+	settings["cat"] = false         # a test is the same with or without the CAT beside the road; --cat brings it
 	InputSetup.set_overrides({})
 	scores = {}
 	var gd := DirAccess.open(dir + "ghosts")
