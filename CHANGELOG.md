@@ -1201,5 +1201,5 @@ The CAT walks:
 - Stairwells show from outside: windows half a storey higher, or a strip of glass blocks.
 - Balconies have different railings, and some are glazed in, have a cloth over the railing, an awning or washing. Some shops have awnings.
 - No house has nearly the same colour as its neighbour. Houses whose colour was set by hand keep it.
-- Frame rate in heavy rain at 23:00 with busy traffic (Ultra, 3440x1440, FSR 4), before and now, one drive each: at 12 km 122 and 126, at 13.3 km 109 and 109. More places are still to be measured.
+- Frame rate at 3440x1440 (Ultra, FSR 4, busy traffic), before and now, one drive each. Heavy rain at 23:00: 92 and 96 at 7.3 km, 122 and 126 at 12 km, 109 and 109 at 13.3 km, 104 and 103 at 14.4 km. Clear day: 124 and 122 at 13.3 km, 128 and 131 at 14.4 km. Differences this small are within the scatter of such drives.
 - Not done: the shapes of the houses, their roofs and the small sheds are as they were. What each house got is drawn by lot from its kind and year, not taken from the real one.
