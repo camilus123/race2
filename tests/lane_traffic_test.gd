@@ -4,7 +4,7 @@ extends Node
 ##   godot --headless --path . --fixed-fps 120 -- --traffic-test --track=ljubljana
 ## `--map=<file.json>` instead writes down where the cars are around some places, to be drawn onto the aerial photo.
 ## `--part=long,fast,stand,wreck,queue,ends,merge,lights` runs only some of it, `--part=sides` what stands close beside the lanes, `--part=ground` whether the ground is where the wheels are, `--place=3` or `--place=3-6` only those places of the standing ones,
-## `--seed=7` throws the dice differently, `--tell` says what those did who end up in each other.
+## `--seed=7` throws the dice differently and starts the lights at another second, `--tell` says what those did who end up in each other.
 
 var main: Node
 var t: TrackData
@@ -25,6 +25,7 @@ var _blinked := 0
 var _seen := 0.0
 var _looks := 0
 var _least_seen := 99
+var _by := {}                # how close each kind of vehicle has come to the standing player's side, in tenths of a metre
 
 
 func _say(ok: bool, what: String, detail: String) -> void:
@@ -51,6 +52,7 @@ func _clear() -> void:
 	_seen = 0.0
 	_looks = 0
 	_least_seen = 99
+	_by.clear()
 
 
 ## One look at everybody.
@@ -66,6 +68,8 @@ func _watch() -> void:
 			if not _crashed.has(dr):
 				var its: Vector3 = main.car.global_transform.affine_inverse() * dr.car.global_position
 				_crashed[dr] = "%s at %s %d m, %.1f right, %.1f m/s, going round %s, %.1f right and %.1f behind the player" % [dr.kind["name"], dr.road.name, dr.u, dr.lat, dr.speed, dr.round_until > 0.0, its.x, its.z]
+				if OS.get_cmdline_user_args().has("--tell"):
+					print("    TOUCHES ", dr.car.get_colliding_bodies().map(func(b: Node) -> String: return "%s %s, %s" % [b.get_path(), b.get_class(), (b as KnockableCar).def.model if b is KnockableCar else ""]), " ", _how(dr))
 				if _story.has(dr):
 					print("    HIT\n      ", "\n      ".join(_story[dr]))
 					for near in _story:
@@ -73,6 +77,12 @@ func _watch() -> void:
 							print("    BESIDE IT, %.1f m\n      " % near.car.global_position.distance_to(dr.car.global_position), "\n      ".join(_story[near]))
 			continue
 		var here := dr.car.global_position
+		if here.distance_squared_to(main.car.global_position) < 100.0:
+			var name: String = dr.kind["name"]
+			var tenths := 0
+			while tenths < int(_by.get(name, 10)) and not Traffic._touch(here, -dr.car.global_basis.z, dr.car.def.collision_size, main.car.global_transform, main.car.def.collision_center, main.car.def.collision_size, tenths * 0.1):
+				tenths += 1
+			_by[name] = mini(_by.get(name, 10), tenths)
 		var old: Array = _was.get(dr, [])
 		if old.is_empty() or here.distance_to(old[0]) > 4.0:       # further than it can have driven: put down anew
 			_put_back += 1
@@ -271,6 +281,8 @@ func _stand() -> void:
 				if Traffic._touch(dr.car.global_position, -dr.car.global_basis.z, dr.car.def.collision_size, car.global_transform, car.def.collision_center, car.def.collision_size, -0.02):
 					hit[dr] = "%s %s %d m" % [dr.kind["name"], dr.road.name, dr.u]
 		_say(hit.is_empty() and _overlaps.is_empty() and _crashed.is_empty() and _wrong.is_empty(), "standing %s" % p[0], "%d went past, %d stand at the end, touched the player %s, crashed %s, %d overlaps%s%s" % [passed.size(), stopped, hit.values(), _crashed.values(), _overlaps.size(), _some(_overlaps), _some(_wrong)])
+		if OS.get_cmdline_user_args().has("--tell"):
+			print("    CLOSEST, tenths of a metre: ", _by)
 	car.freeze = false
 
 
@@ -319,7 +331,9 @@ func _queue() -> void:
 		var who := ""
 		var queue: PackedStringArray = []
 		var worst := 0
-		for tick in 120 * 160:
+		# Two whole cycles of the lights, so that whatever second it begins at it sees as much green.
+		var seconds := 160 if traffic._lights == null else ceili(traffic._lights.cycle * 2.0)
+		for tick in 120 * seconds:
 			await get_tree().physics_frame
 			if tick % 4 != 0:
 				continue
@@ -356,7 +370,9 @@ func _queue() -> void:
 						if dr.dir > 0 and dr.active:
 							places.append("%d:%.0f" % [dr.s - u, dr.speed] if dr.d >= 0.0 else "-")
 					print("    OUR WAY, metres before the player and speed, - for one not on the road: ", " ".join(places))
-		_say(_overlaps.is_empty() and _crashed.is_empty() and _wrong.is_empty() and passed.size() > 5 and longest < (90.0 if traffic._lights == null else 150.0), "standing %s" % STOPS[k][0], "%d went past in 160 s, waiting every 30 s: %s, at most %d, the longest %.0f s (%s), crashed %s, %d overlaps%s" % [passed.size(), " ".join(queue), worst, longest, who, _crashed.values(), _overlaps.size(), _some(_overlaps) + (", the wrong way" + _some(_wrong) if not _wrong.is_empty() else "")])
+		_say(_overlaps.is_empty() and _crashed.is_empty() and _wrong.is_empty() and passed.size() > 5 and longest < (90.0 if traffic._lights == null else 150.0), "standing %s" % STOPS[k][0], "%d went past in %d s, waiting every 30 s: %s, at most %d, the longest %.0f s (%s), crashed %s, %d overlaps%s" % [passed.size(), seconds, " ".join(queue), worst, longest, who, _crashed.values(), _overlaps.size(), _some(_overlaps) + (", the wrong way" + _some(_wrong) if not _wrong.is_empty() else "")])
+		if OS.get_cmdline_user_args().has("--tell"):
+			print("    CLOSEST, tenths of a metre: ", _by)
 	car.freeze = false
 
 
@@ -450,6 +466,9 @@ func _merge() -> void:
 ## must not, how long the longest stand is, whether a line at a red light leaves the player a way past it.
 func _lights() -> void:
 	var things := StreetThings.instance
+	if (things == null or things.signals.is_empty()) and OS.get_cmdline_user_args().has("--no-things"):
+		print("  [--] there are traffic lights: not looked at, they are left out with --no-things")
+		return
 	if things == null or things.signals.is_empty():
 		_say(false, "there are traffic lights", "none")
 		return
@@ -515,11 +534,19 @@ func _past_lights(things: StreetThings, setting: int, from: float, to: float) ->
 	var narrow := 0
 	var where := {}
 	var tick := 0
-	while d < to:
-		d += SPEED / 120.0
+	# The last lights before the finish are not near for a whole cycle on the way: the player waits at the end until they have been.
+	var wait := 0.0
+	for k: int in lights:
+		wait = maxf(wait, things.cycle + 1.0 - (450.0 + minf(450.0, to - float(lights[k]))) / SPEED)
+	wait = wait if to >= t.finish_dist else 0.0
+	while d < to or wait > 0.0:
+		if d < to:
+			d += SPEED / 120.0
+		else:
+			wait -= 1.0 / 120.0
 		var xf := t.frame_at(d, 0.0)
 		car.global_transform = Transform3D(xf.basis, xf.origin + Vector3.UP * 25.0)
-		car.linear_velocity = -xf.basis.z * SPEED
+		car.linear_velocity = -xf.basis.z * (SPEED if d < to else 0.0)
 		await get_tree().physics_frame
 		tick += 1
 		if tick % 4 != 0:
@@ -1003,6 +1030,8 @@ func _run() -> void:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--seed="):
 			traffic._rng.seed = int(a.get_slice("=", 1))
+			if StreetThings.instance != null:
+				StreetThings.instance.clock = fposmod(int(a.get_slice("=", 1)) * 37.0, maxf(StreetThings.instance.cycle, 1.0))
 		if a.begins_with("--map="):
 			await _map(a.get_slice("=", 1))
 			get_tree().quit()

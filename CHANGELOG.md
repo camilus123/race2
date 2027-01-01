@@ -1138,6 +1138,16 @@ Ljubljana after the third round of checks:
 - Nobody swings back to its own side in front of somebody who comes the other way, and whoever goes round something now looks far enough ahead for posts and rails before it turns in again.
 - Speed in heavy rain at 23:00, Ultra, 3440x1440, highest traffic, mean of two runs each: from 7,300 m 118.5 frames a second (before 118), from 13,300 m 119 (110.5). The slowest hundredth of the frames: 60 frames a second (54.5) and 75.5 (59.5).
 - Not done: a car that was wrecked and comes back further on still costs one slow step of about 10 ms while its dents are taken out.
+- **City buses get past you at corners without hitting you.** When you stand in a bend, a bus now looks at its whole way past you first, with its nose and tail swinging out, and only goes if that fits. Before, in about half of the starts at the corner into Celovška, one drove into you or into another car.
+- A bus that stands beside you at a red light stays where it is and no longer swings back into you.
+- In sharp corners both axles of a bus now follow its lane. It no longer jerks sideways and backwards there, and whoever drives behind it or beside it knows where its tail really is.
+- **Those who come the other way let a waiting bus through.** If a bus has found no gap for 8 seconds, they stop far enough back for it to get past you and home to its side, if gentle braking is enough for that.
+- A bus or lorry whose lane ends right beside you drives on past you and then moves over. Before, it could stand there for good, with everybody behind it.
+- Two cars that stand close together behind you no longer wait for each other for ever: on the same side the one in front goes, and if they want past on different sides, one pulls out gently.
+- Cars that go round something in a bend wait for a bus that comes the other way, because it needs some of their side too.
+- All this costs a little: the dense traffic takes 0.43 ms a step on average instead of 0.41, and one step in a hundred takes more than 0.87 ms instead of 0.82 (mean of two runs each).
+- Traffic test: `--seed` also starts the traffic lights at another moment, the light test waits beside each light for a whole round of its colours, and the queues are watched for two whole rounds. Without things along the road (`--no-things`) there are no lights, so the light test is left out there.
+- Not done: where nearly every vehicle is a bus, which the game never has, queues behind you still last up to two and a half minutes, as before. About once in six runs of the fast drives somebody still moves over 1.8 to 1.9 seconds ahead of you instead of at least 2, also as before.
 
 The giant CAT:
 
