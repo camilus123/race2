@@ -1183,3 +1183,15 @@ Races against computer drivers:
 - Ljubljana's street and bank trees stay models for 5 heights instead of 2.3, those of its woods for 3.2 instead of 1.8, and their pictures turn too. Its bushes, hedges, lawns and rough grass (`city_green.gd`) come from one source as on the coast: bushes and hedges reach 420 m, grass 92 m. Vrsic is as it was.
 - `build_trees.py --only=values` also works out where the levels of a tree change.
 - The coast's bushes are all there up to 220 m (plants setting: ultra), then one in three stands for the others more and more up to 400 m, and the last fade out around 620 m. Before, two in three were gone by 130 m, and slopes stood bare until one was close.
+
+## Ljubljana's houses no longer look alike (2027-01-01)
+
+- Plaster is no longer the same blotchy pale coat everywhere. Walls are smooth, sprayed, combed or scored into blocks, concrete slabs as cast, washed or ribbed, and the sheet metal of halls is wavy, lying or upright.
+- Some houses are freshly done up and clean, others worn or streaked from decades of rain.
+- Windows have bands, strips or lines round them in another colour, or cornices on old town houses. Many have wooden shutters or roller blinds, some of them half down. One house can have windows of two widths.
+- The foot of the wall is plain, dressed stone or tiles. Town houses may have stone corners and a ledge between the storeys.
+- Stairwells show from outside: windows half a storey higher, or a strip of glass blocks.
+- Balconies have different railings, and some are glazed in, have a cloth over the railing, an awning or washing. Some shops have awnings.
+- No house has nearly the same colour as its neighbour. Houses whose colour was set by hand keep it.
+- Frame rate in heavy rain at 23:00 with busy traffic (Ultra, 3440x1440, FSR 4), before and now, one drive each: at 12 km 122 and 126, at 13.3 km 109 and 109. More places are still to be measured.
+- Not done: the shapes of the houses, their roofs and the small sheds are as they were. What each house got is drawn by lot from its kind and year, not taken from the real one.
