@@ -250,15 +250,30 @@ def flow(p, n, o):
 
 
 # ---------------------------------------------------------------- bones
-# 0 the trunk, 1-3 the neck, 4 the head, 5 right ear, 6 left ear, 7-16 the tail, 17-20 the paws
-BONES = 21
+# 0 the trunk, 1-3 the neck, 4 the head, 5 right ear, 6 left ear, 7-16 the tail, 17 the hips, and for each leg four from
+# 18 on: upper leg, lower leg, middle foot, paw (front right, front left, hind right, hind left)
+BONES = 34
 NECK_AT = np.array([[0, 21.0, -10.5], [0, 24.5, -13.5], [0, 27.0, -16.0]])
 def joints():
     j = np.zeros((BONES, 3)); j[1:4] = NECK_AT; j[4] = HEAD + [0, -1.2, 2.2]
     j[5] = HEAD + [2.6, 2.6, 0.6]; j[6] = HEAD + [-2.6, 2.6, 0.6]
     j[7:17] = TAIL[np.round(np.linspace(1, len(TAIL) - 4, 10)).astype(int)]
-    for l in range(4): j[17 + l] = shape.PAWS[l][:3]
+    j[17] = [0, 20.0, 9.0]
+    for l in range(4): j[18 + l * 4:22 + l * 4] = LEGS[l]
     return j
+
+
+@njit(parallel=True, cache=True)
+def _off(p, leg, r):
+    """How far each place is from the surface of a leg, and where along it: 0 hip, 1 knee, 2 heel, 3 ankle."""
+    out = np.empty((2, len(p)))
+    for q in prange(len(p)):
+        best = 1e18
+        for i in range(3):
+            a = leg[i]; v = leg[i + 1] - a; u = min(max(((p[q] - a) * v).sum() / (v * v).sum(), 0.0), 1.0)
+            e = np.sqrt(((p[q] - a - v * u) ** 2).sum()) - (r[i] + (r[i + 1] - r[i]) * u)
+            if e < best: best = e; out[0, q] = e; out[1, q] = i + u
+    return out
 
 
 def weights(p, o):
@@ -276,7 +291,25 @@ def weights(p, o):
     at = np.round(np.linspace(1, len(TAIL) - 4, 10)); c = np.interp(o['tail_t'] * (len(TAIL) - 1), at, np.arange(10)); i = np.minimum(c.astype(int), 8); f = c - i
     t = step(0.0, 0.09, o['tail_t']) * (o['tail'] > 0) * o['tail']
     w *= (1 - t)[:, None]; w[r, 7 + i] += (1 - f) * t; w[r, 8 + i] += f * t
-    g = step(13.0, 3.0, p[:, 1]) * o['leg'] * (1 - t); w *= (1 - g)[:, None]; w[r, 17 + o['which']] += g
+    # The hips take over from the trunk behind its middle.
+    g = step(-1.0, 9.5, p[:, 2]); w[:, 17] += w[:, 0] * g; w[:, 0] *= 1 - g
+    # The legs: the nearest one, from well up in the shoulder or the thigh, where muscle and skin slide over each other.
+    far = np.array([_off(p, LEGS[l], shape.LEG_R[l]) for l in range(4)]); l = far[:, 0].argmin(0); d = far[l, 0, r]; c = far[l, 1, r]
+    hind = l >= 2; top = np.where(hind, 20.5, 20.0); low = np.where(hind, 10.5, 10.0)
+    g = step(top, low, p[:, 1]) * step(np.interp(p[:, 1], [8, 15], [9.0, 3.4]), 0.0, d) * (1 - t)
+    g = np.where(p[:, 1] < 7.5, 1 - t, g)
+    g = g * step(0.2, 1.8, np.abs(p[:, 0]) + np.maximum(8.5 - p[:, 1], 0))          # the middle of the belly belongs to none
+    w *= (1 - g)[:, None]
+    i = np.minimum(c.astype(int), 2); f = c - i
+    half = np.array([0.5, 0.42, 0.30])                       # how much of a segment the bend at its end takes up
+    for k in range(3):
+        here = i == k
+        up = np.where(here, step(1 - half[k], 1 + half[k], f), 0); down = np.where(here, step(half[k] if k else -1, -half[k] if k else -2, f), 0) if k else np.zeros(len(p))
+        if k == 2:          # the paw begins at a height, not along the line: its toes reach far ahead of the ankle
+            y = np.array([LEGS[a][3][1] for a in range(4)])[l]; up = np.where(here, step(y + 1.3, y - 0.7, p[:, 1]), 0); down = np.minimum(down, 1 - up)
+        keep = np.where(here, 1 - up - down, 0)
+        w[r, 18 + l * 4 + k] += g * keep; w[r, 18 + l * 4 + np.minimum(k + 1, 3)] += g * up
+        if k: w[r, 18 + l * 4 + k - 1] += g * down
     # The four that count most.
     top = np.argsort(-w, 1)[:, :4]; ws = np.take_along_axis(w, top, 1); ws /= ws.sum(1)[:, None]
     q = np.round(ws * 255).astype(int); q[:, 0] += 255 - q.sum(1)

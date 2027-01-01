@@ -61,7 +61,7 @@ func _wait() -> void:
 
 func _open_file(path: String) -> void:
 	_bytes = FileAccess.get_file_as_bytes(path)
-	if _bytes.slice(0, 4).get_string_from_ascii() != "CITY" or _bytes.decode_u32(4) != 1:
+	if _bytes.slice(0, 4).get_string_from_ascii() != "CITY" or _bytes.decode_u32(4) != 2:
 		push_error("City: '%s' is not a city this game knows" % path)
 		_bytes = PackedByteArray()
 		return
