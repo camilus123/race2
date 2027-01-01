@@ -569,8 +569,13 @@ func reset() -> void:
 	super.reset()
 	_anew = true
 	_seekers.clear()
+	# Off the road at once: they are put down anew only after the next step, and the player may by then stand where one was.
 	for dr: LaneDriver in drivers:
 		dr.seeks = false
+		_put_away(dr)
+	for what in _later:
+		what.call()
+	_later.clear()
 	_was_at = -1.0
 	_all = []
 	_hints.clear()

@@ -55,8 +55,9 @@ func _clear() -> void:
 	_by.clear()
 
 
-## One look at everybody.
+## One look at everybody, once the cars are where their drivers are.
 func _watch() -> void:
+	traffic._join()
 	var out: Array = []
 	for d in traffic.drivers:
 		var dr := d as LaneTraffic.LaneDriver
