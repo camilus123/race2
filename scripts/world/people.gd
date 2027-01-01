@@ -12,7 +12,7 @@ const LEVEL_TO: Array[float] = [13.0, 32.0, 75.0]      # metres to which each le
 const SHADOW_TO := 110.0
 const SHADE_TO := 70.0
 const MIRROR_TO := 60.0
-const NEAR := 160.0                # up to here they move in every frame, beyond it in every eighth
+const NEAR := 160.0                # up to here they move at least in every fourth frame, beyond it in every eighth
 const JOIN := 2.5                  # metres before and after a corner over which they come together
 const ACROSS := 1.3                # metres of free width that somebody who stands about leaves to the others
 const CLOTHS: Array[Color] = [Color(0.012, 0.012, 0.016), Color(0.012, 0.012, 0.016), Color(0.02, 0.03, 0.08), Color(0.16, 0.015, 0.02), Color(0.02, 0.09, 0.06), Color(0.10, 0.10, 0.11), Color(0.30, 0.20, 0.03)]
@@ -69,6 +69,9 @@ class Person:
 	var flee_to := Vector2.ZERO
 	var open_air := false                # sits where it rains on them
 	var owed := 0.0
+	var skip := 0                        # frames until it is their turn again
+	var shown := Transform3D()
+	var shaded := false
 
 var track: TrackData
 var weather: Weather                     # main.gd hands it over
@@ -130,6 +133,9 @@ func build() -> void:
 	(quad.material as ShaderMaterial).shader = load("res://shaders/people_shade.gdshader")
 	_shade.mesh = quad
 	_shade.instance_count = all.size()
+	for p in all:
+		p.shaded = true
+		_unshade(p)
 	var under := MultiMeshInstance3D.new()
 	under.multimesh = _shade
 	under.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -232,6 +238,7 @@ func _fill() -> void:
 func _new(does: int) -> Person:
 	var p := Person.new()
 	p.number = all.size()
+	p.skip = p.number % 8
 	p.does = does
 	# Everybody in turn, so that two of the same never come right after each other.
 	p.model = PeopleModels.all[(p.number * 7 + p.number / PeopleModels.all.size()) % PeopleModels.all.size()]
@@ -446,24 +453,25 @@ func _process(dt: float) -> void:
 	if me is Car:
 		_danger = (me as Car).global_position
 		_danger_goes = (me as Car).linear_velocity
-	var dark := 0
+	var looks := -eye.global_basis.z
 	for p in all:
-		if not p.there:
+		p.owed += dt
+		p.skip -= 1
+		if p.skip > 0 or not p.there:
 			continue
-		var d := from.distance_to(p.place)
+		# Near and in front in every frame, the others the less often the less one sees of it.
+		var to := p.place - from
+		var d := to.length()
+		if d > 12.0 and to.dot(looks) < -2.0:
+			p.skip = 6
+		elif p.does == SIT or p.does == STAND and p.flee <= 0.0:
+			p.skip = 4 if d < 60.0 else 8
+		else:
+			p.skip = 1 if d < 40.0 else 2 if d < 80.0 else 4 if d < NEAR else 8
 		if p.does != SIT:
-			p.owed += dt
-			if d < NEAR or (p.number + _frame) % 8 == 0:
-				_step(p, minf(p.owed, 0.25), d)
-				p.owed = 0.0
+			_step(p, minf(p.owed, 0.3), d)
+		p.owed = 0.0
 		_show(p, d)
-		if d < SHADE_TO:
-			var b := Basis(Vector3.UP, p.facing)
-			var ahead := 0.36 if p.does == SIT else 0.0
-			b = b.scaled_local(Vector3(0.34, 1.0, 1.75) if p.bike != null else Vector3(0.62, 1.0, 0.74))
-			_shade.set_instance_transform(dark, Transform3D(b, p.place + Vector3(sin(p.facing) * ahead, 0.012, cos(p.facing) * ahead)))
-			dark += 1
-	_shade.visible_instance_count = dark
 	Perf.end("people", t0)
 
 
@@ -475,6 +483,7 @@ func _show(p: Person, d: float) -> void:
 		if p.bike != null:
 			p.bike.visible = seen
 	if not seen:
+		_unshade(p)
 		return
 	var level := p.level
 	if level < 0 or d > (LEVEL_TO[level] if level < 3 else INF) * 1.06 or level > 0 and d < LEVEL_TO[level - 1] * 0.94:
@@ -499,9 +508,25 @@ func _show(p: Person, d: float) -> void:
 		if p.bike != null:
 			p.bike.layers = p.body.layers
 	var at := Transform3D(Basis(Vector3.UP, p.facing), p.place)
-	p.body.transform = at
-	if p.bike != null:
-		p.bike.transform = at
+	if at != p.shown:
+		p.shown = at
+		p.body.transform = at
+		if p.bike != null:
+			p.bike.transform = at
+		p.shaded = false
+	if d >= SHADE_TO:
+		_unshade(p)
+	elif not p.shaded:
+		p.shaded = true
+		var ahead := 0.36 if p.does == SIT else 0.0
+		var b := at.basis.scaled_local(Vector3(0.34, 1.0, 1.75) if p.bike != null else Vector3(0.62, 1.0, 0.74))
+		_shade.set_instance_transform(p.number, Transform3D(b, p.place + Vector3(sin(p.facing) * ahead, 0.012, cos(p.facing) * ahead)))
+
+
+func _unshade(p: Person) -> void:
+	if p.shaded:
+		p.shaded = false
+		_shade.set_instance_transform(p.number, Transform3D(Basis.from_scale(Vector3.ZERO), _middle))
 
 
 ## Four times a second: the weather, the hour, and the cars that drive near.
@@ -538,6 +563,7 @@ func _look_about(from: Vector3, eye: Camera3D) -> void:
 			if not out:
 				p.seen = false
 				p.body.visible = false
+				_unshade(p)
 				if p.bike != null:
 					p.bike.visible = false
 		if out and snow and not p.model.warm:
