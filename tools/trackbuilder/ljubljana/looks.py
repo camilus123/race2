@@ -98,14 +98,115 @@ def classify(b):
     return ("house" if area < 300 else "hall"), year
 
 
-def look(b):
-    """The table row shared by a building's parts, before the storeys are fitted to each part's height."""
+# How the plaster was put on; for slabs of concrete: as they came, washed gravel, upright ribs; for sheet: waves, flat panels lying, upright panels.
+SMOOTH, SPRAYED, COMBED, SCORED = 0, 1, 2, 3
+AS_CAST, WASHED, RIBBED = 0, 1, 2
+WAVES, LYING, UPRIGHT = 0, 1, 2
+# Round the windows: nothing, a band, a band with a cornice over it, a strip of colour from storey to storey, lines along the whole front.
+BARE, BAND, CROWNED, STRIPS, LINES = 0, 1, 2, 3, 4
+# The foot of the wall: plaster, blocks of stone, tiles.
+PLAIN, STONE, TILED = 0, 1, 2
+# Beside or over the windows: nothing, wings of wood, boxes with roller blinds in a colour.
+NO_SHUTTERS, WINGS, ROLLERS = 0, 1, 2
+# Over the door, from storey to storey: as elsewhere, small windows half a storey off, a strip of glass blocks.
+NO_STAIRS, HALF_WAY, GLASS_BLOCKS = 0, 1, 2
+WHITE_TRIM = (232, 230, 222)
+WINGS_OF = [(58, 84, 62), (92, 62, 42), (70, 74, 78), (128, 92, 60), (120, 54, 44), (196, 192, 180), (74, 96, 110)]
+ROLLERS_OF = [(206, 204, 196), (206, 204, 196), (176, 160, 132), (120, 84, 56), (150, 152, 150), (164, 110, 62), (98, 116, 104)]
+
+
+def front(b, k, kind, year):
+    """What tells one plaster front from the next: how it was plastered and how clean it is, what frames its windows, its
+    foot, shutters, stairs, windows of two widths. Dice of its own, so that storeys and balconies stay as they were."""
+    r = dice(b["id"], "front")
+    one = lambda *what: what[int(r.integers(len(what)))]
+    wall = k["wall"]
+    # Done up lately, worn, or left alone for fifty years. Most houses by the big streets have had new plaster.
+    fresh = r.random() < {"house": 0.45, "town": 0.5, "early": 0.4, "block": 0.55, "modern": 0.9, "office": 0.75, "hall": 0.5}.get(kind, 0.25) or year > 2005
+    dirt = r.uniform(0.05, 0.22) if fresh else r.uniform(0.35, 0.65) if r.random() < 0.72 else r.uniform(0.85, 1.0)
+    k.update(dirt=dirt, coat=SMOOTH, around=BARE, trim=lin(*WHITE_TRIM) * BRIGHT, foot=PLAIN, foot_high=0.5, foot_wall=wall * 0.55, shutters=NO_SHUTTERS, shutter=lin(*one(*ROLLERS_OF)) * BRIGHT,
+             stairs=NO_STAIRS, other_wide=1.0, other_at=0, corners=False, course=False)
+    pale = wall.mean() > 0.40                      # white round the windows of a white house says nothing
+    tint = lambda f: np.clip(wall * f, 0.02, 0.62)
+    if kind == "house":
+        k["coat"] = one(SMOOTH, SMOOTH, SPRAYED, SPRAYED, COMBED) if year > 1945 else one(SMOOTH, SMOOTH, SPRAYED)
+        k["around"] = one(BARE, BARE, BAND, BAND) if year < 1995 else one(BARE, BARE, BAND)
+        k["trim"] = tint(one(0.62, 0.72)) if pale else k["trim"]
+        u = r.random()
+        if u < (0.38 if year < 1975 else 0.12):
+            k.update(shutters=WINGS, shutter=lin(*one(*WINGS_OF)) * BRIGHT)
+        elif u < 0.72:
+            k.update(shutters=ROLLERS)
+        k.update(one(dict(foot=PLAIN), dict(foot=PLAIN, foot_high=0.8, foot_wall=lin(118, 116, 110) * BRIGHT), dict(foot=STONE, foot_high=0.9, foot_wall=lin(150, 142, 126) * BRIGHT), dict(foot=PLAIN, foot_high=0.35, foot_wall=tint(0.72))))
+        if r.random() < 0.45:
+            k.update(other_wide=one(0.55, 0.62, 1.45), other_at=int(r.integers(1, 15)))
+    elif kind == "town":
+        k["coat"] = one(SMOOTH, SMOOTH, SCORED, SPRAYED)
+        k["around"] = one(CROWNED, CROWNED, BAND, BAND, BARE)
+        k["trim"] = tint(0.68) if pale and r.random() < 0.7 else tint(1.28) if r.random() < 0.3 else k["trim"]
+        if r.random() < 0.30:
+            k.update(shutters=WINGS, shutter=lin(*one(*WINGS_OF)) * BRIGHT)
+        k.update(one(dict(foot=STONE, foot_high=0.7, foot_wall=lin(158, 152, 140) * BRIGHT), dict(foot=STONE, foot_high=1.1, foot_wall=lin(140, 136, 128) * BRIGHT), dict(foot=PLAIN, foot_high=0.7, foot_wall=lin(122, 118, 110) * BRIGHT)))
+        k["corners"] = r.random() < 0.5
+        k["course"] = r.random() < 0.6
+    elif kind == "early":
+        k["coat"] = one(SMOOTH, SPRAYED, SPRAYED, COMBED)
+        k["around"] = one(BARE, BAND, BAND, STRIPS, LINES)
+        k["trim"] = tint(one(0.66, 0.78)) if pale or k["around"] == STRIPS else k["trim"]
+        k["shutters"] = one(NO_SHUTTERS, ROLLERS, ROLLERS)
+        k.update(one(dict(foot=STONE, foot_high=0.9, foot_wall=lin(146, 140, 128) * BRIGHT), dict(foot=PLAIN, foot_high=0.9, foot_wall=lin(112, 108, 102) * BRIGHT), dict(foot=PLAIN)))
+        k["stairs"] = one(NO_STAIRS, HALF_WAY, HALF_WAY, GLASS_BLOCKS)
+        k["course"] = r.random() < 0.35
+        if r.random() < 0.6:
+            k.update(other_wide=one(0.5, 0.6, 1.35), other_at=int(r.integers(1, 15)))
+    elif kind in ("block", "modern", "office"):
+        if k["made"] == PANELS:
+            k["coat"] = one(AS_CAST, WASHED, WASHED, RIBBED)
+        elif k["made"] == PLASTER:
+            k["coat"] = one(SMOOTH, SMOOTH, SPRAYED)
+            k["around"] = one(BARE, BARE, LINES, STRIPS) if kind != "office" else one(BARE, BARE, LINES)
+        if k["around"] == STRIPS:
+            k["trim"] = (ACCENT[int(r.integers(len(ACCENT)))] * 0.9 + wall * 0.3) if r.random() < 0.5 else tint(0.7)
+        elif pale:
+            k["trim"] = tint(0.66)
+        if kind == "block":
+            k["shutters"] = one(NO_SHUTTERS, ROLLERS, ROLLERS)
+            k["stairs"] = one(NO_STAIRS, HALF_WAY, GLASS_BLOCKS, GLASS_BLOCKS)
+        k.update(one(dict(foot=PLAIN, foot_high=0.5), dict(foot=TILED, foot_high=0.9, foot_wall=lin(104, 84, 72) * BRIGHT), dict(foot=PLAIN, foot_high=0.9, foot_wall=lin(96, 96, 96) * BRIGHT)))
+        if kind != "office" and r.random() < 0.5:
+            k.update(other_wide=one(0.5, 0.65), other_at=int(r.integers(1, 15)))
+    elif kind == "hall":
+        k["coat"] = one(WAVES, WAVES, LYING, LYING, UPRIGHT) if k["made"] == SHEET else one(SMOOTH, SPRAYED)
+        k.update(one(dict(foot=PLAIN, foot_high=0.5), dict(foot=PLAIN, foot_high=1.0, foot_wall=lin(120, 120, 116) * BRIGHT)))
+    elif kind in ("shed", "garage"):
+        k["coat"] = one(SMOOTH, SPRAYED)
+    if k["around"] == LINES and len(b["parts"]) > 1:           # its parts have storeys of their own height: lines would jump
+        k["around"] = BAND
+    if k["balcony"] == "bars":
+        k["balcony"] = one("bars", "bars", "lying")
+    k["rail"] = (one(FRAME_DARK, FRAME_DARK, FRAME_WHITE * 0.85, FRAME_METAL * 0.8, lin(52, 74, 58), lin(104, 52, 40)) if kind != "town" else FRAME_DARK).copy()
+
+
+def like(a, b):
+    """How far two wall colours lie apart to the eye, about 0 to 1."""
+    f = lambda c: np.cbrt(np.clip(c, 0, 1))
+    return float(np.sqrt((((f(a) - f(b)) * (0.8, 1.0, 1.2)) ** 2).sum()))
+
+
+def look(b, beside=()):
+    """The table row shared by a building's parts, before the storeys are fitted to each part's height. beside: the walls'
+    colours of the houses next to it, which it does not repeat."""
     kind, year = classify(b)
     r = dice(b["id"], "look")
     k = {"class": kind, "year": year, "seed": float(r.random()), "margin": 0.7, "pitch": 3.2, "floor": 2.9, "ground": 3.0, "win": (1.3, 1.4), "sill": 0.92, "deep": 0.16,
          "made": PLASTER, "panes": 2, "wall": pick(r, WALLS.get(kind, WALLS["house"])), "frame": FRAME_WHITE, "second": None, "bands": 0, "lit": 0.42, "warm": 0.85, "blinds": 0.5,
          "front": pattern(WINDOW), "back": pattern(WINDOW), "side": pattern(WINDOW), "balcony": "slab", "ground_kind": AS_ABOVE, "cornice": 0.0, "roof_cover": None, "sills": True}
     tone = r.uniform(0.88, 1.06)
+    other = dice(b["id"], "colour")
+    for _ in range(12):
+        if all(like(k["wall"] * BRIGHT, c) > 0.10 for c in beside):
+            break
+        k["wall"] = pick(other, WALLS.get(kind, WALLS["house"]))
     if kind == "house":
         k.update(pitch=r.uniform(2.9, 3.6), floor=2.75, ground=2.95, win=(r.uniform(1.0, 1.4), r.uniform(1.25, 1.4)), margin=0.9)
         k["frame"] = FRAME_BROWN if r.random() < (0.5 if year < 1990 else 0.2) else FRAME_WHITE
@@ -185,8 +286,12 @@ def look(b):
         c = colour(said["building:colour"])
         if c is not None:
             k["wall"] = c * BRIGHT
+    for name in ("wall", "made"):                     # by hand: the front goes with it
+        if name in b["own"].get("look", {}):
+            k[name] = lin(*b["own"]["look"][name]) * BRIGHT if name == "wall" else b["own"]["look"][name]
+    front(b, k, kind, year)
     for name, v in b["own"].get("look", {}).items():
-        k[name] = lin(*v) * BRIGHT if name in ("wall", "second", "frame") else pattern(*v) if name in ("front", "back", "side") else v
+        k[name] = lin(*v) * BRIGHT if name in ("wall", "second", "frame", "trim", "foot_wall", "shutter") else pattern(*v) if name in ("front", "back", "side") else v
     if "wall" in b["own"].get("look", {}) and "second" not in b["own"]["look"] and k["bands"] in (2, 3):
         k["second"] = k["wall"] * 0.7
     if k["second"] is None:

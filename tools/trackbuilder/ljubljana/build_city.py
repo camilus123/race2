@@ -10,11 +10,11 @@ city.bin, all little endian:
   "CITY", uint32 version, uint32 length of the text that follows, text (JSON), then the packed pieces (zlib), one after another.
   JSON: "looks": [rows, columns of the table, place, length packed, length], "chunks": [...], "size": metres of a chunk's side.
   A piece is named by [place from the start of the packed pieces, length packed, length unpacked].
-  Table: a row of 8 texels of four float32 for every part of a building, see LOOK in shaders/city.gdshaderinc.
+  Table: a row of 16 texels (TEXELS) of four float32 for every part of a building, see LOOK in shaders/city.gdshaderinc.
   A chunk: "at": middle x, y, z; "box": [x, y, z, sizes]; "road": metres from the driven road;
     "shell": {"verts", "normals", "uv", "uv2", "own", "index"}: walls and roofs. float32 x3, x3, x2, x2, x4, uint32.
        A wall's uv: metres along it and above the building's ground, uv2: height of its top there and its length.
-       own: row of the table, pattern of its bays, bays + 256 x first floor with windows + 16384 x ground floor + 131072 x bay of the door, slope of the top.
+       own: row of the table, pattern of its bays + 65536 for one made by hand + 131072 x which of four bays have windows of the other width, bays + 256 x first floor with windows + 16384 x ground floor + 131072 x bay of the door, slope of the top.
        A roof's uv: metres along and up the slope; own.z = -1 roof, -2 what is below it, -3 solar panel; own.w a number of the face.
     "large", "small": boxes: 20 float32 each, as MultiMesh takes them: 3 x 4 matrix, colour, (what it is, seed, light, picture).
        large ones show from afar (balconies, chimneys), small ones close by (sills, gutters).
@@ -38,6 +38,7 @@ from roofs import Frame, pieces, ring
 
 PHOTO = 0.46            # share of the light a thing throws back, over what its colour in the photo says
 CHUNK = 192.0
+TEXELS = 16             # dots of the table for each part of a building, as in shaders/city.gdshader
 DEEP = 2.2              # metres a wall goes on below the lowest ground at it
 NEAR = 95.0             # small things only on what stands this close to the road
 SOLID = 110.0           # and walls that stop the car
@@ -166,7 +167,7 @@ class City:
                 g = float(np.clip(part_top - 0.25, 2.3, g))
             if n:
                 h = float(np.clip((part_top - spare - g) / n, h * 0.86, h * 1.22))
-        t = np.zeros((8, 4), np.float32)
+        t = np.zeros((TEXELS, 4), np.float32)
         t[0] = h, g, k["win"][0], min(k["win"][1], h - 0.35)
         t[1] = min(k["sill"], h - 0.35 - min(k["win"][1], h - 0.35) + 0.12), k["deep"], k["panes"], k["seed"]
         t[2, :3], t[2, 3] = k["wall"], k["made"]
@@ -175,6 +176,12 @@ class City:
         t[5, :3], t[5, 3] = k["roof"], k["roof_cover"]
         t[6] = k["lit"], k["warm"], k["margin"], k["pitch"]
         t[7] = k.get("shop_light", 0.0), k.get("glass", 0.0), k["cornice"], k.get("mirror", 0.0)       # mirror: panes with a coat in the second colour
+        white = np.full(3, 0.5)
+        t[8] = k.get("coat", 0), k.get("dirt", 0.4), k.get("foot_high", 0.5), k.get("foot", 0)
+        t[9, :3], t[9, 3] = k.get("trim", white), k.get("around", 0)
+        t[10, :3], t[10, 3] = k.get("foot_wall", np.asarray(k["wall"]) * 0.55), k.get("stairs", 0)
+        t[11, :3], t[11, 3] = k.get("shutter", white), k.get("shutters", 0)
+        t[12, :2] = k.get("other_wide", 1.0), k.get("other_at", 0)
         self.table.append(t)
         return len(self.table) - 1, h, g
 
@@ -198,6 +205,12 @@ def turned_pattern(pat, by):
     """The pattern of eight bays as seen from bay `by` on."""
     by = 2 * (by % 8)
     return ((pat >> by) | (pat << (16 - by))) & 0xFFFF
+
+
+def turned_widths(mask, by):
+    """The same for the four bays after which windows of another width come back."""
+    by %= 4
+    return ((mask >> by) | (mask << (4 - by))) & 15
 
 
 def windows_on(L, look):
@@ -321,8 +334,18 @@ def build(settings, made, info):
         i = osm_tree.query(b["local"].representative_point(), predicate="within")
         b["said"] = {k: v for j in i for k, v in osm_shapes[j][1].items()}
         b["off"] = line.distance(b["local"])
-        b["look"] = look(b)
         b["low"] = min(b["ground"][0], ground.lowest(b["local"], ox, oy)) - b["base"]
+    # Along the road first: no house has the colour of the one beside it, unless both are as they really are.
+    done = STRtree([b["local"] for b in made])
+    for b in sorted(made, key=lambda b: (b["off"] > 120, "wall" not in b["own"].get("look", {}), line.project(b["local"].centroid), b["id"])):
+        beside = []
+        if b["off"] < 120:
+            for j in done.query(b["local"].buffer(28)):
+                c = made[j]
+                if c is not b and "look" in c and c["off"] < 120 and min(c["local"].area, b["local"].area) > 60:
+                    beside.append(c["look"]["wall"])
+        b["look"] = look(b, beside)
+    for b in made:
         for p in b["parts"]:
             if "fill" in b["own"]:                           # narrow slots in the outline
                 p["poly"] = max(pieces(p["poly"].buffer(b["own"]["fill"], join_style="mitre").buffer(-b["own"]["fill"], join_style="mitre").simplify(.05), 0), key=lambda g: g.area)
@@ -616,6 +639,7 @@ def walls(city, o, b, p, me, row, h, g, tree, parts, street_tree, big, line, nea
         bottom = min(s[4] for s in x["bits"]) - 0.5 if over is not None else b["low"] - DEEP
         nn = np.array([nrm[0], 0.0, -nrm[1]])
         cut_at = max(w["shift"] + w["low"] for w in steps)          # above it the wall is one again
+        stairs = next((w["i0"] + w["door"] for w in steps if w["door"] < 63), 63) if cut_at > g - 0.01 else 63
         for s0, s1, z0, z1, _ in x["bits"]:
             e0, e1 = a + t * s0, a + t * s1
             slope = (z1 - z0) / max(s1 - s0, 0.01)
@@ -637,7 +661,7 @@ def walls(city, o, b, p, me, row, h, g, tree, parts, street_tree, big, line, nea
                 y1, y2 = (r0, r1) if whole is None else (whole, whole)
                 d, off = w["shift"], w["off"]
                 wide = 2 * k["margin"] + w["n"] * (L - 2 * k["margin"]) / n if n else w["u1"] - w["u0"]
-                mark = np.array([w["row"], turned_pattern(pat, w["i0"]) if turn else pat, w["n"] + 256 * min(first, 63) + 16384 * w.get("ground", ground) + 131072 * min(w["door"], 63), slope])
+                mark = np.array([w["row"], (turned_pattern(pat, w["i0"]) if turn else pat) + 131072 * turned_widths(k.get("other_at", 0), w["i0"] if turn else 0), w["n"] + 256 * min(first, 63) + 16384 * w.get("ground", ground) + 131072 * min(w["door"], 63), slope])
                 quad(o, [(p0[0], base + y0, -p0[1]), (p1[0], base + y0, -p1[1]), (p1[0], base + y2, -p1[1]), (p0[0], base + y1, -p0[1])], nn,
                      [(v0 - off, y0 - d), (v1 - off, y0 - d), (v1 - off, y2 - d), (v0 - off, y1 - d)], [(r0 - d, wide), (r1 - d, wide), (r1 - d, wide), (r0 - d, wide)], mark)
 
@@ -653,7 +677,7 @@ def walls(city, o, b, p, me, row, h, g, tree, parts, street_tree, big, line, nea
                         continue
                     piece(v0, v1, bottom, cut_at if split else None, w, True)
                     if split:
-                        piece(v0, v1, cut_at, None, {"u0": 0.0, "u1": L, "i0": 0, "n": n, "shift": 0.0, "row": row, "door": 63, "off": 0.0}, False)
+                        piece(v0, v1, cut_at, None, {"u0": 0.0, "u1": L, "i0": 0, "n": n, "shift": 0.0, "row": row, "door": stairs, "off": 0.0}, False)
             if b["off"] < SOLID and bottom < SOLID_TO:
                 v = [(e0[0], base + bottom, -e0[1]), (e1[0], base + bottom, -e1[1]), (e1[0], base + z1, -e1[1]), (e0[0], base + z0, -e0[1])]
                 o.solid += [v[0], v[2], v[1], v[0], v[3], v[2]]
@@ -1010,9 +1034,9 @@ def write(city, folder):
     table = np.array(city.table, np.float32)
     across = 128
     rows = -(-len(table) // across)
-    full = np.zeros((rows * across, 8, 4), np.float32)
+    full = np.zeros((rows * across, TEXELS, 4), np.float32)
     full[:len(table)] = table
-    head = {"size": CHUNK, "looks": [rows, across * 8] + pack(full.reshape(rows, across * 8, 4)), "picture": "signs.png", "chunks": []}
+    head = {"size": CHUNK, "looks": [rows, across * TEXELS] + pack(full.reshape(rows, across * TEXELS, 4)), "picture": "signs.png", "chunks": []}
     total = collections.Counter()
     for (cx, cz), o in sorted(city.chunks.items()):
         if not o.count and not o.large and not o.sign_rows:
@@ -1040,7 +1064,7 @@ def write(city, folder):
     text = json.dumps(head, separators=(",", ":")).encode()
     path = os.path.join(folder, "city.bin")
     with open(path, "wb") as f:
-        f.write(b"CITY" + struct.pack("<II", 1, len(text)) + text + b"".join(blobs))
+        f.write(b"CITY" + struct.pack("<II", 2, len(text)) + text + b"".join(blobs))
     lap("written")
     print(f"  {path}: {os.path.getsize(path) / 1e6:.1f} MB, {len(head['chunks'])} chunks, {len(table)} parts, {dict(total)}")
 
