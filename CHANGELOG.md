@@ -1183,3 +1183,9 @@ Races against computer drivers:
 - Ljubljana's street and bank trees stay models for 5 heights instead of 2.3, those of its woods for 3.2 instead of 1.8, and their pictures turn too. Its bushes, hedges, lawns and rough grass (`city_green.gd`) come from one source as on the coast: bushes and hedges reach 420 m, grass 92 m. Vrsic is as it was.
 - `build_trees.py --only=values` also works out where the levels of a tree change.
 - The coast's bushes are all there up to 220 m (plants setting: ultra), then one in three stands for the others more and more up to 400 m, and the last fade out around 620 m. Before, two in three were gone by 130 m, and slopes stood bare until one was close.
+
+## Ljubljana: hedges without black gaps, bushes that keep their height (2027-01-01)
+
+- Clipped hedges had rows of black gaps from some 40 m on: the twigs left at that distance stood in bunches, and the nearly black inside of the hedge showed between them. They are spread evenly now however few are left, the inside is a shaded green, light and snow no longer lie on it in stripes a metre apart, every other metre is turned round, and hedges over 1.7 m have a model of their own, so that their twigs are not drawn out.
+- Hedges and bushes were drawn up to a quarter taller from afar and sank as one came closer, so that what stands behind them seemed to grow. Measured from 12 to 320 m, their height now stays within 3 %. At the end of their range they go twig by twig instead of growing out of the ground.
+- The coast and Vršič are drawn as before.

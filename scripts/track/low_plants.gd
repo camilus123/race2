@@ -11,7 +11,7 @@ const COLUMNS := 4              # and rows, of the sheet of twigs
 const WIDER_FROM := 7.0         # metres from which a blade is drawn wider than it is, so that it is never thinner than a dot
 
 var corners := PackedInt32Array()       # three for each triangle, where points are shared; empty: every three points are one
-var sides := PackedFloat32Array()       # CUSTOM0: for a blade of grass half its width there, as a direction; for a twig its foot and when its turn comes, 1 to 2
+var sides := PackedFloat32Array()       # CUSTOM0: for a blade of grass half its width there, as a direction; for a twig the place it grows and shrinks about and when its turn comes, 1 to 2
 static var _shader: Shader
 
 
@@ -40,12 +40,14 @@ func done(mat: Material) -> ArrayMesh:
 	return mesh
 
 
-## A twig's picture: its foot at `foot`, pointing along `way`, `bend` metres lower at its tip than it would be.
-func twig(what: int, foot: Vector3, way: Vector3, long: float, roll: float, tint: Color, open_foot: float, open_tip: float, parts := 1, bend := 0.0, wide := 1.0, its_turn := -1.0) -> void:
+## A twig's picture: its foot at `foot`, pointing along `way`, `bend` metres lower at its tip than it would be. `hold`: what stays
+## where it is when it grows for others that have gone: 0 its foot, 1 its tip, so that the plant gets no taller and no wider.
+func twig(what: int, foot: Vector3, way: Vector3, long: float, roll: float, tint: Color, open_foot: float, open_tip: float, parts := 1, bend := 0.0, wide := 1.0, its_turn := -1.0, hold := 0.0) -> void:
 	way = way.normalized()
 	var side := way.cross(Vector3.UP)
 	side = (side.normalized() if side.length() > 0.05 else Vector3.RIGHT).rotated(way, roll) * long * 0.5 * wide
 	var out := (Vector3(foot.x, 0, foot.z) + way * long * 0.7 + Vector3.UP * 0.35).normalized()
+	var held := foot + way * long * hold
 	var first := verts.size()
 	sides.resize(first * 4)
 	var turn := 1.0 + (its_turn if its_turn >= 0.0 else fposmod(first * 0.6180339887 * 0.25, 1.0))
@@ -56,7 +58,7 @@ func twig(what: int, foot: Vector3, way: Vector3, long: float, roll: float, tint
 			corners.append_array([j - 2, j - 1, j + 1, j - 2, j + 1, j])
 		for q: float in [-1.0, 1.0]:
 			verts.append(foot + way * long * t + side * q - Vector3.UP * bend * t * t)
-			sides.append_array([foot.x, foot.y, foot.z, turn])
+			sides.append_array([held.x, held.y, held.z, turn])
 			normals.append(out)
 			uvs.append(cell(what, 0.5 + 0.5 * q, t))
 			var c := tint
@@ -212,8 +214,9 @@ static func bush(seed_value: int, twigs: Array, detail: int, mat: Material) -> A
 
 ## A shrub in the open: several unequal heaps grown into each other, and twigs that lie on the ground round about, so that
 ## it has no edge below. `dark`: for its shadow, drawn in so far that none of it falls outside or into the shrub. `share`:
-## how many of its twigs are there, see rank().
-static func heaps(seed_value: int, twigs: Array, detail: int, mat: Material, dark := false, fewer := 1.0, share := 1.0, by_rank := false) -> ArrayMesh:
+## how many of its twigs are there, see rank(). With `hold` they go by outline() instead, so that it stays as tall and as wide
+## as it was however few are left.
+static func heaps(seed_value: int, twigs: Array, detail: int, mat: Material, dark := false, fewer := 1.0, share := 1.0, by_rank := false, hold := 0.0) -> ArrayMesh:
 	var m := LowPlants.new()
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_value
@@ -224,6 +227,7 @@ static func heaps(seed_value: int, twigs: Array, detail: int, mat: Material, dar
 		parts.append([Vector3(cos(a) * off, 0.0, sin(a) * off), rng.randf_range(0.60, 0.84), rng.randf_range(0.66, 1.06) if k > 0 else 1.18])
 	var many := roundi([24, 78, 165][detail] * fewer)
 	var long: float = [0.88, 0.57, 0.39][detail] * (0.8 if dark else 1.0) / sqrt(fewer)
+	var all: Array = []
 	for k in many:
 		var heap: Array = parts[k % 5]
 		var size := long * rng.randf_range(0.7, 1.25)
@@ -246,10 +250,40 @@ static func heaps(seed_value: int, twigs: Array, detail: int, mat: Material, dar
 		var light := rng.randf_range(0.78, 1.16)
 		var roll := rng.randf() * TAU
 		var tint := Color(light * rng.randf_range(0.92, 1.12), light, light * rng.randf_range(0.9, 1.05))
-		var turn := rank(k)
+		all.append([foot, way, size, roll, tint, open])
+	var turns := outline(all) if hold > 0.0 else PackedFloat32Array()
+	for k in many:
+		var t: Array = all[k]
+		var turn := turns[k] if hold > 0.0 else rank(k)
 		if turn <= share:
-			m.twig(twigs[k % twigs.size()], foot, way, size, roll, tint, open * 0.55, open, 1, 0.0, 1.15, turn if by_rank else -1.0)
+			m.twig(twigs[k % twigs.size()], t[0], t[1], t[2], t[3], t[4], t[5] * 0.55, t[5], 1, 0.0, 1.15, turn if by_rank else -1.0, hold)
 	return m.done(mat)
+
+
+## The turns of twigs, 0 to 1, by where their tips are: the highest first, then always the one furthest from all before it.
+## The first of them mark the outline, and any first part of them is spread over the whole plant.
+static func outline(all: Array) -> PackedFloat32Array:
+	var tips := PackedVector3Array()
+	var gap := PackedFloat32Array()
+	var next := 0
+	for t: Array in all:
+		tips.append((t[0] as Vector3) + (t[1] as Vector3) * float(t[2]))
+		gap.append(INF)
+		if tips[tips.size() - 1].y > tips[next].y:
+			next = tips.size() - 1
+	var turns := PackedFloat32Array()
+	turns.resize(all.size())
+	for n in all.size():
+		var at := tips[next]
+		turns[next] = (n + 0.5) / all.size()
+		gap[next] = -1.0
+		for k in tips.size():
+			if gap[k] >= 0.0:
+				gap[k] = minf(gap[k], at.distance_squared_to(tips[k]))
+		for k in tips.size():
+			if gap[k] > gap[next]:
+				next = k
+	return turns
 
 
 ## A spruce too young to be one of the trees: whorls of twigs round a thin stem down to the ground.
@@ -296,6 +330,7 @@ uniform bool by_twigs = false;        // one version gives way to the next twig 
 uniform vec4 thinning = vec4(0.0);        // metres to which it is whole (0: none of this), how fast it gets thinner from there, the least share of it, how much the rest grows
 uniform vec4 fewer = vec4(0.0);       // from and to how many metres every plant with a red below 0 shrinks away, and how much wider and taller the others grow for it
 uniform float others = 0.0;           // the share of those plants
+uniform bool steady = false;          // at the end of its stretch it goes twig by twig and keeps its height, instead of sinking into the ground
 uniform bool dotted = false;          // at the ends of its stretch it changes with another plant, dot by dot. If not, each shrinks into the ground in its turn
 global uniform float dither_turn;
 uniform sampler2D relief : filter_linear_mipmap, repeat_disable;
@@ -323,7 +358,12 @@ void vertex() {
 			if (other) {
 				size *= clamp(((1.0 - gone) * 1.3 - turn) / 0.3, 0.0, 1.0);
 			}
-			float whole = clamp((keep * 1.12 - (CUSTOM0.w - 1.0)) / 0.12, 0.0, 1.0);
+			float there = 1.0;
+			if (steady && CUSTOM0.w > 0.5) {
+				there = size;
+				size = 1.0;
+			}
+			float whole = clamp((keep * there * 1.12 - (CUSTOM0.w - 1.0)) / 0.12, 0.0, 1.0);
 			float grown = pow(keep * (1.0 - others * gone * (grass ? 1.0 : 0.0)), -thinning.w);
 			blade = whole * grown * size;
 			if (!grass) {
