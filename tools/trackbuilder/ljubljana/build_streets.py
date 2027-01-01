@@ -19,10 +19,12 @@ import triangle
 from elevation import open_source
 from map_shapes import CARS, GRID, WORK, Ribbon, load, clean
 
-KINDS = ["road", "paint", "path", "slab", "gravel", "lawn", "rough", "field", "ballast", "water", "kerb", "concrete", "park", "forest", "court", "yellow", "red", "steel", "sleeper", "yard", "mark"]
+KINDS = ["road", "paint", "path", "slab", "gravel", "lawn", "rough", "field", "ballast", "water", "kerb", "concrete", "park", "forest", "court", "yellow", "red", "steel", "sleeper", "yard", "mark", "old_kerb", "gutter",
+         "oldconcrete", "stone", "tiles", "girder", "plate", "board"]        # the bridges after photographs
 K = {k: i for i, k in enumerate(KINDS)}
 BLOCK, TILE = 16, 64
 KERB, KERB_W = 0.12, 0.16
+STRIP_UP = 0.13                     # metres that the kerb of the grass strip between two directions stands above the road
 TOWN_FROM = 6096                    # metres: the drive leaves the motorway's ramp, kerbs begin
 SOFT = 4.5                          # metres beside the road over which the ground goes over to the scan
 
@@ -63,7 +65,8 @@ class Ground:
         beds = os.path.join(WORK, "scan_beds.npy")
         if lay or not os.path.exists(beds):
             from beds import laid
-            np.save(beds + ".new.npy", laid(self.evened(np.load(even)), self.x0, self.y1, R.p))
+            from bridge_looks import terrace
+            np.save(beds + ".new.npy", terrace(laid(self.evened(np.load(even)), self.x0, self.y1, R.p), self))
             os.replace(beds + ".new.npy", beds)
         self.s = np.load(beds, mmap_mode="r")
         self.tree = cKDTree(R.p)
@@ -258,9 +261,11 @@ def height(label, p):
     if label == "water":
         n = np.stack([G.scan(p + d) for d in ((0, 0), (6, 0), (-6, 0), (0, 6), (0, -6), (12, 0), (-12, 0), (0, 12), (0, -12))])
         return n.min(0) - .05
-    if label in ("road", "park", "paint", "yellow", "ballast"):
+    if label in ("road", "park", "paint", "yellow", "ballast", "gutter"):
         return base
-    return base + G.lift(p, s, beyond, border_distance(p))
+    if label in ("strip", "strip_kerb"):                    # the raised strip between two directions: on the road, not beside it
+        return base + STRIP_UP
+    return base + G.lift(p, s, beyond, border_distance(p)) + (.025 if label == "edging" else 0)
 
 
 def tile(key):
@@ -399,7 +404,7 @@ def make(key):
             gx, gy = gx + (sx - gx) * t, gy + (sy - gy) * t
         n = np.column_stack([-gx, np.ones(len(p)), gy])
         n /= np.linalg.norm(n, axis=1)[:, None]
-        kind = {"cap": "rough", "under": "gravel", "bay": "park", "apron": "concrete"}.get(names[k], names[k])
+        kind = {"cap": "rough", "under": "gravel", "bay": "park", "apron": "concrete", "strip": "lawn", "strip_kerb": "old_kerb", "edging": "kerb"}.get(names[k], names[k])
         verts.append(np.column_stack([p[:, 0] - x0, H[k][use], y1 - p[:, 1]]))
         normals.append(n)
         kinds = np.full(len(p), float(K[kind]))
@@ -436,7 +441,7 @@ def make(key):
         verts.append(A)
         normals.append(np.tile(n, (4, 1)))
         tall = np.abs(ha - hb).max()
-        looks.append(np.tile([K["kerb"] if tall < .3 else K["concrete"], 0.0], (4, 1)))
+        looks.append(np.tile([K["old_kerb"] if "strip_kerb" in (names[ka], names[kb]) else K["kerb"] if tall < .3 else K["concrete"], 0.0], (4, 1)))
         tris.append(np.array([[0, 1, 2], [0, 2, 3]]) + count)
         count += 4
     if not verts:
@@ -528,12 +533,16 @@ def layers_of(key):
     # Lines on ground that stands higher than the carriageway: bays beside it, the line between walkers and cyclists.
     bays, aprons = minus(U("space"), cars, park, whole), minus(U("apron"), cars, whole)
     mark = minus(plus(both_of(U("white"), bays), U("cycle_line")), cars, whole, kerb, park, water, house)
+    edging = minus(U("edging"), cars, whole, kerb, park, water, house, mark)
     slabs = clean(shapely.union_all([areas(house)]).buffer(1.5, join_style="mitre", mitre_limit=1.5))
     green = green_near(GREEN, G.x0 - 1, G.y1 + 1, box)
     steep = green_near(STEEP, G.x0, G.y1, wide)
     # What is steep under a bridge over the drive is paved with concrete, also where the map's road or path runs on over it.
-    order = [("under", U("under")), ("ribbon", ribbon), ("cap", U("cap")), ("apron", minus(both_of(steep, U("roof")), whole)), ("paint", white), ("road", cars), ("kerb", kerb), ("mark", mark), ("apron", aprons), ("water", water), ("ballast", U("ballast")), ("lawn", island),
-             ("lawn", lawn), ("park", park), ("bay", bays), ("red", U("cycle")), ("slab", U("slab")), ("path", pave), ("gravel", U("gravel")), ("court", U("court")), ("yard", house), ("forest", U("forest")), ("rough", rough),
+    # The strip between the two directions of a street lies over everything, also over the edge of the drive's own ribbon,
+    # and on its far side dust and old concrete make a pale band along the kerb.
+    strip, whole_strip = U("strip"), U("strip_whole")
+    order = [("strip", strip), ("strip_kerb", minus(whole_strip, strip)), ("gutter", minus(U("strip_side"), whole_strip, whole)), ("under", U("under")), ("ribbon", ribbon), ("cap", U("cap")), ("apron", minus(both_of(steep, U("roof")), whole)), ("yellow", both_of(U("yellow"), cars)), ("paint", white), ("road", cars), ("kerb", kerb), ("mark", mark), ("edging", edging), ("apron", aprons), ("water", water), ("ballast", U("ballast")), ("lawn", island),
+             ("lawn", lawn), ("park", park), ("bay", bays), ("path", U("cycle")), ("slab", U("slab")), ("path", pave), ("gravel", U("gravel")), ("court", U("court")), ("yard", house), ("forest", U("forest")), ("rough", rough),
              ("field", U("farm")), ("lawn", both_of(green, town)), ("rough", green), ("slab", both_of(slabs, town))]
     # What nothing is known of is asphalt in town. But no bank is: there grass grows. And a narrow strip of it belongs
     # to what lies beside it, or a dark ragged ribbon would run between a pavement and its lawn.
@@ -564,6 +573,7 @@ def layers_of(key):
 def layers():
     """Everything the pieces are cut from: shapes in their order, and which blocks are built."""
     from paint_beside import beside, cycle_signs
+    from bridge_looks import aprons
     g = Ground(lay=True)
     R = g.R
     s = pickle.load(open(os.path.join(WORK, "shapes.pkl"), "rb"))
@@ -597,6 +607,19 @@ def layers():
     give = {k: s[k] for k in ("core", "full", "lawn", "island", "building", "water", "rough", "pave", "park", "gravel", "slab", "court", "forest", "farm", "ballast", "cycle", "cycle_line")}
     give["ribbon"] = [q for a, b in runs(open_) for q in cut(a, b)]
     give["whole"] = cut(0, R.n - 1)
+    from measure_median import shapes as strips
+    def left_of(m, off):
+        m = np.clip(m, 0, R.n - 1)
+        return np.column_stack([np.interp(m, at, R.p[:, k]) - np.interp(m, at, R.right[:, k]) * off for k in (0, 1)])
+    parts = strips(left_of)
+    give["strip"], give["strip_whole"] = [q[3] for q in parts], [q[4] for q in parts]
+    give["strip_side"] = [q[4].buffer(.4, join_style="mitre", mitre_limit=1.5) for q in parts if q[0] == "grass"]
+    if parts:                                               # the scraps of lawn the map and the photo gave for it before
+        band = shapely.union_all([q[4].buffer(1.6) for q in parts])
+        give["lawn"], give["island"] = ([v for q in give[k] for v in flat_parts(q.difference(band), ("Polygon",)) if v.area > (4 if q.intersects(band) else 0)] for k in ("lawn", "island"))
+    for a, b, near, far in json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "green.json"), encoding="utf-8")).get("lawns", []):     # grass by hand
+        m = np.linspace(a, b, max(int((b - a) / 4), 1) + 1)
+        give["island"].append(Polygon(np.vstack([left_of(m, -near), left_of(m, -far)[::-1]])))
     give["under"] = [q for a, b, *_ in g.info["bridges"] for q in cut(a, b, .6)]
     give["cap"] = [c["shape"] for c in caps]
     give["tubes"] = [shapely.make_valid(Polygon(q["floor"])).buffer(.1) for q in g.tunnels]
@@ -605,9 +628,18 @@ def layers():
     shapely.prepare(zone)
     give["white"], high = beside(s, zone, R)
     give["space"] = s["spaces"]
-    give["cycle_line"] = s["cycle_line"] + cycle_signs(s, zone)
+    # Walkers and cyclists: on the aerial photo both have the same pale asphalt along the whole drive (red is at most 3 %
+    # above grey), and a thin raised edging of stone parts them, no white line.
+    give["cycle_line"], give["edging"] = cycle_signs(s, zone), s["cycle_line"]
+    import paint_beside
+    give["yellow"] = paint_beside.YELLOW
+    # Street photos: from Kajuhova to the railway a thin white line parts them, not a stone.
+    for a, b in json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "green.json"), encoding="utf-8")).get("white_line_between", []):
+        there = [q for q in give["edging"] if q.distance(LineString(R.p[a:b])) < 14 and a < cKDTree(R.p).query(np.array(q.centroid.coords[0]))[1] < b]
+        give["edging"] = [q for q in give["edging"] if not any(q is v for v in there)]
+        give["cycle_line"] += there
     # Under a bridge nothing grows: paved slopes.
-    give["apron"] = [q for a, b, what, *_ in g.info["covered"] if what == "under" for q in shapely.get_parts(shapely.make_valid(R.polygon(a, b, 8.0))) if q.geom_type == "Polygon"]
+    give["apron"] = [q for a, b, what, *_ in g.info["covered"] if what == "under" for v in aprons(g, a, b) for q in shapely.get_parts(shapely.make_valid(v)) if q.geom_type == "Polygon"]
     over = [R.polygon(a, b, 14.0) for a, b, what, *_ in g.info["covered"] if what == "under"]
     give["roof"] = [LineString(q["line"]).buffer(q["width"] / 2 + 1.5, cap_style="flat") for q in s["bridges"] if len(q["line"]) > 1]
     give["roof"] = [v for v in give["roof"] if any(v.intersects(o) for o in over)]
@@ -738,6 +770,15 @@ def main():
             m = np.flatnonzero((look[:, 0] == K["concrete"]) & (look[:, 1] > 0))
             if len(m):
                 look[m, 1] = shapely.contains_xy(G.roof, v[m, 0] + G.x0 + kx * TILE, G.y1 - ky * TILE - v[m, 2])
+            for shape, top, thick, paved in G.under:          # walks that go on below a deck are as dry as the banks, and those have a surface of their own
+                x, y = v[:, 0] + G.x0 + kx * TILE, G.y1 - ky * TILE - v[:, 2]
+                m = np.flatnonzero(shapely.contains_xy(shape, x, y))
+                m = m[v[m, 1] < top(np.column_stack([x[m], y[m]])) - thick] if len(m) else m
+                look[m, 1] = 1.0
+                m = np.flatnonzero((look[:, 0] == K["concrete"]) & shapely.contains_xy(shape.buffer(4.0), x, y))
+                if len(m):                                    # slabs lie in rows along the road, courses of stone go by the height above it
+                    s, off, i = G.on_road(np.column_stack([x[m], y[m]]))
+                    look[m, 0] = K[paved] + np.clip((np.abs(off) - G.R.w[i] / 2 if paved == "tiles" else v[m, 1] - G.R.z[i]) / 10, -.45, .45)
         for key, parts in more.items():
             m = made[have[key]] if key in have else (key, np.zeros((0, 3)), np.zeros((0, 3)), np.zeros((0, 2)), np.zeros((0, 3), int), {})
             at = np.cumsum([len(m[1])] + [len(p[0]) for p in parts])

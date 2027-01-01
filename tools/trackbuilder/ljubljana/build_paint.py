@@ -353,6 +353,10 @@ def main():
                 if a1 + wide > q[-1, 0] + 1:
                     continue
                 F.poly([(v, border(v, k)) for v, k in ((a0, 1), (a0 + wide, 1), (a1 + wide, 2), (a1, 2))])
+        elif kind == "Q":                               # a row of squares along the road
+            a, b, y = p
+            for v in np.arange(a + .25, b, 1.0):
+                F.poly([(v - .25, y + .25), (v + .25, y + .25), (v + .25, y - .25), (v - .25, y - .25)])
         elif kind == "Y":
             for turn in (1, -1):
                 F.poly([(p[0] - 2, p[1] + turn * .95 + .06), (p[0] - 1.8, p[1] + turn * .95 + .06), (p[0] + 2, p[1] - turn * .95 - .06), (p[0] + 1.8, p[1] - turn * .95 - .06)], True)
@@ -402,6 +406,12 @@ def main():
                 on = (np.arange(n) >= p[0, 0]) & (np.arange(n) <= p[-1, 0])
                 e[on] = np.interp(np.arange(n)[on], p[:, 0], p[:, 1])
         edge[side] = e
+    strip = np.full(n, np.nan)                            # the kerb of the raised strip on the left, where there is one
+    f = os.path.join(HERE, "median.json")
+    for q in json.load(open(f, encoding="utf-8"))["pieces"] if os.path.exists(f) else []:
+        m = np.arange(int(np.ceil(q["at"][0])), int(q["at"][-1]) + 1)
+        strip[m] = np.interp(m, q["at"], q["right"]) - .2
+    lane_edge = np.fmin(edge["l"], strip)
     tracks, known = np.zeros((n, 84)), np.zeros(n, bool)
     marks = [[] for _ in range(n)]
     for m, off in lines:
@@ -409,7 +419,7 @@ def main():
             if i < n:
                 marks[i].append(v)
     for i in range(n):
-        b = sorted([v for v in marks[i] if edge["r"][i] + .8 < v < edge["l"][i] - .8] + [edge["r"][i], edge["l"][i]])
+        b = sorted([v for v in marks[i] if edge["r"][i] + .8 < v < lane_edge[i] - .8] + [edge["r"][i], lane_edge[i]])
         if len(b) < 3:
             continue
         known[i] = True
@@ -439,6 +449,13 @@ def main():
     ratio = np.where(mids[:, None] < 6100, np.clip(ratio, .75, 2.6) ** .75, np.clip(ratio, .8, 1.3) ** .6)
     ratio = gaussian_filter1d(gaussian_filter1d(ratio, 1.0, axis=0), .8, axis=1)
     light = np.stack([np.interp(at, mids, ratio[:, c]) for c in range(84)], 1)
+    # Along the strip's kerb the photo shows the kerb and the grass; there lies the light of the lane beside it, darkened by dirt.
+    gap = strip[:, None] - across[None]
+    for i in np.flatnonzero(np.isfinite(strip)):
+        light[i] = np.where(gap[i] < .55, np.interp(strip[i] - .6, across[::-1], light[i][::-1]), light[i])
+    patchy = gaussian_filter1d(np.random.default_rng(6).random(n), 2.0) - .5
+    dirt = np.where(np.isfinite(gap), np.exp(-np.maximum(np.nan_to_num(gap), 0) / .22), 0) * (np.nan_to_num(gap) > -.4)
+    light *= 1 - np.clip(.42 + 1.6 * patchy, .15, .65)[:, None] * dirt
     dry = np.zeros(n)
     cfg = json.load(open(os.path.join(HERE, "draft.json"), encoding="utf-8"))
     for a, b, kind, _ in [q for q in info["covered"] if q[2] != "tunnel"] + [(q["from"], q["to"], "tunnel", "") for q in cfg["tubes"]]:

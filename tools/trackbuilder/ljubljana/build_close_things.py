@@ -5,10 +5,12 @@ café tables, chairs and parasols, planters, boards, crates, bins, benches, bike
 
 Writes data/tracks/ljubljana/close_edges.png, which says for each metre whether the driven road ends at its left and at its
 right edge or goes on as another lane, and close_things.bin, laid out as things.bin, which scripts/track/street_things.gd adds to that.
-It reads the finished track only (streets.bin, city.bin, street_places.json, green_trees.npz), so it can run at any time
-without changing anything else. Everything keeps off the cycle paths, the lanes, the crossings and what already stands there."""
+It reads the finished track only (streets.bin, city.bin, street_places.json, street_use.json, green_trees.npz), so it can run at any time
+without changing anything else. What nobody would put somewhere is not put there: see thing_rules.py, which writes street_use.json.
+Everything keeps off the cycle paths, the lanes, the crossings and what already stands there."""
 import json, os, struct, sys, zlib
 import numpy as np
+import shapely
 from PIL import Image, ImageDraw
 import thing_models as M
 from thing_models import Model, PAINT, STEEL, RUBBER, FACE, WOOD, CONCRETE, GRIP, DARK, WHITE, ZINC, GREY
@@ -237,6 +239,11 @@ class Whole:
         for k, x, z, _, r in json.load(open(os.path.join(DRAFT, "street_places.json"), encoding="utf-8"))["places"]:
             if k != "lamp head":
                 self.taken.append((x, z, 3.6 if k == "shelter" else max(min(r, 2.6), .35)))
+        use = json.load(open(os.path.join(DRAFT, "street_use.json"), encoding="utf-8"))
+        self.nowhere = shapely.STRtree([shapely.make_valid(shapely.Polygon(r)) for r in use["nowhere"]])
+        self.use = {k: shapely.STRtree(shapely.points(np.array(use[k], float).reshape(-1, 2))) for k in ("guests", "shops", "corners")}
+        old = open(os.path.join(GAME, "things.bin"), "rb").read()
+        self.faces = json.loads(old[12:12 + struct.unpack("<I", old[8:12])[0]])["faces"]      # where the posters lie in things.png
         g = np.load(os.path.join(DRAFT, "green_trees.npz"))
         self.taken += [(x, -y, .45) for x, y in zip(g["x"], g["y"])]
         L = self.lanes = json.load(open(os.path.join(GAME, "lanes.json"), encoding="utf-8"))
@@ -372,6 +379,7 @@ class Put:
         self.rows = []
         self.n = {}
         self.cafes = 0
+        self.refused = 0                                        # where nobody would put it
         self.steep = 0                                          # left out, on the edge of a drop
 
     def part(self, a, b):
@@ -382,7 +390,13 @@ class Put:
         self.houses()
         self.kerbs()
 
-    def free(self, p, r, on=(PATH, SLAB, YARD), wall=.0):
+    def near(self, what, p, r):
+        return len(self.all.use[what].query(shapely.Point(p), predicate="dwithin", distance=r)) > 0
+
+    def nowhere(self, p):
+        return len(self.all.nowhere.query(shapely.Point(p), predicate="within")) > 0
+
+    def free(self, p, r, on=(PATH, SLAB), wall=.0):
         G = self.G
         if not G.around(p, r) <= set(on):
             return False
@@ -459,7 +473,7 @@ class Put:
 
     def houses(self):
         G = self.G
-        posters = [np.array([8.5 + 168 * k, 8.5, 159, 239]) / 2048 for k in range(6)]
+        posters = [np.array(self.all.faces["poster %d" % k]) for k in range(6)]
         for a, d, n, l, s in sorted(self.fronts(), key=lambda w: w[4]):
             x = rnd.uniform(1.0, 3.0)
             last, had = None, -99.0
@@ -468,7 +482,12 @@ class Put:
                 roll = rnd.random()
                 shop = G.is_shop(p)
                 step = rnd.uniform(3.0, 7.5)
-                if (roll < .12 or x - had > 26) and shop and l - x > 4.6 and last != "cafe" and self.cafe(p, d, n, self.cafes % 4, 3 if l - x > 8.5 else 2):
+                guests, shops = self.near("guests", p, 26), shop or self.near("shops", p, 16)
+                if self.nowhere(p + n * .8) or roll < .80 and not (guests or shops) or roll >= .80 and roll < .92 and not (guests or shops or l > 12):
+                    self.refused += 1
+                    x += step
+                    continue
+                if guests and (roll < .12 or x - had > 26) and shop and l - x > 4.6 and last != "cafe" and self.cafe(p, d, n, self.cafes % 4, 3 if l - x > 8.5 else 2):
                     self.cafes += 1
                     last, step, had = "cafe", 10.0, x
                 elif roll < .46:
@@ -535,13 +554,18 @@ class Put:
                 if wait > 0:
                     continue
                 p = c + w * (back + .62)
+                if self.nowhere(p) or self.nowhere(p + w * 2):
+                    self.refused += 1
+                    wait = 6
+                    continue
+                corner, lively = self.near("corners", p, 26), self.near("guests", p, 28) or self.near("shops", p, 24)
                 if not self.free(p, .5) or any(1 in G.around(c + w * (kerb - 1.5) + t * u, 1.0) for u in (-3, 0, 3)):
                     continue
                 roll = rnd.random()
                 wait = rnd.uniform(5, 13)
                 q = p + w * .5
                 if columns < 1 and i > 200 and all(np.hypot(*(q - v)) > 300 for v in self.all.columns) and self.free(q, .85) and not {1, 20} & G.around(p, 4.5):
-                    self.put("column", q, w, tuple(np.array([1016.5 + 160 * (len(self.all.columns) % 3), 8.5, 159, 239]) / 2048), 1.0)    # two of the six posters
+                    self.put("column", q, w, tuple(np.array(self.all.faces["posters"]) * (1 / 3, 1, 1 / 3, 1) + (self.all.faces["posters"][2] / 3 * (len(self.all.columns) % 3), 0, 0, 0)), 1.0)    # two of the six posters
                     self.all.columns.append(q)
                     columns += 1
                     continue
@@ -555,8 +579,13 @@ class Put:
                     self.put("bin", p, w, (.16, .28, .20, 0), .3)
                 elif roll < .60:
                     q = p + w * .15
-                    if self.free(q + t * .6, .3) and self.free(q - t * .6, .3):
+                    # A seat is where one waits or rests: before shops, or with a lawn behind it, and not at the corner of a crossing.
+                    if corner or not (lively or LAWN in G.around(q + w * 1.6, .9)):
+                        self.refused += 1
+                    elif self.free(q + t * .6, .3) and self.free(q - t * .6, .3):
                         self.put("bench", q, w, keep=1.0)
+                elif not lively:
+                    self.refused += 1
                 elif roll < .80:
                     for u in range(rnd.integers(3, 7)):
                         q = p + t * u * .95 + w * .75                      # a bike is 1.8 m long, and people walk behind it
@@ -659,6 +688,7 @@ class Put:
         text = json.dumps(head, separators=(",", ":")).encode()
         with open(os.path.join(GAME, "close_things.bin"), "wb") as f:
             f.write(b"THNG" + struct.pack("<2I", 1, len(text)) + text + b"".join(blob))
+        print(f"  {self.refused} times nothing was put where nobody would")
         print(f"  close_things.bin: {len(self.rows)} things, {(at[0] + len(text)) / 1e3:.0f} kB")
 
     def picture(self, path):

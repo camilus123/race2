@@ -8,6 +8,7 @@ import triangle
 from shapely import LineString, Point, Polygon
 from scipy.spatial import cKDTree
 from beds import carries, lanes, ways_of
+import bridge_looks
 from map_shapes import GRID, WORK, Ribbon
 
 
@@ -102,8 +103,9 @@ class Free:
         return ((d < room) & (np.abs(self.z[i] - np.asarray(z)[..., None]) < 2.0)).any(-1)
 
 
-def deck(S, poly, lines, top, kind, white, wall, thick, dry=0.0, free=None):
-    """A bridge deck: its surface, its underside, walls along its sides, open where a lane goes through them."""
+def deck(S, poly, lines, top, kind, white, wall, thick, dry=0.0, free=None, steel=0.0):
+    """A bridge deck: its surface, its underside, walls along its sides, open where a lane goes through them.
+    steel: so thick is the slab where girders carry it; its sides are a girder and a riveted railing then."""
     cuts = [(k, g) for k, g in (("paint", white), (kind, poly.difference(white))) if not g.is_empty]
     rings = []
     for _, g in cuts:
@@ -125,7 +127,7 @@ def deck(S, poly, lines, top, kind, white, wall, thick, dry=0.0, free=None):
         t = np.where((a[:, 0] * b[:, 1] - a[:, 1] * b[:, 0] < 0)[:, None], t[:, ::-1], t)
         up = np.tile([0, 0, 1.0], (len(P), 1))
         S.add(np.column_stack([P, z]), up, t, k, dry)
-        S.add(np.column_stack([P, z - thick]), -up, t[:, ::-1], "concrete", 1.0)
+        S.add(np.column_stack([P, z - (steel or thick)]), -up, t[:, ::-1], "girder" if steel else "concrete", 1.0)
     line = shapely.union_all([LineString(l) for l in lines])
     for ring in (poly.exterior, *poly.interiors):
         r = np.array(shapely.segmentize(shapely.simplify(ring, .02), 2.0 if free else 6.0).coords)
@@ -144,7 +146,12 @@ def deck(S, poly, lines, top, kind, white, wall, thick, dry=0.0, free=None):
             h = wall if along else 0.0
             if h and free and free.near([a, (a + b) / 2, b], [za, za, zb]).any():
                 h = 0.0
-            S.face([(*a, za - thick), (*b, zb - thick), (*b, zb + h), (*a, za + h)], "concrete")
+            if steel:
+                bridge_looks.quad(S, [(*a, za - thick), (*b, zb - thick), (*b, zb - .05), (*a, za - .05)], "girder", [-.45, -.45, .45, .45])
+                if h:
+                    bridge_looks.quad(S, [(*a, za - .05), (*b, zb - .05), (*b, zb + h), (*a, za + h)], "plate", [-.45, -.45, .45, .45])
+            else:
+                S.face([(*a, za - thick), (*b, zb - thick), (*b, zb + h), (*a, za + h)], "concrete")
             stand.append((a, b, za, zb, h))
             if h:
                 n = np.array([-d[1], d[0]]) / np.hypot(*d) * .3        # inwards
@@ -171,7 +178,7 @@ def abutments(S, G, decks, free):
         if what != "under":
             continue
         road = shapely.union_all([R.polygon(k, min(k + 10, b + 8), .0) for k in range(max(a - 8, 0), b + 8, 10)])
-        here = []
+        here, look = [], bridge_looks.looks_of(G, a)
         for poly, top, thick in decks:
             if poly.intersection(road).area > 20:
                 ms = np.array([m for m in range(a - 25, b + 26) if poly.contains(Point(R.p[m]))])
@@ -220,18 +227,34 @@ def abutments(S, G, decks, free):
                     for i in range(len(r) - 1):
                         way = r[i + 1] - r[i]                        # a side that looks out from under the deck gets rain, snow and the street's lamps
                         out = (r[i] + r[i + 1]) / 2 + np.array([way[1], -way[0]]) / max(np.hypot(*way), .01) * .7
-                        S.face([(*r[i], lo[i]), (*r[i + 1], lo[i + 1]), (*r[i + 1], hi[i + 1]), (*r[i], hi[i])], "concrete", float(G.roof.contains(Point(out))))
+                        face, dry = [(*r[i], lo[i]), (*r[i + 1], lo[i + 1]), (*r[i + 1], hi[i + 1]), (*r[i], hi[i])], float(G.roof.contains(Point(out)))
+                        if look:                                     # courses of stone and soot go by the height above the road
+                            foot_ = R.z[G.tree.query(out)[1]]
+                            bridge_looks.quad(S, face, look["walls"], [(q_[2] - foot_) / 10 for q_ in face], dry)
+                        else:
+                            S.face(face, "concrete", dry)
+                    if look and "walk_to" in look:                   # there the ground lies level up to the wall and a bit beyond
+                        continue
                     # A car that hits the wall must not touch the bank behind it, which would throw it up.
                     strip = shapely.make_valid(Polygon(np.vstack([near, (R.p[far] + R.right[far] * ((w + 2.6) * side)[:, None])[::-1]]))).intersection(q.buffer(-.02))
                     strip = strip.difference(shapely.boundary(q).difference(LineString(near).buffer(.3)).buffer(1.2))
                     G.behind.append((strip, far, side))
+                    if look and "wing" in look:
+                        G.fronts.setdefault(side, []).extend((float(m), float(np.polyval(line, m))) for m in range(ms[0], ms[-1] + 1))
+                        bridge_looks.wings(S, G, line, side, ms[0], ms[-1], lambda v, f=top, t=thick: float(f(np.asarray(v)[None])[0]) - t, look)
                     print(f"   wall under the bridge at {a} m, {'right' if side > 0 else 'left'}, {np.polyval(line, at.mean()):.1f} m from the middle, {hi.mean() - lo.mean() - 1.2:.1f} m high")
+        for side in list(G.fronts):
+            bridge_looks.guard(G, side, look)
         for poly, top, thick, ms in here:
-            n = max(int(round((ms[-1] - ms[0]) / 13.0)), 1)
+            n = look["lamps"] if look else max(int(round((ms[-1] - ms[0]) / 13.0)), 1)
             for k in range(n):
                 m = int(round(ms[0] + (k + .5) * (ms[-1] - ms[0]) / n))
                 for side in (-1, 1):
                     p = R.p[m] + R.right[m] * side * R.w[m] / 4
+                    if look and look.get("lamps_on_walls"):
+                        p = R.p[m] + R.right[m] * side * look["lamps_on_walls"]
+                        lamps.append([*p, float(top(p[None])[0]) - thick - .30, *R.t[m], 1.0])
+                        continue
                     lamps.append([*p, float(top(p[None])[0]) - thick - .07, *R.t[m]])
     return lamps
 
@@ -343,7 +366,7 @@ def extras(G, K, white, blocks_shape):
 
     # --- the railway's bridges: tracks beside each other lie on one deck
     over = [q for q, up in s["rails"] if up and zone.intersects(LineString(q))]
-    tops = []
+    tops, joined, G.under, G.guards, G.fronts = [], {}, [], [], {}
     if over:
         beds = shapely.union_all([LineString(stretched(q, 2.0)).buffer(2.9, cap_style="flat") for q in over]).buffer(1.3, join_style="mitre").buffer(-1.3, join_style="mitre")
         for bed in shapely.get_parts(beds):
@@ -368,17 +391,41 @@ def extras(G, K, white, blocks_shape):
             bed = max(shapely.get_parts(bed), key=lambda q: q.area)
             bed = Polygon(bed.exterior).simplify(.05)
             S = Solid(K)
-            deck(S, bed, lines, found[0], "ballast", Polygon(), .55, 1.15)
+            m = int(G.tree.query(np.array(bed.centroid.coords[0]))[1])
+            q = bridge_looks.looks_of(G, m) if bed.intersects(R.polygon(m, min(m + 1, R.n - 1))) else None
+            if q and q["looks"] == "legs":                    # all the beds lie on one deck, see below
+                deck(S, bed, lines, found[0], "ballast", Polygon(), .12, .6)
+                joined.setdefault(q["from"], (q, []))[1].append((bed, found[0], lines))
+            elif q:
+                deck(S, bed, lines, found[0], "ballast", Polygon(), 1.05, 1.15, steel=.42)
+                bridge_looks.girders(S, G, bed, found[0], 1.15, .42, q)
+                bridge_looks.boards(S, G, bed, found[0], 1.15, q)
+                decks.append((bed, found[0], 1.15))
+                G.under.append((bed, found[0], 1.15, "stone"))
+            else:
+                deck(S, bed, lines, found[0], "ballast", Polygon(), .55, 1.15)
+                decks.append((bed, found[0], 1.15))
             S_all.append(S.arrays())
             tops.append((bed, found[0]))
-            decks.append((bed, found[0], 1.15))
             print(f"   railway bridge at {np.round(np.array(bed.centroid.coords[0]))}: {len(lines)} tracks, {bed.area:.0f} m2, off by {found[1] * 100:.0f} cm")
+
+        for q, beds in joined.values():
+            S = Solid(K)
+            poly, body, top, thick = bridge_looks.legs_deck(S, [b[0] for b in beds], [b[1] for b in beds], [l for b in beds for l in b[2]], q)
+            bridge_looks.legs(S, G, body, top, thick, q)
+            S_all.append(S.arrays())
+            decks.append((poly, top, thick))
+            G.under.append((poly, top, thick, "tiles"))
 
     S = Solid(K)
     lamps = abutments(S, G, decks, free)
     if S.count:
         S_all.append(S.arrays())
-    json.dump(np.round([[x, z, -y, u, -v] for x, y, z, u, v in lamps], 3).tolist(), open(os.path.join(OUT, "bridge_lamps.json"), "w"))
+    json.dump([np.round([x, z, -y, u, -v, *wall], 3).tolist() for x, y, z, u, v, *wall in lamps], open(os.path.join(OUT, "bridge_lamps.json"), "w"))
+
+    for way in G.cfg.get("bridge_guards", []):
+        bridge_looks.along_road(G, way)
+    json.dump([np.round([[x, z, -y] for x, y, z in g], 3).tolist() for g in G.guards], open(os.path.join(OUT, "bridge_guards.json"), "w"))
 
     # --- rails and sleepers, where the ground is cut finely and on the bridges
     grounds = shapely.union_all([blocks_shape] + [b for b, _ in tops])

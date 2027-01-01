@@ -16,6 +16,7 @@ uniform float bark_streaks = 0.0;     // light and dark ones along the trunk
 uniform float bark_peel = 0.0;        // strips of old brown bark that hang on, most of all at the foot
 uniform float bark_moss = 0.0;        // at its foot
 uniform float bark_foot = 0.0;        // how much wider its foot is drawn; what a car meets stays as thick as the trunk
+uniform float bark_open = 0.0;        // at least so much of the sky's light reaches it: a pale trunk stays pale in its crown's shade
 uniform float full_to = 1.2;
 uniform float fewer_by = 1.0;
 uniform float fixed_keep = 0.0;
@@ -85,7 +86,7 @@ void fragment() {
 	EMISSION = ALBEDO * lamps_here * mix(0.25, 1.0, COLOR.a);
 	NORMAL_MAP = texture(bark_relief, UV).rgb;
 	NORMAL_MAP_DEPTH = 1.1 * bark_rough;
-	AO = COLOR.a;
+	AO = max(COLOR.a, bark_open);
 	AO_LIGHT_AFFECT = 0.3;
 	own_shade = twigs_gone * (2.0 - twigs_gone);        // sooner than the twigs' shadow ends, and the look past the card later: or it is light in between
 	LIGHT_VERTEX = VERTEX + (VIEW_MATRIX * vec4(light_from * (before_card() * twigs_gone * twigs_gone * length(MODEL_MATRIX[1].xyz)), 0.0)).xyz;

@@ -33,6 +33,11 @@
   "flush_kerbs": [[11518, 11562, "l"]],
   "grass_spots_note": "[metre, right of the middle]: small unmapped asphalt islands that are to be lawn although the photo is not clear (bare_spots.py finds the others)",
   "grass_spots": [[15275, 6.75], [15280, 12.9]],
+  "bridge_guards_note": "[metre, right of the middle] of more unseen walls that a car slides along: under Litijska the end of the wall between the two carriageways stands half a metre in the road's edge",
+  "bridge_guards": [[[4814, -6.85], [4826, -6.5], [4842, -6.1], [4854, -5.58], [4859, -5.5], [4866, -5.75], [4884, -6.5], [4896, -6.85]], [[4814, 6.85], [4826, 6.53], [4884, 6.53], [4896, 6.85]]],
+  "bridge_looks_note": "bridges over the drive built after photographs, in the game's metres (as in track.json); all measures in metres. looks legs: walk [from, to] and walk_to the wall behind it, metres from the middle of the road; foot and head of the legs beyond the road's edge, guard an unseen wall that a car slides along beside them; guard_after where the unseen wall before the stones goes on past a house; every, between two legs. looks girders: wall, where the side walls stand; wing, how far they go on outside, or wings_before and wings_after: [metre, from the middle] for the right and for the left side; every, between two girders. walls: their surface. lamps: pairs of them",
+  "bridge_looks": [{"from": 9006, "to": 9044, "looks": "legs", "walls": "oldconcrete", "walk": [10.6, 14.0], "walk_to": 16.4, "foot": 3.0, "head": 0.35, "guard": 1.2, "every": 5.4, "lip": 1.0, "thick": 1.15, "lamps": 2},
+    {"from": 11472, "to": 11538, "looks": "girders", "walls": "stone", "wall": 7.05, "wing": 10, "wings_after": [[[11534, 6.9], [11537, 6.75], [11546, 7.4], [11549, 8.8]], [[11534, 6.98], [11537, 6.85], [11546, 6.05], [11549, 7.6]]], "guard_after": [[], [[11545, 5.98], [11549.8, 5.6], [11555.3, 5.6], [11560, 6.3]]], "every": 2.4, "lamps": 5, "lamps_on_walls": 6.72}],
   "wall_foot_note": "[from, to, right from, right to]: the ground beside the road taken down to the height of its edge, where a bank stands out in front of a wall",
   "wall_foot": [[11531, 11538, -8.4, -5.9]],
   "even_out_note": "lumps of the scan taken away: [metre, right of the middle, radius], or the ground made even along the road: [from, to, right from, right to]",
@@ -56,7 +61,7 @@
     "shade_light": 0.55, "low_clear": 0.85,
     "city": {"file": "city.bin"},
     "sounds": {"file": "sounds.json"},
-    "scenery": {"sea": false, "houses": false, "rails": false, "traffic": {"lanes": "lanes.json", "amounts": [[5, 4], [8, 7], [13, 10]], "bend_grip": 2.6}, "plants": [], "furniture": []}
+    "scenery": {"sea": false, "houses": false, "rails": false, "traffic": {"lanes": "lanes.json", "amounts": [[5, 4], [8, 7], [23, 18]], "busiest": [["hatch", 6], ["saloon", 5], ["city", 4], ["estate", 3], ["offroader", 1], ["van", 4], ["lorry", 3], ["citybus", 3]], "within": {"citybus": [5920, 16500]}, "bend_grip": 2.6}, "plants": [], "furniture": []}
   },
   "added_by_others": ["lanes", "cover", "places", "green", "things", "close_look"],
   "attribution": [

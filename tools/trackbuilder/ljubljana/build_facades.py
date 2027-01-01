@@ -1,20 +1,18 @@
-"""The pictures walls and roofs are drawn with: data/textures/facade_detail.png, facade_relief.png and facade_signs.png.
+"""The pictures walls and roofs are drawn with: data/textures/facade_detail.png and facade_relief.png.
 
     python tools/trackbuilder/ljubljana/build_facades.py <folder with the Poly Haven files>
 
 Four surfaces share one picture, a channel each, as how much lighter or darker a spot is than the surface as a whole:
 the colour itself comes from the building. Sources (CC0, Poly Haven, 1k JPG): clay_roof_tiles_03, painted_plaster_wall,
-red_brick_03, concrete_wall_008. The signs are plain words in DejaVu Sans Bold."""
+red_brick_03, concrete_wall_008. The signs on the houses are drawn by signs.py and sign_art.py."""
 import os, sys
 import numpy as np
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image
 from scipy.ndimage import gaussian_filter
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 TO = os.path.join(HERE, "..", "..", "..", "data", "textures")
 SIZE = 1024
-WORDS = ["TRGOVINA", "PEKARNA", "LEKARNA", "BANKA", "KAVARNA", "FRIZERSTVO", "CVETLIČARNA", "PICERIJA", "OPTIKA", "KNJIGARNA", "PAPIRNICA", "GOSTILNA",
-         "BAR", "MARKET", "ČISTILNICA", "ZLATARNA", "ČEVLJI", "OBLAČILA", "POHIŠTVO", "TEHNIKA", "SERVIS", "PISARNE", "KOLESA", "SLAŠČIČARNA"]
 
 
 def picture(folder, name):
@@ -38,17 +36,6 @@ def main():
     Image.fromarray((np.stack(d, -1) * 255 + 0.5).astype(np.uint8), "RGBA").save(os.path.join(TO, "facade_detail.png"), optimize=True)
     t, b = picture(folder, "clay_roof_tiles_03_nor")[..., :2], brick(picture(folder, "red_brick_03_nor")[..., :2])
     Image.fromarray((np.concatenate([t, b], -1) * 255 + 0.5).astype(np.uint8), "RGBA").save(os.path.join(TO, "facade_relief.png"), optimize=True)
-    import matplotlib
-    font = os.path.join(matplotlib.get_data_path(), "fonts", "ttf", "DejaVuSans-Bold.ttf")
-    w, h = 320, 64
-    im = Image.new("L", (w * 4, h * 6), 0)
-    dr = ImageDraw.Draw(im)
-    for k, word in enumerate(WORDS):
-        size = 52
-        while ImageFont.truetype(font, size).getlength(word) > w - 24:
-            size -= 1
-        dr.text((k % 4 * w + w / 2, k // 4 * h + h / 2 + 1), word, fill=255, font=ImageFont.truetype(font, size), anchor="mm")
-    im.convert("RGB").save(os.path.join(TO, "facade_signs.png"), optimize=True)
 
 
 if __name__ == "__main__":

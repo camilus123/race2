@@ -3,13 +3,14 @@ extends Node3D
 ## The buildings of a city, from the file that the track's "city" block names (tools/trackbuilder/ljubljana/
 ## build_city.py, which says how the file is laid out). They come as finished meshes in squares of the map: walls and
 ## roofs in one, larger things on them (balconies, chimneys) and small ones (sills, gutters) as boxes. Windows, doors
-## and shop fronts are drawn into the walls by shaders/city.gdshader.
+## and shop fronts are drawn into the walls by shaders/city.gdshader. The signs are boxes with pictures: real names, all in
+## one picture beside the file, drawn by shaders/city_signs.gdshader.
 
 const LARGE_TO := 900.0         # metres to which balconies and chimneys are drawn; further off they are finer than a dot
 const SMALL_TO := 120.0         # and sills, gutters and the like
 const MIRRORED := 170.0         # metres from the road to which the puddles show buildings
 const LAYER := 1 << 4           # as in tunnels.gd: the lamps' real lights leave these out, their light is in the walls already
-const TEXTURES := ["facade_detail", "facade_relief", "facade_signs"]
+const TEXTURES := ["facade_detail", "facade_relief"]
 
 var info: Dictionary
 var built := false
@@ -23,6 +24,9 @@ var _job := -1
 var _read := -1
 var _walls: ShaderMaterial
 var _boxes: ShaderMaterial
+var _signs: ShaderMaterial
+var _picture: Image           # all signs side by side
+var _folder := ""
 var _night := -1.0
 
 
@@ -37,6 +41,7 @@ static func open(track: TrackData) -> City:
 	var c := City.new()
 	c.name = "City"
 	c.info = about
+	c._folder = path.get_base_dir()
 	c._read = WorkerThreadPool.add_task(c._open_file.bind(path), true)
 	return c
 
@@ -81,13 +86,17 @@ func begin() -> void:
 		_read = -1
 	if _head.is_empty():
 		return
-	_made.resize((_head["chunks"] as Array).size() + 1)
+	_made.resize((_head["chunks"] as Array).size() + 2)
 	_job = WorkerThreadPool.add_group_task(_unpack, _made.size(), -1, true)
 
 
 func _unpack(k: int) -> void:
 	var seen := DisplayServer.get_name() != "headless"
 	var chunks: Array = _head["chunks"]
+	if k == chunks.size() + 1:
+		if seen and _head.has("picture"):
+			_picture = _open_picture(_folder.path_join(String(_head["picture"])))
+		return
 	if k == chunks.size():
 		if seen:
 			var t: Array = _head["looks"]
@@ -111,10 +120,19 @@ func _unpack(k: int) -> void:
 		arrays[Mesh.ARRAY_CUSTOM0] = _part(s["own"]).to_float32_array()
 		arrays[Mesh.ARRAY_INDEX] = _part(s["index"]).to_int32_array()
 		out["shell"] = arrays
-		for what: String in ["large", "small"]:
+		for what: String in ["large", "small", "signs"]:
 			if c.has(what):
 				out[what] = _part(c[what]).to_float32_array()
 	_made[k] = out
+
+
+static func _open_picture(path: String) -> Image:
+	var img := Image.load_from_file(ProjectSettings.globalize_path(path) if path.begins_with("res://") else path)
+	if img == null:
+		push_error("City: '%s' is missing" % path)
+		return null
+	img.generate_mipmaps()
+	return img
 
 
 ## Puts the city into the world.
@@ -133,7 +151,12 @@ func build() -> void:
 		_walls.set_shader_parameter("looks", ImageTexture.create_from_image(_looks))
 		_boxes = ShaderMaterial.new()
 		_boxes.shader = load("res://shaders/city_parts.gdshader")
-		Tex.bind(_boxes, {"signs": "facade_signs"})
+		_signs = ShaderMaterial.new()
+		_signs.shader = load("res://shaders/city_signs.gdshader")
+		Tex.bind(_signs, {"noise_tex": "noise_mix"})
+		if _picture != null:
+			_signs.set_shader_parameter("signs", ImageTexture.create_from_image(_picture))
+			_picture = null
 		for m: ShaderMaterial in [_walls, _boxes]:
 			Tex.bind(m, {"detail_tex": "facade_detail", "relief_tex": "facade_relief", "noise_tex": "noise_mix"})
 		CloseLook.bind(_walls, {"grain_tex": "facade_grain", "dirt_tex": "facade_dirt"})
@@ -161,7 +184,7 @@ func build() -> void:
 			_show(mesh, null, at, mirrored)
 		var b: Array = c["box"]
 		var bounds := AABB(Vector3(b[0], b[1], b[2]), Vector3(b[3], b[4], b[5]))
-		for what: String in ["large", "small"]:
+		for what: String in ["large", "small", "signs"]:
 			if not made.has(what):
 				continue
 			var many := MultiMesh.new()
@@ -174,9 +197,9 @@ func build() -> void:
 			many.custom_aabb = bounds
 			var near := what == "small"
 			var it := _show(null, many, at, mirrored and not near)
-			it.material_override = _boxes
+			it.material_override = _signs if what == "signs" else _boxes
 			it.visibility_range_end = (SMALL_TO if near else LARGE_TO) + bounds.size.length() * 0.5
-			if near:
+			if near or what == "signs":
 				it.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	building_parts = int(_head["looks"][0])
 	_made = []
@@ -211,3 +234,4 @@ func set_night(amount: float, anyway := false) -> void:
 	if _walls != null:
 		_walls.set_shader_parameter("night", amount)
 		_boxes.set_shader_parameter("night", amount)
+		_signs.set_shader_parameter("night", amount)

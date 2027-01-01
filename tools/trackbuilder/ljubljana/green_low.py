@@ -14,7 +14,7 @@ CELL = 64
 LOW_WITHIN, GRASS_WITHIN = 290.0, 78.0
 TWIGS = .66                    # the half of a bush's width that counts, over how far its outermost twigs reach
 BUSH, BUSH_2, HEDGE, FERN, HEDGE_END = range(5)
-LAWN, ROUGH, FIELD, WOOD = 1, 2, 3, 4
+LAWN, ROUGH, FIELD, WOOD, STRIP = 1, 2, 3, 4, 5
 TEXTURES = os.path.join(GAME, "..", "..", "textures")
 
 
@@ -100,7 +100,15 @@ def main():
     high = cv2.dilate(np.where(T > 16, 0, np.maximum(L, T)), np.ones((5, 5), np.uint8))
     items = []                                             # x, y, tall, wide, kind, own
     taken = np.zeros((G.h, G.w), np.uint8)
-    for line, t in M["hedges"]:
+    hand = json.load(open(os.path.join(HERE, "green.json"), encoding="utf-8")).get("hedges", [])
+    clipped = [(np.array([R.p[int(m)] + R.t[int(m)] * (m % 1) + R.right[int(m)] * off for m, off in way]), {"height": str(high)}) for high, *way in hand]
+    for a, b, near_, far in json.load(open(os.path.join(HERE, "green.json"), encoding="utf-8")).get("no_bushes", []):     # mown lawn
+        m = np.arange(int(a), int(b) + 1, 2)
+        q = np.vstack([R.p[m] + R.right[m] * near_, (R.p[m] + R.right[m] * far)[::-1]])
+        cv2.fillPoly(taken, [np.round((q - (G.x0, G.y1)) * (32, -32)).astype(np.int32)], 1, cv2.LINE_8, 4)
+    for line, _ in clipped:                                # no bushes where somebody clips a hedge
+        cv2.polylines(taken, [np.round((line - (G.x0, G.y1)) * (32, -32)).astype(np.int32)], False, 1, 8, cv2.LINE_8, 4)
+    for line, t in M["hedges"] + clipped:
         if len(line) < 2 or near.query(line)[0].min() > LOW_WITHIN + 60:
             continue
         l = shapely.LineString(line)
@@ -275,6 +283,9 @@ def grass(D, C, near, kind_at, scrub, S):
     for a, b in ((KINDS["lawn"], LAWN), (KINDS["rough"], ROUGH), (KINDS["field"], FIELD), (KINDS["forest"], WOOD)):
         of[a] = b
     made, hidden = [], 0
+    from measure_median import shapes
+    R, along = C.R, np.arange(C.R.n)
+    strips = shapely.STRtree([q[3] for q in shapes(lambda m, off: np.column_stack([np.interp(m, along, R.p[:, k]) - np.interp(m, along, R.right[:, k]) * off for k in (0, 1)])) if q[0] == "grass"])
     for i in cells:
         x, z = int(i % nx), int(i // nx)
         gx, gz = np.meshgrid((np.arange(256) + .5) / 4, (np.arange(256) + .5) / 4)
@@ -297,6 +308,11 @@ def grass(D, C, near, kind_at, scrub, S):
         gr, gc = C.G.cell(px, py)
         a[(C.house[gr, gc] < .35 * 20) | (C.road[gr, gc] < .1 * 20) | (C.lanes_mask[gr, gc] > 0) | (C.rail[gr, gc] < 1.9 * 20) | (C.water[gr, gc] > 0)] = 0
         a[C.front(px, py)] = 0
+        for q in strips.query(shapely.box(D.x0 + x * CELL, D.y1 - (z + 1) * CELL, D.x0 + (x + 1) * CELL, D.y1 - z * CELL)):     # the raised strip, partly over the edge of the drive
+            c_ = np.array(strips.geometries[q].exterior.coords)
+            b = np.zeros((256, 256), np.uint8)
+            cv2.fillPoly(b, [np.round((np.column_stack([c_[:, 0] - (D.x0 + x * CELL), (D.y1 - z * CELL) - c_[:, 1]]) * 4 - .5) * 16).astype(np.int32)], 1, cv2.LINE_8, 4)
+            a[b > 0] = STRIP
         bare = cv2.dilate((a == 0).astype(np.uint8), np.ones((3, 3), np.uint8))
         a[bare > 0] = 0
         if not a.any():
@@ -314,8 +330,9 @@ def grass(D, C, near, kind_at, scrub, S):
         # The colour asks every two metres, of what grows nearest there.
         hx, hz = np.meshgrid(np.arange(33) * 2.0, np.arange(33) * 2.0)
         near_kind = cv2.dilate(a, np.ones((9, 9), np.uint8))[np.minimum((hz * 4).astype(int), 255), np.minimum((hx * 4).astype(int), 255)]
+        near_kind = np.where(near_kind == STRIP, LAWN, near_kind)
         c = colours(D.x0 + x * CELL + hx, -D.y1 + z * CELL + hz, np.maximum(near_kind, 1), tint, rect, soft_map)
-        made.append((x, z, zlib.compress(a.tobytes() + np.clip(np.round(np.sqrt(np.maximum(c, 0)) * 400), 0, 255).astype(np.uint8).tobytes(), 9), np.bincount(a.ravel(), minlength=5)))
+        made.append((x, z, zlib.compress(a.tobytes() + np.clip(np.round(np.sqrt(np.maximum(c, 0)) * 400), 0, 255).astype(np.uint8).tobytes(), 9), np.bincount(a.ravel(), minlength=6)))
     at = 12 + 16 * len(made)
     head = b""
     for x, z, b, _ in made:
@@ -324,7 +341,7 @@ def grass(D, C, near, kind_at, scrub, S):
     f = os.path.join(GAME, "green_grass.bin")
     open(f, "wb").write(b"GREG" + struct.pack("<II", 1, len(made)) + head + b"".join(q[2] for q in made))
     say("hectares of grass nobody sees:", round(hidden / 16e4, 1))
-    say(len(made), "cells of grass, hectares of lawn, rough, field, wood:", np.round(sum(q[3] for q in made)[1:] / 16e4, 1), f"{os.path.getsize(f) / 1e6:.2f} MB")
+    say(len(made), "cells of grass, hectares of lawn, rough, field, wood, strip:", np.round(sum(q[3] for q in made)[1:] / 16e4, 1), f"{os.path.getsize(f) / 1e6:.2f} MB")
 
 
 if __name__ == "__main__":

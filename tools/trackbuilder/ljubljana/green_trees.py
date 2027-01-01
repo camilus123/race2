@@ -115,6 +115,64 @@ def from_noise_wall(walls, x, y, most=16.0):
     return d, h, foot
 
 
+class Wires:
+    """The wires of the railway and of the power lines as build_things.py hung them: street_wires.npz."""
+    ROOM = np.array([1.0, .8, 2.5])                     # metres that every bough keeps from one over the rails, of low and of high voltage
+
+    def __init__(self):
+        f = os.path.join(OUT, "street_wires.npz")
+        d = np.load(f) if os.path.exists(f) else dict(wires=np.zeros((0, 4)), towers=np.zeros((0, 2)))
+        self.p, self.kind, self.towers = d["wires"][:, :3].astype(float), d["wires"][:, 3].astype(int), d["towers"]
+        self.tree = cKDTree(self.p[:, :2]) if len(self.p) else None
+
+    def near(self, x, y, reach):
+        """Pairs [tree, point of a wire] within so many metres of each other as seen from above."""
+        by = self.tree.query_ball_point(np.column_stack([x, y]), reach, workers=4) if self.tree else [[] for _ in x]
+        i = np.repeat(np.arange(len(x)), [len(q) for q in by])
+        return i, np.concatenate([np.asarray(q, int) for q in by]) if len(i) else np.zeros(0, int)
+
+    def gaps(self, x, y, z, tall, diam, row, profiles):
+        """For each tree the least room between its crown and a wire beyond what the wire needs, straight across at the wire's
+        height and a little below it (99: no wire near), and the height above its foot under which all of it is clear of every wire over it."""
+        gap, top = np.full(len(x), 99.0), np.full(len(x), 99.0)
+        i, k = self.near(x, y, diam / 2 + self.ROOM.max())
+        if not len(i):
+            return gap, top
+        room = self.ROOM[self.kind[k]]
+        d = np.hypot(x[i] - self.p[k, 0], y[i] - self.p[k, 1])
+        h = self.p[k, 2] - z[i]
+        peak = profiles.max(1)
+        ok = d < diam[i] / 2 + room
+        i, room, d, h = i[ok], room[ok], d[ok], h[ok]
+        np.minimum.at(top, i, h - room)
+        for up in np.linspace(-1, 1, 9):                 # the crown's width within the wire's room, above and below it
+            at = (h + up * room) / tall[i] * 50
+            m = (at >= 0) & (at < 50)
+            wide = profiles[row[i[m]], at[m].astype(int)] / peak[row[i[m]]] * diam[i[m]] / 2
+            np.minimum.at(gap, i[m], d[m] - wide - room[m] * np.sqrt(1 - up * up))
+        return gap, top
+
+    def erase(self, D, G, H):
+        """What the scan took for leaves and is a wire, or a tower: takes it out of a picture of heights (fifths of a metre)."""
+        n = 0
+        ground = D.height(self.p[:, 0], self.p[:, 1])
+        r, c = G.cell(self.p[:, 0], self.p[:, 1])
+        up = (self.p[:, 2] - ground) * 5
+        for what, reach, under in ((2, 5.0, 4.0), (1, 2.0, 1.0), (0, 2.0, .8)):
+            m = self.kind == what
+            low = np.full(H.shape, 1e3, np.float32)
+            np.minimum.at(low, (r[m], c[m]), up[m] - under * 5)
+            low = cv2.erode(low, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * int(reach / G.res) + 1,) * 2))
+            hit = H > low                                # nothing grows higher than a wire hangs: what the scan has there is the wire
+            n += int(hit.sum())
+            H[hit] = 0
+        for x, y in self.towers:
+            r0, c0 = G.cell(np.array([x]), np.array([y]))
+            if 0 < r0[0] < G.h and 0 < c0[0] < G.w:
+                H[max(r0[0] - 12, 0):r0[0] + 13, max(c0[0] - 12, 0):c0[0] + 13] = 0
+        return n
+
+
 class Clear:
     """How far it is to what no plant may touch."""
 
@@ -304,7 +362,7 @@ def sun_table(lat):
     return out
 
 
-def street_kinds(p, tags, tall, diam, ways, hand, names):
+def street_kinds(p, tags, tall, diam, ways, hand, names, metre, off):
     """One kind for each street's row: what somebody chose, what the map names, or one that is as slender as its trees are."""
     segs, who = [], []
     for w in ways:
@@ -331,6 +389,9 @@ def street_kinds(p, tags, tall, diam, ways, hand, names):
         else:
             k = usual[int(rnd(len(s) * 7 + ord(s[0]), sum(map(ord, s)) % 97, 3) * (6 if slim > .5 and np.median(tall[m]) > 10 else 5))]
         out[m] = names.index(k)
+    for a, b, near, far, kind in hand.get("stretches", []):    # along a part of the drive only
+        m = (metre >= a) & (metre <= b) & (off >= near) & (off <= far)
+        out[m] = names.index(kind)
     return out, street
 
 
@@ -347,6 +408,8 @@ def main():
     say("what is in the way")
     T, there = scan(G, "tall")
     L, _ = scan(G, "low")
+    W = Wires()
+    say(W.erase(D, G, T) / 4, "square metres of wires in what the scan took for leaves")
     P, _ = scan(G, "plants")
     B, _ = scan(G, "ground")
     walls = C.house < 1.3 * 20
@@ -374,7 +437,7 @@ def main():
         mapped += [(np.array(l.interpolate(d).coords[0]), t) for d in np.arange(3, l.length, 8.0)]
     f = os.path.join(OUT, "street_places.json")            # the beds that build_things.py made for young trees
     if os.path.exists(f):
-        mapped += [(np.array([x, -z]), {"height": high, "genus": genus}) for x, z, high, genus in json.load(open(f, encoding="utf-8")).get("trees", [])]
+        mapped += [(np.array([x, -z]), {"height": high, "genus": genus, **(dict(zip(("wide", "model"), own)))}) for x, z, high, genus, *own in json.load(open(f, encoding="utf-8")).get("trees", [])]
     p = np.array([q[0] for q in mapped])
     tags = [q[1] for q in mapped]
     ok = box(p)
@@ -465,7 +528,9 @@ def main():
     seen = ~np.array([bool(t) for t in tags]) & ~in_wood & (tall > 6.5) & (r2 < .85)
     single |= seen
     p = np.column_stack([X, Y])
-    own, street = street_kinds(p[single], [t for t, k in zip(tags, single) if k], tall[single], diam[single], C.shapes["ways"], hand, names)
+    metre = cKDTree(C.R.p).query(p, workers=4)[1]
+    off = ((p - C.R.p[metre]) * C.R.right[metre]).sum(1)
+    own, street = street_kinds(p[single], [t for t, k in zip(tags, single) if k], tall[single], diam[single], C.shapes["ways"], hand, names, metre[single], off[single])
     row[single] = np.where(own >= 0, own, row[single])
     evergreen = np.array([t.get("leaf_type") == "needleleaved" or t.get("leaf_cycle") == "evergreen" for t in tags])
     leafy = np.array([t.get("leaf_type") == "broadleaved" for t in tags])
@@ -477,6 +542,9 @@ def main():
             row[k] = ix(g)
     little = (tall < 7.0) & ~needles
     row = np.where(little, np.where(single & ~seen, ix("young"), ix("shrub")), row)
+    for k, t in enumerate(tags):                           # set by hand, clipped ones too
+        if t.get("model"):
+            row[k], tall[k], diam[k], little[k] = ix(t["model"]), t["height"], t["wide"], True
     # A model looks right only about as slender as it was grown: elsewhere a broader or a slimmer one stands in, except in a street's row.
     native = np.array([2 * max(t["widest"]) * t.get("wide", 1.0) for t in models])
     fixed = needles | little
@@ -512,8 +580,12 @@ def main():
     p = np.column_stack([X, Y])
     keep = np.ones(len(X), bool)
     def drop(m, why):
+        if m.dtype != bool:                                # numbers of trees
+            m = np.isin(np.arange(len(keep)), m)
         say(f"{int((m & keep).sum()):7d} {why}")
         keep[m] = False
+    for a, b, near, far in hand.get("no_bushes", []):      # mown lawn: only what the map or somebody by hand set there
+        drop((metre >= a) & (metre <= b) & (off >= near) & (off <= far) & (row == ix("shrub")), "a bush on a mown lawn")
     road, lane, house, rail = (C.at(w, X, Y) for w in (C.road, C.lanes, C.house, C.rail))
     r, c = G.cell(X, Y)
     drop(stuck, "in what stands in the streets")
@@ -547,6 +619,24 @@ def main():
     z = np.full(len(X), 0.0)
     z[keep] = D.height(X[keep], Y[keep])
     may = np.where(keep, C.widths(X, Y, z, tall, diam, row, profiles), 0)
+    # Clear of the wires: narrower beside one, lower under one, or none.
+    i = np.nonzero(keep)[0]
+    gap, top = W.gaps(X[i], Y[i], z[i], tall[i], np.minimum(diam[i], may[i]), row[i], profiles)
+    m = gap < 0
+    i, gap, top = i[m], gap[m], top[m]
+    narrow = np.minimum(diam[i], may[i]) + 2 * gap
+    side = narrow > .7 * diam[i]
+    may[i[side]] = narrow[side]
+    j, lower = i[~side], np.minimum(top[~side] - .2, tall[i[~side]])
+    short = lower >= np.maximum(4.0, .4 * tall[j])         # less than that is no tree any more: somebody has felled it
+    share = lower / tall[j]
+    k = j[short]
+    tall[k], diam[k], may[k] = lower[short], diam[k] * share[short], np.minimum(may[k], diam[k] * share[short])
+    small = k[(tall[k] < 7.0) & ~needles[k]]
+    row[small] = ix("young")
+    may[k] = np.minimum(may[k], C.widths(X[k], Y[k], z[k], tall[k], diam[k], row[k], profiles))
+    say(f"{len(i)} trees at a wire: {int(side.sum())} made narrower, {int(short.sum())} lower")
+    drop(j[~short], "under a wire")
     # Too little room: first a tree that keeps its boughs higher up or closer, then none.
     tight = keep & (may < .62 * diam)
     for other, taller in (("lime_b", 1.12), ("plane", 1.18), ("column", 1.0)):
@@ -559,6 +649,8 @@ def main():
         tight[g] = False
     drop(may < np.maximum(.16 * tall, 1.1), "no room for a crown")
     diam = np.minimum(diam, may)
+    i = np.nonzero(keep)[0]                                # those that were made taller above may have met one again
+    drop(i[W.gaps(X[i], Y[i], z[i], tall[i], diam[i], row[i], profiles)[0] < -.05], "still at a wire")
     # The foot ends in the ground all round, downhill too.
     wide = diam / (2 * profiles.max(1)[row])
     i = np.nonzero(keep)[0]

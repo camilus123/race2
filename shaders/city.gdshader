@@ -18,6 +18,7 @@ varying flat vec4 second_of;   // second colour, where it goes
 varying flat vec4 frame_of;    // colour of the frames, share with blinds
 varying flat vec4 roof_of;     // colour, cover
 varying flat vec4 lamp_of;     // share lit, how warm, margin, bay
+varying flat float mirror;     // panes with a coat in the second colour, as on glass offices; 0: plain ones
 varying flat vec4 own;         // table's row, pattern, code, slope or number of the face
 varying vec4 on_wall;          // metres along and up, height of the top there, length
 
@@ -32,6 +33,7 @@ void vertex() {
 	frame_of = texelFetch(looks, at + ivec2(4, 0), 0);
 	roof_of = texelFetch(looks, at + ivec2(5, 0), 0);
 	lamp_of = texelFetch(looks, at + ivec2(6, 0), 0);
+	mirror = texelFetch(looks, at + ivec2(7, 0), 0).w;
 	if (CAMERA_VISIBLE_LAYERS == 12u && own.z >= 0.0 && UV.y < -0.2) {      // the puddles' mirror looks from below the road
 		VERTEX.y -= UV.y + 0.2;
 	}
@@ -136,7 +138,13 @@ void fragment() {
 		bool is_shop = false;
 		bool is_gate = false;
 		bool is_door = false;
-		if (fl < 0.5) {
+		bool by_hand = own.y > 65535.0;           // a front made after a real one: its openings are as the table says
+		if (by_hand) {
+			half_w = size_of.z * 0.5;
+			is_door = fl < 0.5 && bay == door;
+			is_shop = fl < 0.5 && ground > 0.5 && ground < 1.5;
+			kind = 0;
+		} else if (fl < 0.5) {
 			if (bay == door) {
 				is_door = true;
 				half_w = min(0.85, bay_w * 0.5 - 0.1); b = 0.10; t = 2.45;
@@ -175,7 +183,7 @@ void fragment() {
 		vec3 wall = wall_of.rgb;
 		float in_second = 0.0;
 		if (second_of.w > 0.5 && fl > 0.5 && second_of.w < 1.5) {              // a band under and between the windows of a storey
-			in_second = within(p.y - (b + t) * 0.5, (t - b) * 0.5, w.y) * step(0.0, bay) * step(bay, n - 1.0) * step(0.5, n) * (kind == 2 ? 0.0 : 1.0);
+			in_second = within(p.y - (b + t) * 0.5, (t - b) * 0.5, w.y) * step(0.0, bay) * step(bay, n - 1.0) * step(0.5, n) * step(0.15, half_w) * (kind == 2 ? 0.0 : 1.0);         // none where no window has room
 		} else if (second_of.w > 1.5 && second_of.w < 2.5) {                     // panels under the windows
 			in_second = within(p.x, half_w, w.x) * step(0.5, fl) * step(p.y, b) * step(0.0, bay) * step(bay, n - 1.0);
 		} else if (second_of.w > 2.5 && second_of.w < 3.5) {                     // the ground floor
@@ -266,7 +274,7 @@ void fragment() {
 				worn *= 1.0 - 0.30 * (1.0 - smoothstep(0.13, 0.20, d)) * step(0.13, d);
 			}
 			// Drainpipes from the roof down to the ground, one every few windows.
-			if (on_wall.w > 5.0) {
+			if (on_wall.w > 5.0 && !by_hand) {
 				float every = n > 0.5 ? max(floor(15.0 / bay_w + 0.5), 1.0) * bay_w : 15.0;
 				float from_x = n > 0.5 ? margin : 0.4;
 				float at_x = clamp(floor((x - from_x) / every + 0.5) * every + from_x, 0.30, on_wall.w - 0.30);
@@ -372,9 +380,14 @@ void fragment() {
 						float down = more.x < frame_of.w ? (more.y < 0.3 ? 1.0 : more.y * 0.8) : 0.0;
 						if (is_shop || is_door) {
 							down = 0.0;
+						} else if (by_hand) {
+							down = max(frame_of.w - 1.0, 0.0);
 						}
 						float blind = clamp((g.y - (half_g.y - 2.0 * half_g.y * down)) / pw.y + 0.5, 0.0, 1.0) * step(0.02, down);
 						vec3 slat = mix(vec3(0.38, 0.37, 0.35), wall_of.rgb * 0.8, more.z * 0.5) * (1.0 - 0.28 * seam(g.y, 0.055, 0.016, pw.y));
+						if (by_hand) {
+							slat = vec3(0.56, 0.56, 0.55) * (1.0 - 0.28 * seam(g.y, 0.055, 0.016, pw.y));
+						}
 						// The room: its walls, floor and ceiling a few metres in.
 						vec2 room = vec2(max(bay_w * 0.5, half_g.x + 0.3), tall * 0.5);
 						vec2 from_mid = vec2(pane.x, pane.y + mid.y - tall * 0.5);
@@ -462,6 +475,9 @@ void fragment() {
 						vec3 across = vec3(0.17, 0.16, 0.145) * (0.7 + 0.6 * texture(noise_tex, back.xz * 0.7 + 0.2).y);
 						float fresnel = 0.10 + 0.75 * pow(1.0 - clamp(dot(VIEW, pane_n), 0.0, 1.0), 4.0);
 						vec3 through_glass = mix(behind, across, fresnel * (1.0 - sees_sky));
+						if (mirror > 0.0) {
+							through_glass = mix(through_glass, second_of.rgb * (0.45 + 1.1 * texture(noise_tex, back.xy * 0.45 + 0.1).x), mirror * (1.0 - 0.75 * night));
+						}
 						inner = mix(frame_of.rgb, mix(through_glass, slat, blind), glass);
 						float clear = glass * (1.0 - blind);
 						i_rough = mix(0.55, 0.05, clear);

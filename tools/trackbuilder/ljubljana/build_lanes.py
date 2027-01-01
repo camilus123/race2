@@ -240,6 +240,49 @@ def snapped(photo, line, a, b, rows, dark):
     return u, lines, seen
 
 
+def strip_kerbs(line, ours):
+    """The kerbs of the raised strip between the two directions (median.json, from measure_median.py) as one of the two
+    carriageways sees them: for every piece the metres along `line` and how far right of it the kerb stands."""
+    f, out = os.path.join(HERE, "median.json"), []
+    if os.path.exists(f):
+        d = json.load(open(f, encoding="utf-8"))
+        for q in d["pieces"]:
+            left = np.array(q["right"]) - d["kerb_m"] if line is ours else np.array(q["left"]) + d["kerb_m"]
+            u, lat = line.put(ours.at(q["at"], -left))
+            k = np.argsort(u)
+            out.append((u[k], lat[k] + .05))
+    return out
+
+
+def beside_strip(parts, kerbs):
+    """Lanes keep off that strip: the line nearest to it moves to its kerb, and a turning lane begins or ends only where
+    there is room for a car."""
+    out = []
+    for a, b, names, u, lines, toward, own in parts:
+        read, lines = lines, lines.copy()
+        for ku, kl in kerbs:
+            m = (u > ku[0] - 3) & (u < ku[-1] + 3)
+            if m.any() and not toward:
+                lines[m, 0] = np.maximum(lines[m, 0], np.interp(u, ku, kl)[m])
+                if not names[0].startswith("l"):
+                    lines[m, 1] = np.maximum(lines[m, 1], lines[m, 0] + 2.5)
+        cut = [(a, b, names, slice(None), 0)]
+        slim = (lines[:, 1] - lines[:, 0] < 2.2) & (lines[:, 0] > read[:, 0] + .1)
+        if names[0].startswith("l") and slim.any() and not slim.all():
+            k = np.flatnonzero(~slim)
+            first, last = k[0], k[-1]
+            cut = [(u[first], u[last], names, slice(first, last + 1), 0)]
+            if first:
+                cut.insert(0, (a, u[first], names[1:], slice(0, first + 1), 1))
+            if last < len(u) - 1:
+                cut.append((u[last], b, names[1:], slice(last, None), 1))
+            print(f"  turning lane {names[0]} at {a:.0f}-{b:.0f} only from {u[first]:.0f} to {u[last]:.0f}, beside the strip")
+        for a_, b_, n, k, skip in cut:
+            now = lines[k, skip:]
+            out.append([a_, b_, n, u[k], now, toward, own if toward else now])
+    return out
+
+
 def lanes_of(parts):
     """Lanes that go on under the same name in the next part, across the junction between them.
     parts: [from, to, names, metres, lines] in the direction of travel. Gives {name, from, to, u, lat, wide}."""
@@ -392,10 +435,11 @@ def main():
         w = [soft.put(seen_on.at(p[3], p[4][:, k])) for k in range(p[4].shape[1])]
         u = np.maximum.accumulate(np.mean([q[0] for q in w], axis=0) + np.arange(len(p[3])) * 1e-6)
         moved.append([u[0], u[-1], p[2], u, np.column_stack([q[1] for q in w]), [], p[6]])
-    parts["opposite"] = moved
+    kerbs = {"ours": strip_kerbs(ours, ours), "opposite": strip_kerbs(soft, ours)}
+    parts["opposite"], parts["ours"] = beside_strip(moved, kerbs["opposite"]), beside_strip(parts["ours"], kerbs["ours"])
 
     roads = [{"name": "ours", "line": ours, "lanes": lanes_of([p[:5] for p in parts["ours"]])},
-             {"name": "opposite", "line": soft, "lanes": lanes_of([p[:5] for p in moved])}]
+             {"name": "opposite", "line": soft, "lanes": lanes_of([p[:5] for p in parts["opposite"]])}]
     d_of = lambda v: float(np.abs(at - v).argmin())
     # Speed limits along ours from the map's route.
     en = np.array(r["en"])
@@ -471,6 +515,10 @@ def main():
             a, b, lat, wide = every_step(lane, lane.get("from"), min(lane.get("to", int(lane["u"][-1])), top))
             if b - a < 12:
                 continue
+            for ku, kl in kerbs.get(q["name"], []):          # no car's side over the kerb of the strip
+                m = a + np.arange(len(lat)) * STEP
+                on = (m > ku[0] - 3) & (m < ku[-1] + 3)
+                lat[on] = np.maximum(lat[on], np.interp(m[on], ku, kl) + wide / 2)
             f = {"name": lane["name"], "kind": KINDS.get(lane["name"][0], "on"), "from": a, "to": b, "wide": round(wide, 1), "lat": np.round(lat, 2).tolist()}
             if "next" in lane:
                 f["next"] = [names.index(lane["next"][0]), lane["next"][1], int(lane["next"][2])]
@@ -481,6 +529,16 @@ def main():
     u, _ = soft.put(ours.xy[::50])
     u = np.minimum.accumulate(u)
     doc["beside"] = {"every": 50, "opposite": np.round(u).astype(int).tolist()}
+    # Where a raised strip parts the two directions: from and to in metres of the drive, the gaps are open. And its edges,
+    # kerb included, in metres left of the drive's middle, every so many metres.
+    f = os.path.join(HERE, "median.json")
+    if os.path.exists(f):
+        d = json.load(open(f, encoding="utf-8"))
+        doc["strip"] = [[round(q["at"][0] - d["kerb_m"]), round(q["at"][-1] + d["kerb_m"])] for q in d["pieces"]]
+        doc["strip_edges"] = []
+        for q, (a, b) in zip(d["pieces"], doc["strip"]):
+            m = np.append(np.arange(a, b, STEP), b)
+            doc["strip_edges"].append({"at": m.tolist(), "right": np.round(np.interp(m, q["at"], q["right"]) - d["kerb_m"], 2).tolist(), "left": np.round(np.interp(m, q["at"], q["left"]) + d["kerb_m"], 2).tolist()})
     # The lines themselves, for the paint. Ours: with those of the lanes that come towards us, where they share the road.
     for name in ("ours", "opposite"):
         out = []

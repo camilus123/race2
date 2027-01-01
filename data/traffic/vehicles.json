@@ -8,6 +8,7 @@
     { "model": "offroader", "share": 1, "mass": 1150, "paints": ["5a6b3a", "d8cda8", "e8e8e4", "7e1b18", "31506b"] },
     { "model": "van", "share": 2, "mass": 1500, "paints": ["e8e8e5", "e8e8e5", "d8a51e", "2a4f86", "8c2019", "c9ccca"] },
     { "model": "camper", "share": 1, "mass": 1750, "paints": ["b5651d", "4a6b52", "7a1f1c", "2f5a7a", "8b7a4a"] },
-    { "model": "lorry", "share": 1, "mass": 4200, "wide_only": true, "parks": false, "paints": ["2d5f8a", "c2571a", "3f5c3a", "8f8f86", "a3271c", "d9c27a"] }
+    { "model": "lorry", "share": 1, "mass": 4200, "wide_only": true, "parks": false, "paints": ["2d5f8a", "c2571a", "3f5c3a", "8f8f86", "a3271c", "d9c27a"] },
+    { "model": "citybus", "share": 0, "mass": 11500, "wide_only": true, "parks": false, "paints": ["2f8a3c", "2f8a3c", "357f3f"] }
   ]
 }

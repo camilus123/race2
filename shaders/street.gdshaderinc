@@ -31,7 +31,8 @@ global uniform float rain;
 global uniform float snow_depth;      // metres of loose snow on the roads, 0 for a dusting
 
 const int ROAD = 0, PAINT = 1, PATH = 2, SLAB = 3, GRAVEL = 4, LAWN = 5, ROUGH = 6, FIELD = 7, BALLAST = 8, WATER = 9, KERB = 10, CONCRETE = 11,
-	PARK = 12, FOREST = 13, COURT = 14, YELLOW = 15, RED = 16, STEEL = 17, SLEEPER = 18, YARD = 19, MARK = 20;
+	PARK = 12, FOREST = 13, COURT = 14, YELLOW = 15, RED = 16, STEEL = 17, SLEEPER = 18, YARD = 19, MARK = 20, OLD_KERB = 21, GUTTER = 22,
+	OLD_CONCRETE = 23, STONE = 24, TILES = 25, GIRDER = 26, PLATE = 27, BOARD = 28;      // bridges built after photographs
 
 struct Surface {
 	vec3 colour;
@@ -50,8 +51,15 @@ struct Place {
 	float mid;       // some 6 m
 	float wild;      // 0 lawn, 1 rough grass: only for what grows
 	float woods;     // 1 the floor of a wood
+	float across;    // only for the bridges' surfaces: -0.45 to 0.45 from one edge of a beam to the other, or tenths of a metre
 	float close;     // 1 where it is drawn with all its wear, see close_look.gdshaderinc
 };
+
+// Heads of rivets in a row: 1 on one.
+float rivets(vec2 at, float every) {
+	vec2 q = vec2((fract(at.x / every) - 0.5) * every, at.y);
+	return 1.0 - smoothstep(0.012, 0.022, length(q));
+}
 
 vec3 look(sampler2D t, Place p, float size) {
 	return textureGrad(t, p.at / size, p.dx / size, p.dy / size).rgb;
@@ -64,7 +72,7 @@ Surface surface(int kind, Place p) {
 	s.soft = 0.0;
 	s.white = 0.0;
 	float near = 1.0 - smoothstep(25.0, 90.0, p.d);
-	if (kind == ROAD || kind == PATH || kind == YARD || kind == PARK || kind == RED || kind == COURT || kind == PAINT || kind == MARK || kind == YELLOW) {
+	if (kind == ROAD || kind == PATH || kind == YARD || kind == PARK || kind == RED || kind == COURT || kind == PAINT || kind == MARK || kind == YELLOW || kind == GUTTER) {
 		vec3 a = look(asphalt_d, p, kind == PATH || kind == RED ? 2.1 : 3.1);
 		vec3 b = look(asphalt_d, p, 11.7);
 		float g = dot(a, vec3(0.333)) * (0.72 + 1.1 * b.g);
@@ -79,6 +87,10 @@ Surface surface(int kind, Place p) {
 			// Oil and tyres darken where cars stand.
 			float stain = near > 0.0 ? smoothstep(0.55, 0.85, noise(p.at * 0.62 + 5.0)) * near : 0.0;
 			s.colour = vec3(g) * vec3(1.0, 0.985, 0.96) * 0.19 * (0.84 + 0.22 * p.big + 0.18 * p.mid) * (1.0 - 0.22 * stain);
+		} else if (kind == GUTTER) {
+			// Along the kerb nobody drives: sand and dust on the asphalt, in patches, and brown dirt between them.
+			float dust = smoothstep(0.30, 0.75, noise(p.at * vec2(0.9, 1.1) + 3.0) * 0.55 + noise(p.at * 4.3) * 0.45);
+			s.colour = vec3(g) * mix(vec3(0.19, 0.18, 0.165), vec3(0.52, 0.49, 0.43), dust) * (0.86 + 0.2 * p.big + 0.1 * p.mid);
 		} else {
 			s.colour = vec3(g) * vec3(1.0, 0.985, 0.955) * (kind == COURT ? 0.47 : 0.20) * (0.82 + 0.24 * p.big + 0.18 * p.mid);
 		}
@@ -113,11 +125,85 @@ Surface surface(int kind, Place p) {
 		vec3 a = look(slab_d, p, 2.4);
 		s.colour = mix(vec3(dot(a, vec3(0.333))), a, 0.35) * (0.62 + 0.3 * p.big);
 		s.bump = mix(vec3(0.5, 0.5, 1.0), look(slab_n, p, 2.4), near);
+	} else if (kind == OLD_KERB) {
+		// Fifty years by the wheels: grey-brown concrete, dark with dirt and here and there green.
+		vec3 a = look(concrete_d, p, 2.7);
+		float stain = noise(p.at * 1.3 + 9.0) * 0.5 + noise(p.at * 5.1) * 0.5;
+		s.colour = vec3(dot(a, vec3(0.333))) * mix(vec3(0.70, 0.67, 0.61), vec3(0.34, 0.31, 0.26), smoothstep(0.35, 0.75, stain));
+		s.colour = mix(s.colour, s.colour * vec3(0.72, 0.86, 0.50), smoothstep(0.55, 0.80, noise(p.at * 0.7 + 21.0)) * 0.7);
+		s.bump = mix(vec3(0.5, 0.5, 1.0), look(concrete_n, p, 2.7), 0.9 * near);
 	} else if (kind == KERB || kind == CONCRETE || kind == SLEEPER) {
 		vec3 a = look(concrete_d, p, 2.7);
 		s.colour = vec3(dot(a, vec3(0.333))) * (kind == KERB ? vec3(1.02, 1.0, 0.96) * 0.95 : vec3(0.78, 0.765, 0.73));
 		s.colour *= 0.85 + 0.3 * p.mid;
 		s.bump = mix(vec3(0.5, 0.5, 1.0), look(concrete_n, p, 2.7), 0.6 * near);
+	} else if (kind == OLD_CONCRETE || kind == TILES) {
+		// Concrete that has stood in the exhaust for fifty years: dark, streaked by water, with the marks of its boards.
+		float g = dot(look(concrete_d, p, 2.7), vec3(0.333));
+		float run = noise(vec2(p.at.x * 2.6, p.at.y * 0.22)) * 0.6 + noise(vec2(p.at.x * 7.0, p.at.y * 0.4)) * 0.4;
+		float grime = noise(p.at * 0.55 + 3.0) * 0.6 + noise(p.at * 2.3) * 0.4;
+		s.colour = vec3(g) * (kind == TILES ? vec3(0.80, 0.76, 0.69) : vec3(0.52, 0.485, 0.43)) * (0.66 + 0.36 * p.mid);
+		float streaks = abs(p.across) > 0.001 ? run : grime;             // water runs down what stands, not along a ceiling
+		s.colour *= mix(1.0, kind == TILES ? 0.72 : 0.60, smoothstep(0.42, 0.72, kind == TILES ? grime : streaks));
+		if (kind == TILES) {
+			// Slabs in rows along the road, "across" says how far from its edge.
+			float up = p.across * 10.0 / 0.52;
+			float row = floor(up);
+			float on = p.at.y / 1.04 + 0.5 * mod(row, 2.0);
+			vec2 edge = abs(vec2(fract(up), fract(on)) - 0.5);
+			float wide = clamp(p.d * 0.0012, 0.0, 0.1);
+			float joint = max(smoothstep(0.46 - wide, 0.485, edge.x), smoothstep(0.475 - wide * 0.5, 0.49, edge.y));
+			s.colour *= (0.84 + 0.30 * hash(vec2(row, floor(on)))) * (1.0 - 0.6 * joint * (1.0 - smoothstep(20.0, 70.0, p.d)));
+		} else {
+			float board = abs(fract(p.at.y / 0.24) - 0.5);
+			s.colour *= 1.0 - 0.16 * smoothstep(0.44, 0.49, board) * near;
+		}
+		s.bump = mix(vec3(0.5, 0.5, 1.0), look(concrete_n, p, 2.7), 0.8 * near);
+		s.rough = 0.92;
+	} else if (kind == STONE) {
+		// Courses of old stone, brick above them, soot under the roof. "across" is the height above the road.
+		float up = p.across * 10.0;
+		bool brick = up > 3.05;
+		vec2 size = brick ? vec2(0.26, 0.077) : vec2(0.92, 0.41);
+		float row = floor(up / size.y);
+		float on = p.at.x / size.x + (brick ? 0.5 * mod(row, 2.0) : hash(vec2(row, 3.0)) * 0.9);
+		vec2 cell = vec2(floor(on), row);
+		vec2 edge = (0.5 - abs(vec2(fract(on), fract(up / size.y)) - 0.5)) * size;       // metres from the joint
+		float fade = 1.0 - smoothstep(brick ? 6.0 : 22.0, brick ? 22.0 : 75.0, p.d);
+		float joint = (1.0 - smoothstep(0.006, brick ? 0.014 : 0.030, min(edge.x, edge.y))) * fade;
+		float g = dot(look(concrete_d, p, 1.6), vec3(0.333));
+		float age = hash(cell + 17.0);
+		vec3 block = brick ? mix(vec3(0.150, 0.096, 0.066), vec3(0.215, 0.140, 0.096), age) : mix(vec3(0.185, 0.148, 0.106), vec3(0.265, 0.215, 0.158), age);
+		s.colour = mix(brick ? vec3(0.182, 0.118, 0.081) : vec3(0.225, 0.181, 0.132), block, fade) * (0.55 + 1.1 * g);
+		s.colour = mix(s.colour, vec3(0.080, 0.070, 0.056), joint * 0.6);
+		float run = noise(vec2(p.at.x * 1.7, up * 0.18)) * 0.65 + noise(vec2(p.at.x * 6.0, up * 0.5)) * 0.35;
+		s.colour *= mix(1.0, 0.45, smoothstep(0.45, 0.75, run));
+		s.colour *= mix(1.0, 0.62, smoothstep(2.6, 4.4, up)) * mix(0.60, 1.0, smoothstep(0.0, 0.9, up + 0.4 * p.mid));
+		s.bump = mix(vec3(0.5, 0.5, 1.0), look(concrete_n, p, 1.6), near);
+		s.rough = 0.9;
+	} else if (kind == GIRDER || kind == PLATE) {
+		// Riveted steel: brown-black girders, a railing of plates in old grey paint. Rust comes through both.
+		float rust = noise(p.at * 1.3 + 9.0) * 0.5 + noise(p.at * 5.1) * 0.5;
+		float up = p.across * (kind == PLATE ? 1.2 : 0.85);            // metres from the middle, about
+		float end = kind == PLATE ? 0.49 : 0.33;
+		if (kind == PLATE) {
+			float run = noise(vec2(p.at.x * 4.0, p.at.y * 0.6));
+			s.colour = mix(vec3(0.30, 0.31, 0.30) * (0.8 + 0.3 * p.mid), vec3(0.15, 0.085, 0.05), smoothstep(0.60, 0.85, rust * 0.6 + run * 0.4) * 0.8);
+			float seam = (fract(p.at.x / 1.4) - 0.5) * 1.4;
+			s.colour *= 1.0 - 0.45 * (1.0 - smoothstep(0.01, 0.03, abs(abs(seam) - 0.07))) * near;
+			s.colour *= 1.0 + 0.45 * near * max(rivets(vec2(p.at.y, seam), 0.11), rivets(vec2(p.at.x, abs(up) - 0.44), 0.11));
+		} else {
+			s.colour = mix(vec3(0.058, 0.047, 0.038), vec3(0.088, 0.054, 0.034), smoothstep(0.35, 0.80, rust)) * (0.8 + 0.4 * p.mid);
+			if (abs(p.across) > 0.001) {
+				s.colour *= 1.0 - 0.35 * smoothstep(end - 0.07, end - 0.06, abs(up)) * near;       // the angles along its edges
+				s.colour *= 1.0 + 0.8 * near * rivets(vec2(p.at.x, abs(up) - end + 0.03), 0.13);
+			}
+		}
+		s.rough = 0.62;
+	} else if (kind == BOARD) {
+		s.colour = fract(p.at.x / 0.62) < 0.5 ? vec3(0.50, 0.035, 0.03) : vec3(0.68, 0.68, 0.66);
+		s.colour *= 0.75 + 0.25 * p.mid;
+		s.rough = 0.5;
 	} else if (kind == GRAVEL) {
 		s.colour = look(gravel_d, p, 2.2) * vec3(0.44, 0.41, 0.35) * (0.75 + 0.5 * p.mid);
 		s.bump = mix(vec3(0.5, 0.5, 1.0), look(gravel_n, p, 2.2), near);
@@ -176,7 +262,7 @@ Surface surface(int kind, Place p) {
 		vec3 r = look(relief_tex, p, 8.0);
 		vec4 w = textureGrad(worn_tex, p.at / 12.0, p.dx / 12.0, p.dy / 12.0);
 		vec4 w2 = textureGrad(worn_tex, p.at.yx / 5.1, p.dx.yx / 5.1, p.dy.yx / 5.1);
-		float ground = kind == CONCRETE ? 0.0 : 1.0;          // walls and the undersides of bridges: nobody parks or walks there
+		float ground = kind == CONCRETE || kind >= OLD_CONCRETE ? 0.0 : 1.0;          // walls and the undersides of bridges: nobody parks or walks there
 		bool walked = kind == PATH || kind == SLAB || kind == RED || kind == KERB;
 		vec3 c = s.colour * (0.84 + 0.32 * w.g);
 		c *= 1.0 - (walked ? 0.24 : 0.36) * ground * max(w.r, w2.r * 0.7);

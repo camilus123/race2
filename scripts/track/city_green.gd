@@ -16,7 +16,8 @@ const PUT_UP := 350               # microseconds a frame spent putting up what h
 const DOTS := 256                 # of a cell's map of what grows there, along each side
 const COLOURS := 33
 enum Low { BUSH, BUSH_2, HEDGE, FERN, HEDGE_END }
-enum Grows { NOTHING, LAWN, ROUGH, FIELD, WOOD }
+enum Grows { NOTHING, LAWN, ROUGH, FIELD, WOOD, STRIP }
+const STRIP_UP := 0.13             # how far the raised strip between two directions stands above the road: STRIP_UP of build_streets.py
 const SNOW_LIES := Vector2(0.45, 1.70)       # see snow_lies in low_plants.gd: bushes stay as green as the trees above them
 const SNOW_CATCHES := 0.20         # and see shaders/tree_leaves.gdshader
 const LAWN_WIDE := 0.34           # half the width of a tuft of lawn, metres
@@ -265,7 +266,7 @@ func _turf(cell: Vector2i) -> Dictionary:
 		var kind := raw[int(v * 4.0) * DOTS + int(u * 4.0)]
 		if kind == 0:
 			continue
-		if kind != Grows.LAWN:          # in clumps: a few tufts share a place
+		if kind != Grows.LAWN and kind != Grows.STRIP:          # in clumps: a few tufts share a place
 			u = clampf(spot.x + (u / CELL - 0.5) * thick * 2.4, 0.0, CELL - 0.01)
 			v = clampf(spot.y + (v / CELL - 0.5) * thick * 2.4, 0.0, CELL - 0.01)
 			kind = raw[int(v * 4.0) * DOTS + int(u * 4.0)]
@@ -279,7 +280,10 @@ func _turf(cell: Vector2i) -> Dictionary:
 		var what := "lawn"
 		var wide := LAWN_WIDE * (0.85 + 0.3 * roll)
 		var tall := 0.050 + 0.022 * own
-		if kind == Grows.LAWN:
+		if kind == Grows.STRIP:          # seldom mown, and no tuft hangs far over the kerb
+			wide *= 0.6
+			tall = 0.07 + 0.07 * own * own
+		elif kind == Grows.LAWN:
 			if roll < 0.010 and own < 0.6:
 				what = "flowers"
 				wide = 0.11
@@ -312,7 +316,7 @@ func _turf(cell: Vector2i) -> Dictionary:
 		var buf: PackedFloat32Array = list[what]
 		_add(buf, x, z, own * 40.0 + roll * 7.0, wide, tall, 0.0, col)
 		var k := buf.size() - 16
-		buf[k + 7] -= 0.012
+		buf[k + 7] += STRIP_UP - 0.012 if kind == Grows.STRIP else -0.012
 		# It stands on the slope and has its light.
 		var east := clampf(_raster.height_at(x + 0.6, z) - _raster.height_at(x - 0.6, z), -1.4, 1.4) / 1.2
 		var south := clampf(_raster.height_at(x, z + 0.6) - _raster.height_at(x, z - 0.6), -1.4, 1.4) / 1.2

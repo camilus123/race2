@@ -4,8 +4,6 @@ shader_type spatial;
 #include "res://shaders/city.gdshaderinc"
 #include "res://shaders/street_light.gdshaderinc"
 
-uniform sampler2D signs : filter_linear_mipmap, repeat_disable;         // words, four across and six down
-
 varying flat vec4 what;
 varying flat vec3 tint;
 varying vec2 at;               // metres on the face
@@ -60,19 +58,8 @@ void fragment() {
 			c = mix(vec3(0.030, 0.030, 0.032), c, bar);
 		}
 		rough = 0.6;
-	} else if (what.x < 5.5) {                  // a sign
+	} else if (what.x < 5.5) {                  // a lit plain field: a clock's face. Signs with words: city_signs.gdshader
 		if (front > 0.5 && front < 1.5) {
-			float tall = min(face.y * 0.80, face.x * 0.20);      // a narrow sign has a smaller word, not a cut one
-			vec2 q = vec2(at.x / (tall * 5.0) + 0.5, 0.5 - at.y / tall);
-			float word = 0.0;
-			vec2 q_x = dFdx(q) / vec2(4.0, 6.0);       // taken out here: inside the if they are wrong along its edge, a thin frame
-			vec2 q_y = dFdy(q) / vec2(4.0, 6.0);
-			if (q.x > 0.0 && q.x < 1.0 && q.y > 0.0 && q.y < 1.0) {
-				float k = floor(what.w + 0.5);
-				word = textureGrad(signs, (vec2(mod(k, 4.0), floor(k / 4.0)) + q) / vec2(4.0, 6.0), q_x, q_y).r;
-			}
-			vec3 ink = dot(c, vec3(0.3, 0.6, 0.1)) > 0.35 ? vec3(0.03, 0.035, 0.05) : vec3(0.75);
-			c = mix(c, ink, word);
 			glow = c * night * what.z * 0.9;
 		}
 		rough = 0.35;

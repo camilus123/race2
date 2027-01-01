@@ -44,14 +44,15 @@ def finish_lights(p):
 class Coach:
     """A body in the making: its shells (sheet metal first, then bumpers) and the pieces taken from them so far."""
 
-    def __init__(s, d, F, lo, hi, guides=(), dense=()):
+    def __init__(s, d, F, lo, hi, guides=(), dense=(), detail=DETAIL):
         s.d, s.near, s.far, s.fine = d, d == 0, d == 2, FINE[d]
         s.F, s.outside, s.box = F, [F], (lo, hi)
-        tol, lmin, cell = DETAIL[d]
+        tol, lmin, cell = detail[d]
         s.s = Shell(F, lo, hi, cell, tol, lmin, (.16, .25, .5)[d], guides=guides if d < 2 else (), shade=(.03, .07, None)[d], dense=dense if d < 2 else ())
         s.s.loose = s.loose = (3, 4, 4)[d]
         s.shells, s.P, s.openings = [s.s], [], []
         s.give = (.20, .24, .22)[d]     # how far apart the points are of what a dent must push along (see body())
+        s.grid = (.06, .003, .04)       # the lining: first grid, tolerance, shortest side
         s.behind = .02                  # how far the wheel wells stay behind the sheet metal
 
     def add(s, *pieces):
@@ -193,10 +194,10 @@ class Coach:
         plastic. bumpers: what those are made of ("bumper" is painted on some cars and black on others, as the game likes)."""
         if s.far:                       # the coarse grid breaks up the lower edge: a level line hides that
             q = s.s
-            q.cut(lambda P: P[:, 1] - below + .02, 'belly', None, 'body', .07)
+            q.cut(lambda P: P[:, 1] - below + .02, 'belly', None, 'body', s.fine)
             s.add(q.part('body', 'paint'), q.part('belly', 'under'))
         else:
-            s.add(belly(s.shells[:1], s.d, below, dark=dark))
+            s.add(belly(s.shells[:1], s.d, below, dark=dark, fine=s.fine if s.fine > FINE[s.d] else None))
         for q in s.shells[1:]:
             s.add(q.part('body', bumpers))
 
@@ -205,7 +206,7 @@ class Coach:
         screen: (field ws(x, y), y, back) for the shelf below the windscreen."""
         if s.far:
             return
-        s.add(lining(s.F, s.openings, s.arch, 1, keep, lo=s.box[0], hi=s.box[1]))
+        s.add(lining(s.F, s.openings, s.arch, 1, keep, lo=s.box[0], hi=s.box[1], grid=s.grid))
         at, *rest = cabin(s.F, floor, z[0], z[1], belt, half, 1)
         s.add(slab(at.V.min(0) / 2 + at.V.max(0) / 2, np.ptp(at.V, axis=0), at.mat, .15), rest)
         if dash:

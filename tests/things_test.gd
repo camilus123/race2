@@ -88,7 +88,7 @@ func _run_up(xf: Transform3D, kind: String) -> Variant:
 		ways = ways.slice(0, 2)      # these are longer than the run-up: from their ends it would begin inside
 	for way: Vector3 in ways:
 		var beyond := 1.0
-		if kind in ["coach", "engine", "shelter", "kiosk", "parked", "column"] or kind.begins_with("wagon") or kind.begins_with("railcar"):
+		if kind in ["coach", "engine", "shelter", "stop_house", "kiosk", "parked", "column"] or kind.begins_with("wagon") or kind.begins_with("railcar"):
 			beyond = 3.0
 		var a := xf.origin + way * RUN + Vector3.UP * 0.8
 		var ok := true
@@ -119,7 +119,7 @@ func _next() -> void:
 		var ok := true
 		match q[1]:
 			"stop":
-				ok = _past < 0.6
+				ok = _past < 0.6 or (q[0] == "canopy" and _past < 17.5)     # one drives in under its roof, up to the glass at its end
 				said = "stops it %.1f m before its middle" % -_past
 			"car":
 				var real: KnockableCar = _things.real_at(q[4])
@@ -240,6 +240,8 @@ func _check() -> void:
 			if _off(p) < _track.width_at(j) * 0.5 and absf(p.y - _track.points[j].y) < 4.0:
 				said = "on the road"
 			var down := space.intersect_ray(PhysicsRayQueryParameters3D.create(p + Vector3.UP * 1.2, p - Vector3.UP * 6.0, Breakables.GROUND, [_car.get_rid()]))
+			if said != "" and not down.is_empty() and float(down["position"].y) - minf(p.y - 0.01, _track.points[j].y) > 0.07:
+				said = ""              # on a raised strip that lies over the road's edge
 			if down.is_empty():
 				said = "in the air"
 			elif p.y - float(down["position"].y) > 0.22:

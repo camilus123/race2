@@ -6,6 +6,7 @@ extends Node3D
 const DEEP := 25.0              # metres from a mouth to where no daylight is left
 const LAMP_EVERY := 12.0
 const LAMP_COLOUR := Color(1.0, 0.92, 0.79)
+const WARM := Color(1.0, 0.74, 0.40)       # old lamps along the walls of an underpass
 const LAYER := 1 << 4           # what the lamps' real lights leave out: the walls work their light out themselves
 const PIECE := 40               # metres of tube in one mesh
 const WALK := 0.16              # the raised edge beside the carriageway
@@ -77,7 +78,7 @@ static func _find_roofs(track_data: TrackData) -> void:
 		for l: Array in track_data.info.get("bridge_lamps", []):
 			var lamp := Vector3(l[0], l[1], l[2])
 			if lamp.distance_to((a + b) * 0.5) < a.distance_to(b) * 0.5 + 5.0:
-				high = maxf(lamp.y - (a.y + b.y) * 0.5, 3.0)
+				high = maxf(lamp.y - (a.y + b.y) * 0.5 + (0.9 if l.size() > 5 else 0.0), 3.0)        # lamps on walls hang lower, and drops shall end inside the deck, not below it
 				break
 		_roof(a, b, 26.0, high + 0.6, true)
 
@@ -171,6 +172,13 @@ func _make(list: Array) -> void:
 			_end(at, right, half, height, mat)
 	_lamps(lamps)
 	_under_bridges(track.info.get("bridge_lamps", []))
+	# Beside the legs of a bridge a car slides along a smooth unseen wall, or it would wind itself round one of them.
+	for line: Array in track.info.get("bridge_guards", []):
+		for k in line.size() - 1:
+			var a := Vector3(line[k][0], line[k][1] - 0.6, line[k][2])
+			var b := Vector3(line[k + 1][0], line[k + 1][1] - 0.6, line[k + 1][2])
+			var up := Vector3.UP * 3.4
+			_faces.append_array([a, b, b + up, a, b + up, a + up])
 	var body := StaticBody3D.new()
 	body.collision_layer = 1 | Breakables.GROUND
 	var shape := ConcavePolygonShape3D.new()
@@ -331,12 +339,12 @@ func _piece(q: Dictionary, at: PackedVector3Array, right: PackedVector3Array, ha
 
 
 ## Real light for the road and what drives on it.
-func _light(place: Vector3, under: Node3D = self) -> void:
+func _light(place: Vector3, under: Node3D = self, colour := LAMP_COLOUR) -> void:
 	var l := OmniLight3D.new()
 	l.position = place
 	l.omni_range = 15.0
 	l.omni_attenuation = 1.1
-	l.light_color = LAMP_COLOUR
+	l.light_color = colour
 	l.light_energy = 3.6
 	l.light_specular = 0.25
 	l.light_cull_mask = 0xFFFFF & ~LAYER
@@ -348,6 +356,7 @@ func _light(place: Vector3, under: Node3D = self) -> void:
 
 
 ## Lamps under the bridges over the road ("bridge_lamps": pairs of [x, y, z, way of the road x, z]), lit with the street lamps.
+## A sixth number 1 stands for yellowish ones along the walls that burn by day too.
 func _under_bridges(list: Array) -> void:
 	if list.is_empty():
 		return
@@ -355,13 +364,24 @@ func _under_bridges(list: Array) -> void:
 	_night_lamps.visible = false
 	add_child(_night_lamps)
 	var where: Array[Transform3D] = []
+	var on_walls: Array[Transform3D] = []
 	for k in list.size():
 		var p := Vector3(list[k][0], list[k][1], list[k][2])
 		var way := Vector3(list[k][3], 0.0, list[k][4]).normalized()
-		where.append(Transform3D(Basis(way.cross(Vector3.UP), Vector3.UP, -way), p))
+		var there := Transform3D(Basis(way.cross(Vector3.UP), Vector3.UP, -way), p)
+		if (list[k] as Array).size() > 5:
+			on_walls.append(there)
+			if k % 2 == 1:
+				# One light for a pair: it reaches both walls.
+				var mid := p.lerp(Vector3(list[k - 1][0], list[k - 1][1], list[k - 1][2]), 0.5)
+				_light(mid - Vector3.UP * 0.4, self, WARM)
+			continue
+		where.append(there)
 		if k % 2 == 1:
 			_light(p.lerp(Vector3(list[k - 1][0], list[k - 1][1], list[k - 1][2]), 0.5) - Vector3.UP * 0.5, _night_lamps)
 	_lamps(where, _night_lamps)
+	if not on_walls.is_empty():
+		_lamps(on_walls, self, Vector3(0.24, 0.20, 0.42), WARM)
 
 
 ## 0 by day, 1 at night.
@@ -370,13 +390,13 @@ func set_night(amount: float) -> void:
 		_night_lamps.visible = amount > 0.45
 
 
-func _lamps(where: Array[Transform3D], under: Node3D = self) -> void:
+func _lamps(where: Array[Transform3D], under: Node3D = self, size := Vector3(0.34, 0.12, 1.5), colour := LAMP_COLOUR) -> void:
 	var box := BoxMesh.new()
-	box.size = Vector3(0.34, 0.12, 1.5)
+	box.size = size
 	var m := StandardMaterial3D.new()
 	m.albedo_color = Color(0.2, 0.2, 0.2)
 	m.emission_enabled = true
-	m.emission = LAMP_COLOUR
+	m.emission = colour
 	m.emission_energy_multiplier = 7.0
 	box.material = m
 	var mm := MultiMesh.new()
