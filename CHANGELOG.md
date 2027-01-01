@@ -1184,6 +1184,12 @@ Races against computer drivers:
 - `build_trees.py --only=values` also works out where the levels of a tree change.
 - The coast's bushes are all there up to 220 m (plants setting: ultra), then one in three stands for the others more and more up to 400 m, and the last fade out around 620 m. Before, two in three were gone by 130 m, and slopes stood bare until one was close.
 
+## Ljubljana: hedges without black gaps, bushes that keep their height (2027-01-01)
+
+- Clipped hedges had rows of black gaps from some 40 m on: the twigs left at that distance stood in bunches, and the nearly black inside of the hedge showed between them. They are spread evenly now however few are left, the inside is a shaded green, light and snow no longer lie on it in stripes a metre apart, every other metre is turned round, and hedges over 1.7 m have a model of their own, so that their twigs are not drawn out.
+- Hedges and bushes were drawn up to a quarter taller from afar and sank as one came closer, so that what stands behind them seemed to grow. Measured from 12 to 320 m, their height now stays within 3 %. At the end of their range they go twig by twig instead of growing out of the ground.
+- The coast and Vršič are drawn as before.
+
 The CAT walks:
 
 - The giant CAT strolls about near its place on every track, at a walk of 1 m a second. Its legs have joints now: a paw that carries stays where it is on the ground, the wrist folds and the heel rises as it lifts, the shoulder blades glide, hips and spine swing along.

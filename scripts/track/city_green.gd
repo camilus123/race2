@@ -13,6 +13,13 @@ const LOW_TO := 420.0             # metres to which hedges and bushes are drawn
 const LOW_FADE := 80.0            # half the metres over which the last of them shrink away
 const LOW_THIN := Vector4(17.0, 1.1, 0.13, 0.5)
 const LOW_MESHES := [[27.0, 1.0], [60.0, 0.68], [105.0, 0.28], [LOW_TO, 0.155]]
+const BUSH_THIN := Vector4(17.0, 1.1, 0.27, 0.5)          # a bush has far fewer twigs than a hedge: with less of them it came apart
+const BUSH_MESHES := [[27.0, 1.0], [60.0, 0.68], [LOW_TO, 0.31]]
+const HOLD := 0.95                # of a twig: where it is held when it grows for others, see LowPlants.twig(). Held at their feet, they made hedges and bushes a fifth taller from afar
+const HEDGES := [["hedge", 1.25], ["hedge_high", 2.3]]        # metres of height each is made for, so that no twig is drawn out much
+const HEDGE_TWIGS := 100.0        # a square metre
+const HEDGE_CORE := Color(0.075, 0.125, 0.040, 0.45)       # as dark as leaves in the shade of others: nearly black, every gap was a hole
+const HIGH_FROM := 1.7            # metres of height from which a hedge is a high one
 const TURF_TO := 92.0
 const TURF_FADE := 20.0
 const TURF_THIN := Vector4(11.0, 0.658, 0.30, 0.63)
@@ -236,6 +243,11 @@ func _bush_row(cell: Vector2i) -> Dictionary:
 		if _low[p + 6] == Low.HEDGE or _low[p + 6] == Low.HEDGE_END:
 			# A metre of hedge: along its line it follows the ground, across it stands upright.
 			var a := own * (PI if _low[p + 6] == Low.HEDGE else TAU) / 256.0
+			if tall > HIGH_FROM:
+				name = name.replace("hedge", "hedge_high")
+				buf = out.get(name, PackedFloat32Array())
+			if _low[p + 6] == Low.HEDGE and k % 2 == 1:
+				a += PI          # every other one the other way round: or a hedge was the same metre again and again
 			var way := Vector2(cos(a), sin(a))
 			var rise := _raster.height_at(x + way.x * 0.5, z + way.y * 0.5) - _raster.height_at(x - way.x * 0.5, z - way.y * 0.5)
 			buf.append_array([way.x, 0.0, -way.y * wide, x, clampf(rise, -1.0, 1.0), tall, 0.0, _raster.height_at(x, z) - 0.05, way.y, 0.0, way.x * wide, z, light, light, light, 1.0])
@@ -384,22 +396,26 @@ func _low_models() -> void:
 		var dark := _shade_material(bend)
 		dark.set_shader_parameter("ends", LOW_SHADE)
 		var from := 0.0
-		for k in LOW_MESHES.size():
-			var to: float = LOW_MESHES[k][0]
-			var share: float = LOW_MESHES[k][1]
-			var last := k == LOW_MESHES.size() - 1
+		var meshes: Array = LOW_MESHES if stiff else BUSH_MESHES
+		for k in meshes.size():
+			var to: float = meshes[k][0]
+			var share: float = meshes[k][1]
+			var last := k == meshes.size() - 1
 			var m: ShaderMaterial = made.call("", bend, 0.4, from, to - (LOW_FADE if last else 0.0), 0.01, LOW_FADE if last else 0.01)
-			m.set_shader_parameter("thinning", LOW_THIN)
+			m.set_shader_parameter("thinning", LOW_THIN if stiff else BUSH_THIN)
 			m.set_shader_parameter("plain", k > 0)
+			m.set_shader_parameter("steady", true)
 			if stiff:
-				_put("hedge" + VERSIONS[k], _hedge(270, 0.26, share, m), from, to)
-				_put("hedge_end" + VERSIONS[k], _hedge_end(110, 0.27, share, m), from, to)
+				for h: Array in HEDGES:
+					_put(h[0] + VERSIONS[k], _hedge(h[1], 0.26, share, m), from, to)
+					_put(h[0] + "_end" + VERSIONS[k], _hedge_end(h[1], 0.27, share, m), from, to)
 			else:
 				for b: Array in LOW_BUSHES:
-					_put(b[0] + VERSIONS[k], LowPlants.heaps(b[2], b[1], 2, m, false, 1.0, share, true), from, to)
+					_put(b[0] + VERSIONS[k], LowPlants.heaps(b[2], b[1], 2, m, false, 1.0, share, true, HOLD), from, to)
 			from = to
 		if stiff:
-			_put("hedge#", _hedge(0, 0.0, 1.0, dark), 0.0, LOW_SHADE.y)
+			for h: Array in HEDGES:
+				_put(h[0] + "#", _hedge(0.0, 0.0, 1.0, dark), 0.0, LOW_SHADE.y)
 		else:
 			for b: Array in LOW_BUSHES:
 				_put(b[0] + "#", LowPlants.heaps(b[2], b[1], 0, dark, true), 0.0, LOW_SHADE.y)
@@ -457,13 +473,15 @@ func _lawn(seed_value: int, blades: int, wide: float, mat: Material, share: floa
 	return m.done(mat)
 
 
-## A metre of clipped hedge along X, one unit wide and tall: twigs that stand out of a dark core. `many`: 0 for its shadow.
-## `share`: how much of them is there. Where a twig is goes by the golden ratio, so its turn to go must not, as it does in
-## LowPlants.rank(): or the twigs left would all be at one end.
-func _hedge(many: int, long: float, share: float, mat: Material) -> ArrayMesh:
+## A metre of clipped hedge along X, one unit wide and tall: twigs that stand out of a dark core. `high`: metres of height it is
+## made for, 0 for its shadow. `share`: how much of them is there. Each twig has its place from a series that is spread evenly
+## over the hedge wherever it is cut off, and the last of it goes first: so the twigs left never stand in bunches with the bare
+## core between them.
+func _hedge(high: float, long: float, share: float, mat: Material) -> ArrayMesh:
 	var m := LowPlants.new()
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 77
+	var many := roundi(HEDGE_TWIGS * (2.0 * high + 0.7)) if high > 0.0 else 0
 	var core := 0.36 if many > 0 else 0.42
 	var top := 0.86 if many > 0 else 0.92
 	for f: Array in [[Vector3(0, 0, core), Vector3.RIGHT, Vector3.UP], [Vector3(0, 0, -core), Vector3.LEFT, Vector3.UP], [Vector3(0, top, 0), Vector3.RIGHT, Vector3.FORWARD],
@@ -478,45 +496,57 @@ func _hedge(many: int, long: float, share: float, mat: Material) -> ArrayMesh:
 			m.verts.append(p[0])
 			m.normals.append(out)
 			m.uvs.append(Vector2(2.0 + (p[0] as Vector3).x * 0.5, p[1]))
-			m.colours.append(Color(0.030, 0.046, 0.018, 0.35))
+			m.colours.append(HEDGE_CORE)
 	for k in many:
 		# Both sides and the top, each spot as likely as the next.
-		var u := (fposmod(k * 0.6180339887, 1.0) - 0.5) * 1.06
-		var w := (k + 0.5) / many * 2.7
+		var u := (fposmod(k * 0.7548776662 + 0.5, 1.0) - 0.5) * 1.06
+		var w := fposmod(k * 0.5698402910 + 0.5, 1.0) * (2.0 * high + 0.7)
 		var at: Vector3
 		var out: Vector3
-		if w < 2.0:
-			var side := 1.0 if w < 1.0 else -1.0
-			at = Vector3(u, fposmod(w, 1.0) * 0.92 + 0.02, side * 0.46)
+		if w < 2.0 * high:
+			var side := 1.0 if w < high else -1.0
+			at = Vector3(u, (fposmod(w, high) / high * 0.92 + 0.02) * high, side * 0.46)
 			out = Vector3(rng.randf_range(-0.6, 0.6), rng.randf_range(0.2, 1.0), side * 0.75)
 		else:
-			at = Vector3(u, 0.97, ((w - 2.0) / 0.7 - 0.5) * 0.92)
+			at = Vector3(u, 0.97 * high, ((w - 2.0 * high) / 0.7 - 0.5) * 0.92)
 			out = Vector3(rng.randf_range(-0.7, 0.7), 0.9, rng.randf_range(-0.7, 0.7))
-		out = out.normalized()
-		var size := long * rng.randf_range(0.8, 1.2)
-		var light := rng.randf_range(0.80, 1.14)
-		var open := clampf(0.42 + 0.6 * at.y, 0.4, 1.0)
-		var turn := fposmod(k * 0.7548776662 + 0.31, 1.0)
-		if turn <= share:
-			m.twig(LowPlants.Twig.BILBERRY if k % 3 else LowPlants.Twig.BUSH, at - out * size * 0.72, out, size, rng.randf() * TAU, Color(light * 0.92, light * 0.90, light * 0.86), open * 0.5, open, 1, 0.0, 1.2, turn)
-	return m.done(mat)
+		var first := m.normals.size()
+		_hedge_twig(m, rng, k, many, at, out.normalized(), long, high, share)
+		# Lit as part of a long hedge: not rounded off at the ends of its metre, or light and snow lay on it in stripes.
+		for i in range(first, m.normals.size()):
+			m.normals[i] = (Vector3(0.0, 0.35, at.z) + out.normalized() * Vector3(0.4, 1.0, 1.0) * long * 0.7).normalized()
+	return _pressed(m, high).done(mat)
 
 
 ## Twigs for the end of a hedge, over the bare core of its last metre.
-func _hedge_end(many: int, long: float, share: float, mat: Material) -> ArrayMesh:
+func _hedge_end(high: float, long: float, share: float, mat: Material) -> ArrayMesh:
 	var m := LowPlants.new()
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 91
+	var many := roundi(HEDGE_TWIGS * 1.1 * high)
 	for k in many:
-		var at := Vector3(0.52, (k + 0.5) / many * 0.94 + 0.02, (fposmod(k * 0.6180339887, 1.0) - 0.5) * 0.90)
-		var out := Vector3(0.75, rng.randf_range(0.2, 1.0), rng.randf_range(-0.7, 0.7)).normalized()
-		var size := long * rng.randf_range(0.8, 1.2)
-		var light := rng.randf_range(0.80, 1.14)
-		var open := clampf(0.42 + 0.6 * at.y, 0.4, 1.0)
-		var turn := fposmod(k * 0.7548776662 + 0.31, 1.0)
-		if turn <= share:
-			m.twig(LowPlants.Twig.BILBERRY if k % 3 else LowPlants.Twig.BUSH, at - out * size * 0.72, out, size, rng.randf() * TAU, Color(light * 0.92, light * 0.90, light * 0.86), open * 0.5, open, 1, 0.0, 1.2, turn)
-	return m.done(mat)
+		var at := Vector3(0.52, (fposmod(k * 0.5698402910 + 0.5, 1.0) * 0.94 + 0.02) * high, (fposmod(k * 0.7548776662 + 0.5, 1.0) - 0.5) * 0.90)
+		_hedge_twig(m, rng, k, many, at, Vector3(0.75, rng.randf_range(0.2, 1.0), rng.randf_range(-0.7, 0.7)).normalized(), long, high, share)
+	return _pressed(m, high).done(mat)
+
+
+func _hedge_twig(m: LowPlants, rng: RandomNumberGenerator, k: int, many: int, at: Vector3, out: Vector3, long: float, high: float, share: float) -> void:
+	var size := long * rng.randf_range(0.8, 1.2)
+	var light := rng.randf_range(0.80, 1.14)
+	var roll := rng.randf() * TAU
+	var open := clampf(0.42 + 0.6 * at.y / high, 0.4, 1.0)
+	var turn := (k + 0.5) / many
+	if turn <= share:
+		m.twig(LowPlants.Twig.BILBERRY if k % 3 else LowPlants.Twig.BUSH, at - out * size * 0.72, out, size, roll, Color(light * 0.92, light * 0.90, light * 0.86), open * 0.5, open, 1, 0.0, 1.2, turn, HOLD)
+
+
+## Twigs made in metres for a hedge that high, in a model of one unit.
+func _pressed(m: LowPlants, high: float) -> LowPlants:
+	for i in m.verts.size():
+		if i * 4 + 3 < m.sides.size() and m.sides[i * 4 + 3] > 0.5:
+			m.verts[i].y /= high
+			m.sides[i * 4 + 1] /= high
+	return m
 
 
 ## The middle of a cell, or of the part of it that the name of its plants ends in.
