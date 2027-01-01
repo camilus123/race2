@@ -1,0 +1,16 @@
+{
+  "id": "nordschleife",
+  "name": "Nordschleife",
+  "bright_db": -6.3,
+  "decks_note": "[from, to] metres of the map's line where the lap itself is on a bridge: its surface is not among the scan's ground points",
+  "decks": [[200, 237], [1938, 1978], [8040, 8077], [17907, 17944], [20749, 20782]],
+  "concrete_note": "[from, to, left from, left to]: the concrete slabs on the inside of the Karussell and the Mini-Karussell, brighter than asphalt",
+  "concrete": [[12052, 12204, 0, 4.5], [17012, 17040, 0, 5.0], [17040, 17056, 0, 4.2], [17056, 17079, -1, 3.4]],
+  "unclear_note": "[side, from, to]: no usable edge there, so it is carried through from both ends",
+  "unclear": [["r", 6248, 6314], ["r", 19434, 19546], ["l", 124, 147], ["l", 20536, 20592]],
+  "start_note": "metre of the finished lap where the start and finish line stands, on the straight at the old grandstand (T13)",
+  "start": 100,
+  "checkpoints": 9,
+  "terrain": {"near_res_m": 2.0, "near_margin_m": 600, "chunk_cells": 128, "far_res_m": 20.0, "far_margin_m": 8000, "shoulder_m": 1.0, "blend_m": 2.5, "drop_m": 0.3},
+  "elevation": {"reach_m": 2500, "edge_m": 400}
+}
