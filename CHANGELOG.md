@@ -1122,6 +1122,8 @@ Ljubljana after the third round of checks:
 - The tower at 15.75 km stands with its lowest windows above the lawn; the slope no longer cuts through them.
 - The black slot between two parts of the house at 14.5 km is closed, and the thin red slivers on the house with the pizzeria at 12.6 km are gone.
 - Not done: the plain wall below the tower's windows and the new picture boards are our own guess and not taken from photos.
+- The side of the Lidl house at 12.3 km and the hall behind it no longer have windows that run into the asphalt.
+- Plates from Nova Gorica and Tolmin say GO again. They said GA, an area that does not exist, because the plates' picture had no O.
 
 The giant CAT:
 
@@ -1134,12 +1136,26 @@ The giant CAT:
 - It is made from nothing by `tools/catbuilder/`. New checks: `--cat-test`, `--cat-shots`, `--cat-find`.
 - Not done: it stays where it is and makes no sound.
 
+Races against computer drivers:
+
+- Race against others in the main menu: a race over the whole track against one to seven computer drivers, on all three tracks, with traffic, weather and snow as they are set. You start at the back of the grid.
+- The others drive cars you can choose too, about as quick on that track as yours, with the same engine, tyres and weight and no help. Easy, normal, hard and very hard set how much of the grip they use. Normal is about as quick as the best times driven so far with the Corsaire T4.
+- They follow a racing line, brake in time, overtake where there is room, keep right for oncoming cars, and slow down for rain and snow. If they get stuck they back off and go round, or are put back on the road.
+- On screen: your place, the order with the gaps in seconds, and the others on the small map. At the end there is a list of results.
+- Keep the field together (on by default): those far ahead of you ease off a little, those far behind try harder.
+- The three nearest opponents can be heard. How that sounds has only been measured, not listened to.
+- A car that blocks the road for an opponent for good is taken away: after 4 s if you cannot see it, after 12 s if you can.
+- What the drivers think and the sums of their tyres, springs and engines are done on other processor cores. The race comes out the same as on one core (compared over 1.5 to 2.5 km).
+- New check `--race-test`: a whole race with a computer driver in your car as well. In the last seven races, on all three tracks, with traffic, in heavy rain and in snowfall, nobody had to be put back on the road.
+- Frame rate at the start of a race in heavy rain at 23:00 with busy traffic (Ultra, 3440x1440, FSR 4), alone and with five opponents: Cormorant Coast 109 and 99, Ljubljana 120 and 97, Vršič 112 and 98. With seven on Vršič 88.
+- Not done: championships and other kinds of races. Races do not count for the best times. In traffic on Vršič the opponents still queue at times: up to 32 s of standing in a race of about 15 minutes. With opponents the frame rate stays below 120 in heavy rain.
 
 ## Changes with distance that nobody should see (2026-12-31)
 
 - The coast's ground, plants and trees changed shape and colour a few metres in front of the car. Each now comes from one source at every distance.
 - Ground beside the road (`rough_ground.gd`, `terrain.gdshaderinc`): every point sinks little by little into the shape of the next coarser version before that one takes over, and up to 150 m away its colour and light come from the finest points, whichever version is drawn. Rock, earth and grass no longer appear as one gets closer.
-- Bushes and grass (`low_plants.gd`, `open_land.gd`): the same twigs and blades from near to far. With distance some shrink away one by one and the others grow for them (`thinning`). Grass reaches 72 m instead of 62. No more dots.
+- Bushes and grass (`low_plants.gd`, `open_land.gd`): the same twigs and blades from near to far. With distance some shrink away one by one and the others grow for them (`thinning`). Grass reaches 105 m instead of 62. No more dots.
 - Trees stay models for 9 to 10 of their heights instead of 5. The pictures further off turn with the viewer by the depth they hold (`deep_turn` in `trees.json`) and no longer jump from one side to the next.
-- Ljubljana's street and bank trees stay models for 5 heights instead of 2.3, and their pictures turn too. Its bushes, hedges, lawns and forest trees still change as before: left for later. Vrsic is as it was.
+- Ljubljana's street and bank trees stay models for 5 heights instead of 2.3, those of its woods for 3.2 instead of 1.8, and their pictures turn too. Its bushes, hedges, lawns and rough grass (`city_green.gd`) come from one source as on the coast: bushes and hedges reach 420 m, grass 92 m. Vrsic is as it was.
 - `build_trees.py --only=values` also works out where the levels of a tree change.
+- The coast's bushes are all there up to 220 m (plants setting: ultra), then one in three stands for the others more and more up to 400 m, and the last fade out around 620 m. Before, two in three were gone by 130 m, and slopes stood bare until one was close.

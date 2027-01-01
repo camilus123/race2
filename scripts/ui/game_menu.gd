@@ -1,10 +1,11 @@
 class_name GameMenu
 extends CanvasLayer
 ## All menu screens, built in code and fully usable with a gamepad (d-pad / stick, A accept, B back):
-## main, track, car, car colour, settings (with the buttons and keys), pause and results with name entry (typed, or
+## main, race against computer drivers and how it ended, track, car, car colour, settings (with the buttons and keys), pause and results with name entry (typed, or
 ## picked from an on-screen keyboard with the pad) and leaderboard.
 
 signal start_requested
+signal race_requested
 signal resume_requested
 signal restart_requested
 signal menu_requested
@@ -67,6 +68,10 @@ var _res_title: Label
 var _res_time: Label
 var _res_rank: Label
 var _res_splits: Label
+var _stand_title: Label
+var _stand_note: Label
+var _stand_grid: GridContainer
+var _stand_rows: Array = []      # the labels of each row
 var _name_row: HBoxContainer
 var _name_edit: LineEdit
 var _highlight_rank := 0
@@ -92,6 +97,9 @@ func _ready() -> void:
 	_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_root)
 	_build_main()
+	_build_race()
+	_build_gathering()
+	_build_standings()
 	_build_tracks()
 	_build_cars()
 	_build_colour()
@@ -217,7 +225,7 @@ func open_settings(back_to: String) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event.is_action_pressed("ui_cancel") and current in ["colour", "tracks", "cars", "settings", "bindings", "keyboard"]:
+	if event.is_action_pressed("ui_cancel") and current in ["against", "colour", "tracks", "cars", "settings", "bindings", "keyboard"]:
 		Sounds.ui("ui_back")
 		show_screen({"settings": _settings_back, "bindings": "settings", "keyboard": _kb_back}.get(current, "main"))
 		get_viewport().set_input_as_handled()
@@ -356,6 +364,7 @@ func _build_main() -> void:
 	left.add_child(_spacer(18))
 	var start := _button("Start time trial", func() -> void: start_requested.emit())
 	left.add_child(start)
+	left.add_child(_button("Race against others", func() -> void: show_screen("against")))
 	_track_button = _button("Track", func() -> void: show_screen("tracks"))
 	left.add_child(_track_button)
 	_car_button = _button("Car", func() -> void: show_screen("cars"))
@@ -370,6 +379,97 @@ func _build_main() -> void:
 	right.add_child(_board(false))
 	row.add_child(right)
 	_add_screen("main", row, start, Control.PRESET_CENTER_LEFT)
+
+
+## How many others there are and how good they are.
+func _build_race() -> void:
+	var box := _vbox(12)
+	box.add_child(_label("Race against others", 40, AMBER))
+	var about := _label("The whole track from a standing start, with you at the back of the grid. The others drive cars that are about as quick here as yours. Traffic, weather and time of day are as in the settings.", 20, Color(1, 1, 1, 0.8))
+	about.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	about.custom_minimum_size.x = 560
+	box.add_child(about)
+	box.add_child(_spacer(4))
+	var counts: Array = []
+	for n in range(1, Opponents.MOST + 1):
+		counts.append(str(n))
+	_options(box, "Opponents", counts, int(Save.settings["rivals"]) - 1, func(i: int) -> void: Save.set_setting("rivals", i + 1))
+	_options(box, "How good they are", ["Easy", "Normal", "Hard", "Very hard"], int(Save.settings["rival_skill"]), func(i: int) -> void: Save.set_setting("rival_skill", i))
+	_toggle(box, "Keep the field together", "rivals_together")
+	var note := _label("Those far ahead of you ease off a little, and those far behind try harder.", 18, Color(1, 1, 1, 0.55))
+	box.add_child(note)
+	box.add_child(_spacer(6))
+	var start := _button("Start race", func() -> void: race_requested.emit())
+	box.add_child(start)
+	box.add_child(_button("Back", func() -> void: show_screen("main")))
+	_add_screen("against", box, start, Control.PRESET_CENTER_LEFT)
+
+
+## Shown while their cars are put together.
+func _build_gathering() -> void:
+	var box := _vbox(8)
+	var l := _label("Getting the others to the start...", 32, AMBER)
+	box.add_child(l)
+	_add_screen("gathering", box, l, Control.PRESET_CENTER)
+	_first_focus.erase("gathering")
+
+
+func _build_standings() -> void:
+	var box := _vbox(10)
+	_stand_title = _label("", 56, AMBER)
+	box.add_child(_stand_title)
+	_stand_grid = GridContainer.new()
+	_stand_grid.columns = 4
+	_stand_grid.add_theme_constant_override("h_separation", 36)
+	_stand_grid.add_theme_constant_override("v_separation", 6)
+	box.add_child(_stand_grid)
+	_stand_note = _label("", 18, Color(1, 1, 1, 0.55))
+	box.add_child(_stand_note)
+	box.add_child(_spacer(8))
+	var retry := _button("Race again", func() -> void: restart_requested.emit())
+	box.add_child(retry)
+	box.add_child(_button("Main menu", func() -> void: menu_requested.emit()))
+	_add_screen("standings", box, retry, Control.PRESET_CENTER)
+
+
+func show_standings(order: Array, place: int) -> void:
+	_stand_title.text = "YOU WON" if place == 1 else "YOU FINISHED %s" % Hud.ordinal(place)
+	fill_standings(order)
+	show_screen("standings")
+
+
+## Also called while the last ones are still coming in.
+func fill_standings(order: Array) -> void:
+	while _stand_rows.size() < order.size():
+		var row: Array[Label] = []
+		for k in 4:
+			var l := _label("", 24)
+			_stand_grid.add_child(l)
+			row.append(l)
+		row[1].custom_minimum_size.x = 190
+		row[2].custom_minimum_size.x = 260
+		row[3].custom_minimum_size.x = 170
+		row[3].horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		_stand_rows.append(row)
+	var first := -1.0
+	var out := 0
+	for k in _stand_rows.size():
+		var row: Array[Label] = _stand_rows[k]
+		for l in row:
+			l.visible = k < order.size()
+		if k >= order.size():
+			continue
+		var s: Opponents.Standing = order[k]
+		if k == 0:
+			first = s.time
+		row[0].text = "%d." % s.place
+		row[1].text = s.name
+		row[2].text = s.car_name
+		row[3].text = "driving" if s.time < 0.0 else (Save.format_time(s.time) if k == 0 else "+%.3f" % (s.time - first))
+		out += int(s.time < 0.0)
+		for l in row:
+			l.add_theme_color_override("font_color", AMBER if s.driver == null else (Color.WHITE if s.time >= 0.0 else Color(1, 1, 1, 0.6)))
+	_stand_note.text = "Still on the road: %d" % out if out > 0 else "All are in."
 
 
 ## One button for each track, and beside them what the one under the focus is like, the best time on it

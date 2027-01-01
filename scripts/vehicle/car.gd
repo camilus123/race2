@@ -19,7 +19,13 @@ class Wheel:
 	var slip := 0.0
 	var skid := 0.0              # how hard it is marking the road: sliding, locked or spinning
 	var contact := Vector3.ZERO  # where it touches the ground
+	var below := false           # there is ground within its reach in this step: where, and how it slopes
+	var ground := Vector3.ZERO
+	var slope := Vector3.UP
+	var turn := 0.0              # radians it rolls on in this step
 
+
+static var rivals: Array[Car] = []      # the cars of the computer drivers, while they are on the road
 
 var def: CarDefinition
 var controls: CarInput
@@ -36,12 +42,32 @@ var grounded_wheels := 0
 var surface_grip := 1.0       # the weather's share: 1 on a dry road, less in the wet
 var surface_slide := 1.0      # how much more grip is lost once sliding on a wet road
 var snow: SnowBed             # the snow on the road, where there can be any
+var even_snow := Vector3(0.0, 0.0, 1.0)      # for a car that `snow` is not kept for: what it does to a tyre on average, as SnowBed.grasp() has it
+# What the others on the road have too, see KnockableCar.everyone():
+var live := true
+var crashed := false
+var cruise: Vector3:
+	get: return linear_velocity
 var manual := false           # the driver changes gear (the Gearbox setting)
 var boost := 0.0              # how far the turbo has spun up, in a car with turbo lag
 var power_now := 0.0          # of the engine, as a share of its most; below 0 it is holding the car back
 var throttle_now := 0.0       # how far the engine's throttle is open, whichever pedal that is
 var shifting := false         # between gears: the drive is cut for a moment
 var refused := 0.0            # seconds since a change was refused because it would over-rev the engine
+
+# One step of the car is three parts, so that the middle one can be done on another core, see Opponents: feel() asks the
+# engine how the car moves and where the ground is, sums() works out everything else and touches nothing but this car's
+# own numbers, act() hands the forces to the engine and moves the wheels one sees.
+var _xf := Transform3D.IDENTITY
+var _going := Vector3.ZERO    # its speed, and how it turns
+var _turning := Vector3.ZERO
+var _weight := 0.0
+var _com := Vector3.ZERO
+var _ray: PhysicsRayQueryParameters3D
+var _pushes := PackedVector3Array()          # force and place, one after the other
+var _drag := PackedVector3Array()            # forces on the middle of the car
+var _twists := PackedVector3Array()
+var _spin := Vector3.INF                     # turned too fast: what to bring it down to
 
 var _shift_timer := 0.0
 var _overrun_for := 0.0       # seconds since the throttle shut
@@ -102,6 +128,15 @@ func setup(definition: CarDefinition, input: CarInput, look: CarVisual = null) -
 		visual.build(def)
 
 	wheels.clear()
+	_xf = Transform3D.IDENTITY           # nothing of the last step of the car before it
+	_going = Vector3.ZERO
+	_turning = Vector3.ZERO
+	_weight = 0.0
+	_com = Vector3.ZERO
+	_pushes.clear()
+	_drag.clear()
+	_twists.clear()
+	_spin = Vector3.INF
 	_most_power = 0.0
 	power_now = 0.0
 	throttle_now = 0.0
@@ -118,7 +153,8 @@ func setup(definition: CarDefinition, input: CarInput, look: CarVisual = null) -
 
 
 ## Knocks against things that do not move (walls, rails, houses, poles, rock faces) dent the car
-## and throw sparks. Other cars report their own knocks, and the ground under the car is not one.
+## and throw sparks, and so do those of two racers into each other. The cars of the traffic report their own knocks,
+## and the ground under the car is not one.
 func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 	if tumbling > 0.02 and state.get_contact_count() > 0:
 		# Over on its side or roof and touching the ground: the shell digs in, folds and scrapes,
@@ -133,14 +169,16 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 		return
 	for k in state.get_contact_count():
 		var other := state.get_contact_collider_object(k)
-		if other == null or other is RigidBody3D:
-			continue
+		if other == null or (other is RigidBody3D and (not other is Car or other.get_instance_id() < get_instance_id())):
+			continue         # of two racers one reports it
 		if absf(state.get_contact_local_normal(k).y) > 0.6:
 			continue
 		# Only what this contact itself did: a loose sign bouncing off at the same moment must not
 		# be counted against the wall.
 		var knock := state.get_contact_impulse(k).length() / mass
-		if knock < 0.05:
+		if other is Car:
+			knock = maxf(knock, ((other as Car).linear_velocity - state.linear_velocity).length() * 0.35)
+		elif knock < 0.05:
 			knock = change
 		if knock < 0.15:
 			continue
@@ -149,7 +187,7 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 			CrashFx.instance.scrape(at, state.linear_velocity)
 			_hit_wait = 0.06
 		else:
-			CrashFx.instance.hit(at, knock, self, null)
+			CrashFx.instance.hit(at, knock, self, other as Car)
 			_hit_wait = 0.25
 		return
 
@@ -201,16 +239,49 @@ func speed_kmh() -> float:
 func _physics_process(dt: float) -> void:
 	var t0 := Perf.begin()
 	_step(dt)
-	Perf.end("the player's car", t0)
+	Perf.end("the player's car" if snow != null or rivals.is_empty() or not rivals.has(self) else "the other racers' cars", t0)
 
 
 func _step(dt: float) -> void:
 	if def == null:
 		return
-	var xf := global_transform
+	feel()
+	sums(dt)
+	act()
+
+
+func feel() -> void:
+	_xf = global_transform
+	_going = linear_velocity
+	_turning = angular_velocity
+	_weight = mass
+	_com = _xf * center_of_mass
+	var space := get_world_3d().direct_space_state
+	if _ray == null:
+		_ray = PhysicsRayQueryParameters3D.new()
+		_ray.exclude = [get_rid()]
+		_ray.collision_mask = 0xFFFFFFFF & ~Breakables.LOOSE   # a wheel does not ride up on a knocked-off post or sign
+	for w in wheels:
+		var from := _xf * w.origin
+		_ray.from = from
+		_ray.to = from - _xf.basis.y * (def.susp_travel + (def.wheel_radius if w.front else def.wheel_radius_rear))
+		var hit := space.intersect_ray(_ray)
+		w.below = not hit.is_empty()
+		if w.below:
+			w.ground = hit.position
+			w.slope = hit.normal
+
+
+## Asks the engine for nothing and tells it nothing: this may run on any core.
+func sums(dt: float) -> void:
+	_pushes.clear()
+	_drag.clear()
+	_twists.clear()
+	_spin = Vector3.INF
+	var xf := _xf
 	var up := xf.basis.y
 	var fwd := -xf.basis.z
-	forward_speed = linear_velocity.dot(fwd)
+	forward_speed = _going.dot(fwd)
 
 	# In reverse the brake input drives and the throttle input brakes.
 	var raw_t := controls.throttle
@@ -237,24 +308,22 @@ func _step(dt: float) -> void:
 			pow(clampf(absf(forward_speed) / def.steer_speed_ref, 0.0, 1.0), 0.6)))
 	if def.counter_steer > 0.0 and forward_speed > 4.0:
 		# Into a slide there is more lock, so that a pad can catch it; the other way nothing changes.
-		var sliding := atan2(linear_velocity.dot(xf.basis.x), forward_speed)
+		var sliding := atan2(_going.dot(xf.basis.x), forward_speed)
 		if sliding * controls.steer > 0.0:
 			max_steer = clampf(max_steer + absf(sliding) * def.counter_steer, max_steer, maxf(deg_to_rad(def.steer_max_deg), max_steer))
 	if def.overrun_slip > 0.0:
 		_overrun = move_toward(_overrun, 1.0 if throttle < 0.1 and forward_speed > 8.0 else 0.0, dt * (4.0 if throttle < 0.1 else 2.5))
 		_overrun_for = _overrun_for + dt if throttle < 0.1 else (0.0 if _overrun == 0.0 else _overrun_for)
 	if def.slide_damping > 0.0:
-		var slide := atan2(linear_velocity.dot(xf.basis.x), forward_speed) if linear_velocity.length() > 3.0 else 0.0
+		var slide := atan2(_going.dot(xf.basis.x), forward_speed) if _going.length() > 3.0 else 0.0
 		_slide_rate = lerpf(_slide_rate, wrapf(slide - _slide, -PI, PI) / dt, 1.0 - exp(-dt * 30.0))
 		_slide = slide
 	steer_angle = move_toward(steer_angle, controls.steer * max_steer, deg_to_rad(def.steer_rate_deg) * dt)
 
-	var space := get_world_3d().direct_space_state
-	var com_global := xf * center_of_mass
 	grounded_wheels = 0
 	var slip_sum := 0.0
 	for w in wheels:
-		_update_wheel(w, dt, xf, up, com_global, space, drive, brake)
+		_update_wheel(w, dt, xf, up, drive, brake)
 		if w.grounded:
 			grounded_wheels += 1
 		slip_sum += w.slip
@@ -262,16 +331,15 @@ func _step(dt: float) -> void:
 	impact = maxf(0.0, impact - dt * 3.0)
 
 	# Aerodynamics and yaw stability.
-	var v := linear_velocity
+	var v := _going
 	var speed := v.length()
 	if speed > 0.1:
-		apply_central_force(-v.normalized() * 0.5 * AIR_DENSITY * def.drag_cda * speed * speed)
-	apply_central_force(-up * 0.5 * AIR_DENSITY * def.downforce_cla * forward_speed * forward_speed)
-	visual.set_grounded(grounded_wheels > 0)
+		_drag.append(-v.normalized() * 0.5 * AIR_DENSITY * def.drag_cda * speed * speed)
+	_drag.append(-up * 0.5 * AIR_DENSITY * def.downforce_cla * forward_speed * forward_speed)
 	if grounded_wheels >= 2 and def.yaw_damping > 0.0:
-		apply_torque(-up * angular_velocity.dot(up) * def.yaw_damping)
+		_twists.append(-up * _turning.dot(up) * def.yaw_damping)
 	if grounded_wheels >= 2 and def.slide_damping > 0.0 and not controls.handbrake:
-		apply_torque(-up * _slide_rate * def.slide_damping * smoothstep(0.05, 0.2, absf(_slide) + absf(_slide_rate) * 0.2)
+		_twists.append(-up * _slide_rate * def.slide_damping * smoothstep(0.05, 0.2, absf(_slide) + absf(_slide_rate) * 0.2)
 				* smoothstep(3.0, 8.0, forward_speed))        # backwards there is no such angle, and at a walk it leaps about
 	# Off its wheels (on its side, on its roof, or turning over in the air) a car sheds its energy
 	# quickly: bodywork grips the ground far more than it slides, and the tumbling is damped. None of
@@ -282,12 +350,29 @@ func _step(dt: float) -> void:
 	tumbling = lerpf(tumbling, over, 1.0 - exp(-dt * 10.0))
 	if tumbling < 0.001:
 		tumbling = 0.0
-	physics_material_override.friction = lerpf(BODY_FRICTION, ROOF_FRICTION, tumbling)
-	angular_damp = def.angular_damp + TUMBLE_DAMP * tumbling
 	# Arcade safety net: never let a knock turn into a wild tumble.
 	var most_spin := lerpf(def.max_angular_speed, minf(def.max_angular_speed, TUMBLE_SPIN), tumbling)
-	if angular_velocity.length() > most_spin:
-		angular_velocity = angular_velocity.normalized() * most_spin
+	if _turning.length() > most_spin:
+		_spin = _turning.normalized() * most_spin
+
+
+func act() -> void:
+	for k in range(0, _pushes.size(), 2):
+		apply_force(_pushes[k], _pushes[k + 1])
+	for f in _drag:
+		apply_central_force(f)
+	for f in _twists:
+		apply_torque(f)
+	visual.set_grounded(grounded_wheels > 0)
+	physics_material_override.friction = lerpf(BODY_FRICTION, ROOF_FRICTION, tumbling)
+	angular_damp = def.angular_damp + TUMBLE_DAMP * tumbling
+	if _spin != Vector3.INF:
+		angular_velocity = _spin
+	for w in wheels:
+		w.node.position = w.origin - Vector3.UP * w.length
+		w.node.rotation.y = -steer_angle if w.front else 0.0
+		if w.turn != 0.0:
+			w.spinner.rotate_x(w.turn)
 
 
 ## A change asked for by the driver: +1 up, -1 down. Refused if it would spin the engine past its limit.
@@ -364,7 +449,7 @@ func _drive_force(dt: float, throttle: float) -> float:
 		# The engine and what turns with it has to be sped up too: in first gear that is like a good part of
 		# the car's own weight again.
 		var extra := def.inertia * pow(ratio / def.drive_radius, 2.0)
-		force *= mass / (mass + extra)
+		force *= _weight / (_weight + extra)
 	return force
 
 
@@ -388,19 +473,15 @@ func _peak_power() -> float:
 	return maxf(_most_power, 1.0)
 
 
-func _update_wheel(w: Wheel, dt: float, xf: Transform3D, up: Vector3, com_global: Vector3,
-		space: PhysicsDirectSpaceState3D, drive: float, brake: float) -> void:
+func _update_wheel(w: Wheel, dt: float, xf: Transform3D, up: Vector3, drive: float, brake: float) -> void:
 	var r := def.wheel_radius if w.front else def.wheel_radius_rear
 	var max_len := def.susp_travel
 	var from := xf * w.origin
-	var query := PhysicsRayQueryParameters3D.create(from, from - up * (max_len + r))
-	query.exclude = [get_rid()]
-	query.collision_mask = 0xFFFFFFFF & ~Breakables.LOOSE   # a wheel does not ride up on a knocked-off post or sign
-	var hit := space.intersect_ray(query)
 
 	var handbrake := controls.handbrake and not w.front
 	var v_long := forward_speed
-	if hit.is_empty():
+	w.turn = 0.0
+	if not w.below:
 		w.grounded = false
 		w.length = move_toward(w.length, max_len, dt * 2.0)
 		w.prev_compression = 0.0
@@ -408,8 +489,8 @@ func _update_wheel(w: Wheel, dt: float, xf: Transform3D, up: Vector3, com_global
 		w.slip = 0.0
 		w.skid = 0.0
 	else:
-		var hit_pos: Vector3 = hit.position
-		var n: Vector3 = hit.normal
+		var hit_pos := w.ground
+		var n := w.slope
 		var dist := from.distance_to(hit_pos)
 		w.length = clampf(dist - r, 0.0, max_len)
 		var comp := max_len - w.length
@@ -425,7 +506,8 @@ func _update_wheel(w: Wheel, dt: float, xf: Transform3D, up: Vector3, com_global
 		if dist < r:
 			n_force += k * 6.0 * (r - dist)   # bump stop
 		w.normal_force = n_force
-		apply_force(up * n_force, hit_pos - xf.origin)
+		_pushes.append(up * n_force)
+		_pushes.append(hit_pos - xf.origin)
 
 		# Tyre frame on the ground plane.
 		var steer := steer_angle if w.front else 0.0
@@ -435,7 +517,7 @@ func _update_wheel(w: Wheel, dt: float, xf: Transform3D, up: Vector3, com_global
 			return
 		wf = wf.normalized()
 		var ws := wf.cross(n)
-		var vel := linear_velocity + angular_velocity.cross(hit_pos - com_global)
+		var vel := _going + _turning.cross(hit_pos - _com)
 		v_long = vel.dot(wf)
 		var v_lat := vel.dot(ws)
 		var m_eff := n_force / GRAVITY
@@ -443,12 +525,15 @@ func _update_wheel(w: Wheel, dt: float, xf: Transform3D, up: Vector3, com_global
 		# In a tunnel and under a bridge the road is dry whatever the weather.
 		var grip := surface_grip
 		var sliding := surface_slide
+		var in_snow := even_snow
 		if grip < 1.0:
 			var dry := Tunnels.shelter(hit_pos)
+			in_snow = in_snow.lerp(Vector3(0.0, 0.0, 1.0), dry)
 			grip = lerpf(grip, 1.0, dry)
 			sliding = lerpf(sliding, 1.0, dry)
 		# Loose snow lies in the way of the tyre, and the sides of a rut push it back into the rut.
-		var in_snow := snow.grasp(hit_pos, def.wheel_width, v_long) if snow != null and snow.depth > 0.0 else Vector3(0.0, 0.0, 1.0)
+		if snow != null and snow.depth > 0.0:
+			in_snow = snow.grasp(hit_pos, def.wheel_width, v_long)
 
 		# Longitudinal: drive share plus brakes that can also hold the car still.
 		var share := def.front_drive_share if w.front else 1.0 - def.front_drive_share
@@ -489,12 +574,10 @@ func _update_wheel(w: Wheel, dt: float, xf: Transform3D, up: Vector3, com_global
 		if in_snow.x != 0.0 or in_snow.y != 0.0:
 			# Ploughing through it is no matter of grip. It never does more than bring the wheel to rest.
 			fx -= clampf(v_long * m_eff / dt * 0.25, -in_snow.x * n_force, in_snow.x * n_force)
-			fy -= clampf(v_lat * m_eff / dt * 0.25, -in_snow.x * snow.sideways * n_force, in_snow.x * snow.sideways * n_force)
-			fy += in_snow.y * n_force * smoothstep(0.5, 4.0, absf(v_long)) * signf(ws.dot(snow.right_of_road()))
-		apply_force(wf * fx + ws * fy, hit_pos + up * def.force_height - xf.origin)
-
-	# Visuals.
-	w.node.position = w.origin - Vector3.UP * w.length
-	w.node.rotation.y = -steer_angle if w.front else 0.0
+			if snow != null:
+				fy -= clampf(v_lat * m_eff / dt * 0.25, -in_snow.x * snow.sideways * n_force, in_snow.x * snow.sideways * n_force)
+				fy += in_snow.y * n_force * smoothstep(0.5, 4.0, absf(v_long)) * signf(ws.dot(snow.right_of_road()))
+		_pushes.append(wf * fx + ws * fy)
+		_pushes.append(hit_pos + up * def.force_height - xf.origin)
 	if not handbrake:
-		w.spinner.rotate_x(-v_long / r * dt)
+		w.turn = -v_long / r * dt

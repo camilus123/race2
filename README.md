@@ -19,6 +19,8 @@ There are two tracks: Cormorant Coast, 20 km of wide coast road, and Vršič Pas
 
 There are eight cars, from a gentle family saloon to an electric car of over 2000 horsepower. Car in the main menu goes through them: the one under the focus stands behind the menu, with its class, power, weight, driven wheels, 0-100 km/h, top speed and your best time in it on the track and weather that are set. A chooses it, B leaves everything as it was. The figures are those of the car in this game, measured on a flat dry road, not a real car's. The choice is remembered, and so is a colour for each car, picked under Car colour. Best times and ghosts are kept apart for each track, car and kind of weather. The names and the cars are made up.
 
+Race against others in the main menu starts a race over the whole track against one to seven computer drivers. They sit in the same cars that you can choose, picked so that they are about as quick on that track as yours, with the same engine, tyres and weight: how good they are (easy, normal, hard, very hard) only sets how much of the grip they dare to use. You start at the back of the grid. The list at the top left shows the order and the gaps in seconds, the small map where the others are. Traffic, weather and snow are as in the settings. With Keep the field together those far ahead of you ease off a little and those far behind try harder. Races do not count for the best times.
+
 On Vršič legs of the road lie above each other, and dropping down the slope to a leg further on does not count: the clock runs on, but progress starts again only where you left the road, or at most 25 m further. Go back, or press X or T.
 
 The terrain, texture and sound files are stored with Git LFS, so run `git lfs install` once before cloning.
@@ -183,6 +185,12 @@ Traffic is checked for keeping apart from walls, rails, trees and, on a narrow r
 .\.tools\concept-engine\editor\godot.windows.editor.x86_64.console.exe --headless --path . --fixed-fps 120 -- --cat-test --track=vrsic
 # how long each start-up step takes (add --no-cache to work out again what is kept in user://cache: the ground, road distances and what stands around the start, and on Vršič trees and walls)
 .\.tools\concept-engine\editor\godot.windows.editor.x86_64.console.exe --path . --quit-after 4 -- --timing
+```
+
+A race against computer drivers, with one of them in your car too: whether all get to the finish, stay on the road, get stuck or have to be put back (`--rivals=`, `--rival-skill=<0-3>`, `--race-to=<metres>`, `--with-traffic`, `--tell` for every jam and knock):
+
+```powershell
+.\.tools\concept-engine\editor\godot.windows.editor.x86_64.console.exe --headless --path . --fixed-fps 120 --quit-after 250000 -- --race-test --track=vrsic
 ```
 
 The choice of car: with gamepad, keyboard and mouse, colours, times and ghosts on both tracks in every order, a save from before there was a choice, and cars from the mods folder, good and broken. Drawn (`--path . --` without `--headless --fixed-fps 60`) it also prints how long each change takes and checks that every view of the world smooths its edges alike; `--only-pick` stops after that. `--drive-test --through-cars` turns the car into all the others and back before it drives.
