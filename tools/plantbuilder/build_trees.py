@@ -66,15 +66,16 @@ COAST = {
 # A Central European city's, see city_grow.py. Street trees stay models a little longer than those of a forest.
 LEAFY = dict(SPRUCE, kind="lime", leaf=[1.45, 1.32, 1.10], sky_deep=0.8, deep_far=0.87, pale=1.0, lets=[-0.036, -0.186, 0.136, 0.144, -0.055, -0.07], thin=1.05, thin_far=2.0, grow=0.47, full_to=0.8, pace=0.5, picture_from=5.0, starts=[0, 1.0, 1.6, 2.8], bend=0.10, boughs=0.60,
              bark=dict(tint=[0.86, 0.84, 0.80], rough=0.9, patches=0.35, moss=0.35, foot=0.35))
+WOODS = dict(picture_from=3.2, pace=0.75, starts=[0, 0.95, 1.5, 2.3])        # those of its woods: they are many and tall
 CITY = {
     "lime": dict(LEAFY), "lime_b": dict(LEAFY),
-    "plane": dict(LEAFY, kind="plane", leaf=[1.35, 1.22, 1.05], bark=dict(tint=[1.45, 1.38, 1.16], rough=0.25, patches=1.0, peel=0.35, foot=0.3)),
+    "plane": dict(LEAFY, kind="plane", leaf=[1.35, 1.22, 1.05], bark=dict(tint=[2.35, 2.3, 2.05], rough=0.12, patches=0.7, peel=0.3, open=0.55, foot=0.3)),
     "chestnut": dict(LEAFY, kind="chestnut", leaf=[1.35, 1.25, 1.05], thin=0.85, thin_far=1.6),
     "maple": dict(LEAFY, kind="maple", leaf=[1.45, 1.30, 1.05]),
     "birch": dict(LEAFY, kind="birch", leaf=[1.10, 1.02, 0.85], bend=0.17, boughs=0.9, shade=0.34, edge=0.45, bark=dict(tint=[2.1, 2.1, 2.05], rough=0.2, patches=0.9, streaks=0.4, foot=0.3)),
     "column": dict(LEAFY, kind="column", bend=0.13, boughs=0.4), "young": dict(LEAFY, kind="young", bend=0.13, picture_from=5.0, starts=[0, 1.1, 1.8, 3.0]),
     "shrub": dict(LEAFY, kind="shrub", leaf=[1.05, 0.98, 0.80], bend=0.12),
-    "wood": dict(TREES["beech"], kind="wood"), "spruce_full": dict(TREES["spruce_full"]), "spruce_old": dict(TREES["spruce_old"]),
+    "wood": dict(TREES["beech"], kind="wood", **WOODS), "spruce_full": dict(TREES["spruce_full"], **WOODS), "spruce_old": dict(TREES["spruce_old"], **WOODS),
 }
 
 PLAIN = ("kind", "full_to", "pace", "grow", "picture_from", "thin", "thin_far", "pale", "edge", "leaf", "sky_deep", "deep_far", "lets", "bend", "boughs", "bark", "dense")

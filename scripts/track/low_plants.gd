@@ -327,12 +327,14 @@ void vertex() {
 			float grown = pow(keep * (1.0 - others * gone * (grass ? 1.0 : 0.0)), -thinning.w);
 			blade = whole * grown * size;
 			if (!grass) {
-				VERTEX = CUSTOM0.xyz + (VERTEX - CUSTOM0.xyz) * whole * grown;
+				if (CUSTOM0.w > 0.5) {          // what has no twigs, such as the core of a hedge, stays as it is
+					VERTEX = CUSTOM0.xyz + (VERTEX - CUSTOM0.xyz) * whole * grown;
+				}
 				VERTEX *= other ? vec3(1.0) : mix(vec3(1.0), fewer.zwz, gone);
 			}
 			VERTEX *= size;
 		}
-		if (by_twigs) {
+		if (by_twigs && thinning.x <= 0.0) {
 			// The next one is nearly whole before the last one goes. What has no twigs is alike in both.
 			vec2 there = min(shown * 1.7, vec2(1.0));
 			if (grass) {
