@@ -32,3 +32,5 @@ data/tracks/*/street_light.bin filter=lfs diff=lfs merge=lfs -text
 data/tracks/*/green_*.bin filter=lfs diff=lfs merge=lfs -text
 data/tracks/*/signs.png filter=lfs diff=lfs merge=lfs -text
 data/cat/cat.bin filter=lfs diff=lfs merge=lfs -text
+data/people/*.bin filter=lfs diff=lfs merge=lfs -text
+data/people/*.dds filter=lfs diff=lfs merge=lfs -text

@@ -48,6 +48,11 @@ void fragment() {
 	view.queue_free()
 
 
+## What the shaders had as TIME in the last frame.
+func now() -> float:
+	return _time
+
+
 ## The wind of the frame that is about to be drawn: direction, metres a second, metres the gusts have travelled.
 func show_wind(air: Vector4) -> void:
 	_now = air

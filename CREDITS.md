@@ -72,6 +72,8 @@ Rock models in `data/props/` are from Poly Haven, <https://polyhaven.com>, CC0 1
 
 All other models (cars, plants, rails, houses, bridges, signs, poles, fences), the leaf texture, the sign faces and all shaders are generated in code; the cars by `tools/carbuilder/`. They are made-up cars with made-up names. Road signs are generic shapes, not copies of any agency's artwork. 
 
+The people in the streets (`data/people/`) are made from the Microsoft Rocketbox avatar library, © 2020 Microsoft, MIT license, see `data/people/LICENSE.txt`. <https://github.com/microsoft/Microsoft-Rocketbox> 24 of its adults and 26 of its recorded movements are used, converted by `tools/peoplebuilder/`, which also makes the phones, umbrellas, bikes and the riding. Where they walk comes from the map data of the track.
+
 The giant CAT (`data/cat/cat.bin`) is made from nothing by `tools/catbuilder/`, fur and colours included. No scan, photograph or model of anyone else is in it.
 
 ## Sound

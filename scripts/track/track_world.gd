@@ -18,6 +18,7 @@ var blocks: GroundBlocks      # the ground beside the road in detail, on tracks 
 var places: Places           # the real buildings, car parks and streams beside the road, on tracks that list them
 var city: City               # the houses of a city, on tracks that have one
 var close: CloseLook         # the stretch drawn with all its wear, on tracks that name one
+var people: People           # on its pavements
 var things: StreetThings     # lamps, signs, parked cars and the rest in its streets
 var synchronous := false
 
@@ -69,6 +70,7 @@ func setup(track_id: String, sync := false) -> bool:
 	places = Places.open(track)
 	city = City.open(track)
 	things = StreetThings.open(track)
+	people = People.open(track)
 	sky = SkyEnv.new(0.00026, 650.0)
 	sky.ground_level = float(track.info.get("ground_level", 0.0))
 	sky.latitude = float(track.info.get("latitude", sky.latitude))
@@ -277,6 +279,11 @@ func setup(track_id: String, sync := false) -> bool:
 		things.build(track.folder)
 		RoadFurniture.breakable.append_array(things.items)
 		lap("things in the streets")
+	if people != null:
+		people.sky = sky
+		add_child(people)
+		people.build()
+		lap("people")
 	streamer = TerrainStreamer.new()
 	streamer.scatter = scatter
 	streamer.blocks = blocks
