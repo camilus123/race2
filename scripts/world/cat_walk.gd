@@ -225,8 +225,9 @@ func step(dt: float, wait: bool) -> void:
 			var want := smoothstep(0.70, 1.0, u) * 0.62 * clampf(speed / WALK, 0.0, 1.0) if moves else 0.0
 			roll[k] = move_toward(roll[k], want, dt * 2.4)
 	# It sits down once its paws are where they belong for that, and gets up a little quicker.
-	if sits and not moves and _settled():
-		down = minf(down + dt / 1.9, 1.0)
+	if sits and not moves:
+		var deep := 1.0 if _settled() else maxf(down, 0.38)        # it begins to sink while the hind paws still step forward
+		down = minf(down + dt / 1.9, deep)
 	elif not sits:
 		down = maxf(down - dt / 1.5, 0.0)
 	_level(1.0 - exp(-dt * 3.0))
