@@ -1485,7 +1485,7 @@ func _slovenian(seed_of: int, letters: String) -> ShaderMaterial:
 			break
 	var signs := PackedInt32Array()
 	for c in String(SHIELDS[from][0]) + letters + ("%03d" % (seed_of % 1000)):
-		signs.append(maxi(PLATE_SIGNS.find(c), 0))
+		signs.append(maxi(PLATE_SIGNS.find("0" if c == "O" else c), 0))     # the picture has one sign for O and nought
 	var m := ShaderMaterial.new()
 	m.shader = load("res://shaders/plate.gdshader")
 	Tex.bind(m, {"plate_tex": "plates_slo"})
