@@ -1244,3 +1244,7 @@ Races against computer drivers:
 - New test: `--loading-test` flies along the road and looks whether all plants and ground come and go. `--one-core` keeps the traffic's thinking and the looking for plants on the main core, to compare.
 
 Not done: the traffic on the coast and on Vršič, with its nine cars, still thinks on the main core. In a jam in Ljubljana a car that pulls out at a slant can brush the one beside it by a few centimetres; the test finds one such place, at the Zaloška junction.
+
+## Ljubljana: no grass on the motorway before the exit (2027-01-02)
+
+- A hole in the asphalt at 5.8 km, where nothing was known of the ground, showed as a patch of grass between the lanes. Holes that carriageways close in on all round are now asphalt, unless the aerial photo shows something growing there. The whole drive was searched for more: this was the only one on a roadway.
