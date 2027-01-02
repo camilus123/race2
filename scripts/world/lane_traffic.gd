@@ -1054,7 +1054,10 @@ func _free(dr: LaneDriver, order: Array, lo: float, hi: float, hurry: float, pas
 	if past_things:
 		return true
 	for thing: Thing in _things[dr.road.stream]:
-		if thing.who == dr.car or _twice(dr, thing) or thing.hi + MARGIN < lo or thing.lo - MARGIN > hi or not _together(dr.road, dr.s, thing.road, thing.s):
+		if thing.who == dr.car or _twice(dr, thing) or not _together(dr.road, dr.s, thing.road, thing.s):
+			continue
+		var on := -_drift(dr, thing.road, thing.u) if absf(thing.s - dr.s) < 160.0 else 0.0
+		if thing.hi + on + MARGIN < lo or thing.lo + on - MARGIN > hi:
 			continue
 		if not _room(dr, thing.s - dr.s, thing.half, thing.v, 1.0):
 			return false

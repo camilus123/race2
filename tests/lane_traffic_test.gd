@@ -213,13 +213,16 @@ func _fast() -> void:
 				if not dr.active or dr.d < 0.0 or dr.dir < 0:
 					continue
 				var gap := dr.s - u - dr.half - 2.2
-				var mine := dr.lat + dr.wide * 0.5 > lat - 0.8 and dr.lat - dr.wide * 0.5 < lat + 0.8 and dr.road.number == 0
+				var edge := 1.1 if in_front.get(dr, false) else 0.8     # who is on its way out of the lane does not come in again by a centimetre
+				var mine := dr.lat + dr.wide * 0.5 > lat - edge and dr.lat - dr.wide * 0.5 < lat + edge and dr.road.number == 0
 				if gap > -4.0 and gap < 1.0:
 					passed[dr] = true
 				if mine and gap > 0.0 and not in_front.get(dr, false) and _looks > 60:
 					var time := gap / maxf(speed - dr.speed, 0.1)
 					if time < 2.0 and absf(lane.at(u + gap) - lat) < 1.0:
 						cut.append("%s at %d m, %.0f m ahead, %.1f s" % [dr.kind["name"], u, gap, time])
+						if _story.has(dr):
+							print("    CUT IN, the player at %.0f m\n      " % u, "\n      ".join(_story[dr]))
 				in_front[dr] = mine
 		_say(cut.is_empty() and _overlaps.is_empty(), "%.0f km/h in lane %s from %d to %d m" % [speed * 3.6, case[0], case[1], case[2]], "%d passed, %d moved closely in front%s, %d overlaps%s" % [passed.size(), cut.size(), _some(cut), _overlaps.size(), _some(_overlaps)])
 	car.freeze = false
