@@ -471,6 +471,70 @@ func _merge() -> void:
 	car.freeze = false
 
 
+## One turns back into its lane from a standstill with another standing close beside its tail, which swings out at that.
+func _tail() -> void:
+	var car: Car = main.car
+	var q := traffic.roads[0]
+	var from := traffic._lane(q, "G", 6073.8)
+	var to := traffic._lane(q, "H", 6074.4)
+	for space: float in [0.3, 0.5, 0.64, 0.9]:
+		_clear()
+		var at := traffic._place(q, 6020.0, from.at(6020.0))
+		main.track_world.streamer.prime(at)
+		car.freeze = false
+		car.reset_to(Transform3D(Basis.looking_at(q.along[6020], Vector3.UP), at + Vector3.UP * 0.1))
+		car.freeze = true
+		traffic.amount = 2
+		traffic.reset()
+		var turns: LaneTraffic.LaneDriver = null
+		var stands: LaneTraffic.LaneDriver = null
+		var over := -1.0
+		for tick in 120 * 90:
+			await get_tree().physics_frame
+			traffic._join()
+			if tick == 239:
+				for d in traffic.drivers:
+					var o := d as LaneTraffic.LaneDriver
+					if not o.active or o.d < 0.0 or o.road != q or o.car.crashed or o.half > LaneTraffic.LONG or absf(o.u - 6074.0) < 60.0:
+						continue
+					if turns == null and o.half > 2.2:
+						turns = o
+					elif stands == null:
+						stands = o
+				if turns == null or stands == null:
+					break
+				turns.lane = to
+				turns.u = 6074.4
+				turns.lat = from.at(6073.8) - (turns.wide + stands.wide) * 0.5 - space
+				turns.off = turns.lat - to.at(turns.u)
+				turns.pulls = true
+				turns.slide = 0.0
+			if tick < 239:
+				continue
+			if tick == 239:
+				turns.speed = 0.0
+				turns.to_lane = null
+				turns.round_until = -1.0
+				traffic._note(turns)
+			if over < 0.0:
+				stands.lane = from
+				stands.u = 6073.8
+				stands.off = 0.0
+				stands.lat = from.at(stands.u)
+				stands.speed = 0.0
+				stands.slide = 0.0
+				stands.to_lane = null
+				stands.round_until = -1.0
+				traffic._note(stands)
+				if tick > 250:
+					_watch()
+				if absf(turns.off) < 0.3:
+					over = (tick - 239) / 120.0
+					break
+		_say(turns != null and stands != null and over > 0.0 and _overlaps.is_empty(), "turning out with another %.2f m beside it" % space, "in its lane after %.1f s, %d overlaps%s" % [over, _overlaps.size(), _some(_overlaps)])
+	car.freeze = false
+
+
 ## What the traffic lights promise: no two whose ways meet have green together, over the whole cycle, and every light along
 ## the drive shows every colour. Then the drive itself at each setting, slowly enough to see each light through a cycle
 ## (`--setting=2`: only that one; `--from=9000 --to=11000`: only that far): who passes a light on red, who stops where one
@@ -1119,6 +1183,10 @@ func _run() -> void:
 		await _ends()
 	if "merge" in parts:
 		await _merge()
+	if "merge" in parts and t.id == "ljubljana":
+		await _tail()
+	if "tail" in parts and "merge" not in parts:
+		await _tail()
 	if "count" in parts:
 		await _count()
 	if "lights" in parts:

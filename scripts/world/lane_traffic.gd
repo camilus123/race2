@@ -2522,6 +2522,9 @@ func _drive(dr: LaneDriver, order: Array, place: int, all: Array, since: float) 
 	var aside := dr.want_off - dr.off
 	var tight := dr.round_until >= 0.0 or dr.over or dr.verge or dr.pulls
 	var want_slide := clampf(aside * (1.8 if tight else 0.9), -1.0, 1.0) * minf(1.7, dr.speed * ((0.25 if dr.half > LONG else 0.12 if absf(dr.lat - dr.gently) < 0.5 else 0.5) if tight else 0.16))
+	if tight and dr.half <= LONG and absf(want_slide) > 0.05:
+		var most := _tail_room(dr, order, place, signf(want_slide)) * maxf(dr.speed, 2.0)
+		want_slide = clampf(want_slide, -most, most)
 	dr.slide = move_toward(dr.slide, want_slide, 2.2 * since)
 	dr.off += dr.slide * dt
 	var scale := clampf(1.0 - road.bend[i] * dr.lat, 0.3, 3.0)
@@ -2552,6 +2555,20 @@ func _drive(dr: LaneDriver, order: Array, place: int, all: Array, since: float) 
 			return
 	dr.lat = dr.lane.at(dr.u) + dr.off
 	_note(dr)
+
+
+## How steeply a driver can turn out to one side (-1 left, 1 right) before its tail, which swings the other way, comes
+## up against somebody who stands or drives beside it there.
+func _tail_room(dr: LaneDriver, order: Array, place: int, way: float) -> float:
+	var most := 1.0
+	for k in range(maxi(place - 6, 0), mini(place + 7, order.size())):
+		var o: LaneDriver = order[k]
+		if o == dr or o.s + o.half < dr.s - dr.half - 0.5 or o.s - o.half > dr.s or not _together(dr.road, dr.s, o.road, o.s):
+			continue
+		var aside := (dr.lat + dr.road.side - o.lat - o.road.side) * way
+		if aside > 0.0:
+			most = minf(most, maxf(aside - (dr.wide + o.wide) * 0.5 - 0.12, 0.05) / dr.half)
+	return most
 
 
 ## Where a long one is with both axles on its way: [its middle, where its nose points]. off: metres right of its lane,
