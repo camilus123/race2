@@ -250,6 +250,9 @@ func _exit_tree() -> void:
 	for step in _steps:             # or a half finished piece would be left over
 		step.call()
 	_steps.clear()
+	for data: Dictionary in _results:
+		_undress(data)
+	_results = []
 
 
 func _center(key: Vector2i) -> Vector2:
@@ -275,6 +278,13 @@ func _wanted() -> Array[Vector2i]:
 
 func _thread_build(key: Vector2i) -> void:
 	var data := _build(key)
+	# What is drawn is made ready for the engine here too. What the car drives on is not: the physics engine gets that
+	# from the main thread only.
+	data["near mesh"] = _near_mesh(data)
+	if data.has("coarse"):
+		data["far mesh"] = _far_mesh(data)
+	if data.has("scatter"):
+		scatter.dress(data["scatter"], Vector3(raster.x + key.x * _size, 0.0, raster.z + key.y * _size), _size)
 	_mutex.lock()
 	_results.append(data)
 	_mutex.unlock()
@@ -370,14 +380,14 @@ func _cut(out: Dictionary, r0: int, c0: int) -> void:
 func _finish(data: Dictionary, by_and_by := false) -> void:
 	var key: Vector2i = data["key"]
 	if _chunks.has(key):
+		_undress(data)
 		return
 	var body := StaticBody3D.new()
 	body.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF   # it never moves
 	body.collision_layer = 1 | Breakables.GROUND
 	body.position = Vector3(raster.x + key.x * _size, 0.0, raster.z + key.y * _size)
 	_chunks[key] = body
-	var box: Array = []
-	var steps: Array[Callable] = [_show_ground.bind(body, data, box), _show_coarse.bind(body, data, box), _make_solid.bind(body, data)]
+	var steps: Array[Callable] = [_show_ground.bind(body, data), _make_solid.bind(body, data)]
 	if by_and_by:
 		_steps.append_array(steps)
 	else:
@@ -385,53 +395,67 @@ func _finish(data: Dictionary, by_and_by := false) -> void:
 			step.call()
 
 
-func _show_ground(body: Variant, data: Dictionary, share_box: Array) -> void:
+func _show_ground(body: Variant, data: Dictionary) -> void:
 	if not is_instance_valid(body):
-		return                  # the car went elsewhere in the meantime
+		return                  # the car went elsewhere in the meantime: _make_solid() lets go of the rest
+	var mi: MeshInstance3D = data["near mesh"] if data.has("near mesh") else _near_mesh(data)
+	data.erase("near mesh")
+	body.add_child(mi)
+	if data.has("coarse"):
+		var far_mi: MeshInstance3D = data["far mesh"] if data.has("far mesh") else _far_mesh(data)
+		data.erase("far mesh")
+		# The engine measures to the middle of each mesh's own box. Both get the same one, so that one
+		# starts to show in the very frame the other stops: there is never a hole and never both.
+		var box := mi.mesh.get_aabb().grow(HEM)
+		mi.custom_aabb = box
+		mi.visibility_range_end = COARSE_FROM
+		far_mi.custom_aabb = box
+		far_mi.visibility_range_begin = COARSE_FROM
+		body.add_child(far_mi)
+
+
+## For a piece that is not wanted any more.
+func _undress(data: Dictionary) -> void:
+	for what: String in ["near mesh", "far mesh"]:
+		if data.has(what):
+			(data[what] as Node).free()
+			data.erase(what)
+	if data.has("scatter"):
+		Scatter.undress(data["scatter"])
+
+
+func _near_mesh(data: Dictionary) -> MeshInstance3D:
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = data["verts"]
 	arrays[Mesh.ARRAY_NORMAL] = data["normals"]
 	arrays[Mesh.ARRAY_INDEX] = data.get("indices", _indices)
+	return _mesh_of(arrays)
+
+
+func _far_mesh(data: Dictionary) -> MeshInstance3D:
+	var plain := []
+	plain.resize(Mesh.ARRAY_MAX)
+	plain[Mesh.ARRAY_VERTEX] = data["coarse"][0]
+	plain[Mesh.ARRAY_NORMAL] = data["coarse"][1]
+	plain[Mesh.ARRAY_TEX_UV] = data["coarse"][2]
+	plain[Mesh.ARRAY_INDEX] = data.get("coarse_indices", _coarse)
+	return _mesh_of(plain)
+
+
+func _mesh_of(arrays: Array) -> MeshInstance3D:
 	var mesh := ArrayMesh.new()
 	if not (arrays[Mesh.ARRAY_INDEX] as PackedInt32Array).is_empty():
 		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 		mesh.surface_set_material(0, material)
-
 	var mi := MeshInstance3D.new()
 	mi.mesh = mesh
-	body.add_child(mi)
-	if data.has("coarse"):
-		# The engine measures to the middle of each mesh's own box. Both get the same one, so that one
-		# starts to show in the very frame the other stops: there is never a hole and never both.
-		var box := mesh.get_aabb().grow(HEM)
-		mi.custom_aabb = box
-		mi.visibility_range_end = COARSE_FROM
-		share_box.append(box)
-
-
-func _show_coarse(body: Variant, data: Dictionary, share_box: Array) -> void:
-	if not is_instance_valid(body):
-		return
-	if data.has("coarse"):
-		var plain := []
-		plain.resize(Mesh.ARRAY_MAX)
-		plain[Mesh.ARRAY_VERTEX] = data["coarse"][0]
-		plain[Mesh.ARRAY_NORMAL] = data["coarse"][1]
-		plain[Mesh.ARRAY_TEX_UV] = data["coarse"][2]
-		plain[Mesh.ARRAY_INDEX] = data.get("coarse_indices", _coarse)
-		var far_mesh := ArrayMesh.new()
-		far_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, plain)
-		far_mesh.surface_set_material(0, material)
-		var far_mi := MeshInstance3D.new()
-		far_mi.mesh = far_mesh
-		far_mi.custom_aabb = share_box[0]
-		far_mi.visibility_range_begin = COARSE_FROM
-		body.add_child(far_mi)
+	return mi
 
 
 func _make_solid(body: Variant, data: Dictionary) -> void:
 	if not is_instance_valid(body):
+		_undress(data)
 		return
 	var cells := raster.chunk_cells
 	var shape := HeightMapShape3D.new()

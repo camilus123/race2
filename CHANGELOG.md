@@ -1204,6 +1204,25 @@ The CAT walks:
 - Frame rate at 3440x1440 (Ultra, FSR 4, busy traffic), before and now, one drive each. Heavy rain at 23:00: 92 and 96 at 7.3 km, 122 and 126 at 12 km, 109 and 109 at 13.3 km, 104 and 103 at 14.4 km. Clear day: 124 and 122 at 13.3 km, 128 and 131 at 14.4 km. Differences this small are within the scatter of such drives.
 - Not done: the shapes of the houses, their roofs and the small sheds are as they were. What each house got is drawn by lot from its kind and year, not taken from the real one.
 
+## The giant CAT is lighter on the graphics card (2027-01-02)
+
+- It looks the same: pictures before and after, in the same spot and pose, differ about as much as two pictures of the same version, or a little more without it being visible. Compared standing, in the middle of a step and sitting, by day, in heavy rain at night, and in the mirror of the puddles.
+- Short and distant hairs are drawn with fewer corners, and there are fewer hairs with distance: at 40 m there were about ten to each dot of the picture. Right up close every hair is still there.
+- The coat is sorted into 120 patches, so that the engine leaves out those outside the picture. The mirror of the puddles shows every fourth hair, wider.
+- Graphics card time at 3440x1440 (Ultra, Ljubljana), as frames a second without it, with it before, and with it now. Clear day: 160, 110 and 128 beside it, 162, 121 and 149 at 40 m, 137, 127 and 133 at 100 m, 146, 138 and 142 at 200 m. Heavy rain at 23:00: 153, 95 and 116 beside it, 156, 103 and 139 at 40 m, 129, 115 and 124 at 100 m.
+- Not gained: with the nose nearly in its fur (9 m from its middle) it is 117 instead of 111, as all hairs are needed there. Leaving out the hairs its own body hides brought almost nothing, because fur peeks past the edge everywhere.
+
+## Traffic and loading on other processor cores (2027-01-02)
+
+- The traffic in Ljubljana thinks on another processor core while the game goes on. What grows along the road, and the ground itself, are made ready on other cores too. The main core only puts them into the world, a little in each frame.
+- There are fewer short hitches while driving. Measured at 3440x1440, Ultra, FSR 4, at night in heavy rain with dense traffic, as the frame rate of the slowest 1 % of frames (middle of three rounds, before and after): Cormorant Coast 67 and 80, Ljubljana at 13.3 km 66 and 76, the start of Ljubljana 69 and 71, Vršič 93 and 94. The average stays about the same, because the graphics card sets it: coast 97 and 97, Ljubljana at 13.3 km 106 and 112, start of Ljubljana 111 and 109, Vršič 110 and 111. At the start of Ljubljana the test car did not drive quite the same way before and after, so those numbers say little.
+- With half as many cars again in Ljubljana (63 instead of 41, only for the measurement) the slowest 1 % went from about 58 to 69, the average from 99 to 107.
+- It helps with fewer cores as well. With the game kept to 8 cores the coast went from 75 to 80 and Ljubljana at 13.3 km from 77 to 85, with 6 cores from 73 to 84 and from 76 to 85. That was the same processor with part of it switched off for the game, not a smaller one.
+- After a restart in Ljubljana the road is clear at once.
+- New test: `--loading-test` flies along the road and looks whether all plants and ground come and go. `--one-core` keeps the traffic's thinking and the looking for plants on the main core, to compare.
+
+Not done: the traffic on the coast and on Vršič, with its nine cars, still thinks on the main core. In a jam in Ljubljana a car that pulls out at a slant can brush the one beside it by a few centimetres; the test finds one such place, at the Zaloška junction.
+
 ## People on one street in Ljubljana, a trial (2027-01-01)
 
 - Between about 11.9 and 12.8 km, round the railway station, there are people: 140 on foot, 16 on bicycles, 30 sitting on benches and at stops, 34 waiting for the bus and 24 standing and talking. They are 24 different adults in clothes of different colours, and their movements were recorded from real people.

@@ -68,9 +68,19 @@ var _cells := {}                # layer -> {Vector2i: Array of nodes}
 var _busy := {}                 # [layer, cell] -> true
 var _queue := []                # [layer, cell] still to be started, the nearest first
 var _old := []                  # [layer, cell] to let go of
-var _look_for_old := false
-const BEHIND := 12              # with so many still to come, two go up in a frame
-var _done: Array = []
+static var other_cores := not OS.get_cmdline_user_args().has("--one-core")     # off: looking is done on the main core, to compare
+const PUT_UP := 350             # microseconds a frame spent putting up what has grown
+const JUMP := 30.0              # metres in a frame: the picture is from somewhere else now, and its trees cannot wait for the next one
+var _done: Array = []           # [layer, cell, its nodes, _round and _detail_round when it was begun]
+var _to_put: Array = []         # nodes that are ready and wait to be put into the world
+var _next_put := 0
+var _round := 0                 # goes up when what is being worked out is of no use any more
+var _detail_round := 0          # the same for how finely the trees are drawn
+var _looking := -1              # the task that looks which cells are due and which are done with. While it runs _cells and _busy stay as they are
+var _found: Array = []          # and what it found: [due, done with]
+var _nearing := -1              # the task of _look_near(). While it runs the cells in _cells["grown"] are its own
+var _near_round := -1           # _detail_round when it was last done: all trees start anew after a change, so that is not put off either
+var _scenario: RID
 var _tasks: Array[int] = []
 var _looked := Vector3(INF, 0, 0)
 var grown_name := ""            # "" while no tree is drawn by TreeModels: see _grown_setup()
@@ -174,8 +184,10 @@ func _set_detail(anyway := false) -> void:
 	var want := TreeModels.detail_for(_fov, lines, GROWN_FINE[plants])
 	if absf(want / _detail - 1.0) < 0.02 and _lines > 0.0 and not anyway:
 		return
+	_join_near()
 	_lines = lines
 	_detail = want
+	_detail_round += 1
 	RenderingServer.global_shader_parameter_set("tree_detail", _detail)
 	for cell: Vector2i in _cells.get("grown", {}):
 		for n: RefCounted in _cells["grown"][cell]:
@@ -185,13 +197,25 @@ func _set_detail(anyway := false) -> void:
 
 
 ## The cells with models near by get what they need for the viewer's next few metres: the ones that waited longest
-## first, as many a frame as it takes to be round in time, and at once those for which it is time.
+## first, as many a frame as it takes to be round in time, and at once those for which it is time. Done on another core,
+## so a tree has it one frame later, for which RESERVE has room.
 func _look_near() -> void:
 	var cam := get_viewport().get_camera_3d()
 	if cam == null:
 		return
 	var from := cam.global_position
+	var step := from.distance_to(_viewer)
+	_viewer = from
+	if other_cores and step < JUMP and _near_round == _detail_round:
+		_nearing = WorkerThreadPool.add_task(_serve_near.bind(from, step), true, "trees near by")
+		return
 	var t0 := Perf.begin()
+	_serve_near(from, step)
+	_near_round = _detail_round
+	Perf.end("trees near by", t0)
+
+
+func _serve_near(from: Vector3, step: float) -> void:
 	var due: Array = []
 	for cell: Vector2i in _cells["grown"]:
 		for c: GrownCell in _cells["grown"][cell]:
@@ -199,13 +223,18 @@ func _look_near() -> void:
 			if not gone < GrownCell.STEP:
 				due.append([gone, c])
 	due.sort_custom(func(a: Array, b: Array) -> bool: return a[0] > b[0])
-	var step := from.distance_to(_viewer)
-	_viewer = from
 	var most := maxi(1, ceili((_cells["grown"] as Dictionary).size() * step / (GrownCell.RESERVE - GrownCell.STEP) * 1.5))
 	for i in due.size():
 		if i < most or not float(due[i][0]) < GrownCell.RESERVE - 3.0:
 			(due[i][1] as GrownCell).look(from)
-	Perf.end("trees near by", t0)
+
+
+func _join_near() -> void:
+	if _nearing >= 0:
+		var t0 := Perf.begin()
+		WorkerThreadPool.wait_for_task_completion(_nearing)
+		_nearing = -1
+		Perf.end("waiting for the trees", t0)
 
 
 ## Moves the dots of the crossfades every frame where something averages over frames, so that they melt into an even
@@ -693,21 +722,42 @@ static func _centred(buf: PackedFloat32Array, centre: Vector2) -> Array:
 
 
 func _batch(mesh: Mesh, made: Array, centre: Vector2, size: float, tall: float, shadow: bool) -> MultiMeshInstance3D:
+	var mi := ready_batch(mesh, made, centre, size, tall, shadow)
+	fill(mi)
+	add_child(mi)
+	return mi
+
+
+## Hands what grows in a batch to the graphics card, on the main thread just before the batch is added to the world. Asked for
+## on another core it would only be queued, and the main core would do all of it at once at the next thing it asks of the drawing.
+static func fill(n: Node) -> void:
+	if not n.has_meta("fill"):
+		return
+	var mm := (n as MultiMeshInstance3D).multimesh
+	var buf: PackedFloat32Array = n.get_meta("fill")
+	n.remove_meta("fill")
+	mm.instance_count = buf.size() / 16
+	mm.buffer = buf
+	if n.has_meta("half"):
+		n.remove_meta("half")
+		mm.visible_instance_count = (mm.instance_count + 1) / 2
+
+
+## A batch that only has to be filled and added to the world: see fill(). Runs on any thread.
+static func ready_batch(mesh: Mesh, made: Array, centre: Vector2, size: float, tall: float, shadow: bool) -> MultiMeshInstance3D:
 	var lo: float = made[1]
 	var hi: float = made[2]
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_colors = true
 	mm.mesh = mesh
-	mm.instance_count = (made[0] as PackedFloat32Array).size() / 16
-	mm.buffer = made[0]
 	mm.custom_aabb = AABB(Vector3(-size * 0.5 - 4.0, lo - 25.0, -size * 0.5 - 4.0), Vector3(size + 8.0, hi - lo + 25.0 + tall, size + 8.0))
 	var mi := MultiMeshInstance3D.new()
 	mi.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	mi.multimesh = mm
+	mi.set_meta("fill", made[0])
 	mi.position = Vector3(centre.x, 0.0, centre.y)
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY if shadow else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(mi)
 	return mi
 
 
@@ -715,9 +765,12 @@ func _batch(mesh: Mesh, made: Array, centre: Vector2, size: float, tall: float, 
 func prime(pos: Vector3) -> void:
 	if not _ready_to_draw:
 		return
+	_scenario = get_world_3d().scenario
+	_forget_looking()
+	_join_near()
 	_wait()
 	_queue = []
-	_collect(1000)
+	_collect()
 	var wanted := _wanted(pos)
 	var grown: Array = []
 	grown.resize(wanted.size())
@@ -732,41 +785,69 @@ func prime(pos: Vector3) -> void:
 	for i in wanted.size():
 		if keep_first:
 			first[wanted[i]] = grown[i]
-		_place(wanted[i][0], wanted[i][1], grown[i])
+		_place(wanted[i][0], wanted[i][1], _dress(wanted[i][0], wanted[i][1], grown[i]))
 	keep_first = false
+	_put_up(1 << 30)
 
 
-## Every six metres it looks which cells are due and which are done with. Looking, putting up and letting go each take
-## up to a few milliseconds, so no two of them fall on the same frame, and cells go up and down one at a time.
+## Every six metres it looks which cells are due and which are done with. What can be done on other cores is: looking,
+## working out what grows in a cell, and making it ready for the engine. Here it is only put into the world and let go
+## of, a little at a time.
 func follow(pos: Vector3) -> void:
 	if not _ready_to_draw:
 		return
+	_join_near()
 	if _grown != null:
 		_set_detail()
-		_look_near()
 		_move_dots()
-	if _collect(1 if _queue.size() < BEHIND else 2):
-		return
-	var p := Vector2(pos.x, pos.z)
-	if not p.distance_to(Vector2(_looked.x, _looked.z)) < 6.0:
-		_looked = pos
-		var t0 := Perf.begin()
-		_queue = _wanted(pos)
-		_look_for_old = true
-		Perf.end("looking for plants", t0)
-		return
+	_tend(pos)
+	if _grown != null:
+		_look_near()
+
+
+func _tend(pos: Vector3) -> void:
+	var busy := _put_up(PUT_UP if _to_put.size() - _next_put < 400 else PUT_UP * 3)
+	if _looking >= 0:
+		if not WorkerThreadPool.is_task_completed(_looking):
+			return
+		WorkerThreadPool.wait_for_task_completion(_looking)
+		_looking = -1
+		_queue = _found[0]
+		_old = _found[1]
+		_found = []
+	_collect()
 	while _busy.size() < 4 and not _queue.is_empty():
 		_start(_queue.pop_front())
-	if _look_for_old:
-		_look_for_old = false
-		_old = _too_far(p)
-	elif not _old.is_empty():
+	var p := Vector2(pos.x, pos.z)
+	if not busy and not _old.is_empty():
 		var t0 := Perf.begin()
 		var cell: Array = _old.pop_back()
 		if (_cells[cell[0]] as Dictionary).has(cell[1]) and _is_too_far(cell[0], cell[1], p, _layers()):
 			_drop(cell[0], cell[1])
 			_cells[cell[0]].erase(cell[1])
 		Perf.end("letting go of plants", t0)
+	if not p.distance_to(Vector2(_looked.x, _looked.z)) < 6.0:
+		_looked = pos
+		if other_cores:
+			_looking = WorkerThreadPool.add_task(_look.bind(pos), true, "looking for plants")
+			return
+		var t0 := Perf.begin()
+		_queue = _wanted(pos)
+		_old = _too_far(p)
+		Perf.end("looking for plants", t0)
+
+
+func _look(pos: Vector3) -> void:
+	_found = [_wanted(pos), _too_far(Vector2(pos.x, pos.z))]
+
+
+## Waits for a look that is under way; what it finds is not wanted any more.
+func _forget_looking() -> void:
+	if _looking >= 0:
+		WorkerThreadPool.wait_for_task_completion(_looking)
+		_looking = -1
+		_found = []
+		_looked.x = INF
 
 
 func _start(want: Array) -> void:
@@ -775,11 +856,14 @@ func _start(want: Array) -> void:
 	if _busy.has(want) or (_cells[layer] as Dictionary).has(cell):
 		return
 	_busy[want] = true
-	_tasks.append(WorkerThreadPool.add_task(func() -> void:
-		var grown := _cell(layer, cell)
-		_lock.lock()
-		_done.append([layer, cell, grown])
-		_lock.unlock()))
+	_tasks.append(WorkerThreadPool.add_task(_grow_cell.bind(layer, cell, _round, _detail_round)))
+
+
+func _grow_cell(layer: String, cell: Vector2i, its_round: int, detail_round: int) -> void:
+	var nodes := _dress(layer, cell, _cell(layer, cell))
+	_lock.lock()
+	_done.append([layer, cell, nodes, its_round, detail_round])
+	_lock.unlock()
 
 
 func _is_too_far(layer: String, cell: Vector2i, p: Vector2, layers: Dictionary) -> bool:
@@ -819,21 +903,48 @@ func _wanted(pos: Vector3) -> Array:
 	return out
 
 
-## Whether there was anything to put up.
-func _collect(most: int) -> bool:
+## Takes over the cells that are ready.
+func _collect() -> void:
 	_lock.lock()
-	var ready: Array = _done.slice(0, most)
-	_done = _done.slice(ready.size())
+	var ready := _done
+	_done = []
 	_lock.unlock()
 	if ready.is_empty():
-		return false
-	var t0 := Perf.begin()
+		return
 	for r: Array in ready:
 		_busy.erase([r[0], r[1]])
+		if r[0] == "grown":
+			if r[4] != _detail_round:
+				for g: GrownCell in r[2]:
+					g.begin(_detail)
+		elif r[3] != _round:
+			_let_go_of(r[2])
+			_looked.x = INF
+			continue
 		_place(r[0], r[1], r[2])
-	Perf.end("plants", t0)
 	if _busy.is_empty():
 		_wait()
+
+
+## Puts up what waits, for at most so many microseconds. Whether there was anything.
+func _put_up(budget: int) -> bool:
+	if _next_put >= _to_put.size():
+		return false
+	var began := Time.get_ticks_usec()
+	while _next_put < _to_put.size():
+		var n: Variant = _to_put[_next_put]
+		_to_put[_next_put] = null
+		_next_put += 1
+		if not is_instance_valid(n):
+			continue                    # let go of in the meantime
+		fill(n)
+		add_child(n)
+		if Time.get_ticks_usec() - began >= budget:
+			break
+	if _next_put >= _to_put.size():
+		_to_put.clear()
+		_next_put = 0
+	Perf.end("putting up plants", began)
 	return true
 
 
@@ -847,12 +958,24 @@ func _exit_tree() -> void:
 	if _job >= 0:
 		WorkerThreadPool.wait_for_group_task_completion(_job)
 		_job = -1
+	_forget_looking()
+	_join_near()
 	_wait()
+	for r: Array in _done:              # what never came into the world goes with nobody
+		_let_go_of(r[2])
+	_done = []
+	for n: Variant in _to_put:
+		if is_instance_valid(n):
+			(n as Node).free()
+	_to_put = []
+	_next_put = 0
 
 
 func _clear(layer: String) -> void:
+	_round += 1
 	if not _cells.has(layer):        # a mod has its own model of these
 		return
+	_forget_looking()
 	_queue = []
 	_looked.x = INF
 	for cell: Vector2i in _cells[layer]:
@@ -861,25 +984,40 @@ func _clear(layer: String) -> void:
 
 
 func _drop(layer: String, cell: Vector2i) -> void:
-	for n: Variant in _cells[layer][cell]:
+	_let_go_of(_cells[layer][cell])
+
+
+func _let_go_of(nodes: Array) -> void:
+	for n: Variant in nodes:
 		if n is Node:
-			(n as Node).queue_free()
+			if (n as Node).get_parent() != null:
+				(n as Node).queue_free()
+			else:
+				(n as Node).free()
 
 
-func _place(layer: String, cell: Vector2i, grown: Dictionary) -> void:
+## A cell has its nodes from now on. _put_up() puts them into the world.
+func _place(layer: String, cell: Vector2i, nodes: Array) -> void:
 	if (_cells[layer] as Dictionary).has(cell):
+		_let_go_of(nodes)
 		return
+	_cells[layer][cell] = nodes
+	if layer != "grown":
+		_to_put.append_array(nodes)
+
+
+## What _cell() gave, made ready for the engine. Runs on any thread.
+func _dress(layer: String, cell: Vector2i, grown: Dictionary) -> Array:
 	var nodes: Array = []
 	if layer == "grown":
 		if grown.has("grown"):
 			var g := GrownCell.new()
 			g.trees = grown["grown"]
 			g.models = _grown
-			g.scenario = get_world_3d().scenario
+			g.scenario = _scenario
 			g.begin(_detail)
 			nodes.append(g)
-		_cells[layer][cell] = nodes
-		return
+		return nodes
 	for key: String in grown:
 		# "grass/3": the third quarter of the cell, so that what is too far away to be seen is left out sooner
 		var name := key.get_slice("/", 0)
@@ -887,7 +1025,7 @@ func _place(layer: String, cell: Vector2i, grown: Dictionary) -> void:
 		var middle := _part_middle(cell, key)
 		var levels: Array = [name, name + "-", name + "#", name + "~"].filter(func(m: String) -> bool: return _models.has(m) and not GrownCell.without.has(m))
 		for model: String in levels:
-			var n := _batch(_models[model], grown[key], middle, side, 42.0 if layer == "trees" else 2.5, model.ends_with("#"))
+			var n := ready_batch(_models[model], grown[key], middle, side, 42.0 if layer == "trees" else 2.5, model.ends_with("#"))
 			var fine := not model.ends_with("-") and not model.ends_with("#") and not model.ends_with("~")
 			if layer == "trees":
 				n.visibility_range_end = (FULL + 8.0 if fine else LIGHT + 12.0) + CELL * 0.75
@@ -903,9 +1041,9 @@ func _place(layer: String, cell: Vector2i, grown: Dictionary) -> void:
 				n.visibility_range_end = (GRASS_FULL + 6.0 if _models.has(name + "-") and fine else GRASS_TO) + side * 0.75
 			if name == "grass" and not fine:
 				# From here on half as many, with wider blades. _low_grass() lists every other one first.
-				n.multimesh.visible_instance_count = (n.multimesh.instance_count + 1) / 2
+				n.set_meta("half", true)
 			nodes.append(n)
-	_cells[layer][cell] = nodes
+	return nodes
 
 
 ## The middle of a cell, or of the quarter of it that the name of its plants ends in.
