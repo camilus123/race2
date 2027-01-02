@@ -6,8 +6,14 @@ extends Node3D
 ## the graphics card grows on it (shaders/cat_fur.gdshader). Its body is moved by bones worked out here.
 
 const SCALE := 0.142            # metres for each of its centimetres: 4 m at the shoulder
-const EACH := 256               # hairs in one instance
-const FULL_TO := 24.0           # metres up to which every hair is drawn
+const FULL_TO := 4.0            # metres up to which every hair is drawn; beyond, there would be many to each dot of the picture
+const THIN_FROM := 11.8         # and with this they get fewer in the distance
+# Of a hair's corners: how far up, how wide, its share of the colour of the middle and of the tip.
+const STRANDS := [
+	[[0.0, 1.0, 0.62, 0.0], [0.36, 1.0, 0.989, 0.0], [0.72, 1.0, 0.68, 0.32], [1.0, 1.0, 0.0, 1.0]],
+	[[0.0, 1.05, 0.72, 0.0], [0.6, 1.05, 0.91, 0.12], [1.0, 1.0, 0.02, 0.92]],
+	[[0.0, 1.396, 0.80, 0.0], [1.0, 1.0, 0.68, 0.45]]]
+const STRANDS_FROM := [26.0, 9.0]     # how many dots of the picture a hair is long that has 7 corners, and 5
 const LEAST := 0.06            # share of them that is drawn far away
 const FAR := 2600.0             # beyond this it is not drawn
 const SEES := 170.0             # metres at which it notices the car
@@ -29,7 +35,21 @@ var hold := false               # for pictures: it looks where `held` says and d
 var held := Vector2.ZERO
 var share := 1.0                # of the hairs drawn now
 
-var _fur: MultiMeshInstance3D
+var plain := false              # for tests: as it was before, every patch, with the most corners and more hairs
+var fewer := Vector2(1.0, 1.0)  # for tests: of hairs, and of the lengths at which they get more corners
+
+var _fur: Node3D
+var _coat: Array[MultiMeshInstance3D] = []       # the patches its hairs are sorted into
+var _middle := PackedVector3Array()              # of each
+var _reach := PackedFloat32Array()               # how far its hairs are from there
+var _long := PackedFloat32Array()                # how long they are
+var _holds: Array[PackedInt32Array] = []         # the bones that move it, and how much each does
+var _pulls: Array[PackedFloat32Array] = []
+var _strands: Array[ArrayMesh] = []              # hairs with 7, 5 and 3 corners
+var _strand := PackedInt32Array()                # those a patch has now
+var _at := PackedVector3Array()                  # where the engine believes it to be
+var _turn_of := 0
+var _first := true
 var _looks: Array[ShaderMaterial] = []
 var _eyes: Array[MeshInstance3D] = []
 var _lids: Array[MeshInstance3D] = []
@@ -323,35 +343,100 @@ func _grow(head: Dictionary, room: AABB) -> void:
 	for p: Array in [["root_tex", "hair_p", Image.FORMAT_RGBAF], ["way_tex", "hair_d", Image.FORMAT_RGBAH], ["skin_tex", "hair_n", Image.FORMAT_RGBA8], ["mid_tex", "hair_m", Image.FORMAT_RGBA8],
 			["tip_tex", "hair_t", Image.FORMAT_RGBA8], ["bone_tex", "hair_b", Image.FORMAT_RGBA8], ["weight_tex", "hair_w", Image.FORMAT_RGBA8]]:
 		look.set_shader_parameter(p[0], ImageTexture.create_from_image(Image.create_from_data(wide, many / wide, false, p[2], _file[p[1]])))
-	look.set_shader_parameter("each", EACH)
+	var each := int(head["each"])
+	look.set_shader_parameter("each", each)
 	_looks.append(look)
-	# The mesh only numbers the corners: 7 to a hair, in 5 triangles.
+	for k in STRANDS.size():
+		_strands.append(_strand_mesh(STRANDS[k], each))
+	_fur = Node3D.new()
+	add_child(_fur)
+	for row: Array in head["patches"]:
+		var all := MultiMesh.new()
+		all.transform_format = MultiMesh.TRANSFORM_3D
+		all.mesh = _strands[0]
+		all.instance_count = int(row[1])
+		for k in all.instance_count:
+			all.set_instance_transform(k, Transform3D.IDENTITY)
+		all.custom_aabb = room
+		var patch := MultiMeshInstance3D.new()
+		patch.multimesh = all
+		patch.material_override = look
+		patch.custom_aabb = room
+		patch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		patch.visibility_range_end = FAR
+		patch.set_instance_shader_parameter("first", int(row[0]))
+		_fur.add_child(patch)
+		_coat.append(patch)
+		_middle.append(Vector3(row[2], row[3], row[4]))
+		_reach.append(float(row[5]))
+		_long.append(float(row[6]))
+		_holds.append(PackedInt32Array([int(row[7]), int(row[8]), int(row[9]), int(row[10])]))
+		_pulls.append(PackedFloat32Array([row[11], row[12], row[13], row[14]]))
+		_strand.append(0)
+		_at.append(Vector3.INF)
+
+
+## Hairs as the shader wants them: of each corner how far up it is, its side, which hair; and how much of the colours of
+## the hair's middle and tip it has. Those with fewer corners are a little wider and coloured so that they look the same on average.
+func _strand_mesh(rows: Array, each: int) -> ArrayMesh:
+	var at := PackedVector3Array()
+	var shades := PackedVector2Array()
+	var tri := PackedInt32Array()
+	for h in each:
+		var from := at.size()
+		for k in rows.size():
+			var r: Array = rows[k]
+			for side: float in ([-1.0, 1.0] if k < rows.size() - 1 else [0.0]):
+				at.append(Vector3(r[0], side * r[1], h))
+				shades.append(Vector2(r[2], r[3]))
+		for k in rows.size() - 1:
+			var c := from + k * 2
+			tri.append_array([c, c + 1, c + 2])
+			if k < rows.size() - 2:
+				tri.append_array([c + 2, c + 1, c + 3])
 	var a := []
 	a.resize(Mesh.ARRAY_MAX)
-	var none := PackedVector3Array()
-	none.resize(EACH * 7)
-	var tri := PackedInt32Array()
-	for h in EACH:
-		for k: int in [0, 1, 2, 2, 1, 3, 2, 3, 4, 4, 3, 5, 4, 5, 6]:
-			tri.append(h * 7 + k)
-	a[Mesh.ARRAY_VERTEX] = none
+	a[Mesh.ARRAY_VERTEX] = at
+	a[Mesh.ARRAY_TEX_UV] = shades
 	a[Mesh.ARRAY_INDEX] = tri
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
-	var all := MultiMesh.new()
-	all.transform_format = MultiMesh.TRANSFORM_3D
-	all.mesh = mesh
-	all.instance_count = many / EACH
-	for k in all.instance_count:
-		all.set_instance_transform(k, Transform3D.IDENTITY)
-	all.custom_aabb = room
-	_fur = MultiMeshInstance3D.new()
-	_fur.multimesh = all
-	_fur.material_override = look
-	_fur.custom_aabb = room
-	_fur.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_fur.visibility_range_end = FAR
-	add_child(_fur)
+	return mesh
+
+
+## For each patch of the coat: where it is now, so that the engine leaves out those outside the picture, and how many
+## corners its hairs need, as long as they are in it. Nothing of this is in a hurry: an eighth of them a frame.
+func _choose(cam: Camera3D, all_of_them := false) -> void:
+	var wider := pow(share, -0.62)
+	var t := get_global_transform_interpolated()
+	var eye := t.affine_inverse() * cam.global_position
+	var dots := get_viewport().get_visible_rect().size.y * 0.5 / tan(deg_to_rad(cam.fov * 0.5))      # of something as long as it is far away
+	_turn_of = (_turn_of + 1) % 8
+	for k in range(0 if all_of_them else _turn_of, _coat.size(), 1 if all_of_them else 8):
+		var patch := _coat[k]
+		var mid := _middle[k]
+		var holds := _holds[k]
+		var pulls := _pulls[k]
+		var at := Vector3.ZERO
+		for m in 4:
+			if pulls[m] > 0.0:
+				at += _bones[holds[m]] * mid * pulls[m]
+		if at.distance_squared_to(_at[k]) > 0.25:
+			_at[k] = at
+			var r := Vector3.ONE * (_reach[k] * 1.15 + 2.5)
+			patch.custom_aabb = AABB(at - r, r * 2.0)
+		var long := _long[k] * dots / maxf(at.distance_to(eye) - 7.0, 3.5) / fewer.y
+		var was := _strand[k]
+		var strand := 0
+		while strand < 2 and long < STRANDS_FROM[strand] * (1.1 if was > strand else 1.0) and not plain:
+			strand += 1
+		if strand != was:
+			_strand[k] = strand
+			patch.multimesh.mesh = _strands[strand]
+		var many := ceili(patch.multimesh.instance_count * share)
+		if many != patch.multimesh.visible_instance_count:
+			patch.multimesh.visible_instance_count = many
+			patch.set_instance_shader_parameter("wider", wider)
 
 
 func _open_eyes(head: Dictionary) -> void:
@@ -424,10 +509,12 @@ func _process(dt: float) -> void:
 	if away > FAR:
 		return
 	away = maxf(away - 3.0, 1.0)
-	share = clampf(pow(FULL_TO / away, 1.25), LEAST, 1.0)
-	_fur.multimesh.visible_instance_count = ceili(_fur.multimesh.instance_count * share)
-	_looks[2].set_shader_parameter("wider", pow(share, -0.62))
+	share = clampf(minf(pow(FULL_TO / away, 0.6), pow(THIN_FROM / away, 1.25)), LEAST, 1.0) if not plain else clampf(pow(24.0 / away, 1.25), LEAST, 1.0)
+	share *= fewer.x
 	_move(minf(dt, 0.1))
+	_choose(cam, dt == 0.0 or _first)
+	_looks[2].set_shader_parameter("mirrored", 1 if plain else 4)
+	_first = false
 	_looks[2].set_shader_parameter("per_second", 1.0 / maxf(dt, 0.001))
 	_looks[0].set_shader_parameter("per_second", 1.0 / maxf(dt, 0.001))
 	_looks[1].set_shader_parameter("per_second", 1.0 / maxf(dt, 0.001))

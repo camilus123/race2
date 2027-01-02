@@ -1226,3 +1226,10 @@ Races against computer drivers:
 - Where the lanes swing aside together, a driver who wants to move over now judges by where its own lane will be: before, somebody could move into a car that stood there, or pull over right in front of the player.
 - From a standstill a car turns out only as steeply as its tail, which swings the other way, has room beside whoever stands there. `--traffic-test --part=tail` checks that at the Zaloška place where two cars ended up in each other.
 - Frame rates at 3440x1440 in heavy rain at night, main against this: 106 and 108 fps at 10600 m, 128 and 124 fps at 12000 m, 110 and 106 fps at 900 m, 107 and 107 fps at 13300 m.
+## The giant CAT is lighter on the graphics card (2027-01-02)
+
+- It looks the same: pictures before and after, in the same spot and pose, differ about as much as two pictures of the same version, or a little more without it being visible. Compared standing, in the middle of a step and sitting, by day, in heavy rain at night, and in the mirror of the puddles.
+- Short and distant hairs are drawn with fewer corners, and there are fewer hairs with distance: at 40 m there were about ten to each dot of the picture. Right up close every hair is still there.
+- The coat is sorted into 120 patches, so that the engine leaves out those outside the picture. The mirror of the puddles shows every fourth hair, wider.
+- Graphics card time at 3440x1440 (Ultra, Ljubljana), as frames a second without it, with it before, and with it now. Clear day: 160, 110 and 128 beside it, 162, 121 and 149 at 40 m, 137, 127 and 133 at 100 m, 146, 138 and 142 at 200 m. Heavy rain at 23:00: 153, 95 and 116 beside it, 156, 103 and 139 at 40 m, 129, 115 and 124 at 100 m.
+- Not gained: with the nose nearly in its fur (9 m from its middle) it is 117 instead of 111, as all hairs are needed there. Leaving out the hairs its own body hides brought almost nothing, because fur peeks past the edge everywhere.
