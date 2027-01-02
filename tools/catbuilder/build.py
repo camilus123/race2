@@ -6,6 +6,7 @@ import gzip, json, os, sys, time
 import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import shape, mesh, coat
+from scipy.cluster.vq import kmeans2
 from scipy.spatial import cKDTree
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'data', 'cat'); WIDE = 1024
 rng = np.random.default_rng(7)
@@ -98,6 +99,28 @@ def hairs(p, n, t, o, kind, long):
     return q, nq, way, L, mid, tip, b, w, coat.breath(q, oq), thick
 
 
+PATCHES, EACH = int(sys.argv[2]) if len(sys.argv) > 2 else 120, 64           # patches of coat that the game draws or leaves out as a whole; hairs in one instance
+
+
+def patches(q, n, b, w, L):
+    """Sorts the hairs into patches that lie together and are about as long, in each in a random order as before, so that
+    the first part of a patch is a thinner coat on it. Returns the order, and for each patch what the game must know:
+    its first instance, how many, its middle, how far its hairs reach from there, how long they are, its bones and what each of them does."""
+    f = np.column_stack([q / 9.0, n * 0.5, np.log(L.clip(0.15)) * 0.9]); some = f[rng.permutation(len(f))[:50000]]
+    mid, _ = kmeans2(some, PATCHES, iter=25, minit='++', seed=7); _, own = cKDTree(mid).query(f, workers=-1)
+    order, rows, first = [], [], 0
+    for k in range(PATCHES):
+        i = rng.permutation(np.flatnonzero(own == k)); i = i[:len(i) // EACH * EACH]
+        if not len(i): continue
+        c = q[i].mean(0); far = (np.linalg.norm(q[i] - c, axis=1) + L[i]).max(); share = np.zeros(coat.BONES)
+        for x in range(4): np.add.at(share, b[i, x], w[i, x] / 255.0)
+        bones = np.argsort(-share)[:4]; s = share[bones] / share[bones].sum()
+        rows.append([first, len(i) // EACH] + np.round(c, 2).tolist() + [round(float(far), 2), round(float(np.percentile(L[i], 85)), 3)] + bones.tolist() + np.round(s, 3).tolist())
+        order.append(i); first += len(i) // EACH
+    order = np.concatenate(order); say('patches', len(rows), 'hairs left', len(order), 'long', np.round(np.percentile([r[6] for r in rows], [5, 25, 50, 75, 95]), 2), 'reach', np.round(np.percentile([r[5] for r in rows], [5, 50, 95]), 1))
+    return order, rows
+
+
 def main():
     os.makedirs(OUT, exist_ok=True); parts = []; blob = bytearray()
     def put(name, a, kind):
@@ -111,11 +134,15 @@ def main():
     q, nq, way, L, mid, tip, b, w, br, thick = hairs(p0, n0, t, o, kind, long)
     q, s = shape.stretch(q); e = np.stack([np.ones_like(s), s, np.ones_like(s)], 1); nq = nq / e; nq /= np.linalg.norm(nq, axis=1)[:, None]
     way = way * e; k = np.linalg.norm(way, axis=1); way /= k[:, None]; L = L * k
+    order, coats = patches(q, nq, b, w, L)
+    q, nq, way, L, mid, tip, b, w, br, thick = [x[order] for x in (q, nq, way, L, mid, tip, b, w, br, thick)]
+    more = -len(q) % WIDE                                        # the pictures have full rows
+    q, nq, way, L, mid, tip, b, w, br, thick = [np.concatenate([x, np.zeros((more,) + x.shape[1:], x.dtype)]) for x in (q, nq, way, L, mid, tip, b, w, br, thick)]
     put('hair_p', np.column_stack([q, L]), '<f4'); put('hair_n', np.column_stack([nq * 0.5 + 0.5, br]) * 255 + 0.5, 'u1')
     put('hair_d', np.column_stack([way, thick]), '<f2')
     put('hair_m', np.column_stack([srgb(mid), rng.integers(0, 256, len(q))]), 'u1'); put('hair_t', np.column_stack([srgb(tip), rng.integers(0, 256, len(q))]), 'u1')
     put('hair_b', b, 'u1'); put('hair_w', w, 'u1')
-    head = json.dumps({'parts': parts, 'bytes': len(blob), 'wide': WIDE, 'hairs': len(q), 'joints': np.round(shape.stretch(coat.joints())[0], 3).tolist(), 'eyes': shape.stretch(shape.HEAD + shape.EYE * np.array([[1, 1, 1], [-1, 1, 1]]))[0].tolist(), 'eye_r': shape.EYE_R * (1 + shape.LARGER),
+    head = json.dumps({'parts': parts, 'bytes': len(blob), 'wide': WIDE, 'hairs': len(q), 'each': EACH, 'patches': coats, 'joints': np.round(shape.stretch(coat.joints())[0], 3).tolist(), 'eyes': shape.stretch(shape.HEAD + shape.EYE * np.array([[1, 1, 1], [-1, 1, 1]]))[0].tolist(), 'eye_r': shape.EYE_R * (1 + shape.LARGER),
         'paws': shape.PAWS[:, :3].tolist()}).encode()
     z = gzip.compress(bytes(blob), 7, mtime=0)
     with open(os.path.join(OUT, 'cat.bin'), 'wb') as f: f.write(len(head).to_bytes(4, 'little')); f.write(head); f.write(z)

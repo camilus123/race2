@@ -16,6 +16,13 @@ float ago(float time) {
 }
 
 mat4 bone_of(ivec4 b, vec4 w, float back) {
+	if (back <= 0.0) {                 // as it mostly is
+		mat4 now = bones[b.x] * w.x;
+		if (w.y > 0.002) now += bones[b.y] * w.y;
+		if (w.z > 0.002) now += bones[b.z] * w.z;
+		if (w.w > 0.002) now += bones[b.w] * w.w;
+		return now;
+	}
 	mat4 m = (bones[b.x] * (1.0 - back) + bones_was[b.x] * back) * w.x;
 	if (w.y > 0.002) m += (bones[b.y] * (1.0 - back) + bones_was[b.y] * back) * w.y;
 	if (w.z > 0.002) m += (bones[b.z] * (1.0 - back) + bones_was[b.z] * back) * w.z;
