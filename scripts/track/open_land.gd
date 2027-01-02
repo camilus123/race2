@@ -246,6 +246,7 @@ func put_up(parent: Node3D, trees: PackedFloat32Array, nodes: Array) -> void:
 		var dark := n.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 		n.visibility_range_end = (shade_reach() if dark else TREES_SEEN) + PIECE * 0.75
 		(_grown_shades if dark else _cards).append(n)
+		fill(n)
 		add_child(n)
 	_nodes[piece] = nodes
 	if not parent.tree_exited.is_connected(take_down.bind(piece)):

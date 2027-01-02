@@ -379,6 +379,7 @@ func pump(budget: int) -> void:
 			_add_solid(job[0], job[2])
 		else:
 			for n: Node in job[2]:
+				Forest.fill(n)
 				(job[0] as Node3D).add_child(n)
 		if Time.get_ticks_usec() - started >= budget:
 			break
@@ -475,7 +476,6 @@ func _instances(kind: String, mesh: Mesh, buf: PackedFloat32Array, centre: Vecto
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_colors = true
 	mm.mesh = mesh
-	mm.instance_count = buf.size() / 16
 	var mi := MultiMeshInstance3D.new()
 	# Plants stand still. Left to smooth their movement between physics steps, the engine reads every
 	# new batch back from the graphics card, which holds the frame up until the card has caught up.
@@ -495,12 +495,12 @@ func _instances(kind: String, mesh: Mesh, buf: PackedFloat32Array, centre: Vecto
 	mi.position = centre
 	var lo := INF
 	var hi := -INF
-	for i in mm.instance_count:
+	for i in buf.size() / 16:
 		buf[i * 16 + 3] -= centre.x
 		buf[i * 16 + 11] -= centre.z
 		lo = minf(lo, buf[i * 16 + 7])
 		hi = maxf(hi, buf[i * 16 + 7])
-	mm.buffer = buf
+	mi.set_meta("fill", buf)
 	mm.custom_aabb = AABB(Vector3(-extent * 0.5 - 8.0, lo - 3.0, -extent * 0.5 - 8.0), Vector3(extent + 16.0, hi - lo + 16.0, extent + 16.0))
 	return mi
 

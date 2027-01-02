@@ -547,7 +547,7 @@ func _dress(layer: String, cell: Vector2i, grown: Dictionary) -> Array:
 			n.visibility_range_begin = maxf(r.x - side * 0.75, 0.0)
 			n.visibility_range_end = r.y + side * 0.75
 			if model == "tall~" or model == "tall=":        # half as many as "far grass" and "far lawn" are from the start
-				n.multimesh.visible_instance_count = (n.multimesh.instance_count + 1) / 2
+				n.set_meta("half", true)
 			nodes.append(n)
 	return nodes
 

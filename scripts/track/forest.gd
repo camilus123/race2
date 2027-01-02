@@ -723,11 +723,27 @@ static func _centred(buf: PackedFloat32Array, centre: Vector2) -> Array:
 
 func _batch(mesh: Mesh, made: Array, centre: Vector2, size: float, tall: float, shadow: bool) -> MultiMeshInstance3D:
 	var mi := ready_batch(mesh, made, centre, size, tall, shadow)
+	fill(mi)
 	add_child(mi)
 	return mi
 
 
-## A batch that only has to be added to the world. Runs on any thread: what it asks of the drawing is queued there.
+## Hands what grows in a batch to the graphics card, on the main thread just before the batch is added to the world. Asked for
+## on another core it would only be queued, and the main core would do all of it at once at the next thing it asks of the drawing.
+static func fill(n: Node) -> void:
+	if not n.has_meta("fill"):
+		return
+	var mm := (n as MultiMeshInstance3D).multimesh
+	var buf: PackedFloat32Array = n.get_meta("fill")
+	n.remove_meta("fill")
+	mm.instance_count = buf.size() / 16
+	mm.buffer = buf
+	if n.has_meta("half"):
+		n.remove_meta("half")
+		mm.visible_instance_count = (mm.instance_count + 1) / 2
+
+
+## A batch that only has to be filled and added to the world: see fill(). Runs on any thread.
 static func ready_batch(mesh: Mesh, made: Array, centre: Vector2, size: float, tall: float, shadow: bool) -> MultiMeshInstance3D:
 	var lo: float = made[1]
 	var hi: float = made[2]
@@ -735,12 +751,11 @@ static func ready_batch(mesh: Mesh, made: Array, centre: Vector2, size: float, t
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_colors = true
 	mm.mesh = mesh
-	mm.instance_count = (made[0] as PackedFloat32Array).size() / 16
-	mm.buffer = made[0]
 	mm.custom_aabb = AABB(Vector3(-size * 0.5 - 4.0, lo - 25.0, -size * 0.5 - 4.0), Vector3(size + 8.0, hi - lo + 25.0 + tall, size + 8.0))
 	var mi := MultiMeshInstance3D.new()
 	mi.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	mi.multimesh = mm
+	mi.set_meta("fill", made[0])
 	mi.position = Vector3(centre.x, 0.0, centre.y)
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY if shadow else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return mi
@@ -922,6 +937,7 @@ func _put_up(budget: int) -> bool:
 		_next_put += 1
 		if not is_instance_valid(n):
 			continue                    # let go of in the meantime
+		fill(n)
 		add_child(n)
 		if Time.get_ticks_usec() - began >= budget:
 			break
@@ -1025,7 +1041,7 @@ func _dress(layer: String, cell: Vector2i, grown: Dictionary) -> Array:
 				n.visibility_range_end = (GRASS_FULL + 6.0 if _models.has(name + "-") and fine else GRASS_TO) + side * 0.75
 			if name == "grass" and not fine:
 				# From here on half as many, with wider blades. _low_grass() lists every other one first.
-				n.multimesh.visible_instance_count = (n.multimesh.instance_count + 1) / 2
+				n.set_meta("half", true)
 			nodes.append(n)
 	return nodes
 
