@@ -1203,3 +1203,14 @@ The CAT walks:
 - No house has nearly the same colour as its neighbour. Houses whose colour was set by hand keep it.
 - Frame rate at 3440x1440 (Ultra, FSR 4, busy traffic), before and now, one drive each. Heavy rain at 23:00: 92 and 96 at 7.3 km, 122 and 126 at 12 km, 109 and 109 at 13.3 km, 104 and 103 at 14.4 km. Clear day: 124 and 122 at 13.3 km, 128 and 131 at 14.4 km. Differences this small are within the scatter of such drives.
 - Not done: the shapes of the houses, their roofs and the small sheds are as they were. What each house got is drawn by lot from its kind and year, not taken from the real one.
+
+## Traffic and loading on other processor cores (2027-01-02)
+
+- The traffic in Ljubljana thinks on another processor core while the game goes on. What grows along the road, and the ground itself, are made ready on other cores too. The main core only puts them into the world, a little in each frame.
+- There are fewer short hitches while driving. Measured at 3440x1440, Ultra, FSR 4, at night in heavy rain with dense traffic, as the frame rate of the slowest 1 % of frames (middle of three rounds, before and after): Cormorant Coast 67 and 80, Ljubljana at 13.3 km 66 and 76, the start of Ljubljana 69 and 71, Vršič 93 and 94. The average stays about the same, because the graphics card sets it: coast 97 and 97, Ljubljana at 13.3 km 106 and 112, start of Ljubljana 111 and 109, Vršič 110 and 111. At the start of Ljubljana the test car did not drive quite the same way before and after, so those numbers say little.
+- With half as many cars again in Ljubljana (63 instead of 41, only for the measurement) the slowest 1 % went from about 58 to 69, the average from 99 to 107.
+- It helps with fewer cores as well. With the game kept to 8 cores the coast went from 75 to 80 and Ljubljana at 13.3 km from 77 to 85, with 6 cores from 73 to 84 and from 76 to 85. That was the same processor with part of it switched off for the game, not a smaller one.
+- After a restart in Ljubljana the road is clear at once.
+- New test: `--loading-test` flies along the road and looks whether all plants and ground come and go. `--one-core` keeps the traffic's thinking and the looking for plants on the main core, to compare.
+
+Not done: the traffic on the coast and on Vršič, with its nine cars, still thinks on the main core. In a jam in Ljubljana a car that pulls out at a slant can brush the one beside it by a few centimetres; the test finds one such place, at the Zaloška junction.
