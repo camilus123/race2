@@ -535,7 +535,16 @@ def layers_of(key):
     # Kerbs run round corners in a bow; slivers between two carriageways are road.
     bow = minus(clean(both.buffer(3.5).buffer(-3.5)), both, lawn, island, house, water, rough, pave)
     gap = minus(clean(both.buffer(.7).buffer(-.7)), both, house)
-    cars = minus(plus(cars, bow, gap), whole, tubes)
+    # Out of town what nothing is known of is grass. But a hole that carriageways close in on all round is one of them too,
+    # unless the photo shows something growing there. Looked for well beyond the square, so that its neighbour finds the same.
+    far = shapely.box(x0 - 45, y1 - BIG - 45, x0 + BIG + 45, y1 + 45)
+    F = lambda *k: plus(*[U(v, far) for v in k])
+    green_far, soft = green_near(GREEN, G.x0 - 1, G.y1 + 1, far), F("lawn", "island")
+    wheels = clean(plus(F("core", "whole"), minus(F("full"), minus(soft, F("core")))).buffer(3.5).buffer(-3.5))
+    shut = [Polygon(r) for q in flat_parts(wheels, ("Polygon",)) for r in q.interiors]
+    shut = [q for q in shut if q.area < 150 and not q.intersects(F("town")) and both_of(q, green_far).area < q.area * .2]
+    shut = minus(shut, soft, F("building", "water", "rough", "pave", "forest", "farm", "ballast", "gravel", "slab", "court", "park", "cycle")) if shut else Polygon()
+    cars = minus(plus(cars, bow, gap, shut), whole, tubes)
     cars = minus(clean(plus(cars, whole).buffer(-.15).buffer(.15)), whole, tubes)       # slivers go, but not those that close a gap beside our road
     paved = plus(cars, ribbon)
     kerb = clean(paved.buffer(KERB_W, join_style="mitre", mitre_limit=2).intersection(town))
